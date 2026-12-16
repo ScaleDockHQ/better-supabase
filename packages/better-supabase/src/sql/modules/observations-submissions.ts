@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, triggerGrant, userGrant } from "../shared.ts";
 import {
   observationChecks,
@@ -66,10 +67,7 @@ declare
   v_def ${definitions}%rowtype;
   v_out jsonb := '[]'::jsonb;
 begin
-  select * into v_sub from ${submissions} x where x.${s("id")} = p_submission;
-  if not found then
-    ${skipOr(fail("OBSERVATION_NOT_FOUND", "form submission not found", "P0002"))}
-  end if;
+  ${loadRecordUnguarded(`select * into v_sub from ${submissions} x where x.${s("id")} = p_submission;`, skipOr(fail("OBSERVATION_NOT_FOUND", "form submission not found", "P0002")), "internal function")}
   if v_sub.${s("subjectType")} is null or v_sub.${s("subjectId")} is null then
     ${skipOr(invalid("the submission isn't about a record"))}
   end if;

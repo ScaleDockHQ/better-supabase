@@ -212,14 +212,14 @@ The events are named after the machine: a `deal` machine records
 
 | Type                      | When                                            | Payload beyond `id`, `organizationId`, `subjectType`, `subjectId` |
 | ------------------------- | ----------------------------------------------- | ----------------------------------------------------------------- |
-| `<record>.status_changed` | The status moved along an allowed edge          | `from`, `to`, `reason`                                            |
+| `<record>.status_changed` | The status moved along an allowed edge          | `from`, `to`, `reason`, `transition`                              |
 | `<record>.status_paused`  | `pause()` started or replaced a pause           | `until`, `reason`                                                 |
 | `<record>.status_resumed` | `resume()`, or a transition after a pause ended | none                                                              |
 | `<record>.status_flagged` | `setFlag()` changed a flag                      | `flag`, `enabled`                                                 |
 
-The events need the [outbox](/docs/blocks/outbox) module; the subject of each is `statuses/<machine>/<id>`. The last three need `lifecycle`.
+The events need the [outbox](/docs/blocks/outbox) module; the subject of each is `statuses/<machine>/<id>`. The last three need `lifecycle`. `transition` is the name of the move on a [machine a block declares](#machines-a-block-declares) and null on yours.
 
-A consumer that handles the changes of every machine takes `*.status_changed`: `outbox.register({ consumer: "board", types: ["*.status_changed"] })`. When the block that owns the record already records `<record>.status_changed` itself, as [dispatch](/docs/blocks/dispatch) does for `work_order`, the machine records none, so each change is one event.
+A consumer that handles the changes of every machine takes `*.status_changed`: `outbox.register({ consumer: "board", types: ["*.status_changed"] })`. When the block that owns the record already records `<record>.status_changed` itself, as [dispatch](/docs/blocks/dispatch) does for `work_order` and [invoices](/docs/blocks/invoices) for `invoice`, the machine records none, so each change is one event.
 
 `better-supabase gen` writes the events of your machines as `machineEvents`. Pass them to [`defineBlocks`](/docs/blocks/create-blocks#typed-events-with-defineblocks) to type them in `on`, and to [`eventCatalog`](/docs/extending/events#the-event-catalog):
 
@@ -254,6 +254,62 @@ machines: {
 The graph's stages are the nodes with a string `config.stage`, in graph order. A path from one stage to the next, through nodes without a stage (a sleep, an approval, a condition), is an allowed edge, and a stage's `config.returnsTo` lists the earlier stages it may go back to. The initial status is the trigger's own stage, else the first stage after the trigger.
 
 A new record pins the newest published version of the definition, the organization's own before a system one, in its lifecycle row (`state()` returns it as `workflow` and `workflowVersionId`), and keeps checking its edges against that version after a new one is published. A record created before the machine pins the published version on its first transition. The trigger refuses an insert while the definition has no published version (`STATE_LIFECYCLE_UNPUBLISHED`, Postgres `55000`), and a status that isn't a stage or an edge the version doesn't draw (`STATE_TRANSITION_INVALID`, `22023`). A workflow machine needs the workflow-editor module and keeps a lifecycle row, so it can't set `lifecycle: false`.
+
+## Machines a block declares
+
+The blocks on the sales, purchasing and staff flows declare the status columns of their own tables as machines, so you get the same rules without configuring one. From the declaration come the column's check, a trigger that refuses a move the machine doesn't have, and the event. With this block installed every move also gets its `status_history` row, and `history()` reads it.
+
+A move has a name, such as `issue` or `write_off`. `<record>.status_changed` carries it as `transition`, next to `from` and `to`, so an [automation](/docs/blocks/automations#a-rule-on-one-move-of-a-status) can run on that one move. A † marks a move only a person makes: an agent, an OAuth client and a support session acting for a user get `ACTOR_APPROVAL_FORBIDDEN`, whichever function, statement or update asks.
+
+| Block                                         | Record                 | Moves                                                                                                              |
+| --------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| [inventory](/docs/blocks/inventory)           | `purchase_order`       | `place` †, `part_receive`, `receive`, `close`, `cancel`                                                            |
+| [inventory](/docs/blocks/inventory)           | `purchase_requisition` | `approve` †, `reject` †, `order`                                                                                   |
+| [inventory](/docs/blocks/inventory)           | `transfer`             | `ship`, `receive`, `cancel`                                                                                        |
+| [inventory](/docs/blocks/inventory)           | `stock_count`          | `post` †, `cancel`                                                                                                 |
+| [orders](/docs/blocks/orders)                 | `order`                | `confirm` †, `hold`, `release`, `release_confirmed`, `pay`, `fulfill`, `unfulfill`, `complete`, `cancel`, `refund` |
+| [orders](/docs/blocks/orders)                 | `fulfillment`          | `ship`, `deliver`, `cancel`                                                                                        |
+| [orders](/docs/blocks/orders)                 | `order_payment`        | `require_action`, `process`, `authorize`, `succeed`, `fail`, `cancel`                                              |
+| [orders](/docs/blocks/orders)                 | `order_refund`         | `succeed`, `fail`                                                                                                  |
+| [orders](/docs/blocks/orders)                 | `return`               | `receive`, `reject` †                                                                                              |
+| [orders](/docs/blocks/orders)                 | `cart`                 | `convert`, `abandon`                                                                                               |
+| [quotes](/docs/blocks/quotes)                 | `quote`                | `send`, `view`, `accept` †, `reject` †, `request_changes` †, `expire`, `revise`, `withdraw`                        |
+| [invoices](/docs/blocks/invoices)             | `invoice`              | `issue`, `part_pay`, `pay`, `reopen`, `part_reopen`, `credit`, `settle`, `void` †, `write_off` †                   |
+| [hiring](/docs/blocks/hiring)                 | `application`          | `hire` †, `reject` †, `withdraw` †, `reopen`                                                                       |
+| [hiring](/docs/blocks/hiring)                 | `job_opening`          | `open`, `close`, `unpublish`                                                                                       |
+| [employees](/docs/blocks/employees)           | `employee`             | `activate`, `start_leave`, `preboard`, `offboard`                                                                  |
+| [billable-time](/docs/blocks/billable-time)   | `billing_charge`       | `approve` †, `invoice`, `release`, `void`                                                                          |
+| [billable-time](/docs/blocks/billable-time)   | `hours_approval`       | `approve` †, `reject` †                                                                                            |
+| [dispatch](/docs/blocks/dispatch)             | `work_order`           | `unschedule`, `schedule`, `depart`, `arrive`, `complete`, `cancel`                                                 |
+| [dispatch](/docs/blocks/dispatch)             | `dispatch_booking`     | `depart`, `arrive`, `complete`, `cancel`                                                                           |
+| [shipments](/docs/blocks/shipments)           | `shipment`             | `label`, `move`, `take_out`, `deliver`, `hold_up`, `return`, `cancel`                                              |
+| [contracts](/docs/blocks/contracts)           | `contract`             | `submit`, `return`, `send_for_signature`, `recall`, `activate` †, `sign` †, `expire`, `terminate`                  |
+| [contracts](/docs/blocks/contracts)           | `contract_obligation`  | `complete`, `waive`, `reopen`                                                                                      |
+| [shifts](/docs/blocks/shifts)                 | `shift`                | `publish`, `cancel`                                                                                                |
+| [shifts](/docs/blocks/shifts)                 | `shift_assignment`     | `assign`, `request`, `release`                                                                                     |
+| [shifts](/docs/blocks/shifts)                 | `shift_swap`           | `approve` †, `reject` †, `cancel` †                                                                                |
+| [accounting](/docs/blocks/accounting)         | `accounting_entry`     | `post`, `reverse`                                                                                                  |
+| [banking](/docs/blocks/banking)               | `payment_batch`        | `post` †, `reconcile`, `unreconcile`, `cancel`                                                                     |
+| [banking](/docs/blocks/banking)               | `payment_batch_item`   | `post` †, `pay`, `unpay`, `cancel`                                                                                 |
+| [banking](/docs/blocks/banking)               | `bank_transaction`     | `match`, `unmatch`, `ignore`, `restore`                                                                            |
+| [payroll-export](/docs/blocks/payroll-export) | `payroll_run`          | `export`                                                                                                           |
+| [rfqs](/docs/blocks/rfqs)                     | `rfq`                  | `open`, `close`, `award` †, `cancel`                                                                               |
+| [rfqs](/docs/blocks/rfqs)                     | `rfq_quote`            | `resubmit`, `withdraw`, `award` †, `reject` †                                                                      |
+| [rfqs](/docs/blocks/rfqs)                     | `rfq_supplier`         | `quote`, `decline`, `withdraw`                                                                                     |
+| [subscriptions](/docs/blocks/subscriptions)   | `subscription`         | `activate`, `pause`, `resume`, `close`                                                                             |
+| [time-rules](/docs/blocks/time-rules)         | `time_rule_run`        | `reverse`                                                                                                          |
+| [payments](/docs/blocks/payments)             | `payment`              | `require_action`, `process`, `authorize`, `succeed`, `fail`, `cancel`                                              |
+| [payments](/docs/blocks/payments)             | `payment_refund`       | `succeed`, `fail`, `cancel`                                                                                        |
+| [payments](/docs/blocks/payments)             | `payment_dispute`      | `review`, `ask`, `win`, `lose`                                                                                     |
+| [payments](/docs/blocks/payments)             | `payment_mandate`      | `activate`, `revoke`, `complete`                                                                                   |
+
+The trigger holds for every writer, the service role and your own functions included:
+
+- A move that isn't in the table fails with `STATE_TRANSITION_INVALID`. An [import run](/docs/blocks/imports) may set any status.
+- An update by `authenticated`, on a table you granted it, needs the permission of the move, or it fails with `STATE_TRANSITION_FORBIDDEN`. The blocks' functions check their own permissions.
+- A move with an approval waits while its request is pending (`STATE_APPROVAL_REQUIRED`).
+
+To allow other moves, name a machine over the block's table in `options.machines`. Its edges replace the declared ones, it writes the history, and the moves marked † still need a person. A table of your own that a block works on (`ownership: "app"`) keeps its own order too; only those moves are guarded.
 
 ## Transitions that need approval
 

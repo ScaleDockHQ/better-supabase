@@ -186,6 +186,7 @@ diagnostics.
 A `db diff` that changes nothing serves the stored plan after two queries. Any
 DDL on the stack, a changed schema file, or a pg-delta, pg-topo, Postgres or CLI
 upgrade plans again. Temporary tables created by other sessions also change the
-fingerprint, which costs a plan, never correctness. Revisit when pg-delta
-exports a change token for its own read set or accepts a cached target extract
-(the upstream issue text is in the pull request).
+fingerprint, which costs a plan, never correctness. Supabase closed the request
+for a change token of pg-delta's own read set as not planned
+(supabase/pg-toolbelt#737), so the fingerprint and its guard test stay. Revisit
+when pg-delta accepts a cached target extract.

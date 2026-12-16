@@ -1,4 +1,7 @@
-import type { InvoiceEventData } from "../../core/block-events.ts";
+import type {
+  InvoiceEventData,
+  StatusChangedEventData,
+} from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -36,6 +39,7 @@ export type InvoicesEvents = {
   readonly "invoice.e_invoice_received": InvoiceEventData;
   readonly "invoice.e_invoice_approved": InvoiceEventData;
   readonly "invoice.e_invoice_responded": InvoiceEventData;
+  readonly "invoice.status_changed": StatusChangedEventData;
 };
 
 /** The `invoices` block's event types, for its manifest and `onBlockEvent`. */
@@ -71,4 +75,5 @@ export const invoicesEvents: Events<InvoicesEvents> = defineEvents({
   "invoice.e_invoice_received": event<InvoiceEventData>(),
   "invoice.e_invoice_approved": event<InvoiceEventData>(),
   "invoice.e_invoice_responded": event<InvoiceEventData>(),
+  "invoice.status_changed": event<StatusChangedEventData>(),
 });

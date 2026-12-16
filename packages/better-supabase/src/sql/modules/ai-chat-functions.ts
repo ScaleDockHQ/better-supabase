@@ -3,6 +3,7 @@ import type { BlockSqlLayout } from "../module-types.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord, requireTouched } from "../record-guard.ts";
 import {
   extraFieldsJson,
   raise,
@@ -346,13 +347,13 @@ as $$
 declare
   v_row ${t.chats};
 begin
-  select * into v_row from ${t.chats} x where x.${ch.id} = delete_ai_chat.chat for update;
-  if not found then
-    return false;
-  end if;
-  if not (${SERVICE_CALLER} or coalesce(v_row.${ch.owner} = (select auth.uid()), false) or ${can(`v_row.${ch.tenant}`, perm.admin)}) then
+  ${loadRecord(
+    `select * into v_row from ${t.chats} x where x.${ch.id} = delete_ai_chat.chat for update;`,
+    "return false;",
+    `if not (${SERVICE_CALLER} or coalesce(v_row.${ch.owner} = (select auth.uid()), false) or ${can(`v_row.${ch.tenant}`, perm.admin)}) then
     ${notFound.replace("%CHAT%", "delete_ai_chat.chat")}
-  end if;
+  end if;`,
+  )}
   delete from ${t.chats} x where x.${ch.id} = delete_ai_chat.chat;
   perform ${fn("ai_chat_notify")}(v_row.${ch.id}, v_row.${ch.owner}, 'chat.deleted', '{}'::jsonb, true);
   return true;
@@ -460,16 +461,21 @@ begin
     returning * into v_row;${writeExtraColumns(t.projects, names.extras.projects, "v_fields", `x.${p.id} = v_row.${p.id}`, "v_row")}
     return ${projectJson(ctx, "v_row")};
   end if;
-  update ${t.projects} x set
+  ${requireTouched(
+    `update ${t.projects} x set
     ${p.name} = coalesce(v_fields ->> 'name', x.${p.name}),
     ${p.instructions} = case when v_fields ? 'instructions' then coalesce(v_fields ->> 'instructions', '') else x.${p.instructions} end,
     ${p.model} = case when v_fields ? 'default_model' then v_fields ->> 'default_model' else x.${p.model} end,${flags("projects", "x")}
     ${p.updatedAt} = now()
   where x.${p.id} = upsert_ai_project.id and x.${p.owner} = (select auth.uid())
-  returning * into v_row;
-  if not found then
-    ${raise("No project %", "P0002", "AI_PROJECT_NOT_FOUND", "upsert_ai_project.id")}
-  end if;${writeExtraColumns(t.projects, names.extras.projects, "v_fields", `x.${p.id} = v_row.${p.id}`, "v_row")}
+  returning * into v_row;`,
+    raise(
+      "No project %",
+      "P0002",
+      "AI_PROJECT_NOT_FOUND",
+      "upsert_ai_project.id",
+    ),
+  )}${writeExtraColumns(t.projects, names.extras.projects, "v_fields", `x.${p.id} = v_row.${p.id}`, "v_row")}
   return ${projectJson(ctx, "v_row")};
 end;
 $$;

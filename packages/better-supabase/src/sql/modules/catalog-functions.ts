@@ -8,7 +8,13 @@ import {
   uniqueViolationOn,
   withColumnDefault,
 } from "../column-defaults.ts";
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+  whenUntouched,
+} from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -308,12 +314,14 @@ begin
     ${guard(names, "upsert_product.tenant", names.update)}
   end if;${clearCheck}
   if not v_created then
-    select coalesce(v_title, x.${p("title")}), case when v_slug is null and not ${clears("slug")} then x.${p("slug")} else v_slug end
+    ${loadRecordUnguarded(
+      `select coalesce(v_title, x.${p("title")}), case when v_slug is null and not ${clears("slug")} then x.${p("slug")} else v_slug end
     into v_title, v_slug
-    from ${products} x where x.${p("id")} = upsert_product.product and x.${p("tenant")} = upsert_product.tenant;
-    if not found then
-      ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
-    end if;
+    from ${products} x where x.${p("id")} = upsert_product.product and x.${p("tenant")} = upsert_product.tenant;`,
+      fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"),
+      "organization argument",
+      4,
+    )}
   end if;
   v_slug := coalesce(v_slug, trim(both '-' from regexp_replace(lower(v_title), '[^a-z0-9]+', '-', 'g')));
   if v_slug is null or v_slug !~ ${SLUG} then
@@ -332,12 +340,13 @@ begin
       values (upsert_product.tenant, v_title, v_slug${desc ? `, ${withColumnDefault(products, p("description"), "upsert_product.description", "v_defaults")}` : ""}${kind ? `, ${ctx.cast("products", "kind", "coalesce(upsert_product.kind, 'physical')")}` : ""}${inserted.values})
       returning ${p("id")}, ${ctx.label("products", "status", p("status"))} into v_id, v_status;
     else
-      update ${products} x set ${p("title")} = v_title, ${p("slug")} = v_slug${desc ? `, ${p("description")} = case when ${clears("description")} then null else coalesce(upsert_product.description, x.${p("description")}) end` : ""}${kind ? `, ${p("kind")} = coalesce(${ctx.cast("products", "kind", "upsert_product.kind")}, x.${p("kind")})` : ""}, ${p("updatedAt")} = now()${settingSet}${updateExtraColumns(products, extras, "upsert_product.fields")}
+      ${requireTouched(
+        `update ${products} x set ${p("title")} = v_title, ${p("slug")} = v_slug${desc ? `, ${p("description")} = case when ${clears("description")} then null else coalesce(upsert_product.description, x.${p("description")}) end` : ""}${kind ? `, ${p("kind")} = coalesce(${ctx.cast("products", "kind", "upsert_product.kind")}, x.${p("kind")})` : ""}, ${p("updatedAt")} = now()${settingSet}${updateExtraColumns(products, extras, "upsert_product.fields")}
       where x.${p("id")} = upsert_product.product and x.${p("tenant")} = upsert_product.tenant
-      returning ${ctx.label("products", "status", `x.${p("status")}`)} into v_status;
-      if not found then
-        ${fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002")}
-      end if;
+      returning ${ctx.label("products", "status", `x.${p("status")}`)} into v_status;`,
+        fail("CATALOG_PRODUCT_NOT_FOUND", "product not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${uniqueViolationOn(products, p("slug"), fail("CATALOG_SLUG_TAKEN", "another product has this slug", "23505"))}
@@ -643,11 +652,12 @@ begin
       values (v_tenant, upsert_product_option.product, upsert_product_option.name, ${rank.write(rank.after("v_last"))})
       returning ${o("id")} into v_id;
     else
-      update ${options} x set ${o("name")} = upsert_product_option.name
-      where x.${o("id")} = upsert_product_option.option and x.${o("product")} = upsert_product_option.product;
-      if not found then
-        ${fail("CATALOG_OPTION_NOT_FOUND", "option not found", "P0002")}
-      end if;
+      ${requireTouched(
+        `update ${options} x set ${o("name")} = upsert_product_option.name
+      where x.${o("id")} = upsert_product_option.option and x.${o("product")} = upsert_product_option.product;`,
+        fail("CATALOG_OPTION_NOT_FOUND", "option not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("CATALOG_OPTION_TAKEN", "the product has another option with this name", "23505")}
@@ -660,11 +670,12 @@ begin
   v_rank := null;
   foreach v_value in array upsert_product_option.option_values loop
     v_rank := ${rank.after("v_rank")};
-    update ${values} x set ${ov("rank")} = ${rank.write("v_rank")} where x.${ov("option")} = v_id and x.${ov("value")} = v_value;
-    if not found then
-      insert into ${values} (${ov("tenant")}, ${ov("option")}, ${ov("value")}, ${ov("rank")})
-      values (v_tenant, v_id, v_value, ${rank.write("v_rank")});
-    end if;
+    ${whenUntouched(
+      `update ${values} x set ${ov("rank")} = ${rank.write("v_rank")} where x.${ov("option")} = v_id and x.${ov("value")} = v_value;`,
+      `insert into ${values} (${ov("tenant")}, ${ov("option")}, ${ov("value")}, ${ov("rank")})
+      values (v_tenant, v_id, v_value, ${rank.write("v_rank")});`,
+      4,
+    )}
   end loop;${linkVariants}
   return jsonb_build_object(
     'id', v_id,

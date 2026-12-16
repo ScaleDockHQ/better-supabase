@@ -493,13 +493,13 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `access-requests` | `memberships`, `permissions`, `approvals` | `outbox`, `audit`, `subjects`, `notifications` |
 | `documents` | `memberships`, `permissions` | `outbox`, `audit`, `queue`, `versions` |
 | `catalog` | `memberships`, `permissions` | `outbox`, `state-machine`, `inventory`, `attachments`, `imports` |
-| `inventory` | `memberships`, `permissions`, `catalog`, `ledger` | `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `imports` |
+| `inventory` | `memberships`, `permissions`, `catalog`, `ledger` | `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `state-machine`, `imports` |
 | `drive` | `memberships`, `permissions`, `drive-files` | `outbox`, `audit`, `attachments`, `versions`, `trash`, `teams`, `share-links`, `settings`, `guests`, `imports`, `data-lifecycle`, `access-requests` |
 | `drive-files` | `attachments` | `drive`, `outbox`, `audit`, `versions`, `trash`, `teams`, `share-links`, `settings`, `guests`, `imports`, `data-lifecycle`, `tags`, `approvals`, `rate-limit`, `usage`, `numbering`, `state-machine`, `relations`, `acknowledgements`, `notifications` |
 | `orders` | `memberships`, `permissions`, `catalog` | `relations`, `document-links`, `outbox`, `inventory`, `promotions`, `numbering`, `legal-entities`, `state-machine`, `invoices`, `quotes`, `contacts`, `templates`, `imports` |
 | `promotions` | `memberships`, `permissions`, `catalog`, `orders` | `outbox`, `quotes`, `invoices` |
 | `forms` | `memberships`, `permissions`, `jsonb-schemas` | `custom-fields`, `share-links`, `rate-limit`, `outbox`, `audit`, `contacts`, `deals`, `pipelines`, `activities`, `assignment` |
-| `signatures` | `memberships`, `permissions`, `versions` | `approvals`, `attachments`, `outbox`, `audit`, `deals`, `quotes` |
+| `signatures` | `memberships`, `permissions`, `versions` | `approvals`, `attachments`, `outbox`, `audit`, `deals`, `quotes`, `qualifications` |
 | `time-entries` | `memberships`, `permissions`, `approvals` | `outbox`, `audit`, `employees`, `document-links` |
 | `identities` | none | `contacts` |
 | `service-accounts` | `memberships`, `permissions` | `audit`, `organizations` |
@@ -509,12 +509,12 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `activities` | `memberships`, `permissions`, `subjects` | `outbox`, `notifications`, `ai-files`, `queue`, `bookings`, `contacts`, `tasks`, `imports` |
 | `deals` | `memberships`, `permissions`, `subjects`, `pipelines` | `outbox`, `notifications`, `numbering`, `activities`, `custom-fields`, `imports`, `document-links` |
 | `tasks` | `memberships`, `permissions`, `subjects`, `pipelines` | `sla`, `approvals`, `outbox`, `notifications`, `numbering`, `attachments`, `reminders`, `accounting`, `option-sets`, `templates`, `tags`, `catalog`, `relations`, `rank`, `messaging`, `housekeeping`, `document-links` |
-| `quotes` | `memberships`, `permissions`, `subjects` | `document-links`, `outbox`, `promotions`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `imports` |
-| `invoices` | `memberships`, `permissions`, `subjects`, `ledger` | `automations`, `document-links`, `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `contracts`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `time-entries`, `templates`, `tasks`, `imports` |
+| `quotes` | `memberships`, `permissions`, `subjects` | `document-links`, `outbox`, `promotions`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `state-machine`, `imports` |
+| `invoices` | `memberships`, `permissions`, `subjects`, `ledger` | `automations`, `document-links`, `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `contracts`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `time-entries`, `templates`, `tasks`, `state-machine`, `imports` |
 | `sla` | `memberships`, `permissions`, `subjects` | `outbox`, `notifications`, `tasks`, `automations` |
 | `goals` | `memberships`, `permissions` | `deals`, `tasks`, `invoices` |
-| `hiring` | `memberships`, `permissions`, `subjects`, `pipelines` | `outbox`, `automations`, `employees`, `document-links` |
-| `employees` | `memberships`, `permissions` | `document-links`, `outbox`, `relations`, `hiring`, `time-entries`, `approvals`, `teams`, `enrollments`, `shifts` |
+| `hiring` | `memberships`, `permissions`, `subjects`, `pipelines` | `outbox`, `automations`, `employees`, `state-machine`, `document-links` |
+| `employees` | `memberships`, `permissions` | `document-links`, `outbox`, `relations`, `hiring`, `time-entries`, `approvals`, `teams`, `enrollments`, `shifts`, `state-machine` |
 | `collections` | `memberships`, `permissions`, `subjects` | `outbox`, `teams`, `bulk-actions` |
 | `signing-keys` | none | `outbox`, `audit` |
 | `security-events` | none | `webhooks`, `outbox`, `audit` |
@@ -531,13 +531,13 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `enrollments` | `memberships`, `permissions` | `outbox`, `audit` |
 | `guests` | `memberships`, `permissions` | `outbox`, `audit`, `invoices`, `bookings`, `contacts`, `relations` |
 | `passes` | `memberships`, `permissions` | `outbox`, `audit`, `bookings`, `signing-keys`, `ledger` |
-| `billable-time` | `memberships`, `permissions`, `subjects`, `time-entries`, `invoices` | `document-links`, `dispatch`, `outbox`, `audit`, `tasks`, `accounting` |
+| `billable-time` | `memberships`, `permissions`, `subjects`, `time-entries`, `invoices` | `document-links`, `dispatch`, `outbox`, `audit`, `tasks`, `accounting`, `state-machine` |
 | `leases` | `memberships`, `permissions`, `subjects`, `assets`, `ledger` | `outbox`, `audit`, `accounting` |
 | `expenses` | `memberships`, `permissions`, `approvals`, `ledger` | `outbox`, `audit`, `attachments`, `employees`, `accounting` |
 | `donations` | `memberships`, `permissions`, `subjects`, `ledger`, `numbering` | `outbox`, `audit`, `accounting` |
-| `dispatch` | `memberships`, `permissions` | `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`, `document-links` |
-| `shipments` | `memberships`, `permissions` | `outbox`, `audit`, `assets`, `inventory`, `data-lifecycle`, `document-links` |
-| `contracts` | `memberships`, `permissions`, `subjects`, `versions`, `signatures`, `reminders` | `document-links`, `quotes`, `outbox`, `audit` |
+| `dispatch` | `memberships`, `permissions` | `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`, `row-scopes`, `state-machine`, `document-links` |
+| `shipments` | `memberships`, `permissions` | `outbox`, `audit`, `assets`, `inventory`, `data-lifecycle`, `state-machine`, `document-links` |
+| `contracts` | `memberships`, `permissions`, `subjects`, `versions`, `signatures`, `reminders` | `document-links`, `quotes`, `outbox`, `audit`, `state-machine` |
 | `compliance` | `memberships`, `permissions`, `versions`, `acknowledgements` | `attachments`, `notifications`, `outbox`, `audit` |
 | `incidents` | `memberships`, `permissions` | `notifications`, `outbox`, `audit`, `tasks`, `reminders` |
 | `courses` | `memberships`, `permissions`, `enrollments` | `forms`, `outbox`, `audit` |
@@ -557,21 +557,21 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `content` | `memberships`, `permissions`, `subjects` | `approvals`, `versions`, `attachments`, `outbox`, `audit` |
 | `qualifications` | `memberships`, `permissions`, `subjects` | `courses`, `employees`, `teams`, `contacts`, `assets`, `segments`, `attachments`, `notifications`, `outbox`, `audit` |
 | `risks` | `memberships`, `permissions`, `subjects`, `versions` | `compliance`, `tasks`, `relations`, `numbering`, `notifications`, `outbox`, `audit` |
-| `shifts` | `memberships`, `permissions`, `teams` | `employees`, `leave`, `qualifications`, `time-entries`, `assets`, `approvals`, `notifications`, `outbox`, `audit` |
-| `accounting` | `memberships`, `permissions`, `tax` | `outbox`, `audit`, `data-lifecycle`, `banking`, `periods`, `imports`, `accounting` |
+| `shifts` | `memberships`, `permissions`, `teams` | `employees`, `leave`, `qualifications`, `time-entries`, `assets`, `approvals`, `notifications`, `outbox`, `audit`, `state-machine` |
+| `accounting` | `memberships`, `permissions`, `tax` | `outbox`, `audit`, `data-lifecycle`, `banking`, `periods`, `state-machine`, `imports`, `accounting` |
 | `acknowledgements` | `memberships`, `permissions`, `versions` | `subjects`, `teams`, `signatures`, `notifications`, `outbox`, `audit` |
 | `consents` | `memberships`, `permissions`, `subjects` | `contacts`, `relations`, `guests`, `signatures`, `forms`, `attachments`, `outbox`, `audit` |
-| `observations` | `memberships`, `permissions`, `subjects` | `forms`, `notifications`, `outbox`, `audit` |
+| `observations` | `memberships`, `permissions`, `subjects` | `forms`, `notifications`, `outbox`, `audit`, `housekeeping`, `data-lifecycle` |
 | `medications` | `memberships`, `permissions`, `subjects` | `notifications`, `outbox`, `audit`, `cases`, `signatures`, `guests` |
 | `care-plans` | `memberships`, `permissions`, `subjects` | `versions`, `signatures`, `approvals`, `tasks`, `guests`, `notifications`, `outbox`, `audit` |
 | `cases` | `memberships`, `permissions`, `subjects`, `pipelines` | `document-links`, `tasks`, `numbering`, `forms`, `relations`, `drive`, `approvals`, `versions`, `notifications`, `outbox`, `audit` |
 | `inspections` | `memberships`, `permissions`, `subjects`, `forms` | `cases`, `compliance`, `relations`, `numbering`, `calendar`, `notifications`, `outbox`, `audit` |
 | `manufacturing` | `memberships`, `permissions`, `catalog`, `inventory`, `numbering` | `assets`, `drive`, `inspections`, `accounting`, `outbox`, `audit` |
-| `banking` | `memberships`, `permissions` | `accounting`, `contacts`, `invoices`, `expenses`, `attachments`, `outbox`, `audit` |
+| `banking` | `memberships`, `permissions` | `accounting`, `contacts`, `invoices`, `expenses`, `attachments`, `outbox`, `audit`, `state-machine` |
 | `meetings` | `memberships`, `permissions`, `subjects`, `tasks` | `reactions`, `documents`, `calendar`, `notifications`, `outbox`, `audit` |
 | `legal-entities` | `memberships`, `permissions`, `settings` | `attachments`, `invoices`, `quotes`, `orders`, `numbering`, `accounting`, `inventory`, `outbox`, `audit`, `custom-fields` |
 | `funding` | `memberships`, `permissions`, `subjects`, `contacts` | `time-entries`, `bookings`, `invoices`, `approvals`, `ledger`, `numbering`, `notifications`, `outbox`, `audit` |
-| `payroll-export` | `memberships`, `permissions` | `time-entries`, `leave`, `shifts`, `time-rules`, `employees`, `outbox`, `audit` |
+| `payroll-export` | `memberships`, `permissions` | `time-entries`, `leave`, `shifts`, `time-rules`, `employees`, `outbox`, `audit`, `state-machine` |
 | `maintenance` | `memberships`, `permissions`, `subjects`, `recurrence` | `assets`, `dispatch`, `inventory`, `outbox`, `audit`, `qualifications`, `tasks` |
 | `warranty` | `memberships`, `permissions`, `subjects`, `state-machine`, `approvals`, `attachments` | `outbox`, `audit` |
 | `dam` | `memberships`, `permissions`, `subjects` | `drive`, `outbox`, `audit`, `notifications` |
@@ -580,7 +580,7 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `lims` | `memberships`, `permissions`, `subjects` | `forms`, `cases`, `assets`, `qualifications`, `numbering`, `outbox`, `audit` |
 | `appraisals` | `memberships`, `permissions`, `subjects` | `enrollments`, `forms`, `goals`, `approvals`, `outbox`, `audit` |
 | `warehouse` | `memberships`, `permissions`, `inventory` | `document-links`, `tasks`, `relations`, `outbox`, `audit` |
-| `rfqs` | `memberships`, `permissions`, `subjects` | `document-links`, `contacts`, `inventory`, `numbering`, `outbox`, `audit` |
+| `rfqs` | `memberships`, `permissions`, `subjects` | `document-links`, `contacts`, `inventory`, `numbering`, `outbox`, `audit`, `state-machine` |
 | `tills` | `memberships`, `permissions`, `subjects` | `accounting`, `banking`, `outbox`, `audit` |
 | `clinical-decision-support` | `memberships`, `permissions`, `subjects`, `medications` | `observations`, `consents`, `care-plans`, `outbox`, `audit` |
 | `periods` | `memberships`, `permissions` | `outbox`, `audit` |
@@ -617,11 +617,11 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `public-holidays` | `memberships`, `permissions` | `outbox`, `audit` |
 | `attendance` | `memberships`, `permissions` | `outbox`, `audit`, `public-holidays` |
 | `sick-leave` | `memberships`, `permissions` | `outbox`, `audit`, `public-holidays` |
-| `time-rules` | `memberships`, `permissions`, `time-entries` | `outbox`, `audit`, `public-holidays` |
+| `time-rules` | `memberships`, `permissions`, `time-entries` | `outbox`, `audit`, `public-holidays`, `state-machine` |
 | `project-budgets` | `memberships`, `permissions`, `tasks`, `time-entries`, `billable-time` | `outbox`, `audit` |
 | `duplicates` | `memberships`, `permissions` | `subjects`, `outbox`, `audit` |
 | `connections` | `memberships`, `permissions` | `outbox`, `audit` |
-| `payments` | `memberships`, `permissions`, `subjects` | `document-links`, `outbox`, `audit`, `invoices`, `orders` |
+| `payments` | `memberships`, `permissions`, `subjects` | `document-links`, `outbox`, `audit`, `invoices`, `orders`, `state-machine` |
 | `credits` | `memberships`, `permissions`, `usage` | `outbox`, `audit`, `notifications`, `entitlements`, `ledger` |
 
 {/* module-matrix:end */}

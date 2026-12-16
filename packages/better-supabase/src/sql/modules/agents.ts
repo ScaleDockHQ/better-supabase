@@ -19,6 +19,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   fail,
   raise,
@@ -772,12 +773,13 @@ as $$
 declare
   v_row ${agents}%rowtype;
 begin
-  select * into v_row from ${agents} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${agents} x
   where (get_agent.id is not null and x.${a.id} = get_agent.id)
-    or (get_agent.id is null and x.${a.tenant} = get_agent.tenant and x.${a.slug} = get_agent.slug);
-  if not found then
-    return null;
-  end if;
+    or (get_agent.id is null and x.${a.tenant} = get_agent.tenant and x.${a.slug} = get_agent.slug);`,
+    "return null;",
+    "row security",
+  )}
   return ${view("v_row", "get_agent.tenant")} || jsonb_build_object(
     'skills', coalesce((select jsonb_agg(jsonb_build_object('id', k.${s.id}, 'provider', k.${s.provider}, 'reference', k.${s.reference}, 'name', k.${s.name}, 'files', k.${s.files}, 'content_hash', k.${s.contentHash}, 'latest_version', k.${s.latestVersion}, 'provider_refs', k.${s.providerRefs}) order by k.${ctx.has("skills", "createdAt") ? s.createdAt : s.id}) from ${skills} k where k.${s.agent} = v_row.${a.id}), '[]'),
     'installed', exists (select 1 from ${installs} n where n.${i.agent} = v_row.${a.id} and n.${i.user} = auth.uid()),
@@ -910,10 +912,7 @@ begin
   if auth.uid() is null then
     ${raise("sign in to rate agents", "42501", "AGENT_FORBIDDEN")}
   end if;
-  select * into v_row from ${agents} x where x.${a.id} = rate_agent.agent_id and ${readable("x")} for update;
-  if not found then
-    ${notFound("rate_agent.agent_id")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${agents} x where x.${a.id} = rate_agent.agent_id and ${readable("x")} for update;`, notFound("rate_agent.agent_id"), "read test in lookup")}
   ${refuseArchived("v_row")}  if rate_agent.rating is not null and rate_agent.rating not between 1 and 5 then
     ${raise("a rating is 1 to 5", "22023", "AGENT_INVALID")}
   end if;
@@ -968,14 +967,14 @@ as $$
 declare
   v_row ${skills}%rowtype;
 begin
-  update ${skills} k
+  ${requireTouched(
+    `update ${skills} k
   set ${s.providerRefs} = k.${s.providerRefs} || jsonb_build_object(record_skill_sync.provider, jsonb_build_object('reference', record_skill_sync.reference, 'content_hash', record_skill_sync.content_hash)),
       ${s.contentHash} = record_skill_sync.content_hash
   where k.${s.id} = record_skill_sync.skill_id
-  returning * into v_row;
-  if not found then
-    ${notFound("record_skill_sync.skill_id")}
-  end if;
+  returning * into v_row;`,
+    notFound("record_skill_sync.skill_id"),
+  )}
   return v_row.${s.providerRefs};
 end;
 $$;

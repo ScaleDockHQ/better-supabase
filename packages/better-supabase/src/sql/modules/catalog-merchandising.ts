@@ -6,6 +6,7 @@ import {
   uniqueViolationOn,
   withColumnDefault,
 } from "../column-defaults.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -196,11 +197,12 @@ begin
       values (upsert_price_list.tenant, upsert_price_list.name, upsert_price_list.customer_group)
       returning ${pl("id")} into v_id;
     else
-      update ${priceLists} x set ${pl("name")} = upsert_price_list.name, ${pl("customerGroup")} = upsert_price_list.customer_group
-      where x.${pl("id")} = v_id and x.${pl("tenant")} = upsert_price_list.tenant;
-      if not found then
-        ${fail("CATALOG_PRICE_LIST_NOT_FOUND", "price list not found", "P0002")}
-      end if;
+      ${requireTouched(
+        `update ${priceLists} x set ${pl("name")} = upsert_price_list.name, ${pl("customerGroup")} = upsert_price_list.customer_group
+      where x.${pl("id")} = v_id and x.${pl("tenant")} = upsert_price_list.tenant;`,
+        fail("CATALOG_PRICE_LIST_NOT_FOUND", "price list not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("CATALOG_PRICE_LIST_TAKEN", "another price list has this name", "23505")}
@@ -521,13 +523,14 @@ begin
       values (upsert_category.tenant, upsert_category.parent, upsert_category.name, v_slug, ${withColumnDefault(categories, k("description"), "upsert_category.description", "v_defaults")}, ${rank.write("v_rank")}${inserted.values})
       returning ${k("id")} into v_id;
     else
-      update ${categories} x set ${k("parent")} = upsert_category.parent, ${k("name")} = upsert_category.name, ${k("slug")} = v_slug,
+      ${requireTouched(
+        `update ${categories} x set ${k("parent")} = upsert_category.parent, ${k("name")} = upsert_category.name, ${k("slug")} = v_slug,
         ${k("description")} = upsert_category.description, ${k("updatedAt")} = now()${updateExtraColumns(categories, extras, "upsert_category.fields")}
       where x.${k("id")} = v_id and x.${k("tenant")} = upsert_category.tenant
-      returning x.${k("rank")} into v_rank;
-      if not found then
-        ${fail("CATALOG_CATEGORY_NOT_FOUND", "category not found", "P0002")}
-      end if;
+      returning x.${k("rank")} into v_rank;`,
+        fail("CATALOG_CATEGORY_NOT_FOUND", "category not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${uniqueViolationOn(categories, k("slug"), fail("CATALOG_SLUG_TAKEN", "another category has this slug", "23505"))}
@@ -727,12 +730,13 @@ begin
       values (upsert_collection.tenant, upsert_collection.title, v_slug, v_kind, upsert_collection.rule)
       returning ${k("id")} into v_id;
     else
-      update ${collections} x set ${k("title")} = upsert_collection.title, ${k("slug")} = v_slug, ${k("kind")} = v_kind,
+      ${requireTouched(
+        `update ${collections} x set ${k("title")} = upsert_collection.title, ${k("slug")} = v_slug, ${k("kind")} = v_kind,
         ${k("rule")} = upsert_collection.rule, ${k("updatedAt")} = now()
-      where x.${k("id")} = v_id and x.${k("tenant")} = upsert_collection.tenant;
-      if not found then
-        ${fail("CATALOG_COLLECTION_NOT_FOUND", "collection not found", "P0002")}
-      end if;
+      where x.${k("id")} = v_id and x.${k("tenant")} = upsert_collection.tenant;`,
+        fail("CATALOG_COLLECTION_NOT_FOUND", "collection not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("CATALOG_SLUG_TAKEN", "another collection has this slug", "23505")}

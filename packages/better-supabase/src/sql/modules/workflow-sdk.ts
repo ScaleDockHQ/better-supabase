@@ -7,6 +7,7 @@ import {
   HTTP_MAX_TIMEOUT_MS,
   httpPostCall,
 } from "../http-post-call.ts";
+import { requireTouched } from "../record-guard.ts";
 import { schemaPreamble } from "../shared.ts";
 import {
   EVE_SERVICE_FUNCTIONS,
@@ -385,13 +386,13 @@ as $$
 #variable_conflict use_column
 begin
   return query
-    insert into workflow.workflow_run_keys as k (key) values (run_key)
+    ${requireTouched(
+      `insert into workflow.workflow_run_keys as k (key) values (run_key)
     on conflict (key) do update set claimed_at = now()
       where k.run_id is null and k.claimed_at < now() - coalesce(stale_after, interval '5 minutes')
-    returning true, k.run_id::text;
-  if not found then
-    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.key = run_key;
-  end if;
+    returning true, k.run_id::text;`,
+      `return query select false, k.run_id::text from workflow.workflow_run_keys k where k.key = run_key;`,
+    )}
 end;
 $$;
 

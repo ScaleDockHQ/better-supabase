@@ -5,6 +5,7 @@ import type { QuoteNames } from "./quotes-functions.ts";
 import { sqlString } from "../../core/template.ts";
 import { asColumnType } from "../column-type.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant } from "../shared.ts";
 
 /** An import target names its functions as `schema.function`, without quotes. */
@@ -169,10 +170,7 @@ declare
   v_same boolean;
 begin
   if import_quote.subject_id is not null then
-    select * into v_row from ${t("quotes")} y where y.${q("id")} = import_quote.subject_id::uuid and y.${q("tenant")} = v_tenant;
-    if not found then
-      ${fail("IMPORT_ITEM_INVALID", "the quote no longer exists", "22023")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${t("quotes")} y where y.${q("id")} = import_quote.subject_id::uuid and y.${q("tenant")} = v_tenant;`, fail("IMPORT_ITEM_INVALID", "the quote no longer exists", "22023"), "service caller", 4)}
     if coalesce(v_data ->> 'update', 'keep') is distinct from 'apply' then
       return jsonb_build_object('subjectId', v_row.${q("id")}::text, 'updatedAt', v_row.${q("updatedAt")}, 'warnings', jsonb_build_array(jsonb_build_object('code', 'IMPORT_DOCUMENT_CHANGED', 'message', 'the source quote changed after it was imported; an imported quote is kept as imported, so import the correction as a new quote')));
     end if;

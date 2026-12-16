@@ -9,6 +9,7 @@ import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { contributedMachines, statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
@@ -20,6 +21,7 @@ import {
   SUBSCRIPTION_RESERVED,
   subscriptionsFunctions,
 } from "./subscriptions-functions.ts";
+import { SUBSCRIPTION_MACHINES } from "./subscriptions-machines.ts";
 
 const SUBSCRIPTION = [
   "organizationId",
@@ -376,7 +378,7 @@ create table if not exists ${subs} (
   -- Which invoice party column the customer goes in.
   ${s("partyRole")} text not null default 'company' check (${s("partyRole")} in ('company', 'contact')),
   ${s("title")} text not null check (length(${s("title")}) between 1 and 200),
-  ${s("status")} text not null default 'draft' check (${s("status")} in ('draft', 'active', 'paused', 'closed')),
+  ${s("status")} text not null default 'draft' check (${statesCheck(ctx, SUBSCRIPTION_MACHINES, "subscriptions")}),
   ${s("currency")} char(3) not null check (${s("currency")} ~ '^[A-Z]{3}$'),
   ${s("pricelist")} text not null default '' check (length(${s("pricelist")}) <= 100),
   ${s("billingMode")} text not null check (${s("billingMode")} in ('prepaid', 'postpaid')),
@@ -540,28 +542,7 @@ function partyMerges(ctx: BlockSqlContext): string {
 }
 
 const CONTRIBUTES: BlockContributes = {
-  "state-machine": (own) => {
-    const { schema, name } = own.tableName("subscriptions");
-
-    return [
-      {
-        name: own.naming.rename("subscription"),
-        entry: {
-          table: `${schema}.${name}`,
-          column: own.colName("subscriptions", "status"),
-          id: own.colName("subscriptions", "id"),
-          idType: "uuid",
-          tenant: own.colName("subscriptions", "tenant"),
-          initial: "draft",
-          transitions: {
-            draft: ["active", "closed"],
-            active: ["paused", "closed"],
-            paused: ["active", "closed"],
-          },
-        },
-      },
-    ];
-  },
+  "state-machine": (own) => contributedMachines(own, SUBSCRIPTION_MACHINES),
 };
 
 function build(ctx: BlockSqlContext): string {
@@ -708,5 +689,6 @@ export const SUBSCRIPTIONS: BlockSqlDefinition = {
   names: NAMES,
   contributes: CONTRIBUTES,
   contract,
+  machines: SUBSCRIPTION_MACHINES,
   build,
 };

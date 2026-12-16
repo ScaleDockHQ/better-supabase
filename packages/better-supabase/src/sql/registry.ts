@@ -8,6 +8,11 @@ import type {
 import { BLOCK_SCOPES } from "../config/blocks.ts";
 import { PRESET_CATALOG } from "../preset/catalog.generated.ts";
 import { applyActorWriteGuards } from "./actor-guard.ts";
+import {
+  checkMachine,
+  declaredMachines,
+  bodyWithMachines,
+} from "./machines.ts";
 import { migrationOptionUses } from "./migration-options.ts";
 import { bindModuleRegistry, moduleContext } from "./module-context.ts";
 import { ACCESS_REQUESTS } from "./modules/access-requests.ts";
@@ -221,7 +226,40 @@ import { WORKFLOW_SDK_WORLD } from "./modules/workflow-sdk.ts";
 import { WORKFLOWS } from "./modules/workflows.ts";
 import { applyTenantScope } from "./tenant-scope.ts";
 
-function built(definition: BlockSqlDefinition): BlockSql {
+/**
+ * `definition` with what its machines add: the state-machine block it keeps
+ * their history in when installed, and the machines it contributes to it.
+ */
+function withMachines(definition: BlockSqlDefinition): BlockSqlDefinition {
+  const { machines } = definition;
+
+  if (machines === undefined) {
+    return definition;
+  }
+
+  for (const machine of machines) {
+    checkMachine(definition.name, machine);
+  }
+
+  const contributed = definition.contributes?.["state-machine"];
+
+  return {
+    ...definition,
+    integrates: [
+      ...new Set([...(definition.integrates ?? []), "state-machine"]),
+    ],
+    contributes: {
+      ...definition.contributes,
+      "state-machine": (own, target) => [
+        ...(contributed?.(own, target) ?? []),
+        ...declaredMachines(own, machines),
+      ],
+    },
+  };
+}
+
+function built(source: BlockSqlDefinition): BlockSql {
+  const definition = withMachines(source);
   let cached: string | undefined;
 
   return {
@@ -231,7 +269,7 @@ function built(definition: BlockSqlDefinition): BlockSql {
         const ctx = moduleContext(definition.name, {});
 
         cached = applyActorWriteGuards(
-          applyTenantScope(definition.build(ctx, {}), ctx),
+          applyTenantScope(bodyWithMachines(definition, ctx, {}), ctx),
           {},
         );
       }
@@ -250,7 +288,7 @@ export function moduleSource(
 
   return module === undefined
     ? undefined
-    : module.build(moduleContext(name, layout, installed), layout);
+    : bodyWithMachines(module, moduleContext(name, layout, installed), layout);
 }
 
 // Outside tenant scope a module checks the caller itself, so the tenant

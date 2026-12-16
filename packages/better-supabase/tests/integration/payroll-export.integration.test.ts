@@ -114,6 +114,7 @@ describe.skipIf(!live)("payroll-export module in Postgres", () => {
 
     expect(events.map((row) => row.type)).toEqual([
       "payroll_run.created",
+      "payroll_run.status_changed",
       "payroll_run.exported",
     ]);
   });

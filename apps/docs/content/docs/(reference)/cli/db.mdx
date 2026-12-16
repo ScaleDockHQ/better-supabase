@@ -646,10 +646,7 @@ helpers every file needs there, such as `create extension pgtap` and shared
 test functions: a helper each file creates for itself makes parallel files
 wait on each other, and gains nothing from shards.
 
-The command prints a line every minute while a file runs, and warns about
-files that ran longer than five minutes: before Supabase CLI 3.6.0, `supabase
-test db` fails a file that prints nothing for about six minutes
-(supabase/cli#8001), so update the CLI or split those files. A failed file
+The command prints a line every minute while a file runs. A failed file
 gives exit code 1 and `check_failed`. Run times per file are saved in `node_modules/.cache/better-supabase/pgtap-timings.json`.
 
 | Flag                                | Effect                                                                                      |

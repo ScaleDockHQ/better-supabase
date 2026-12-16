@@ -11,6 +11,7 @@ import {
 } from "../codes.ts";
 import { ensureExclusion } from "../exclusion.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   addCheck,
   extraFieldsArg,
@@ -668,13 +669,14 @@ ${
     values (v_id, v_tenant, upsert_calendar_event.calendar_id, v_uid, v_master, (v_item ->> 'originalStart')::timestamptz, ${fields.map(([, value]) => value).join(", ")}${ctx.has("events", "createdBy") ? ", v_actor" : ""}${features.access && ctx.has("events", "owner") ? ", v_actor" : ""}${eventInserted.values});
     v_created := true;
   else
-    update ${events} set
+    ${requireTouched(
+      `update ${events} set
     ${updateSet(ctx)}${updateExtraColumns(events, eventExtras(ctx), "v_item", "")}
     where ${e("id")} = v_id and ${e("calendar")} = upsert_calendar_event.calendar_id
-    returning ${e("uid")} into v_uid;
-    if not found then
-      ${fail("CALENDAR_EVENT_NOT_FOUND", "event not found", "P0002")}
-    end if;
+    returning ${e("uid")} into v_uid;`,
+      fail("CALENDAR_EVENT_NOT_FOUND", "event not found", "P0002"),
+      4,
+    )}
   end if;${tableWrites}${alarmWrites(ctx)}${defaultAlarmWrites(ctx)}
   if exists (select 1 from ${events} where ${e("id")} = v_id and ${e("endsAt")} < ${e("startsAt")}) then
     ${fail("CALENDAR_EVENT_INVALID", "endsAt must not be before startsAt", "22023")}

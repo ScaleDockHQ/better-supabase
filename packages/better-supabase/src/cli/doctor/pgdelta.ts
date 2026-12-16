@@ -226,10 +226,10 @@ export const PGDELTA_RULES: readonly Rule[] = [
   },
   {
     // Workaround for supabase/pg-toolbelt#689 (see also #595): pg-topo sorts a
-    // bulk grant after the per-object revokes. PR #702 fixes the sort, but
-    // pg-delta's shadow loader still applies plain file order first
-    // (supabase/pg-toolbelt#704). Retire BS317 only once a release with #702
-    // is pinned and #704 is fixed.
+    // bulk grant after the per-object revokes. Supabase closed the fixes that
+    // reorder the statements as not planned (PR #702, supabase/pg-toolbelt#704)
+    // and means to report a sync that widens access instead. Retire BS317 once
+    // a pinned release reports this case, also for a new object.
     code: "BS317",
     severity: "warning",
     title: "Bulk grant in a pg-delta schema file",

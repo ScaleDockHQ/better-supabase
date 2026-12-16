@@ -11,6 +11,11 @@ import { sqlIdent } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   raise,
   revokeTable,
   schemaPreamble,
@@ -481,10 +486,7 @@ begin
       ${ctx.cast("servers", "authType", "coalesce(upsert_connector_server.fields ->> 'auth_type', 'oauth')")}, upsert_connector_server.fields -> 'credential_ref'${server("createdBy") ? ", auth.uid()" : ""})
     returning * into v_row;
   else
-    select * into v_row from ${servers} x where x.${v.id} = upsert_connector_server.id and x.${v.tenant} = upsert_connector_server.tenant for update;
-    if not found then
-      ${notFound("upsert_connector_server.id")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${servers} x where x.${v.id} = upsert_connector_server.id and x.${v.tenant} = upsert_connector_server.tenant for update;`, notFound("upsert_connector_server.id"), "organization argument", 4)}
   end if;
   update ${servers} x set
     ${serverUpdate.join(",\n    ")}
@@ -575,13 +577,13 @@ declare
   v_old ${grants}%rowtype;
   v_row ${grants}%rowtype;
 begin
-  select * into v_server from ${servers} x where x.${v.id} = record_connector_grant.server_id;
-  if not found then
-    ${notFound("record_connector_grant.server_id")}
-  end if;
-  if not coalesce(better_supabase.member_can(record_connector_grant.owner, v_server.${v.tenant}, ${use}), false) then
+  ${loadRecord(
+    `select * into v_server from ${servers} x where x.${v.id} = record_connector_grant.server_id;`,
+    notFound("record_connector_grant.server_id"),
+    `if not coalesce(better_supabase.member_can(record_connector_grant.owner, v_server.${v.tenant}, ${use}), false) then
     ${raise("the user may not use connectors here", "42501", "CONNECTOR_FORBIDDEN")}
-  end if;
+  end if;`,
+  )}
   update ${grants} y set ${g.revokedAt} = now()
   where y.${g.server} = v_server.${v.id} and y.${g.user} = record_connector_grant.owner and y.${g.revokedAt} is null
   returning * into v_old;
@@ -605,13 +607,13 @@ as $$
 declare
   v_row ${grants}%rowtype;
 begin
-  update ${grants} y set ${g.revokedAt} = now()
+  ${requireTouched(
+    `update ${grants} y set ${g.revokedAt} = now()
   where y.${g.id} = revoke_connector_grant.id and y.${g.revokedAt} is null
     and (${SERVICE_CALLER} or y.${g.user} = auth.uid())
-  returning * into v_row;
-  if not found then
-    return null;
-  end if;
+  returning * into v_row;`,
+    "return null;",
+  )}
   delete from ${sessions} z where z.${n.server} = v_row.${g.server} and z.${n.user} = v_row.${g.user};
   ${grantEvent("connector_grant.revoked", "v_row")}
   return ${grantJson("v_row")};
@@ -732,12 +734,12 @@ begin
   if not found or not ${isAdmin(`v_server.${v.tenant}`)} then
     ${notFound("decide_connector_fingerprint.server_id")}
   end if;
-  update ${fingerprints} p set
+  ${requireTouched(
+    `update ${fingerprints} p set
     ${printDecision}
-  where p.${f.server} = v_server.${v.id} and p.${f.fingerprint} = decide_connector_fingerprint.fingerprint;
-  if not found then
-    return false;
-  end if;
+  where p.${f.server} = v_server.${v.id} and p.${f.fingerprint} = decide_connector_fingerprint.fingerprint;`,
+    `return false;`,
+  )}
   ${serverEvent(
     "connector.fingerprint_decided",
     "v_server",

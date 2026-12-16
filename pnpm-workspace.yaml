@@ -62,14 +62,14 @@ catalog:
   "@solidjs/start": 2.2.4
   "@streamdown/code": 2.0.1
   "@supabase-labs/middleware-openfeature": 0.2.0
-  "@supabase/config": 1.14.1
+  "@supabase/config": 2.0.0
   "@supabase/lite": 0.11.0
-  "@supabase/mcp-server-supabase": 0.21.0
+  "@supabase/mcp-server-supabase": 0.22.0
   "@supabase/middleware": 1.0.0
-  "@supabase/postgrest-typegen": 0.9.0
+  "@supabase/postgrest-typegen": 0.11.0
   "@supabase/server": 1.10.0
   "@supabase/ssr": 0.12.7
-  "@supabase/supabase-js": 2.120.0
+  "@supabase/supabase-js": 2.120.1
   "@sveltejs/kit": 3.5.0
   "@t3-oss/env-core": 0.13.11
   "@t3-oss/env-nextjs": 0.13.11
@@ -232,8 +232,8 @@ catalog:
   # debug's optional peer. Pinned to the copy the examples resolve, so
   # better-supabase and the Next.js examples share one next instance.
   supports-color: 11.0.0
-  # CI runs this copy (`pnpm exec supabase`). 3.3.0 is the Supabase CLI floor
-  # (docs/decisions/1177 and the ADR that raised the floor to 3.3.0).
+  # CI runs this copy (`pnpm exec supabase`). It is also the Supabase CLI floor
+  # (docs/decisions/1291).
   supabase: 3.6.0
   svelte: 5.60.2
   tailwind-merge: 3.7.3
@@ -280,9 +280,9 @@ catalogs:
     # Exact pins: the output of `gen`, `doctor` and `db diff` depends on each
     # version, so a bump is a better-supabase release (docs/decisions/1171).
     # The two pg packages are pre-releases.
-    "@supabase/pg-delta": 1.0.0-alpha.62
+    "@supabase/pg-delta": 1.0.0-alpha.66
     "@supabase/pg-parser": 0.1.7
-    "@supabase/pg-topo": 1.0.0-alpha.9
+    "@supabase/pg-topo": 1.0.0-alpha.10
     # The floor of the @supabase/supabase-js peer, which pins postgrest-js exactly.
     "@supabase/postgrest-js": "^2.120.0"
     "@supabase/server": "^1.10.0"
@@ -318,16 +318,21 @@ catalogs:
     "@opentelemetry/api": ">=1.9.1 <2"
     # A pre-release line (AGENTS.md "Pre-release pins"); <3 admits 2.0 stable.
     "@orpc/server": ">=2.0.0-beta.54 <3"
-    "@supabase/config": "^1.14.1"
+    # Two majors: 2.0.0 adds config keys to 1.14 and breaks no call, so a
+    # project on either reads its config the same way.
+    "@supabase/config": ">=1.14.1 <3"
     "@supabase/lite": ">=0.11.0 <0.12"
-    # A floor with no upper bound: the MCP server runs as its own process.
-    "@supabase/mcp-server-supabase": ">=0.21.0"
+    # A floor with no upper bound: the MCP server runs as its own process. 0.22.0
+    # is the first release that asks for confirmation on quoted identifiers.
+    "@supabase/mcp-server-supabase": ">=0.22.0"
     # A floor with no upper bound, so a newer release an app installs doesn't
     # fail strict peer checks. The default catalog stays exact (AGENTS.md
     # invariant 11), and `gen` prints a notice for any release but
-    # TYPEGEN_VERSION (ADR 0016).
-    "@supabase/postgrest-typegen": ">=0.9.0"
-    # The newest release, which reads what postgrest-typegen 0.9 writes into
+    # TYPEGEN_VERSION (ADR 0016). 0.11.0 is the first release that reports a
+    # column's domain, its `@hasDefault` and a domain's base type, which `gen`
+    # reads.
+    "@supabase/postgrest-typegen": ">=0.11.0"
+    # The newest release, which reads what postgrest-typegen 0.11 writes into
     # database.types.ts.
     "@supabase/supabase-js": "^2.120.0"
     "@tanstack/query-core": "^5.108.4"
@@ -350,7 +355,7 @@ catalogs:
     next: ">=16.4.6 <17"
     nuqs: ">=2.10.3 <3"
     nuxt: ">=4.7.0 <5"
-    # The floor @supabase/postgrest-typegen 0.9.0 peers on; it accepts a range
+    # The floor @supabase/postgrest-typegen 0.11.0 peers on; it accepts a range
     # since supabase/sdk#386, so no override pins oxfmt for it any more.
     oxfmt: ">=0.66.0 <1"
     pg: ">=8.23.1 <9"
@@ -408,6 +413,17 @@ blockExoticSubdeps: true
 engineStrict: true
 minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
+# Supabase releases of 2026-12-16, taken before their release age on the
+# maintainer's approval of that day (ADR 1291). Drop all three on 2026-12-17,
+# each after the time next to it.
+minimumReleaseAgeExclude:
+  # The typegen pin: a column's domain, `@hasDefault` and base types. 11:31 UTC.
+  - "@supabase/postgrest-typegen@0.11.0"
+  # The MCP server pin: the fix for supabase/mcp#637. 10:45 UTC.
+  - "@supabase/mcp-server-supabase@0.22.0"
+  # mcp-server-supabase 0.22.0 depends on ^0.12.0, and this is the only release
+  # in that range. 10:42 UTC.
+  - "@supabase/mcp-utils@0.12.0"
 trustPolicy: no-downgrade
 # Releases older than 30 days are trusted as they are; several of the
 # transitive packages predate npm provenance.
@@ -527,6 +543,11 @@ peerDependencyRules:
     # better-supabase never loads; its own solid entry targets Solid 1.
     # Remove it once eve ships vercel/eve#6462.
     "eve>solid-js": "1.9.19"
+    # unstorage 1 comes in through the Nuxt and Astro dev dependencies and peers
+    # optionally on 2 or 3 for its Vercel runtime cache driver, which nothing
+    # here loads. Without this, every install that changes the lockfile fails.
+    # Remove it once unstorage accepts 4.
+    "unstorage>@vercel/functions": "4.0.0"
     # @supabase/lite depends on jsonv-ts, which peers on TypeScript 5 for its
     # type helpers; the runtime validators liteStack() and gen load use none.
     "jsonv-ts>typescript": "7.0.2"
@@ -570,9 +591,6 @@ allowBuilds:
   # cbor-x (through @workflow/world-postgres) falls back to its JavaScript
   # decoder without the native extension.
   cbor-extract: false
-  # pg-topo (through pg-delta) parses SQL with it; the script only builds the
-  # native fallback.
-  "@launchql/protobufjs": false
   # Installs the git hooks from lefthook.yml.
   lefthook: true
   # next/image in docs and marketing needs the sharp native binary.

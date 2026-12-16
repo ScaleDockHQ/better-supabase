@@ -11,7 +11,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { TIME_LIMIT_GRACE } from "../../core/contracts/form-definition.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsJson,
   fail,
@@ -661,10 +661,7 @@ declare
   v_row ${submissions}%rowtype;
   v_link jsonb;
 begin
-  select * into v_form from ${forms} x where x.${f("id")} = form_submission_save.form_id;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_form from ${forms} x where x.${f("id")} = form_submission_save.form_id;`, notFound, "internal function")}
   if v_form.${f("status")} <> 'open' then
     ${fail("FORM_CLOSED", "this form isn't taking submissions", "55000")}
   end if;
@@ -874,13 +871,13 @@ as $$
 declare
   v_row ${submissions}%rowtype;
 begin
-  select * into v_row from ${submissions} x where x.${s("id")} = get_form_submission.submission_id;
-  if not found then
+  ${loadRecord(
+    `select * into v_row from ${submissions} x where x.${s("id")} = get_form_submission.submission_id;`,
+    submissionNotFound,
+    `if not (${SERVICE_CALLER} or coalesce(v_row.${s("respondent")} = auth.uid(), false) or ${ctx.can("tenant", `v_row.${s("tenant")}`, review)}) then
     ${submissionNotFound}
-  end if;
-  if not (${SERVICE_CALLER} or coalesce(v_row.${s("respondent")} = auth.uid(), false) or ${ctx.can("tenant", `v_row.${s("tenant")}`, review)}) then
-    ${submissionNotFound}
-  end if;
+  end if;`,
+  )}
   return ${submissionJson("v_row")};
 end;
 $$;
@@ -903,10 +900,7 @@ declare
   v_all boolean;
   v_rows jsonb;
 begin
-  select x.${f("tenant")} into v_tenant from ${forms} x where x.${f("id")} = list_form_submissions.form_id;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select x.${f("tenant")} into v_tenant from ${forms} x where x.${f("id")} = list_form_submissions.form_id;`, notFound, "guard in function")}
   v_all := ${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", review)};
   select coalesce(jsonb_agg(${submissionJson("r")} order by r.${s("createdAt")} desc, r.${s("id")} desc), '[]'::jsonb) into v_rows
   from (

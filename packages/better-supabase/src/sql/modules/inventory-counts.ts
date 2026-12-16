@@ -3,12 +3,15 @@ import type { ImportTargetContribution } from "../contributions.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { statesCheck } from "../machines.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   BATCH_DECLARE,
   batchRest,
   castOrNull,
 } from "./imports-batch-targets.ts";
+import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import {
   columns,
   guard,
@@ -17,9 +20,6 @@ import {
   recordAccess,
 } from "./inventory-stock.ts";
 import { QUANTITY } from "./inventory-tracking.ts";
-
-/** The states of a stock count document. */
-const COUNT_STATUSES = ["open", "posted", "cancelled"] as const;
 
 const NO_ID = "'00000000-0000-4000-8000-000000000000'::uuid";
 
@@ -98,7 +98,7 @@ create table if not exists ${t("counts")} (
   ${c("id")} uuid primary key default gen_random_uuid(),
   ${c("tenant")} ${ctx.idType} not null,
   ${c("location")} uuid not null references ${loc.table} (${loc.col("id")}) on delete cascade,
-  ${c("status")} text not null default 'open' check (${c("status")} in (${COUNT_STATUSES.map((value) => `'${value}'`).join(", ")})),
+  ${c("status")} text not null default 'open' check (${statesCheck(ctx, INVENTORY_MACHINES, "counts")}),
   ${c("note")} text,
   ${c("openedBy")} uuid default auth.uid(),
   ${c("postedBy")} uuid,
@@ -280,12 +280,17 @@ declare
   v_counted numeric;
   v_row record;
 begin
-  select x.${c("tenant")} as tenant, x.${c("location")} as location, x.${c("status")} as status into v_count
-  from ${counts} x where x.${c("id")} = record_count_line.count for update;
-  if not found then
-    ${fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002")}
-  end if;
-  ${recordAccess(names, names.manage, "v_count.tenant", fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"))}
+  ${loadRecord(
+    `select x.${c("tenant")} as tenant, x.${c("location")} as location, x.${c("status")} as status into v_count
+  from ${counts} x where x.${c("id")} = record_count_line.count for update;`,
+    fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    recordAccess(
+      names,
+      names.manage,
+      "v_count.tenant",
+      fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    ),
+  )}
   if v_count.status <> 'open' then
     ${fail("INVENTORY_COUNT_CLOSED", "a posted or cancelled count takes no more lines", "22023")}
   end if;
@@ -346,12 +351,17 @@ declare
   v_moves integer := 0;
   v_total numeric := 0;
 begin
-  select x.${c("tenant")} as tenant, x.${c("location")} as location, x.${c("status")} as status, x.${c("note")} as note into v_count
-  from ${counts} x where x.${c("id")} = post_stock_count.count for update;
-  if not found then
-    ${fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002")}
-  end if;
-  ${recordAccess(names, names.manage, "v_count.tenant", fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"))}
+  ${loadRecord(
+    `select x.${c("tenant")} as tenant, x.${c("location")} as location, x.${c("status")} as status, x.${c("note")} as note into v_count
+  from ${counts} x where x.${c("id")} = post_stock_count.count for update;`,
+    fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    recordAccess(
+      names,
+      names.manage,
+      "v_count.tenant",
+      fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    ),
+  )}
   if v_count.status = 'posted' then
     return jsonb_build_object('posted', false, 'movements', (select count(*) from ${lines} y where y.${n("count")} = post_stock_count.count and y.${n("movement")} is not null), 'variance', null);
   end if;

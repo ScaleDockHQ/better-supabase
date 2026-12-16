@@ -1,7 +1,12 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { variantTracked } from "./catalog-tracking.ts";
 import { moveStock } from "./inventory-stock.ts";
@@ -60,10 +65,11 @@ export function afterSaleFunctions(
   );
 
   const load = (id: string): string =>
-    `select ${orderFields(ctx, "x")} into v_order from ${orders} x where x.${o("id")} = ${id} for update;
-  if not found then
-    ${orderMissing}
-  end if;`;
+    loadRecordUnguarded(
+      `select ${orderFields(ctx, "x")} into v_order from ${orders} x where x.${o("id")} = ${id} for update;`,
+      orderMissing,
+      "guard in function",
+    );
 
   const subject = "'orders/' || v_order.id::text";
 
@@ -131,19 +137,21 @@ export function afterSaleFunctions(
   );
 
   const getFulfillment = (id: string): string =>
-    `select x.${f("id")} as id, x.${f("order")} as order_id, ${ctx.label("fulfillments", "status", `x.${f("status")}`)} as status into v_fulfillment
-  from ${fulfillments} x where x.${f("id")} = ${id} for update;
-  if not found then
-    ${fulfillmentMissing}
-  end if;
+    `${loadRecordUnguarded(
+      `select x.${f("id")} as id, x.${f("order")} as order_id, ${ctx.label("fulfillments", "status", `x.${f("status")}`)} as status into v_fulfillment
+  from ${fulfillments} x where x.${f("id")} = ${id} for update;`,
+      fulfillmentMissing,
+      "guard in function",
+    )}
   ${load("v_fulfillment.order_id")}`;
 
   const getReturn = (id: string): string =>
-    `select x.${r("id")} as id, x.${r("order")} as order_id, ${ctx.label("returns", "status", `x.${r("status")}`)} as status into v_return
-  from ${returns} x where x.${r("id")} = ${id} for update;
-  if not found then
-    ${returnMissing}
-  end if;
+    `${loadRecordUnguarded(
+      `select x.${r("id")} as id, x.${r("order")} as order_id, ${ctx.label("returns", "status", `x.${r("status")}`)} as status into v_return
+  from ${returns} x where x.${r("id")} = ${id} for update;`,
+      returnMissing,
+      "guard in function",
+    )}
   ${load("v_return.order_id")}`;
 
   return `
@@ -196,11 +204,16 @@ begin
       ${fail("ORDERS_DETAIL_UNSUPPORTED", "this fulfillment line table has no detail column", "22023")}
     end if;`
     }
-    update ${lines} x set ${ol("fulfilled")} = x.${ol("fulfilled")} + v_item.quantity
-    where x.${ol("id")} = v_item.line and x.${ol("order")} = v_order.id and x.${ol("fulfilled")} + v_item.quantity <= x.${ol("quantity")};
-    if not found then
-      ${fail("ORDERS_FULFILLMENT_INVALID", "a line isn't on this order or has less left to fulfill", "22023")}
-    end if;
+    ${requireTouched(
+      `update ${lines} x set ${ol("fulfilled")} = x.${ol("fulfilled")} + v_item.quantity
+    where x.${ol("id")} = v_item.line and x.${ol("order")} = v_order.id and x.${ol("fulfilled")} + v_item.quantity <= x.${ol("quantity")};`,
+      fail(
+        "ORDERS_FULFILLMENT_INVALID",
+        "a line isn't on this order or has less left to fulfill",
+        "22023",
+      ),
+      4,
+    )}
     insert into ${fulfillmentLines} as x (${fl("tenant")}, ${fl("fulfillment")}, ${fl("line")}, ${fl("quantity")}${lineDetail ? `, ${fl("detail")}` : ""})
     values (v_order.tenant, v_id, v_item.line, v_item.quantity${lineDetail ? ", v_item.detail" : ""})
     on conflict (${fl("fulfillment")}, ${fl("line")}) do update set ${fl("quantity")} = x.${fl("quantity")} + excluded.${fl("quantity")}${
@@ -486,16 +499,21 @@ begin
   if v_amount <= 0 or v_amount > v_left then
     ${fail("ORDERS_REFUND_INVALID", "the amount is above zero and at most what was paid and not refunded yet", "22023")}
   end if;
-  select y.${p("id")} as id, y.${p("provider")} as provider, y.${p("reference")} as reference into v_payment
+  ${loadRecordUnguarded(
+    `select y.${p("id")} as id, y.${p("provider")} as provider, y.${p("reference")} as reference into v_payment
   from ${payments} y
   where y.${p("order")} = v_order.id and ${ctx.is("payments", "status", `y.${p("status")}`, ["succeeded"])}
     and y.${p("captured")} - y.${p("refunded")} - coalesce((select sum(z.${rf("amount")}) from ${refunds} z
       where z.${rf("payment")} = y.${p("id")} and ${ctx.is("refunds", "status", `z.${rf("status")}`, ["pending"])}), 0) >= v_amount
   order by y.${p("createdAt")} desc
-  limit 1;
-  if not found then
-    ${fail("ORDERS_REFUND_INVALID", "no single captured payment covers this amount; refund in parts", "22023")}
-  end if;
+  limit 1;`,
+    fail(
+      "ORDERS_REFUND_INVALID",
+      "no single captured payment covers this amount; refund in parts",
+      "22023",
+    ),
+    "parent record",
+  )}
   insert into ${refunds} (${rf("tenant")}, ${rf("order")}, ${rf("payment")}, ${rf("return")}, ${rf("amount")}, ${rf("currency")}${refundReason ? `, ${rf("reason")}` : ""})
   values (v_order.tenant, v_order.id, v_payment.id, create_refund.return_id, v_amount, v_order.currency${refundReason ? ", create_refund.reason" : ""})
   returning ${rf("id")} into v_id;
@@ -526,15 +544,16 @@ begin
   if complete_refund.status is null or complete_refund.status not in ('pending', 'succeeded', 'failed') then
     ${fail("ORDERS_REFUND_STATUS_INVALID", "status is pending, succeeded or failed", "22023")}
   end if;
-  select x.${rf("id")} as id, x.${rf("order")} as order_id, x.${rf("payment")} as payment, x.${rf("amount")} as amount,
+  ${loadRecordUnguarded(
+    `select x.${rf("id")} as id, x.${rf("order")} as order_id, x.${rf("payment")} as payment, x.${rf("amount")} as amount,
     ${ctx.label("refunds", "status", `x.${rf("status")}`)} as status
   into v_refund from ${refunds} x
   where (complete_refund.refund is not null and x.${rf("id")} = complete_refund.refund)
     or (complete_refund.refund is null and x.${rf("providerReference")} = complete_refund.provider_reference)
-  for update;
-  if not found then
-    ${fail("ORDERS_REFUND_NOT_FOUND", "refund not found", "P0002")}
-  end if;
+  for update;`,
+    fail("ORDERS_REFUND_NOT_FOUND", "refund not found", "P0002"),
+    "service caller",
+  )}
   ${load("v_refund.order_id")}
   if v_refund.status = 'pending' and complete_refund.status = 'pending' then
     update ${refunds} x set ${rf("providerReference")} = coalesce(complete_refund.provider_reference, x.${rf("providerReference")})

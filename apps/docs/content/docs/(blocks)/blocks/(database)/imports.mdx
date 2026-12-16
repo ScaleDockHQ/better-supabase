@@ -610,6 +610,53 @@ The batch size adapts. A batch that takes longer than `targetBatchMs` (default 3
 
 `runs.start({ mapperVersion })` stores the version of the mapping code that produced a run's items (`ImportRun.mapperVersion`). After a mapper fix, `reapply_import_records(tenant, source, mapper_version, entity?)` clears the content hash of the source's records that a run of another version last wrote, and returns how many; the next run counts them as changed and rewrites them through their target (a row a user edited since stays as it is). `export_import_hashes(tenant, source, entity?)` lists the record map as `{ entity, scope, key, role, hash, subjectType, subjectId }` objects in key order, so you can compare what a source sends with what was imported without reading the rows. Both are service-role functions.
 
+## Reverting a run
+
+`imports.options.revert: true` records what each run writes, so a finished run can be undone:
+
+```ts title="better-supabase.config.ts"
+blocks: [{ block: "imports", options: { revert: { keepFor: "90 days" } } }],
+```
+
+```ts
+const revert = await imports.runs.revert({ id: run.id }).orThrow();
+
+if (revert.conflicted > 0) {
+  const page = await imports.runs.conflicts({ runId: run.id }).orThrow();
+}
+```
+
+`runs.revert` needs `imports.manage` and goes back through the run's writes, newest first:
+
+- A row the run created is archived when its record type has `deletedAt`, and deleted otherwise, with the rows that cascade from it. Its key leaves the record map, so the next run creates it again.
+- A row the run updated gets the old values of the columns the run changed.
+- A row that changed since the import stays as it is. It counts as `conflicted`, and `runs.conflicts` lists it with one of these codes.
+
+| Code                        | Meaning                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `IMPORT_REVERT_CHANGED`     | The row, or a row that belongs to it, changed after the run wrote it.                 |
+| `IMPORT_REVERT_LINKED`      | Another row refers to a row the run created.                                          |
+| `IMPORT_REVERT_UNSUPPORTED` | The run updated rows that belong to the row as well, or its target names no table.    |
+| `IMPORT_REVERT_REFUSED`     | The database refused the change, for example for a posted invoice. `message` has why. |
+
+A conflict does not stop the rest. The client calls `revert_import_run(id, batch_size)` until nothing is left, and a call after a timeout goes on where the last one stopped. A run that is reverted already answers the same counts and changes nothing. While another run of the source is open, a revert fails with `IMPORT_RUN_ACTIVE`. A dry run, a run from before you turned the option on and a run older than `keepFor` (default 30 days) fail with `IMPORT_REVERT_UNAVAILABLE`. `run.revert` shows the state, and the end of a revert records `import.reverted` in the audit log and the outbox.
+
+The option has a cost. Every write reads its row again before and after, and `import_changes` keeps the old values of changed columns until `keepFor` has passed. Those can be personal data, so keep the period short. Nobody but the service role can read the table.
+
+A subject type that is a record type (`records` in your config, or one a block registers) needs nothing more. For another one, name its table on the target:
+
+```ts
+targets: {
+  tank_level: {
+    subjectType: "tank_level",
+    write: "public.import_tank_level",
+    table: "public.tank_levels",
+  },
+},
+```
+
+A revert undoes rows, not effects: an email, a webhook or a stock movement that followed from the import stays.
+
 ## Large imports in chunks
 
 A source with millions of rows writes in chunks, so a worker pool shares the work and a retry never writes a chunk twice. Cut each entity's items into chunks, store them, queue one job per chunk and let workers process them:

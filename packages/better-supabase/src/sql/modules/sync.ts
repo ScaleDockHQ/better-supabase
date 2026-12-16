@@ -10,7 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecordUnguarded, recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -356,10 +356,11 @@ function build(ctx: BlockSqlContext): string {
 
   // A connection of a tenant, locked, or the call fails like a missing one.
   const loadConnection = (name: string, lock = "for update"): string =>
-    `select * into v_conn from ${connections} where ${c("id")} = ${name} ${lock};
-  if not found then
-    ${missing("no such sync connection")}
-  end if;`;
+    loadRecordUnguarded(
+      `select * into v_conn from ${connections} where ${c("id")} = ${name} ${lock};`,
+      missing("no such sync connection"),
+      "guard in function",
+    );
 
   const tables = `
 -- A connection to an outside system, such as an accounting package. The

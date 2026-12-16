@@ -9,6 +9,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { declareRead } from "../reads.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   SERVICE_CALLER,
   schemaPreamble,
@@ -168,17 +169,19 @@ declare
   v_conv record;
   v_user uuid;${notify === "" ? "" : "\n  v_claims text;"}
 begin
-  select * into v_msg from ${m.table("messages")} x
+  ${loadRecordUnguarded(
+    `select * into v_msg from ${m.table("messages")} x
   where x.${ms("id")} = comment_sent.message and x.${ms("author")} = auth.uid()
-    and x.${ms("sentAt")} is not null and x.${ms("deletedAt")} is null;
-  if not found then
-    return;
-  end if;
-  select * into v_conv from ${m.table("conversations")} c
-  where c.${cv("id")} = v_msg.${ms("conversation")} and c.${cv("kind")} = 'subject';
-  if not found then
-    return;
-  end if;${
+    and x.${ms("sentAt")} is not null and x.${ms("deletedAt")} is null;`,
+    "return;",
+    "own row",
+  )}
+  ${loadRecordUnguarded(
+    `select * into v_conv from ${m.table("conversations")} c
+  where c.${cv("id")} = v_msg.${ms("conversation")} and c.${cv("kind")} = 'subject';`,
+    `return;`,
+    "parent record",
+  )}${
     follow === ""
       ? ""
       : `
@@ -219,11 +222,12 @@ declare
   v_msg record;
   v_task uuid;
 begin
-  select * into v_msg from ${m.table("messages")} x
-  where x.${ms("id")} = assign_comment.message and x.${ms("sentAt")} is not null and x.${ms("deletedAt")} is null;
-  if not found then
-    ${fail("COMMENT_NOT_FOUND", "no comment you can read has this id", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_msg from ${m.table("messages")} x
+  where x.${ms("id")} = assign_comment.message and x.${ms("sentAt")} is not null and x.${ms("deletedAt")} is null;`,
+    fail("COMMENT_NOT_FOUND", "no comment you can read has this id", "P0002"),
+    "row security",
+  )}
   select t.${k("task")} into v_task from ${ctx.table("tasks")} t where t.${k("message")} = v_msg.${ms("id")};
   if found then
     return v_task;

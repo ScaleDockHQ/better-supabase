@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:67278662fc8771a0d262a634ce8505025d216a7f094456c9a9d0d0ee5d8c468d
+-- @bsb-hash sha256:5f72f7ce1949813f8cfdfd3dad1a6796ac53e0189fa5831e1509fc70390a63ea
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5070,6 +5070,55 @@ $$;
 revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."tenant_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5326,7 +5375,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:a4a17d02c554d479f28e8e022275bd169f0278a436c540465f2b612b61a3e757
+-- @bsb-hash sha256:682872a16c7c1d372281abeb0ba69842bfd376c9899b36946f80ea2b99584975
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10764,6 +10813,9 @@ begin
       raise exception 'lines is a list of { id, quantity } with a whole positive quantity, on an order source' using errcode = '22023', hint = 'INVOICE_SOURCE_INVALID';
     end if;
   end loop;
+  if exists (select 1 from jsonb_array_elements(v_refs) e where e.value ->> 'type' in ('order', 'shipment') group by e.value ->> 'type', lower(e.value ->> 'id') having count(*) > 1) then
+    raise exception 'each order or shipment is listed once; put every line of an order in its lines' using errcode = '22023', hint = 'INVOICE_SOURCE_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('invoice_sources:' || invoice_from_sources.tenant::text, 0));
   for v_ref in select e.value from jsonb_array_elements(v_refs) e where e.value ->> 'type' in ('order', 'shipment') loop
     if (v_ref ->> 'type') = 'order' then
@@ -10789,11 +10841,13 @@ begin
   select r.source_type as "sourceType", r.source_id as "sourceId", r.source_line as "sourceLine", r.order_line as "orderLine",
     r.ref, r.pos, r.title || ' (' || r.ref || ')' as description, q.qty, r.avail, r.requested,
     r.unit_amount as "unitAmount",
-    (round(r.discount::numeric * (r.done + q.qty) / r.order_quantity) - round(r.discount::numeric * r.done / r.order_quantity))::bigint as "discountAmount",
+    (round(r.discount::numeric * (r.done + r.earlier + q.qty) / r.order_quantity) - round(r.discount::numeric * (r.done + r.earlier) / r.order_quantity))::bigint as "discountAmount",
     case when n.net > 0 then round(r.tax * 10000.0 / n.net)::integer else 0 end as "taxRateBps",
     r.tax_code_id as "taxCodeId", r.variant, r.billing_party as "billingParty", r.billing_party_id as "billingPartyId",
     r.billing_account_id as "billingAccountId", r.unit_cost as "unitCost", r.currency, r.tax_inclusive as "taxInclusive", r.buyer
   from (
+    select x.*, coalesce(sum(x.want) over (partition by x.order_line order by x.source_type, x.source_id, x.source_line rows between unbounded preceding and 1 preceding), 0) as earlier
+    from (select y.*, greatest(least(coalesce(y.requested, y.avail), y.avail), 0) as want from (
     select 'order'::text as source_type, o."id" as source_id, l."id" as source_line, l."id" as order_line,
       o."number"::text as ref, l."position" as pos, l."title" as title,
       greatest(case when l."requires_shipping" then l."quantity_fulfilled" else l."quantity" end - l."quantity_returned", 0)::numeric - d.done as avail,
@@ -10804,12 +10858,16 @@ begin
       l."billing_party_id" as billing_party_id,
       l."billing_account_id" as billing_account_id,
       l."unit_cost" as unit_cost,
-      o."currency"::text as currency, o."buyer" as buyer
+      o."currency"::text as currency, o."buyer" as buyer,
+      greatest(least(l."quantity", greatest(case when l."requires_shipping" then l."quantity_fulfilled" else l."quantity" end, coalesce((select sum(dl."quantity") from "better_supabase"."shipments" ds
+        join "better_supabase"."shipment_lines" dl on dl."shipment_id" = ds."id" and dl."direction" = 'outbound'
+        where ds."tenant_id" = o."tenant_id" and ds."subject_type" = 'order' and ds."subject_id" = o."id"::text
+          and ds."status" = 'delivered' and dl."variant_id" = l."variant_id"), 0))) - l."quantity_returned", 0)::numeric - d.done as line_open
     from jsonb_array_elements(v_refs) r0(ref)
     join "better_supabase"."orders" o on r0.ref ->> 'type' = 'order' and o."id" = (r0.ref ->> 'id')::uuid and o."tenant_id" = invoice_from_sources.tenant and o."status" in ('confirmed', 'paid', 'fulfilled', 'completed') and o."invoiced_at" is null and o."is_selected"
     join "better_supabase"."order_lines" l on l."order_id" = o."id"
-    left join lateral (select (w ->> 'quantity')::numeric as qty from jsonb_array_elements(r0.ref -> 'lines') w
-      where (w ->> 'id')::uuid = l."id" limit 1) want on true
+    left join lateral (select sum((w ->> 'quantity')::numeric) as qty from jsonb_array_elements(r0.ref -> 'lines') w
+      where (w ->> 'id')::uuid = l."id") want on true
     cross join lateral (select coalesce((select sum(z."quantity") from "better_supabase"."invoice_line_sources" z join "better_supabase"."invoices" zi on zi."id" = z."invoice_id"
       where z."order_line_id" = l."id" and zi."status" <> 'void'), 0)::numeric as done) d
     where r0.ref -> 'lines' is null or want.qty is not null
@@ -10818,7 +10876,10 @@ begin
       coalesce(sh."reference", sh."id"::text), l."position", l."title",
       least(sl."quantity"::numeric - coalesce((select sum(z."quantity") from "better_supabase"."invoice_line_sources" z join "better_supabase"."invoices" zi on zi."id" = z."invoice_id"
         where z."source" = 'shipment' and z."source_line_id" = sl."id" and zi."status" <> 'void'), 0),
-        greatest(l."quantity" - l."quantity_returned", 0)::numeric - d.done),
+        greatest(least(l."quantity", greatest(case when l."requires_shipping" then l."quantity_fulfilled" else l."quantity" end, coalesce((select sum(dl."quantity") from "better_supabase"."shipments" ds
+        join "better_supabase"."shipment_lines" dl on dl."shipment_id" = ds."id" and dl."direction" = 'outbound'
+        where ds."tenant_id" = o."tenant_id" and ds."subject_type" = 'order' and ds."subject_id" = o."id"::text
+          and ds."status" = 'delivered' and dl."variant_id" = l."variant_id"), 0))) - l."quantity_returned", 0)::numeric - d.done),
       null::numeric, d.done, l."quantity"::numeric, l."unit_amount",
       l."discount", l."total", l."tax", o."tax_inclusive",
       l."tax_code_id", l."variant_id",
@@ -10826,7 +10887,11 @@ begin
       l."billing_party_id",
       l."billing_account_id",
       l."unit_cost",
-      o."currency"::text, o."buyer"
+      o."currency"::text, o."buyer",
+      greatest(least(l."quantity", greatest(case when l."requires_shipping" then l."quantity_fulfilled" else l."quantity" end, coalesce((select sum(dl."quantity") from "better_supabase"."shipments" ds
+        join "better_supabase"."shipment_lines" dl on dl."shipment_id" = ds."id" and dl."direction" = 'outbound'
+        where ds."tenant_id" = o."tenant_id" and ds."subject_type" = 'order' and ds."subject_id" = o."id"::text
+          and ds."status" = 'delivered' and dl."variant_id" = l."variant_id"), 0))) - l."quantity_returned", 0)::numeric - d.done
     from jsonb_array_elements(v_refs) r0(ref)
     join "better_supabase"."shipments" sh on r0.ref ->> 'type' = 'shipment' and sh."id" = (r0.ref ->> 'id')::uuid and sh."tenant_id" = invoice_from_sources.tenant
       and sh."status" = 'delivered' and sh."subject_type" = 'order'
@@ -10836,8 +10901,8 @@ begin
       order by x."position", x."id" limit 1) l on true
     left join lateral (select null::numeric as qty) want on true
     cross join lateral (select coalesce((select sum(z."quantity") from "better_supabase"."invoice_line_sources" z join "better_supabase"."invoices" zi on zi."id" = z."invoice_id"
-      where z."order_line_id" = l."id" and zi."status" <> 'void'), 0)::numeric as done) d) r
-  cross join lateral (select case when r.requested is null then r.avail else least(r.requested, r.avail) end as qty) q
+      where z."order_line_id" = l."id" and zi."status" <> 'void'), 0)::numeric as done) d) y) x) r
+  cross join lateral (select least(coalesce(r.requested, r.avail), r.avail, r.line_open - r.earlier) as qty) q
   cross join lateral (select case when r.tax_inclusive then r.total - r.tax else r.total end as net) n
   where q.qty > 0 or r.avail <= 0 or r.requested is not null) c;
   for v_ref in select e.value from jsonb_array_elements(v_refs) e where e.value ->> 'type' = 'time' loop
@@ -10849,6 +10914,11 @@ begin
         order by x.ordinality) from jsonb_array_elements(v_time) with ordinality x(value, ordinality)), '[]'::jsonb);
     v_time_seen := v_time_seen + 1;
   end loop;
+  if v_time_seen > 1 and exists (
+    select 1 from jsonb_array_elements(v_cand) e cross join lateral jsonb_array_elements_text(e.value -> 'entryIds') x(id)
+    where e.value ->> 'sourceType' = 'time' group by x.id having count(*) > 1) then
+    raise exception 'two time sources cover the same entry' using errcode = '22023', hint = 'INVOICE_SOURCE_INVALID';
+  end if;
   if exists (select 1 from jsonb_array_elements(v_cand) e where e.value ->> 'requested' is not null
     and (e.value ->> 'requested')::numeric > (e.value ->> 'avail')::numeric and (e.value ->> 'avail')::numeric > 0) then
     raise exception 'a line is invoiced for more than is delivered and not yet invoiced' using errcode = '22023', hint = 'INVOICE_SOURCE_QUANTITY';
@@ -10951,11 +11021,11 @@ begin
   select r.source_type as "sourceType", r.source_id as "sourceId", r.source_line as "sourceLine", r.order_line as "orderLine",
     r.ref, r.pos, r.title || ' (' || r.ref || ')' as description, q.qty, r.avail, r.requested,
     r.unit_amount as "unitAmount",
-    (round(r.discount::numeric * (r.done + q.qty) / r.order_quantity) - round(r.discount::numeric * r.done / r.order_quantity))::bigint as "discountAmount",
+    (round(r.discount::numeric * (r.done + r.earlier + q.qty) / r.order_quantity) - round(r.discount::numeric * (r.done + r.earlier) / r.order_quantity))::bigint as "discountAmount",
     case when n.net > 0 then round(r.tax * 10000.0 / n.net)::integer else 0 end as "taxRateBps",
     r.tax_code_id as "taxCodeId", r.variant, r.billing_party as "billingParty", r.billing_party_id as "billingPartyId",
     r.billing_account_id as "billingAccountId", r.unit_cost as "unitCost", r.currency, r.tax_inclusive as "taxInclusive", r.buyer
-  from (
+  from (select x.*, 0::numeric as earlier from (
     select 'order'::text as source_type, o."id" as source_id, l."id" as source_line, l."id" as order_line,
       o."number"::text as ref, l."position" as pos, l."title" as title,
       greatest(case when l."requires_shipping" then l."quantity_fulfilled" else l."quantity" end - l."quantity_returned", 0)::numeric - d.done as avail,
@@ -10966,7 +11036,11 @@ begin
       l."billing_party_id" as billing_party_id,
       l."billing_account_id" as billing_account_id,
       l."unit_cost" as unit_cost,
-      o."currency"::text as currency, o."buyer" as buyer
+      o."currency"::text as currency, o."buyer" as buyer,
+      greatest(least(l."quantity", greatest(case when l."requires_shipping" then l."quantity_fulfilled" else l."quantity" end, coalesce((select sum(dl."quantity") from "better_supabase"."shipments" ds
+        join "better_supabase"."shipment_lines" dl on dl."shipment_id" = ds."id" and dl."direction" = 'outbound'
+        where ds."tenant_id" = o."tenant_id" and ds."subject_type" = 'order' and ds."subject_id" = o."id"::text
+          and ds."status" = 'delivered' and dl."variant_id" = l."variant_id"), 0))) - l."quantity_returned", 0)::numeric - d.done as line_open
     from "better_supabase"."orders" o
     join "better_supabase"."order_lines" l on l."order_id" = o."id"
     left join lateral (select null::numeric as qty) want on true
@@ -10979,7 +11053,10 @@ begin
       coalesce(sh."reference", sh."id"::text), l."position", l."title",
       least(sl."quantity"::numeric - coalesce((select sum(z."quantity") from "better_supabase"."invoice_line_sources" z join "better_supabase"."invoices" zi on zi."id" = z."invoice_id"
         where z."source" = 'shipment' and z."source_line_id" = sl."id" and zi."status" <> 'void'), 0),
-        greatest(l."quantity" - l."quantity_returned", 0)::numeric - d.done),
+        greatest(least(l."quantity", greatest(case when l."requires_shipping" then l."quantity_fulfilled" else l."quantity" end, coalesce((select sum(dl."quantity") from "better_supabase"."shipments" ds
+        join "better_supabase"."shipment_lines" dl on dl."shipment_id" = ds."id" and dl."direction" = 'outbound'
+        where ds."tenant_id" = o."tenant_id" and ds."subject_type" = 'order' and ds."subject_id" = o."id"::text
+          and ds."status" = 'delivered' and dl."variant_id" = l."variant_id"), 0))) - l."quantity_returned", 0)::numeric - d.done),
       null::numeric, d.done, l."quantity"::numeric, l."unit_amount",
       l."discount", l."total", l."tax", o."tax_inclusive",
       l."tax_code_id", l."variant_id",
@@ -10987,7 +11064,11 @@ begin
       l."billing_party_id",
       l."billing_account_id",
       l."unit_cost",
-      o."currency"::text, o."buyer"
+      o."currency"::text, o."buyer",
+      greatest(least(l."quantity", greatest(case when l."requires_shipping" then l."quantity_fulfilled" else l."quantity" end, coalesce((select sum(dl."quantity") from "better_supabase"."shipments" ds
+        join "better_supabase"."shipment_lines" dl on dl."shipment_id" = ds."id" and dl."direction" = 'outbound'
+        where ds."tenant_id" = o."tenant_id" and ds."subject_type" = 'order' and ds."subject_id" = o."id"::text
+          and ds."status" = 'delivered' and dl."variant_id" = l."variant_id"), 0))) - l."quantity_returned", 0)::numeric - d.done
     from "better_supabase"."shipments" sh
     join "better_supabase"."shipment_lines" sl on sl."shipment_id" = sh."id" and sl."direction" = 'outbound'
     join "better_supabase"."orders" o on o."id"::text = sh."subject_id" and o."tenant_id" = sh."tenant_id" and o."status" in ('confirmed', 'paid', 'fulfilled', 'completed') and o."invoiced_at" is null and o."is_selected"
@@ -10998,8 +11079,8 @@ begin
       where z."order_line_id" = l."id" and zi."status" <> 'void'), 0)::numeric as done) d
     where sh."tenant_id" = sources_ready_to_invoice.tenant and sh."subject_type" = 'order'
       and sh."status" = 'delivered'
-      and (sources_ready_to_invoice.party is null or (o."buyer" @> sources_ready_to_invoice.party))) r
-  cross join lateral (select case when r.requested is null then r.avail else least(r.requested, r.avail) end as qty) q
+      and (sources_ready_to_invoice.party is null or (o."buyer" @> sources_ready_to_invoice.party))) x) r
+  cross join lateral (select least(coalesce(r.requested, r.avail), r.avail, r.line_open - r.earlier) as qty) q
   cross join lateral (select case when r.tax_inclusive then r.total - r.tax else r.total end as net) n
   where q.qty > 0 or r.avail <= 0 or r.requested is not null) c where c.qty > 0
       group by c."sourceType", c."sourceId") g), '[]'::jsonb)
@@ -11166,8 +11247,9 @@ begin
   select coalesce(jsonb_object_agg(r.id, r.received - greatest(r.taken, least(r.received, greatest(coalesce(b.quantity, 0) - r.earlier, 0)))), '{}'::jsonb)
     into v_open
   from rows r left join billed b on b.variant = r.variant;
+  -- A line can be listed more than once; what counts is its sum.
   if exists (select 1 from jsonb_array_elements(coalesce(v_wanted, '[]'::jsonb)) w
-    where (w ->> 'quantity')::numeric > coalesce((v_open ->> (w ->> 'id'))::numeric, 0)) then
+    group by w ->> 'id' having sum((w ->> 'quantity')::numeric) > coalesce((v_open ->> (w ->> 'id'))::numeric, 0)) then
     raise exception 'a line is billed for more than was received and not yet billed' using errcode = '22023', hint = 'INVOICE_SOURCE_QUANTITY';
   end if;
   select jsonb_agg(jsonb_build_object('description', coalesce((select v."sku" from "better_supabase"."product_variants" v where v."id" = y."variant_id"), y."variant_id"::text),
@@ -11800,6 +11882,79 @@ as $$
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_payment_reversal_lines"(text) from public, anon, authenticated;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."tenant_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
+-- Records each invoice status change. An import records none.
+create or replace function "better_supabase"."record_invoice_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('invoice.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'invoice', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'invoices/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/invoices');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'invoice', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_record" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -12080,7 +12235,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:72f5ec7d04d4d837155d87cf16d62136c1f4ff0e4067b1324daef2589c5fcd7a
+-- @bsb-hash sha256:49a1848ac6ed236357ceb6af2dcfbaeb663345f1a22b0a2848b0bc69af070b95
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17154,6 +17309,55 @@ $$;
 revoke execute on function "app_private"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "app_private"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."tenant_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "app_private"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "app_private"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "app_private"."guard_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -17410,7 +17614,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:b40a29e25e3f5d6b2b01fcc3dfd65ead3f183df85fd70f1625772bd6ff59b053
+-- @bsb-hash sha256:e61403cd50325128782b77ac12d31cdc016a4b51efc478a95a7ce66df8c737e8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22479,6 +22683,55 @@ $$;
 revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."tenant_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -23377,7 +23630,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:ceb2d1ddb3ea24a92030b5995d02bb1f1b19fde721cc0a885c2a6423ce7cda88
+-- @bsb-hash sha256:b68ab0b29af83eab5982f6596502fe5b31d76fc11981924626c66b439b949ff8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28420,6 +28673,45 @@ $$;
 revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -28676,7 +28968,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:842bcbbef573ef96b9f3a1830ed637f3aa3986969d85d8e24fb349b1032c6f06
+-- @bsb-hash sha256:3c5f25872f0ce2837df2a0cb9ba15fc5fc90c9c9afb7e1a6a5f9707bb03e1a3d
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33744,6 +34036,55 @@ as $$
 $$;
 revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
+
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."org_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

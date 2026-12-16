@@ -14,6 +14,7 @@ import {
   accountingSourcesSql,
 } from "../accounting-sources-sql.ts";
 import { link } from "../links.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import {
@@ -44,6 +45,7 @@ import {
   countTables,
 } from "./inventory-counts.ts";
 import { stockLedger } from "./inventory-ledger.ts";
+import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import { inventoryPages } from "./inventory-pages.ts";
 import {
   PROCUREMENT_ENTITIES,
@@ -61,7 +63,6 @@ import {
   purchaseOrderCheckRepairs,
   purchaseOrderContract,
   purchaseOrderMode,
-  purchaseOrderStatuses,
   receivedCheck,
   repeatVariants,
   UNCHECKED_PURCHASE_FUNCTIONS,
@@ -242,6 +243,10 @@ const EVENTS: BlockSqlEvents<InventoryEvents> = {
     "locationId",
     "inspectionId",
   ]),
+  "purchase_order.status_changed": statusEvent("purchase-orders"),
+  "purchase_requisition.status_changed": statusEvent("purchase-requisitions"),
+  "transfer.status_changed": statusEvent("stock-transfers"),
+  "stock_count.status_changed": statusEvent("stock-counts"),
 };
 
 const tenantExport = { tenant: "tenant", export: true } as const;
@@ -622,7 +627,7 @@ create table if not exists ${t("transfers")} (
   ${tr("tenant")} ${ctx.idType} not null,
   ${tr("from")} uuid not null references ${location},
   ${tr("to")} uuid not null references ${location},
-  ${tr("status")} text not null default 'draft' check (${tr("status")} in ('draft', 'in_transit', 'received', 'cancelled')),
+  ${tr("status")} text not null default 'draft' check (${statesCheck(ctx, INVENTORY_MACHINES, "transfers")}),
   ${tr("note")} text,
   ${tr("createdAt")} timestamptz not null default now(),
   ${tr("shippedAt")} timestamptz,
@@ -655,7 +660,7 @@ ${read("transferLines")}
 create table if not exists ${t("purchaseOrders")} (
   ${po("id")} uuid primary key default gen_random_uuid(),
   ${po("tenant")} ${ctx.idType} not null,${purchaseTemplates(ctx) ? `\n  ${templateColumnSql(ctx.colName("purchaseOrders", "template"), ctx.of("templates").table("templates"), true)},${ctx.has("purchaseOrders", "sourceTemplate") ? `\n  ${sourceTemplateColumnSql(ctx.colName("purchaseOrders", "sourceTemplate"), ctx.of("templates").table("templates"))},` : ""}` : ""}${orderColumn("location", `uuid${optionalPurchaseLocation(ctx) ? "" : " not null"} references ${location}`)}${supplierColumns}
-  ${po("status")} text not null default 'draft' check (${po("status")} in (${purchaseOrderStatuses(ctx)})),
+  ${po("status")} text not null default 'draft' check (${statesCheck(ctx, INVENTORY_MACHINES, "purchaseOrders")}),
   ${po("currency")} char(3) not null check (${po("currency")} ~ '^[A-Z]{3}$'),${ctx.has("purchaseOrders", "exchangeRate") ? `\n  ${po("exchangeRate")} numeric check (${po("exchangeRate")} is null or ${po("exchangeRate")} > 0),` : ""}${ctx.has("purchaseOrders", "number") ? `\n  ${po("number")} text,` : ""}${orderColumn("expectedAt", "timestamptz")}${orderColumn("note", "text")}
   ${po("createdAt")} timestamptz not null default now(),
   ${po("updatedAt")} timestamptz not null default now(),${orderColumn("placedAt", "timestamptz")}${shipping}${supplier ? `\n  check ((${po("supplierType")} is null) = (${po("supplierId")} is null)),` : ""}
@@ -988,6 +993,7 @@ export const INVENTORY: BlockSqlDefinition = {
     ],
   },
   contract,
+  machines: INVENTORY_MACHINES,
   build,
   data: (ctx) =>
     [reorderValidation(ctx), purchaseOrderCheckRepairs(ctx)]

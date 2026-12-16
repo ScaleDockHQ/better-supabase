@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -159,11 +160,12 @@ begin
   if not ${can("save_project_budget.tenant", manage)} then
     ${fail("PROJECT_BUDGET_FORBIDDEN", "not allowed to manage project budgets")}
   end if;
-  select * into v_project from ${tasks.table("projects")} x
-    where x.${p("id")} = save_project_budget.project_id and x.${p("tenant")} = save_project_budget.tenant;
-  if not found then
-    ${projectMissing}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_project from ${tasks.table("projects")} x
+    where x.${p("id")} = save_project_budget.project_id and x.${p("tenant")} = save_project_budget.tenant;`,
+    projectMissing,
+    "organization argument",
+  )}
   if coalesce(v_input ->> 'currency', '') !~ '^[A-Z]{3}$' then
     ${invalid("PROJECT_BUDGET_INVALID", "currency must be a three-letter currency code")}
   end if;

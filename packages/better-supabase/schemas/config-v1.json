@@ -6533,6 +6533,9 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "certificates": {
+                "type": "boolean"
+              },
               "secretStorage": {
                 "type": "string",
                 "default": "vault"
@@ -7319,7 +7322,8 @@
               },
               "mappingProfiles": {
                 "type": "boolean"
-              }
+              },
+              "revert": {}
             }
           }
         }
@@ -7895,6 +7899,10 @@
               "workItems": {
                 "type": "string",
                 "default": "dispatch"
+              },
+              "requalifyOnCompletion": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -8228,7 +8236,8 @@
               "partitioned": {
                 "type": "boolean",
                 "default": false
-              }
+              },
+              "telemetry": {}
             }
           }
         }
@@ -9419,6 +9428,10 @@
               },
               "requireAal": {
                 "type": "string"
+              },
+              "qualifications": {
+                "type": "boolean",
+                "default": false
               }
             }
           }

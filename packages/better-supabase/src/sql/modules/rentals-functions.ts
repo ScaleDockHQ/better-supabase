@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -19,18 +20,10 @@ import { subjectInTenant } from "../subject-check-sql.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { billingIntervalCheck } from "./rentals-billing.ts";
 import { rentalRows } from "./rentals-rows.ts";
-import { rentalTimeZone, unitsFor } from "./rentals-units.ts";
+import { RENTAL_MEMO, rentalTimeZone, unitsFor } from "./rentals-units.ts";
 
 /** The keys the rental reads return next to the extra columns. */
 export const RENTAL_RESERVED = ["fields"] as const;
-
-/** The memo key of each ledger transaction kind a rental posts. */
-const MEMO = {
-  "rental.charge": "memo_key => 'rental.charge'",
-  "rental.deposit": "memo_key => 'rental.deposit'",
-  "rental.deposit_applied": "memo_key => 'rental.deposit_applied'",
-  "rental.deposit_refund": "memo_key => 'rental.deposit_refund'",
-} as const;
 
 /** The rentals module's functions. */
 export function rentalsFunctions(ctx: BlockSqlContext): string {
@@ -85,6 +78,9 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
   const invalid = (code: string, message: string): string =>
     fail(code, message, "22023");
 
+  const assetMessage =
+    "the asset is unknown, retired or not in this organization";
+
   const notFound = fail(
     "RENTAL_NOT_FOUND",
     "no such rental you can read",
@@ -137,7 +133,7 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
 
   const post = (
     row: string,
-    kind: keyof typeof MEMO,
+    kind: keyof typeof RENTAL_MEMO,
     debit: string,
     credit: string,
     amount: string,
@@ -149,7 +145,7 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
           jsonb_build_object('account', ${credit}, 'amount', -(${amount}))),
         'rentals', ${row}.${r("id")}::text, '${memo}', ${key}, null,
         jsonb_build_object(${rentalKey}, ${row}.${r("id")}),
-        ${MEMO[kind]}, memo_params => '{}'::jsonb)`;
+        ${RENTAL_MEMO[kind]}, memo_params => '{}'::jsonb)`;
 
   const rentalRecord = (type: string, row: string, summary: string): string =>
     ctx.record({
@@ -309,10 +305,7 @@ begin
     returning * into v_row;
     v_created := true;
   else
-    select * into v_row from ${rates} x where x.${t("id")} = v_id and x.${t("tenant")} = save_rental_rate.tenant for update;
-    if not found then
-      ${fail("RENTAL_RATE_NOT_FOUND", "no such rental rate", "P0002")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${rates} x where x.${t("id")} = v_id and x.${t("tenant")} = save_rental_rate.tenant for update;`, fail("RENTAL_RATE_NOT_FOUND", "no such rental rate", "P0002"), "organization argument", 4)}
   end if;
   update ${rates} x set
       ${t("asset")} = case when v_item ? 'assetId' then v_asset else x.${t("asset")} end,
@@ -403,7 +396,8 @@ declare
 begin
   select a.${as("kind")} into v_kind from ${assetTable} a
     where a.${as("id")} = rental_price.asset_id and a.${as("tenant")} = rental_price.tenant;
-  select q.* into v_rate
+  ${loadRecordUnguarded(
+    `select q.* into v_rate
   from ${rates} q
   where q.${t("tenant")} = rental_price.tenant and q.${t("active")}
     and (q.${t("asset")} = rental_price.asset_id or (q.${t("asset")} is null and q.${t("assetKind")} = v_kind))
@@ -414,10 +408,10 @@ begin
   order by (q.${t("asset")} is null), (q.${t("seasonFrom")} is null and q.${t("seasonTo")} is null),
     greatest(${unitsFor(`q.${t("unit")}`, "rental_price.starts_at", "rental_price.ends_at", zone)}, q.${t("minUnits")}) * q.${t("price")},
     q.${t("id")}
-  limit 1;
-  if not found then
-    return null;
-  end if;
+  limit 1;`,
+    "return null;",
+    "internal function",
+  )}
   v_units := greatest(${unitsFor(`v_rate.${t("unit")}`, "rental_price.starts_at", "rental_price.ends_at", zone)}, v_rate.${t("minUnits")});
   return jsonb_build_object('rateId', v_rate.${t("id")}, 'rateName', v_rate.${t("name")}, 'unit', v_rate.${t("unit")}, 'units', v_units,
     'unitPrice', v_rate.${t("price")}::text, 'amount', (v_units * v_rate.${t("price")})::text, 'currency', v_rate.${t("currency")},
@@ -521,11 +515,12 @@ begin
   if not ${can("create_rental.tenant", manage)} then
     ${forbidden("not allowed to manage rentals")}
   end if;
-  select a.${as("name")} into v_asset from ${assetTable} a
-    where a.${as("id")} = create_rental.asset_id and a.${as("tenant")} = create_rental.tenant and a.${as("retiredAt")} is null;
-  if not found then
-    ${invalid("RENTAL_ASSET_INVALID", "the asset is unknown, retired or not in this organization")}
-  end if;
+  ${loadRecordUnguarded(
+    `select a.${as("name")} into v_asset from ${assetTable} a
+    where a.${as("id")} = create_rental.asset_id and a.${as("tenant")} = create_rental.tenant and a.${as("retiredAt")} is null;`,
+    invalid("RENTAL_ASSET_INVALID", assetMessage),
+    "organization argument",
+  )}
   if create_rental.party_type is null or create_rental.party_id is null
     or not ${subjectInTenant(ctx, "create_rental.party_type", "create_rental.party_id", "create_rental.tenant")} then
     ${invalid("RENTAL_PARTY_INVALID", "the renter is unknown or not in this organization")}
@@ -599,7 +594,7 @@ begin
     ${forbidden("not allowed to manage rentals")}
   end if;
   if not exists (select 1 from ${assetTable} a where a.${as("id")} = block_rental_asset.asset_id and a.${as("tenant")} = block_rental_asset.tenant) then
-    ${invalid("RENTAL_ASSET_INVALID", "the asset is unknown, retired or not in this organization")}
+    ${invalid("RENTAL_ASSET_INVALID", assetMessage)}
   end if;
   if block_rental_asset.starts_at is null or block_rental_asset.ends_at is null or block_rental_asset.ends_at <= block_rental_asset.starts_at then
     ${invalid("RENTAL_PERIOD_INVALID", "a rental ends after it starts")}

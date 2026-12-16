@@ -47,7 +47,18 @@ history and the schema; it runs only for an environment whose
 `DEVELOP_DATABASE_URL` or `PRODUCTION_DATABASE_URL` secret is set.
 `supabase-latest.yml` builds and tests against the newest Supabase packages,
 and its `next` job against supabase-js on the `next` dist-tag; that job may fail
-without turning the run red.
+without turning the run red. Both move the whole workspace: with the new version
+only in the library, the examples compile against two `SupabaseClient` classes
+and fail with TS2589 and "Property 'supabaseUrl' is protected". Since 2026-05-11
+`next` has been 3.0.0-next.29, which predates 2.120 and lacks `purgeCache`, the
+bucket lifecycle and versioning methods, `replication_ready`, `recoveryCodes`
+and `tracePropagation`. The library calls them, so it can't typecheck against that
+release, and the job stops after a notice until a newer pre-release is out.
+
+A module template that changes only a function body needs a migration in
+`tests/validation-declarative` and `tests/validation-lienlink` too. Their
+`functions.test.ts` compares the bodies on every pull request; the sync itself
+needs Docker and runs in `nightly.yml`.
 
 ### After merging main into a branch
 
@@ -75,8 +86,7 @@ comments. Put these in a hand-written migration instead:
   migration you generate next, and `add --adopt` refuses to run while one is
   missing. Doctor BS321 warns about an extension no migration creates.
 - Event triggers under `-s <schemas>`: they belong to no schema, so a filtered
-  sync keeps only those whose function is in a listed schema (none before CLI
-  3.6.0), and a trigger on an `auth` table never. The module data files repeat
+  sync keeps only those whose function is in a listed schema, and a trigger on an `auth` table never. The module data files repeat
   the event triggers, and doctor BS323 reports one the database or the migrations lack.
   `upgrade` writes them, and the triggers on `auth` tables, to
   `900_better_supabase_999_unscoped.sql` (module `unscoped`), not into the

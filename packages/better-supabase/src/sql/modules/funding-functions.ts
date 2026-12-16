@@ -1,6 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { loadRecord } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   fail,
   SERVICE_CALLER,
@@ -292,7 +296,8 @@ begin
     values (upsert_funding_product.tenant, v_code, v_title, v_unit, upsert_funding_product.rate, v_currency, upsert_funding_product.valid_from, upsert_funding_product.valid_until)
     returning * into v_row;
   else
-    update ${products} x set
+    ${requireTouched(
+      `update ${products} x set
       ${p("code")} = v_code,
       ${p("title")} = v_title,
       ${p("unit")} = v_unit,
@@ -301,10 +306,10 @@ begin
       ${p("validFrom")} = upsert_funding_product.valid_from,
       ${p("validUntil")} = upsert_funding_product.valid_until${touch("products")}
     where x.${p("id")} = upsert_funding_product.product_id and x.${p("tenant")} = upsert_funding_product.tenant
-    returning x.* into v_row;
-    if not found then
-      ${productNotFound}
-    end if;
+    returning x.* into v_row;`,
+      productNotFound,
+      4,
+    )}
   end if;
   return ${productJson(ctx, "v_row")};
 end;
@@ -362,12 +367,14 @@ begin
     end if;
     ${awardFields("v_attrs", undefined)}
   else
-    select * into v_row from ${awards} x
+    ${loadRecordUnguarded(
+      `select * into v_row from ${awards} x
     where x.${w("id")} = upsert_funding_award.award_id and x.${w("tenant")} = upsert_funding_award.tenant
-    for update;
-    if not found then
-      ${awardNotFound}
-    end if;
+    for update;`,
+      awardNotFound,
+      "organization argument",
+      4,
+    )}
     if v_row.${w("subjectType")} <> upsert_funding_award.subject_type or v_row.${w("subjectId")} <> upsert_funding_award.subject_id then
       ${invalid("an award stays with its record")}
     end if;

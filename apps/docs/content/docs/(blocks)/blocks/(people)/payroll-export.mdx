@@ -160,6 +160,9 @@ An empty list means the run holds all the time and leave of its period. `checkOu
 
 ## Events
 
+`payroll_run.status_changed` names each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                  | Data                                                                    |
 | ---------------------- | ----------------------------------------------------------------------- |
 | `payroll_run.created`  | `organizationId`, `id`, `periodFrom`, `periodTo`, `status`, `lineCount` |

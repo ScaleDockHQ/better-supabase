@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:b59df4d9ebddcb5105762f43fabca5817aaf651ee022d8b6e3b0248d82bc14b3
+-- @bsb-hash sha256:f3ed24628e35b58619bdaeea06d57a29fb43a5e64d04d5899dcf6823a8845ad9
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1179,6 +1179,123 @@ $$;
 revoke execute on function "better_supabase"."shift_hours"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."shift_hours"(uuid, date) to authenticated, service_role;
 
+-- The shift status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('publish', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_status"() from public, anon, authenticated;
+create trigger "bsb_shift_status_guard" after update on "better_supabase"."shifts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_status"();
+
+-- The shift_assignment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_assignment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift assignment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('assign', 'release') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_assignment_status"() from public, anon, authenticated;
+create trigger "bsb_shift_assignment_status_guard" after update on "better_supabase"."shift_assignments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_assignment_status"();
+
+-- The shift_swap status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_swap_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve', 'reject', 'cancel') or (v_move is null and v_to in ('approved', 'rejected', 'canceled')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift swap can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('approve', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_swap_status"() from public, anon, authenticated;
+create trigger "bsb_shift_swap_status_guard" after update on "better_supabase"."shift_swaps"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_swap_status"();
+create trigger "bsb_shift_swap_status_insert_guard" after insert on "better_supabase"."shift_swaps"
+for each row when (new."status"::text in ('approved', 'rejected', 'canceled'))
+execute function "better_supabase"."guard_shift_swap_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1292,7 +1409,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:163fa2784669d1f3ee2793a5fa70c948d3f4fe88a169e450482e6f2b44be4314
+-- @bsb-hash sha256:008dc546fd4fa8f57e2ce3435de06feb2b7a3b6b5922755fa89bed04e05cec5c
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2840,6 +2957,195 @@ $$;
 revoke execute on function "better_supabase"."shifts_to_time_entries"(uuid, timestamptz) from public, anon, authenticated;
 grant execute on function "better_supabase"."shifts_to_time_entries"(uuid, timestamptz) to service_role;
 
+-- The shift status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('publish', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_status"() from public, anon, authenticated;
+create trigger "bsb_shift_status_guard" after update on "better_supabase"."shifts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_status"();
+-- Records each shift status change. An import records none.
+create or replace function "better_supabase"."record_shift_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('shift.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shifts/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'shift', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_shift_status"() from public, anon, authenticated;
+create trigger "bsb_shift_status_record" after update on "better_supabase"."shifts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_shift_status"();
+
+-- The shift_assignment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_assignment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift assignment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('assign', 'release') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_assignment_status"() from public, anon, authenticated;
+create trigger "bsb_shift_assignment_status_guard" after update on "better_supabase"."shift_assignments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_assignment_status"();
+-- Records each shift_assignment status change. An import records none.
+create or replace function "better_supabase"."record_shift_assignment_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('shift_assignment.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift_assignment', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shift-assignments/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'shift_assignment', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_shift_assignment_status"() from public, anon, authenticated;
+create trigger "bsb_shift_assignment_status_record" after update on "better_supabase"."shift_assignments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_shift_assignment_status"();
+
+-- The shift_swap status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_swap_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve', 'reject', 'cancel') or (v_move is null and v_to in ('approved', 'rejected', 'canceled')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift swap can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('approve', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_swap_status"() from public, anon, authenticated;
+create trigger "bsb_shift_swap_status_guard" after update on "better_supabase"."shift_swaps"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_swap_status"();
+create trigger "bsb_shift_swap_status_insert_guard" after insert on "better_supabase"."shift_swaps"
+for each row when (new."status"::text in ('approved', 'rejected', 'canceled'))
+execute function "better_supabase"."guard_shift_swap_status"();
+-- Records each shift_swap status change. An import records none.
+create or replace function "better_supabase"."record_shift_swap_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('shift_swap.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift_swap', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shift-swaps/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'shift_swap', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_shift_swap_status"() from public, anon, authenticated;
+create trigger "bsb_shift_swap_status_record" after update on "better_supabase"."shift_swaps"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_shift_swap_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2960,7 +3266,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:98b66596ac5d6bbf779e9eb71c65b8f38dab58a1e3d57c36422fd4f532cd3d69
+-- @bsb-hash sha256:976f3473642caba7447966a88cbdd91759305a1d22116ba658939a235dbb42aa
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4143,6 +4449,123 @@ $$;
 revoke execute on function "app_private"."shift_hours"(uuid, date) from public, anon;
 grant execute on function "app_private"."shift_hours"(uuid, date) to authenticated, service_role;
 
+-- The shift status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_shift_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('publish', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_shift_status"() from public, anon, authenticated;
+create trigger "bsb_shift_status_guard" after update on "app_private"."shifts"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_shift_status"();
+
+-- The shift_assignment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_shift_assignment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift assignment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('assign', 'release') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_shift_assignment_status"() from public, anon, authenticated;
+create trigger "bsb_shift_assignment_status_guard" after update on "app_private"."shift_assignments"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_shift_assignment_status"();
+
+-- The shift_swap status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_shift_swap_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve', 'reject', 'cancel') or (v_move is null and v_to in ('approved', 'rejected', 'canceled')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift swap can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('approve', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_shift_swap_status"() from public, anon, authenticated;
+create trigger "bsb_shift_swap_status_guard" after update on "app_private"."shift_swaps"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_shift_swap_status"();
+create trigger "bsb_shift_swap_status_insert_guard" after insert on "app_private"."shift_swaps"
+for each row when (new."status"::text in ('approved', 'rejected', 'canceled'))
+execute function "app_private"."guard_shift_swap_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4256,7 +4679,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:2f9293ab3d9c84848f4ff2ce2bbd1dbb004a35408d44bd9a22e8dc320abc300a
+-- @bsb-hash sha256:123ab4d057812104314127438fc063f38cdf9eeddfae5d2d0af20156ab8db26d
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5434,6 +5857,123 @@ $$;
 revoke execute on function "better_supabase"."shift_hours"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."shift_hours"(uuid, date) to authenticated, service_role;
 
+-- The shift status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('publish', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_status"() from public, anon, authenticated;
+create trigger "bsb_shift_status_guard" after update on "better_supabase"."shifts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_status"();
+
+-- The shift_assignment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_assignment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift assignment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('assign', 'release') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_assignment_status"() from public, anon, authenticated;
+create trigger "bsb_shift_assignment_status_guard" after update on "better_supabase"."shift_assignments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_assignment_status"();
+
+-- The shift_swap status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_swap_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve', 'reject', 'cancel') or (v_move is null and v_to in ('approved', 'rejected', 'canceled')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift swap can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('approve', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'shifts.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_swap_status"() from public, anon, authenticated;
+create trigger "bsb_shift_swap_status_guard" after update on "better_supabase"."shift_swaps"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_swap_status"();
+create trigger "bsb_shift_swap_status_insert_guard" after insert on "better_supabase"."shift_swaps"
+for each row when (new."status"::text in ('approved', 'rejected', 'canceled'))
+execute function "better_supabase"."guard_shift_swap_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5727,7 +6267,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:fcb34677338d6c716cce5d54cd50dbcdb384b03fc9cb442bd91a1a8c94a0ba5a
+-- @bsb-hash sha256:8031143e390d2bb4c8678d05c9d3db845623c21a5bb596918e851085df46a94c
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6880,6 +7420,45 @@ $$;
 revoke execute on function "better_supabase"."shift_hours"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."shift_hours"(uuid, date) to authenticated, service_role;
 
+-- The shift_swap status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_swap_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve', 'reject', 'cancel') or (v_move is null and v_to in ('approved', 'rejected', 'canceled')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_swap_status"() from public, anon, authenticated;
+create trigger "bsb_shift_swap_status_guard" after update on "better_supabase"."shift_swaps"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_swap_status"();
+create trigger "bsb_shift_swap_status_insert_guard" after insert on "better_supabase"."shift_swaps"
+for each row when (new."status"::text in ('approved', 'rejected', 'canceled'))
+execute function "better_supabase"."guard_shift_swap_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -6993,7 +7572,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:91444257913a1962c5c645d8b15ea576c88879754d933509f57683f853e40675
+-- @bsb-hash sha256:f387d0d6a66f8f0ec80786b1c3445c113b1c57ed364c14145ac87cd9b0836fff
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8170,6 +8749,123 @@ end;
 $$;
 revoke execute on function "better_supabase"."shift_hours"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."shift_hours"(uuid, date) to authenticated, service_role;
+
+-- The shift status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('publish', 'cancel') then coalesce(better_supabase.can('tenant', new."org_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_status"() from public, anon, authenticated;
+create trigger "bsb_shift_status_guard" after update on "better_supabase"."shifts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_status"();
+
+-- The shift_assignment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_assignment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift assignment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('assign', 'release') then coalesce(better_supabase.can('tenant', new."org_id", 'shifts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_assignment_status"() from public, anon, authenticated;
+create trigger "bsb_shift_assignment_status_guard" after update on "better_supabase"."shift_assignments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_assignment_status"();
+
+-- The shift_swap status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_shift_swap_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve', 'reject', 'cancel') or (v_move is null and v_to in ('approved', 'rejected', 'canceled')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the shift swap can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('approve', 'reject') then coalesce(better_supabase.can('tenant', new."org_id", 'shifts.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_shift_swap_status"() from public, anon, authenticated;
+create trigger "bsb_shift_swap_status_guard" after update on "better_supabase"."shift_swaps"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_shift_swap_status"();
+create trigger "bsb_shift_swap_status_insert_guard" after insert on "better_supabase"."shift_swaps"
+for each row when (new."status"::text in ('approved', 'rejected', 'canceled'))
+execute function "better_supabase"."guard_shift_swap_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

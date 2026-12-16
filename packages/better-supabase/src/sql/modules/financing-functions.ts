@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -429,11 +430,16 @@ begin
       ${invalid("FINANCING_ASSET_INVALID", "the asset is unknown or not in this organization")}
   end;
   if v_asset is not null then
-    select a.${as("name")} into v_asset_name from ${assets.table("assets")} a
-      where a.${as("id")} = v_asset and a.${as("tenant")} = create_financing_agreement.tenant;
-    if not found then
-      ${invalid("FINANCING_ASSET_INVALID", "the asset is unknown or not in this organization")}
-    end if;
+    ${loadRecordUnguarded(
+      `select a.${as("name")} into v_asset_name from ${assets.table("assets")} a
+      where a.${as("id")} = v_asset and a.${as("tenant")} = create_financing_agreement.tenant;`,
+      invalid(
+        "FINANCING_ASSET_INVALID",
+        "the asset is unknown or not in this organization",
+      ),
+      "organization argument",
+      4,
+    )}
   end if;
   if coalesce(v_terms ->> 'currency', '') !~ '^[A-Z]{3}$' then
     ${invalid("FINANCING_TERMS_INVALID", "currency must be a three-letter currency code")}

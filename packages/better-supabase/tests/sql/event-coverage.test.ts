@@ -22,6 +22,8 @@ const NOT_LITERAL = [
   "state-machine: *.status_flagged",
   "custom-fields: field_value.viewed",
   // Recorded only with blocks.imports.options.mappingProfiles.
+  // Recorded only with blocks.imports.options.revert.
+  "imports: import.reverted",
   "imports: import_mapping.created",
   "imports: import_mapping.updated",
   "imports: import_mapping.deleted",
@@ -92,6 +94,8 @@ const NOT_LITERAL = [
   "banking: payment_batch.created",
   "banking: payment_batch.posted",
   "banking: payment_batch.cancelled",
+  "banking: payment_batch.status_changed",
+  "banking: payment_batch_item.status_changed",
   // Recorded when dispatch is installed. The module render alone omits them.
   "maintenance: maintenance_plan.triggered",
   "maintenance: maintenance_plan.completed",

@@ -706,6 +706,49 @@ describe("createRuleDispatcher", () => {
     ]);
   });
 
+  it("names the transition of a status change in the trigger", async () => {
+    const triggers: unknown[] = [];
+
+    const sink = automationSink({
+      rules: {
+        run: ({ input }) => {
+          triggers.push(input.trigger);
+
+          return AsyncResult.ok([]);
+        },
+      },
+      dispatcher: registry(),
+      load: () => ({
+        organizationId: "org-1",
+        subjectType: "invoice",
+        subjectId: "i1",
+        subject: {},
+      }),
+    });
+
+    const change = { from: "draft", to: "issued" };
+
+    await sink([
+      {
+        id: "e1",
+        type: "invoice.status_changed",
+        payload: { ...change, transition: "issue" },
+      },
+      {
+        id: "e2",
+        type: "deal.status_changed",
+        payload: { ...change, transition: null },
+      },
+      { id: "e3", type: "invoice.updated", payload: { transition: "issue" } },
+    ]);
+
+    expect(triggers).toEqual([
+      "invoice.status_changed:issue",
+      "deal.status_changed",
+      "invoice.updated",
+    ]);
+  });
+
   it("runs the rules for an outbox event through automationSink", async () => {
     const runs: unknown[] = [];
     const seen: unknown[] = [];

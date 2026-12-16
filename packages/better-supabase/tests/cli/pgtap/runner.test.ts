@@ -244,7 +244,7 @@ describe("runPgtap", () => {
 });
 
 describe("runPgtap edge cases", () => {
-  it("prints a heartbeat, flags slow files and survives a failing cleanup", async () => {
+  it("prints a heartbeat and survives a failing cleanup", async () => {
     const cluster = new FakeCluster();
     cluster.closeFails = true;
     const stack = await fakeStack(cluster);
@@ -253,14 +253,6 @@ describe("runPgtap edge cases", () => {
     await mkdir(tests, { recursive: true });
     await writeFile(join(tests, "a.sql"), "");
     await writeFile(join(tests, "b.sql"), "");
-    let now = 0;
-
-    // The clock jumps ten minutes at each reading, so every file looks slow.
-    const clock = vi.spyOn(performance, "now").mockImplementation(() => {
-      now += 600_000;
-
-      return now;
-    });
 
     // Fire the heartbeat once at once instead of after a minute.
     const interval = vi
@@ -283,18 +275,13 @@ describe("runPgtap edge cases", () => {
     });
 
     try {
-      const result = await runPgtap(ctx, { shards: 2, from: "postgres" });
+      await runPgtap(ctx, { shards: 2, from: "postgres" });
 
-      expect(result.slow).toEqual([
-        "supabase/tests/a.sql",
-        "supabase/tests/b.sql",
-      ]);
       expect(stack.logs.join("\n")).toContain(
         "still running supabase/tests/a.sql",
       );
       expect(stack.logs.join("\n")).toContain("Could not drop bsb_clone_");
     } finally {
-      clock.mockRestore();
       interval.mockRestore();
     }
   });

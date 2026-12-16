@@ -428,6 +428,26 @@ export interface SubjectEventData {
   readonly subjectId: string;
 }
 
+/**
+ * `<entity>.status_changed`: the record moved to another status. The machines
+ * the blocks declare and the ones of the `state-machine` block record it.
+ */
+export interface StatusChangedEventData extends SubjectEventData {
+  /** The record, the same as `subjectId`. */
+  readonly id: string;
+  /** `null` when the record had no status yet. */
+  readonly from: string | null;
+  readonly to: string;
+  /**
+   * The name of the move, such as `issue`, when the block that owns the record
+   * declares its moves. An automation on `invoice.status_changed:issue` runs
+   * for that move only.
+   */
+  readonly transition?: string | null;
+  /** The reason `transition()` was called with. */
+  readonly reason: string | null;
+}
+
 /** The event types in `M` whose data is a `SubjectEventData`. */
 export type SubjectEventType<M extends EventMap = EventMap> = {
   readonly [K in keyof M]: M[K] extends SubjectEventData ? K : never;

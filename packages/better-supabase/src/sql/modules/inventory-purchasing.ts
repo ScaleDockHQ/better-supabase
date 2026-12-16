@@ -6,6 +6,12 @@ import { sqlString } from "../../core/template.ts";
 import { isDocumentType, storedType } from "../document-type.ts";
 import { lineRateValue } from "../line-items-sql.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireRow,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   extraFieldsArg,
   fail,
   insertExtraColumns,
@@ -59,14 +65,18 @@ export function transferFunctions(
   const tl = columns(ctx, "transferLines");
   const l = locationsOf(ctx).col;
 
-  const load = (
-    name: string,
-  ): string => `select x.${t("tenant")} as tenant, x.${t("from")} as from_location, x.${t("to")} as to_location, ${ctx.label("transfers", "status", `x.${t("status")}`)} as status
-  into v_row from ${transfers} x where x.${t("id")} = ${name}.transfer for update;
-  if not found then
-    ${fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002")}
-  end if;
-  ${recordAccess(names, names.manage, "v_row.tenant", fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"))}`;
+  const load = (name: string): string =>
+    loadRecord(
+      `select x.${t("tenant")} as tenant, x.${t("from")} as from_location, x.${t("to")} as to_location, ${ctx.label("transfers", "status", `x.${t("status")}`)} as status
+  into v_row from ${transfers} x where x.${t("id")} = ${name}.transfer for update;`,
+      fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"),
+      recordAccess(
+        names,
+        names.manage,
+        "v_row.tenant",
+        fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"),
+      ),
+    );
 
   const s = columns(ctx, "serials");
 
@@ -322,15 +332,14 @@ export function purchaseOrderFunctions(
     "P0002",
   );
 
-  const load = (
-    name: string,
-    action: string,
-  ): string => `select x.${po("tenant")} as tenant, x.${po("location")} as location, ${ctx.label("purchaseOrders", "status", `x.${po("status")}`)} as status,
+  const load = (name: string, action: string): string =>
+    `${loadRecordUnguarded(
+      `select x.${po("tenant")} as tenant, x.${po("location")} as location, ${ctx.label("purchaseOrders", "status", `x.${po("status")}`)} as status,
     ${supplier.type("x")} as supplier_type, ${supplier.id("x")} as supplier_id, x.${po("currency")} as currency${rated ? `, x.${po("exchangeRate")} as exchange_rate` : ""}${dropShip?.field ?? ""}
-  into v_row from ${orders} x where x.${po("id")} = ${name}.purchase_order for update;
-  if not found then
-    ${missing}
-  end if;${checked ? `\n  ${recordAccess(names, key(action), "v_row.tenant", missing)}` : ""}`;
+  into v_row from ${orders} x where x.${po("id")} = ${name}.purchase_order for update;`,
+      missing,
+      "guard in function",
+    )}${checked ? `\n  ${recordAccess(names, key(action), "v_row.tenant", missing)}` : ""}`;
 
   const event = (
     type: string,
@@ -564,17 +573,19 @@ ${
       ${save}.currency, ${save}.expected_at, ${save}.note${numbered ? ", v_number" : ""}${orderFields.values})
     returning ${po("id")} into v_id;
   else
-    perform 1 from ${orders} x where x.${po("id")} = v_id and x.${po("tenant")} = ${save}.tenant for update;
-    if not found then
-      ${fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002")}
-    end if;
-    update ${orders} x set ${po("location")} = ${save}.location,${typed ? ` ${po("supplierType")} = ${supplierType},` : ""}
+    ${requireRow(`perform 1 from ${orders} x where x.${po("id")} = v_id and x.${po("tenant")} = ${save}.tenant for update;`, fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002"), 4)}
+    ${requireTouched(
+      `update ${orders} x set ${po("location")} = ${save}.location,${typed ? ` ${po("supplierType")} = ${supplierType},` : ""}
       ${po("supplierId")} = ${supplier.cast(`${save}.supplier_id`)}, ${po("currency")} = ${save}.currency,
       ${po("expectedAt")} = ${save}.expected_at, ${po("note")} = ${save}.note,${numbered ? ` ${po("number")} = coalesce(v_number, x.${po("number")}),` : ""} ${po("updatedAt")} = now()${updateExtraColumns(orders, orderExtras, "v_fields")}
-    where x.${po("id")} = v_id and ${ctx.is("purchaseOrders", "status", `x.${po("status")}`, ["draft"])};
-    if not found then
-      ${fail("INVENTORY_PURCHASE_ORDER_LOCKED", "only a draft purchase order can change", "55000")}
-    end if;
+    where x.${po("id")} = v_id and ${ctx.is("purchaseOrders", "status", `x.${po("status")}`, ["draft"])};`,
+      fail(
+        "INVENTORY_PURCHASE_ORDER_LOCKED",
+        "only a draft purchase order can change",
+        "55000",
+      ),
+      4,
+    )}
     delete from ${lines} x where x.${pl("order")} = v_id;
   end if;${
     rated

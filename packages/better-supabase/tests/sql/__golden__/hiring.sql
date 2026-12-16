@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:c08eb6f9f41903158b01564739fa6ef729d9bc40384a89b73975de705a06aaa0
+-- @bsb-hash sha256:ab70392c1c8ecd0b9698986e37b961af4da71c360b20ab24895d8ab93e182ab4
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -776,6 +776,89 @@ $$;
 revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
 grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
 
+-- The application state moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_application_state"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."state"::text;
+  v_to := new."state"::text;
+  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the application can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('hire', 'reject', 'withdraw', 'reopen') then coalesce(better_supabase.can('tenant', new."tenant_id", 'hiring.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_application_state"() from public, anon, authenticated;
+create trigger "bsb_application_state_guard" after update on "better_supabase"."applications"
+for each row when (old."state" is distinct from new."state")
+execute function "better_supabase"."guard_application_state"();
+create trigger "bsb_application_state_insert_guard" after insert on "better_supabase"."applications"
+for each row when (new."state"::text in ('hired', 'rejected', 'withdrawn'))
+execute function "better_supabase"."guard_application_state"();
+
+-- The job_opening status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_job_opening_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the job opening can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('open', 'close', 'unpublish') then coalesce(better_supabase.can('tenant', new."tenant_id", 'hiring.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_job_opening_status"() from public, anon, authenticated;
+create trigger "bsb_job_opening_status_guard" after update on "better_supabase"."job_openings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_job_opening_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -923,7 +1006,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:b3a3a87cefa1bd53555ece5a665bae993ad262e2a2741adc0733abe775ea81a3
+-- @bsb-hash sha256:e2db52abbf1b1465e750a469c8f0b26766e71b3f18e3a7a477fe5cc2f400a6f7
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1698,6 +1781,137 @@ $$;
 revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
 grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
 
+-- The application state moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_application_state"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."state"::text;
+  v_to := new."state"::text;
+  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the application can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('hire', 'reject', 'withdraw', 'reopen') then coalesce(better_supabase.can('tenant', new."tenant_id", 'hiring.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_application_state"() from public, anon, authenticated;
+create trigger "bsb_application_state_guard" after update on "better_supabase"."applications"
+for each row when (old."state" is distinct from new."state")
+execute function "better_supabase"."guard_application_state"();
+create trigger "bsb_application_state_insert_guard" after insert on "better_supabase"."applications"
+for each row when (new."state"::text in ('hired', 'rejected', 'withdrawn'))
+execute function "better_supabase"."guard_application_state"();
+-- Records each application state change. An import records none.
+create or replace function "better_supabase"."record_application_state"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."state"::text;
+  v_to text := new."state"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('application.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'application', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'applications/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/hiring');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'application', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_application_state"() from public, anon, authenticated;
+create trigger "bsb_application_state_record" after update on "better_supabase"."applications"
+for each row when (old."state" is distinct from new."state")
+execute function "better_supabase"."record_application_state"();
+
+-- The job_opening status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_job_opening_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the job opening can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('open', 'close', 'unpublish') then coalesce(better_supabase.can('tenant', new."tenant_id", 'hiring.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_job_opening_status"() from public, anon, authenticated;
+create trigger "bsb_job_opening_status_guard" after update on "better_supabase"."job_openings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_job_opening_status"();
+-- Records each job_opening status change. An import records none.
+create or replace function "better_supabase"."record_job_opening_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('job_opening.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'job_opening', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'jobs/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/hiring');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'job_opening', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_job_opening_status"() from public, anon, authenticated;
+create trigger "bsb_job_opening_status_record" after update on "better_supabase"."job_openings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_job_opening_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1854,7 +2068,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:fe8402cc8faa55d6f32cd6a9008b9f0fc3e39e512688bb57f126530278acc50b
+-- @bsb-hash sha256:71426cf592362e4a5806355cd5e921760ce539e3a73135cf95b86295baa208ec
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2634,6 +2848,89 @@ $$;
 revoke execute on function "app_private"."erase_expired_applications"(uuid) from public, anon;
 grant execute on function "app_private"."erase_expired_applications"(uuid) to authenticated, service_role;
 
+-- The application state moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_application_state"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."state"::text;
+  v_to := new."state"::text;
+  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the application can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('hire', 'reject', 'withdraw', 'reopen') then coalesce(better_supabase.can('tenant', new."tenant_id", 'hiring.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_application_state"() from public, anon, authenticated;
+create trigger "bsb_application_state_guard" after update on "app_private"."applications"
+for each row when (old."state" is distinct from new."state")
+execute function "app_private"."guard_application_state"();
+create trigger "bsb_application_state_insert_guard" after insert on "app_private"."applications"
+for each row when (new."state"::text in ('hired', 'rejected', 'withdrawn'))
+execute function "app_private"."guard_application_state"();
+
+-- The job_opening status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_job_opening_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the job opening can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('open', 'close', 'unpublish') then coalesce(better_supabase.can('tenant', new."tenant_id", 'hiring.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_job_opening_status"() from public, anon, authenticated;
+create trigger "bsb_job_opening_status_guard" after update on "app_private"."job_openings"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_job_opening_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2781,7 +3078,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:74f1a7f722f7fb677b897ff92722024855e9032b0664115e2bd9f07a7f474cb3
+-- @bsb-hash sha256:c978a7b44895352b1b38283ba21c80ebe38f1274f32e1eeae86089aac348f8a6
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3556,6 +3853,89 @@ $$;
 revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
 grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
 
+-- The application state moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_application_state"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."state"::text;
+  v_to := new."state"::text;
+  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the application can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('hire', 'reject', 'withdraw', 'reopen') then coalesce(better_supabase.can('tenant', new."tenant_id", 'hiring.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_application_state"() from public, anon, authenticated;
+create trigger "bsb_application_state_guard" after update on "better_supabase"."applications"
+for each row when (old."state" is distinct from new."state")
+execute function "better_supabase"."guard_application_state"();
+create trigger "bsb_application_state_insert_guard" after insert on "better_supabase"."applications"
+for each row when (new."state"::text in ('hired', 'rejected', 'withdrawn'))
+execute function "better_supabase"."guard_application_state"();
+
+-- The job_opening status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_job_opening_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the job opening can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('open', 'close', 'unpublish') then coalesce(better_supabase.can('tenant', new."tenant_id", 'hiring.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_job_opening_status"() from public, anon, authenticated;
+create trigger "bsb_job_opening_status_guard" after update on "better_supabase"."job_openings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_job_opening_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -3857,7 +4237,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:93ad4e36ec92409e244564d90d27d354553008ec08960c57a3b851c65166a422
+-- @bsb-hash sha256:b5de276071c5e96185b9f9d176ee8d1f7782b359afde9b59332a1f88522f85d5
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4626,6 +5006,45 @@ $$;
 revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
 grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
 
+-- The application state moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_application_state"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."state"::text;
+  v_to := new."state"::text;
+  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_application_state"() from public, anon, authenticated;
+create trigger "bsb_application_state_guard" after update on "better_supabase"."applications"
+for each row when (old."state" is distinct from new."state")
+execute function "better_supabase"."guard_application_state"();
+create trigger "bsb_application_state_insert_guard" after insert on "better_supabase"."applications"
+for each row when (new."state"::text in ('hired', 'rejected', 'withdrawn'))
+execute function "better_supabase"."guard_application_state"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4773,7 +5192,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:d08802f6cad59092997d57fb5704e14ecdfd4bcb95bdecc0e3cd28c650fcc0f1
+-- @bsb-hash sha256:f981387b40bf8c21721fc521377944a791bb8b8fbe6946c03e4d463a455cd623
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5547,6 +5966,89 @@ end;
 $$;
 revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
 grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
+
+-- The application state moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_application_state"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."state"::text;
+  v_to := new."state"::text;
+  v_move := (case v_from || '>' || v_to when 'active>hired' then 'hire' when 'rejected>hired' then 'hire' when 'withdrawn>hired' then 'hire' when 'active>rejected' then 'reject' when 'hired>rejected' then 'reject' when 'withdrawn>rejected' then 'reject' when 'active>withdrawn' then 'withdraw' when 'hired>withdrawn' then 'withdraw' when 'rejected>withdrawn' then 'withdraw' when 'hired>active' then 'reopen' when 'rejected>active' then 'reopen' when 'withdrawn>active' then 'reopen' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('hire', 'reject', 'withdraw') or (v_move is null and v_to in ('hired', 'rejected', 'withdrawn')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the application can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('hire', 'reject', 'withdraw', 'reopen') then coalesce(better_supabase.can('tenant', new."org_id", 'hiring.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_application_state"() from public, anon, authenticated;
+create trigger "bsb_application_state_guard" after update on "better_supabase"."applications"
+for each row when (old."state" is distinct from new."state")
+execute function "better_supabase"."guard_application_state"();
+create trigger "bsb_application_state_insert_guard" after insert on "better_supabase"."applications"
+for each row when (new."state"::text in ('hired', 'rejected', 'withdrawn'))
+execute function "better_supabase"."guard_application_state"();
+
+-- The job_opening status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_job_opening_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'closed>open' then 'open' when 'draft>closed' then 'close' when 'open>closed' then 'close' when 'open>draft' then 'unpublish' when 'closed>draft' then 'unpublish' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the job opening can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('open', 'close', 'unpublish') then coalesce(better_supabase.can('tenant', new."org_id", 'hiring.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_job_opening_status"() from public, anon, authenticated;
+create trigger "bsb_job_opening_status_guard" after update on "better_supabase"."job_openings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_job_opening_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

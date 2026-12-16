@@ -352,20 +352,20 @@ catalogs:
       specifier: 0.2.0
       version: 0.2.0
     '@supabase/config':
-      specifier: 1.14.1
-      version: 1.14.1
+      specifier: 2.0.0
+      version: 2.0.0
     '@supabase/lite':
       specifier: 0.11.0
       version: 0.11.0
     '@supabase/mcp-server-supabase':
-      specifier: 0.21.0
-      version: 0.21.0
+      specifier: 0.22.0
+      version: 0.22.0
     '@supabase/middleware':
       specifier: 1.0.0
       version: 1.0.0
     '@supabase/postgrest-typegen':
-      specifier: 0.9.0
-      version: 0.9.0
+      specifier: 0.11.0
+      version: 0.11.0
     '@supabase/server':
       specifier: 1.10.0
       version: 1.10.0
@@ -373,8 +373,8 @@ catalogs:
       specifier: 0.12.7
       version: 0.12.7
     '@supabase/supabase-js':
-      specifier: 2.120.0
-      version: 2.120.0
+      specifier: 2.120.1
+      version: 2.120.1
     '@sveltejs/kit':
       specifier: 3.5.0
       version: 3.5.0
@@ -830,17 +830,17 @@ catalogs:
       specifier: ^1.0.0
       version: 1.0.0
     '@supabase/pg-delta':
-      specifier: 1.0.0-alpha.62
-      version: 1.0.0-alpha.62
+      specifier: 1.0.0-alpha.66
+      version: 1.0.0-alpha.66
     '@supabase/pg-parser':
       specifier: 0.1.7
       version: 0.1.7
     '@supabase/pg-topo':
-      specifier: 1.0.0-alpha.9
-      version: 1.0.0-alpha.9
+      specifier: 1.0.0-alpha.10
+      version: 1.0.0-alpha.10
     '@supabase/postgrest-js':
       specifier: ^2.120.0
-      version: 2.120.0
+      version: 2.120.1
     '@supabase/server':
       specifier: ^1.10.0
       version: 1.10.0
@@ -1119,7 +1119,7 @@ importers:
     dependencies:
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       better-supabase:
         specifier: workspace:*
         version: link:../../../packages/better-supabase
@@ -1144,10 +1144,10 @@ importers:
     dependencies:
       '@supabase/server':
         specifier: 'catalog:'
-        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       better-supabase:
         specifier: workspace:*
         version: link:../../../packages/better-supabase
@@ -1172,7 +1172,7 @@ importers:
     dependencies:
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@valibot/to-json-schema':
         specifier: 'catalog:'
         version: 1.8.1(valibot@1.6.0(typescript@7.0.2))
@@ -1266,13 +1266,13 @@ importers:
         version: 2.3.3(@babel/runtime@8.1.3)(react-native@0.88.1(@babel/core@7.29.13(supports-color@11.0.0))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@11.0.0))(supports-color@11.0.0))(@types/react@19.3.3)(react@19.2.3)(supports-color@11.0.0))(react@19.2.3)
       '@supabase/server':
         specifier: 'catalog:'
-        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/ssr':
         specifier: 'catalog:'
-        version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))
+        version: 0.12.7(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@tanstack/query-async-storage-persister':
         specifier: 'catalog:'
         version: 5.108.4
@@ -1357,7 +1357,7 @@ importers:
     dependencies:
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       better-supabase:
         specifier: workspace:*
         version: link:../../../packages/better-supabase
@@ -1388,10 +1388,10 @@ importers:
     dependencies:
       '@supabase/server':
         specifier: 'catalog:'
-        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@vercel/functions':
         specifier: 'catalog:'
         version: 4.0.0(ws@8.23.0)
@@ -1422,10 +1422,10 @@ importers:
     dependencies:
       '@supabase/server':
         specifier: 'catalog:'
-        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       better-supabase:
         specifier: workspace:*
         version: link:../../../packages/better-supabase
@@ -1508,10 +1508,10 @@ importers:
     dependencies:
       '@supabase/server':
         specifier: 'catalog:'
-        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       better-supabase:
         specifier: workspace:*
         version: link:../../../../packages/better-supabase
@@ -1563,13 +1563,13 @@ importers:
         version: 2.0.1(react@19.3.1)
       '@supabase/server':
         specifier: 'catalog:'
-        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/ssr':
         specifier: 'catalog:'
-        version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))
+        version: 0.12.7(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@t3-oss/env-nextjs':
         specifier: 'catalog:'
         version: 0.13.11(arktype@2.2.10)(typescript@7.0.2)(valibot@1.6.0(typescript@7.0.2))(zod@4.6.7)
@@ -1777,10 +1777,10 @@ importers:
         version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(fastify@5.12.8)
       '@supabase/server':
         specifier: 'catalog:'
-        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       better-supabase:
         specifier: workspace:*
         version: link:../../../packages/better-supabase
@@ -1808,10 +1808,10 @@ importers:
     dependencies:
       '@supabase/ssr':
         specifier: 'catalog:'
-        version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))
+        version: 0.12.7(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
@@ -1957,22 +1957,22 @@ importers:
         version: 1.0.0(typescript@7.0.2)
       '@supabase/pg-delta':
         specifier: catalog:deps
-        version: 1.0.0-alpha.62(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)
+        version: 1.0.0-alpha.66(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)
       '@supabase/pg-parser':
         specifier: catalog:deps
         version: 0.1.7
       '@supabase/pg-topo':
         specifier: catalog:deps
-        version: 1.0.0-alpha.9(supports-color@11.0.0)
+        version: 1.0.0-alpha.10
       '@supabase/postgrest-js':
         specifier: catalog:deps
-        version: 2.120.0
+        version: 2.120.1
       '@supabase/server':
         specifier: catalog:deps
-        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/ssr':
         specifier: catalog:deps
-        version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))
+        version: 0.12.7(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))
       oxc-parser:
         specifier: catalog:deps
         version: 0.161.0
@@ -2063,19 +2063,19 @@ importers:
         version: 0.2.0(typescript@7.0.2)
       '@supabase/config':
         specifier: 'catalog:'
-        version: 1.14.1(@effect/platform-node@4.1.7(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1)))(effect@4.2.0)
+        version: 2.0.0(@effect/platform-node@4.1.7(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1)))(effect@4.2.0)
       '@supabase/lite':
         specifier: 'catalog:'
-        version: 0.11.0(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(hono@4.13.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
+        version: 0.11.0(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(@supabase/pg-topo@1.0.0-alpha.10)(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(hono@4.13.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
       '@supabase/mcp-server-supabase':
         specifier: 'catalog:'
-        version: 0.21.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+        version: 0.22.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       '@supabase/postgrest-typegen':
         specifier: 'catalog:'
-        version: 0.9.0(oxfmt@0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0)))
+        version: 0.11.0(oxfmt@0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0)))
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@sveltejs/kit':
         specifier: 'catalog:'
         version: 3.5.0(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.60.2(@typescript-eslint/types@8.73.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(svelte@5.60.2(@typescript-eslint/types@8.73.0))(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
@@ -2493,7 +2493,7 @@ importers:
         version: link:../typescript-config
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@tanstack/query-core':
         specifier: 'catalog:'
         version: 5.108.4
@@ -2721,7 +2721,7 @@ importers:
         version: link:../../../packages/typescript-config
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -2745,7 +2745,7 @@ importers:
         version: link:../../../packages/typescript-config
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -2769,7 +2769,7 @@ importers:
         version: 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(fastify@5.12.8)
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
@@ -2826,7 +2826,7 @@ importers:
         version: link:../shared
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -2848,7 +2848,7 @@ importers:
         version: link:../../packages/typescript-config
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -2872,10 +2872,10 @@ importers:
         version: link:../../packages/typescript-config
       '@supabase/pg-delta':
         specifier: catalog:deps
-        version: 1.0.0-alpha.62(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)
+        version: 1.0.0-alpha.66(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)
       '@supabase/pg-topo':
         specifier: catalog:deps
-        version: 1.0.0-alpha.9(supports-color@11.0.0)
+        version: 1.0.0-alpha.10
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -2892,8 +2892,8 @@ importers:
         specifier: 'catalog:'
         version: 8.23.1
       pg-delta-previous:
-        specifier: npm:@supabase/pg-delta@1.0.0-alpha.60
-        version: '@supabase/pg-delta@1.0.0-alpha.60(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)'
+        specifier: npm:@supabase/pg-delta@1.0.0-alpha.61
+        version: '@supabase/pg-delta@1.0.0-alpha.61(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)'
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -2929,7 +2929,7 @@ importers:
         version: link:../../packages/typescript-config
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -3139,10 +3139,10 @@ importers:
         version: link:../../packages/typescript-config
       '@supabase/ssr':
         specifier: 'catalog:'
-        version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))
+        version: 0.12.7(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))
       '@supabase/supabase-js':
         specifier: 'catalog:'
-        version: 2.120.0(@opentelemetry/api@1.9.1)
+        version: 2.120.1(@opentelemetry/api@1.9.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -3769,16 +3769,8 @@ packages:
     resolution: {integrity: sha512-puq+Gf35oI24FeN11LkoUQFqv9uwNeWpxXZi/Ji3rRIoKAzKnxRaZ+Gkj0vKS9ZCiTESfng1N9LyOyXvo+m+Gg==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/traverse@7.28.5':
-    resolution: {integrity: sha512-TCCj4t55U90khlYkVV/0TfkJkAkUg3jZFA3Neb7unZT8CPok7iiRfaX0F+WnqWqt7OxhOn0uBKXCw4lbL8W0aQ==}
-    engines: {node: '>=6.9.0'}
-
   '@babel/traverse@7.29.15':
     resolution: {integrity: sha512-ZfawBo2i8vvt+BTt37dWDKBPjUfm/H+bw+ltwsCRhW7gPtyNVwUXuNo54eO2Xo+P4VXpalPFfFISbBTRKC8SOQ==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/types@7.28.5':
-    resolution: {integrity: sha512-qQ5m48eI/MFLQ5PxQj4PFaprjyCTLI37ElWMmNs0K8Lk3dVeOdNpB3ks8jc7yM5CDmVC73eMVk/trk3fgmrUpA==}
     engines: {node: '>=6.9.0'}
 
   '@babel/types@7.29.15':
@@ -4913,13 +4905,6 @@ packages:
     resolution: {integrity: sha512-xDz/yA3Uyw1d+dZXRWpXOT84+xBt7qF6DiNZtFVGk5sCXiPElfgaq1ixv260G1/kD3duGupctr4hs+tLpOA1RQ==}
     peerDependencies:
       react: 19.3.1
-
-  '@launchql/protobufjs@7.2.6':
-    resolution: {integrity: sha512-vwi1nG2/heVFsIMHQU1KxTjUp5c757CTtRAZn/jutApCkFlle1iv8tzM/DHlSZJKDldxaYqnNYTg0pTyp8Bbtg==}
-    engines: {node: '>=12.0.0'}
-
-  '@libpg-query/parser@17.8.0':
-    resolution: {integrity: sha512-et34pvQ2SPX6uD5JmbBh/gZjIVr0bTt582odIaWJAUZM2UM8p2CZtdvWL6glkCs5D7Dg5h/4pfQo7eHuo5mWcQ==}
 
   '@lukeed/csprng@1.1.0':
     resolution: {integrity: sha512-Z7C/xXCiGWsg0KuKsHTKJxbWhpI3Vs5GwLfOean7MGyVFGqdRgBbAjOCh6u4bbjPc/8MJ2pZmK/0DLdCbivLDA==}
@@ -6389,11 +6374,17 @@ packages:
   '@pgsql/quotes@17.1.0':
     resolution: {integrity: sha512-J/H+LcrENBpYgL45WW6aTjb5Yk4tX4+AmB2/k8KZa+Zh3wiCtqmNIag+HZz5HmWaF6EZK9ZGC95NBD1fs+rUvg==}
 
-  '@pgsql/traverse@17.2.6':
-    resolution: {integrity: sha512-BLOE9DUcvd3y3Ogf56mmpTONPylnMuFCo9PvHQA9SXavcRPhRtvIZ/sRO2ja+bUWK/3KTLJ1Hb61CbbdPkcHoA==}
+  '@pgsql/quotes@18.2.7':
+    resolution: {integrity: sha512-XChWDlMX4VxrlfDcO78loHJre5fHDN+u14gUK9scvUX3ZqX7ZuCEqdulnBr/6MNBRkb764zBkXxKDtdkGur0wQ==}
+
+  '@pgsql/traverse@18.8.18':
+    resolution: {integrity: sha512-vJaxx5vWoXPYO4kJE+E5Onm1vOqblpdCt+EjJoQm2nUPeGJExSHuTuycDtX0fBSunqALtzZMEnXWJaYwrNzt0g==}
 
   '@pgsql/types@17.6.2':
     resolution: {integrity: sha512-1UtbELdbqNdyOShhrVfSz3a1gDi0s9XXiQemx+6QqtsrXe62a6zOGU+vjb2GRfG5jeEokI1zBBcfD42enRv0Rw==}
+
+  '@pgsql/types@18.0.0':
+    resolution: {integrity: sha512-jtAY4JU7jdVYZ/Vv3zlZqVP+FRWZokyCLKPPCnAApiaJAElpyyiMC3HRiquBu29kSrVs+rkqZD50SUIb/zyEGw==}
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
@@ -6443,36 +6434,6 @@ packages:
     peerDependenciesMeta:
       '@powersync/common':
         optional: true
-
-  '@protobufjs/aspromise@1.1.2':
-    resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
-
-  '@protobufjs/base64@1.1.2':
-    resolution: {integrity: sha512-AZkcAA5vnN/v4PDqKyMR5lx7hZttPDgClv83E//FMNhR2TMcLUhfRUBHCmSl0oi9zMgDDqRUJkSxO3wm85+XLg==}
-
-  '@protobufjs/codegen@2.0.5':
-    resolution: {integrity: sha512-zgXFLzW3Ap33e6d0Wlj4MGIm6Ce8O89n/apUaGNB/jx+hw+ruWEp7EwGUshdLKVRCxZW12fp9r40E1mQrf/34g==}
-
-  '@protobufjs/eventemitter@1.1.1':
-    resolution: {integrity: sha512-vW1GmwMZNnL+gMRaovlh9yZX74kc+TTU3FObkkurpMaRtBfLP3ldjS9KQWlwZgraRE0+dheEEoAxdzcJQ8eXZg==}
-
-  '@protobufjs/fetch@1.1.1':
-    resolution: {integrity: sha512-GpptLrs57adMSuHi3VNj0mAF8dwh36LMaYF6XyJ6JMWlVsc+t42tm1HSEDmOs3A8fC9yyeisgLhsTVQokOZ0zw==}
-
-  '@protobufjs/float@1.0.2':
-    resolution: {integrity: sha512-Ddb+kVXlXst9d+R9PfTIxh1EdNkgoRe5tOX6t01f1lYWOvJnSPDBlG241QLzcyPdoNTsblLUdujGSE4RzrTZGQ==}
-
-  '@protobufjs/inquire@1.1.2':
-    resolution: {integrity: sha512-pa0vFRuws4wkvaXKK1uXZMAwAX4/t8ANaJo45iw/oQHNQ9q5xUzwgFmVJGXiga2BeN+zpX7Vf9vmsiIa2J+MUw==}
-
-  '@protobufjs/path@1.1.2':
-    resolution: {integrity: sha512-6JOcJ5Tm08dOHAbdR3GrvP+yUUfkjG5ePsHYczMFLq3ZmMkAD98cDgcT2iA1lJ9NVwFd4tH/iSSoe44YWkltEA==}
-
-  '@protobufjs/pool@1.1.0':
-    resolution: {integrity: sha512-0kELaGSIDBKvcgS4zkjz1PeddatrjYcmMWOlAuAPwAeccUrPHdUqo/J6LiymHHEiJT5NrF1UVwxY14f+fy4WQw==}
-
-  '@protobufjs/utf8@1.1.2':
-    resolution: {integrity: sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==}
 
   '@publint/pack@0.1.7':
     resolution: {integrity: sha512-4EDEmvxWtgsCnnVeBvtFIFZtUhPPt1+bA9JrSwU4Sa//6oKtzCSlGGXYJr44OD9aGISymbieJ4mCKHUygUDU+g==}
@@ -7623,8 +7584,8 @@ packages:
       typescript:
         optional: true
 
-  '@supabase/auth-js@2.120.0':
-    resolution: {integrity: sha512-gORJ9uYl2pmREaLi54wGWeFisPibvbYPEzMrzH1DKbdGBDiDRJ1Us0nVGkwCBQ9xt24ETD5TO+3tjKHaVNd2Gg==}
+  '@supabase/auth-js@2.120.1':
+    resolution: {integrity: sha512-2JxJ/DYBORUZIJEaYjjsMqQ9Z8lwD0sok/r9ytrbr6LQ4P2KwQ7mwFYaBrFzX5hdxNu3Lj6ifBNg3ZhfIej/oQ==}
     engines: {node: '>=22.0.0'}
 
   '@supabase/cli-darwin-arm64@3.6.0':
@@ -7671,8 +7632,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@supabase/config@1.14.1':
-    resolution: {integrity: sha512-EqEjHN/clA2JgYWRVUYaeZWPX75W/FTEqjB61UYEE4Ekaqi7FXJ3MwGFgJcuNaG3abLBzEMa7IO0j3WMEbar4A==}
+  '@supabase/config@2.0.0':
+    resolution: {integrity: sha512-vqfHOV0Zh8OeQMkJm8iehvPs4O8mxBvk4rhTG5kUMBZ7TLgRSveB+H1+z7YXO4fonerNMTKYTl5GVvK8zdnUAQ==}
     engines: {node: '>=20'}
     peerDependencies:
       '@effect/platform-bun': '>=4.0.0-rc.111 <5'
@@ -7684,8 +7645,8 @@ packages:
       '@effect/platform-node':
         optional: true
 
-  '@supabase/functions-js@2.120.0':
-    resolution: {integrity: sha512-67++k8ZFik1Yg4101cuCJ0hrYKyFMZTjUaqrq+l2fFk1EEfeyiBkiTBeGjSEvJKp+3PtNsFT6YuXFIElHSRp+w==}
+  '@supabase/functions-js@2.120.1':
+    resolution: {integrity: sha512-2kbHzFA9u3ej7ftMuwgUwF2vpvS9cv7TbkCOyg2wc9YV5GBNK1+TEgJLUBEYzG5ngK2eDrvCLw1t7JqeamTJTA==}
     engines: {node: '>=22.0.0'}
 
   '@supabase/lite@0.11.0':
@@ -7710,15 +7671,15 @@ packages:
       vite:
         optional: true
 
-  '@supabase/mcp-server-supabase@0.21.0':
-    resolution: {integrity: sha512-URujLbnhft6cms3ToxtBs+f3qeQ6Ud0uahntlT2RbzcYyEmncLXtZKokCINknIJSOCOhN6ko+6P+QcKj/W0HsA==}
+  '@supabase/mcp-server-supabase@0.22.0':
+    resolution: {integrity: sha512-uUKXJBWQb0dCFSOKsKF2k5AS5WiFLrelQteDoOLLPnczyI05UQr1S5aDgIJYMhqoevgU1w4Mo5aM4F+qxftZYA==}
     hasBin: true
     peerDependencies:
       '@modelcontextprotocol/server': ^2.0.0
       zod: 4.6.7
 
-  '@supabase/mcp-utils@0.11.1':
-    resolution: {integrity: sha512-Hj4dub5pxMY21Midh6igpvs3ifD3f7IZJaMuGr99akcZEg219/4Y8LZsDOHIvMwKhA5BXKW/e4QoiO4fCJTZ2A==}
+  '@supabase/mcp-utils@0.12.0':
+    resolution: {integrity: sha512-5ax+F2MpUiy/nVm/CH1hrvXfpoM0WILKKkH6WhdSfw4Dg7R48+fyB15OAZhn+l2o/ah12P/9Geg2FEEvxdcBMg==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.0.0
       zod: 4.6.7
@@ -7742,8 +7703,8 @@ packages:
       '@supabase/pg-topo':
         optional: true
 
-  '@supabase/pg-delta@1.0.0-alpha.60':
-    resolution: {integrity: sha512-pUO6OPOCOhcz89tHL+oOGWUPkVgPiw50n7ftnpUoozdOhqsPEANj81SvRMXClCepgkysvI+CJSN868vtj6ueog==}
+  '@supabase/pg-delta@1.0.0-alpha.61':
+    resolution: {integrity: sha512-ITBdXFZ7JNZ48pms/LbVZzAQGp1+qdtxjjPSE9vjnaoKEG+97ZWs1vjH3i5kjNA0/E/mjbIcbQEzulmagTs3Zg==}
     engines: {node: '>=20.0.0'}
     hasBin: true
     peerDependencies:
@@ -7752,12 +7713,12 @@ packages:
       '@supabase/pg-topo':
         optional: true
 
-  '@supabase/pg-delta@1.0.0-alpha.62':
-    resolution: {integrity: sha512-0yZ4MDmWKqjSCXahfXXRWS4WVNIxrLqH9cg2zojHqyIDbk/bZoVKxcJjLWP0S1sgB+U6pJv8JtYnJC4BD86KdQ==}
+  '@supabase/pg-delta@1.0.0-alpha.66':
+    resolution: {integrity: sha512-DWKyjMTFmauCLyjkBXQXS4jS3MGaSA9oSMDPx4d7MbIuNA26Qf3i/uW5rWh4NQfpLc4jv3rBI4JSgOBlyKPNWg==}
     engines: {node: '>=20.0.0'}
     hasBin: true
     peerDependencies:
-      '@supabase/pg-topo': ^1.0.0-alpha.9
+      '@supabase/pg-topo': ^1.0.0-alpha.10
     peerDependenciesMeta:
       '@supabase/pg-topo':
         optional: true
@@ -7765,18 +7726,18 @@ packages:
   '@supabase/pg-parser@0.1.7':
     resolution: {integrity: sha512-NSf8e0dwQjLr0QFMwUI04reFzi+XA8eYo4neEfHM/InbS68N91z5bvOvg+ikXNqHFj+6nsBfckLdt7DZsnptzg==}
 
-  '@supabase/pg-topo@1.0.0-alpha.9':
-    resolution: {integrity: sha512-A7EhHkUGDPfF6t18F5oVfEWUSe59XR+XV2zlma4m2BhiaL1fymVNFjIBErjd2CkGmNc/62/lyZyMG1dG1GmutA==}
+  '@supabase/pg-topo@1.0.0-alpha.10':
+    resolution: {integrity: sha512-La/mK31hfuKE8QOkbuKtMB2taBrcEDTMuBBt6nqrlIwRcKmc/yO0TC4weFQPGaYxSNcC5EkfQD4YAKAVsIaJog==}
 
   '@supabase/phoenix@0.4.5':
     resolution: {integrity: sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw==}
 
-  '@supabase/postgrest-js@2.120.0':
-    resolution: {integrity: sha512-ApkAXcTuDEFqbOqHt0hjxvK/+bp7uUJ11xoDJeeoVpMmGy//O9+ubeFQIboo0aV8q32QU6IhChNB8g2WGVrMBw==}
+  '@supabase/postgrest-js@2.120.1':
+    resolution: {integrity: sha512-gNnww2GGW1afU7EYnsKjtXaVJCQmQ6Rx759JtuBxRcvEpCU4YLGWzk4TBIVI69VxmHkPrJXlPmTzdc/iYwb/fQ==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/postgrest-typegen@0.9.0':
-    resolution: {integrity: sha512-CQZhsDBY2AbSOn6vQwRDZJh9lc0ZfQmeN8HYZGbe/rjKS1wB9OKC/qPwHw+LCGW+gT/wG7LyzRrfsntDov3tLw==}
+  '@supabase/postgrest-typegen@0.11.0':
+    resolution: {integrity: sha512-LspiD9JBRW2R6zO+rmem95j0fyYoXwfcBRI7DeerFzAY3GUNG5yb01aOPv1qi5/wb/+Qzzumfn8ZLNSOxbcdeg==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       oxfmt: '>=0.66.0 <0.82.0'
@@ -7784,8 +7745,8 @@ packages:
       oxfmt:
         optional: true
 
-  '@supabase/realtime-js@2.120.0':
-    resolution: {integrity: sha512-7cR0pLGlc4hVNROTNeF0WidA+s/UgHKDqADY0fYdCif2rhQxkPmLYIwFnStkI+l9F4tbK+8LX0lsI671a/97Mw==}
+  '@supabase/realtime-js@2.120.1':
+    resolution: {integrity: sha512-88ffnjW7wk6Slv/d6YlRQyhXT9RWvUF39DOz/fbrkc7MVe6ZYnqXlYlaA3KMpPeLoAj7suRkqDL8Oth4EZ+f0w==}
     engines: {node: '>=22.0.0'}
 
   '@supabase/server@1.10.0':
@@ -7815,12 +7776,12 @@ packages:
     peerDependencies:
       '@supabase/supabase-js': ^2.114.0
 
-  '@supabase/storage-js@2.120.0':
-    resolution: {integrity: sha512-NzjmKCVs8WLrvxCoNM1ubIdxT1rOv3X9CtBp3u6/FhhFxJfbGEd56Z92LyfurBcGRv5avVgrnO4O8hS1tL7UNw==}
+  '@supabase/storage-js@2.120.1':
+    resolution: {integrity: sha512-4b/uT6Unn563SSbgwgZEPyEjpPaEQWZpcsk6eqIpQB5D7arN2k1472rfIQ5Qj/SkWvX+dqpqoC8W8x9d7NAf9A==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/supabase-js@2.120.0':
-    resolution: {integrity: sha512-OYTEJXaNElU3rx1lyIIsaA2kiGGN0yKDCWRhoYfL528hHyHAjiHaQw8Hulte+xRTaUkYLOCs2USyaGiL9xgRlA==}
+  '@supabase/supabase-js@2.120.1':
+    resolution: {integrity: sha512-l1a9R/CWyEzjoxhEiYOr80RnX2znPHOZBJetxDjOV/CqJx+O0KPLXY9plsahFL7rs0OgNYQB4gOfijDAL7x9QQ==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@opentelemetry/api': '>=1.0.0'
@@ -9694,6 +9655,10 @@ packages:
   arktype@2.2.10:
     resolution: {integrity: sha512-xfum3++1RGjULFBeeXph3XrejEhAfswZlpH/V5m324j8aZ/53tHUd8OPCXE1v5iU/2UEkn/ZDFUT0Exkjv96xA==}
 
+  arktype@3.0.4:
+    resolution: {integrity: sha512-oPr5Oea7N8ssQ36QxBQ6PSHe7dOhGy+h1ub3AYQea5l/Ej+LSKYRsCn8m+YL4tJDRrwKpJNLWghzrHfLxBeyJw==}
+    hasBin: true
+
   asap@2.0.6:
     resolution: {integrity: sha512-BSHWgDSAiKs50o2Re8ppvp3seVHXSRM44cdSsT9FfNEUUZLOGWVCsiWaRPWM1Znn+mqZ1OfVZ3z3DWEzSp7hRA==}
 
@@ -10053,10 +10018,6 @@ packages:
 
   caniuse-lite@1.0.30001830:
     resolution: {integrity: sha512-0TFl6VuW52V0JxUPXnqjNNxZ9I8bAH9to34KYZZBUWe/5yD+YBWda/mBXxlwnLLHm5LSoGyyo2KeuNheSJXywA==}
-
-  case@1.6.3:
-    resolution: {integrity: sha512-mzDSXIPaFwVDvZAHqZ9VlbyF4yyXRuX6IvB06WvPYkqJVO24kX1PPhv9bfpKNFZyxYFmmgo03HUiD8iklmJYRQ==}
-    engines: {node: '>= 0.8.0'}
 
   cbor-extract@2.2.3:
     resolution: {integrity: sha512-zTOCEYwiQDChj5DV/sUqccv3jhdZqbhymztwcrW2LncIG2fPPkb1ceK5rmr0bdtxzJCXoWzZ95shA+uaSH8cKw==}
@@ -12535,6 +12496,9 @@ packages:
   libpg-query@17.7.3:
     resolution: {integrity: sha512-lHKBvoWRsXt/9bJxpAeFxkLu0CA6tELusqy3o1z6/DwGXSETxhKJDaNlNdrNV8msvXDLBhpg/4RE/fKKs5rYFA==}
 
+  libpg-query@18.3.0:
+    resolution: {integrity: sha512-JHoTTsuDC85VBQj74iUo61+k74dNU/ef/s3nTPnld7wX+jPUq8oNrAPi1g+CNtj0TK8YoRTQn9ROPGN4/RGVsQ==}
+
   lie@3.3.0:
     resolution: {integrity: sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ==}
 
@@ -12675,9 +12639,6 @@ packages:
   log-update@8.0.0:
     resolution: {integrity: sha512-lddSgOt3bPASrylL54ZSpy8nBHns+vBVSoILlVOx+dei300pnLRN958rj/EdlVLKuWlSESU3qdnDZdAI7FXYGg==}
     engines: {node: '>=22'}
-
-  long@5.3.2:
-    resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
   longest-streak@3.1.0:
     resolution: {integrity: sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g==}
@@ -13216,9 +13177,6 @@ packages:
   neotraverse@1.0.2:
     resolution: {integrity: sha512-DLMUFnyCrRAncRJhDC2yNbSTcpEukp+nczID/na3XdIHQFokPveK69xel642cQHgUGszctsOSeCePqPpY25W6Q==}
     engines: {node: '>= 10'}
-
-  nested-obj@0.2.3:
-    resolution: {integrity: sha512-Py9HdJ/qECkQHvryUaPcaIou6t+U/mkpT66jG8al7jh8Opt3wAuTSSXdPDyY8r1ljEH8a0EH6M4YR28b+RQ8zg==}
 
   next-intl-swc-plugin-extractor@4.15.1:
     resolution: {integrity: sha512-n+CrfyQ3obIpZoaHtlHvtTLg6EuFcmSC3c71Yv0Kh4/5zenBJ8WeYP/xAnsiwQjZcaK9zie0SHwWeIG+5OJaBw==}
@@ -13857,9 +13815,6 @@ packages:
     peerDependencies:
       pg: '>=8.0'
 
-  pg-proto-parser@1.30.6:
-    resolution: {integrity: sha512-2XwPyl9oz5Pest4ebaovRTTJN8MXaa/XvqMQzKq127fFcl4I1POUgV/FtzHzg/p8FjtO5yHsipeW/kAumzNxxw==}
-
   pg-protocol@1.16.1:
     resolution: {integrity: sha512-p9VOFMiHB/ZbJATetbg+99PxssTVSQRnyuPSQ67mN1+1KBOjZaZ83ZQzltnxPhJwSsC3nwVjJ10DVJlerbFzLg==}
 
@@ -13882,8 +13837,8 @@ packages:
   pgsql-deparser@17.18.3:
     resolution: {integrity: sha512-lD8kPWgw9KAbUbKbQKgzDGzVdtEmp25N+7qZl62I7v8Uu9Wqy7+M0EOeU96++OgPD9S1pyp9MKNGzZzPJF2C4Q==}
 
-  pgsql-deparser@17.18.5:
-    resolution: {integrity: sha512-C23etz+aWjp5d09SQwrByisCIV0Zy1dPI0IdBPBaRiMRrDQ2MH8O9txvqpxPyWiXEGRU+MMvZqk48UHxWWbODg==}
+  pgsql-deparser@18.5.11:
+    resolution: {integrity: sha512-OJ0gICyCqv/FLtdBsJf9vxUt8ntaRMaJDJ8MMquRfIlsa6e/ULQ0ureAPLVQnjFLyrfc6HKfVForfymEY67Y3Q==}
 
   pgsql-parser@17.9.15:
     resolution: {integrity: sha512-6+k0EtTn0CEQTR5v2APARu9En4vm46TpmpdMSfKDHkZwWZuEc08B7SeVg32VxNQ2HD5xk+dQ9TD0k9m+S+vFgg==}
@@ -13940,11 +13895,11 @@ packages:
     resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
     engines: {node: '>=10.4.0'}
 
-  plpgsql-deparser@0.7.13:
-    resolution: {integrity: sha512-vigoLMQL4NdMx4FjP6Q1IEIiThL+mt483ETFtcBoFJJOMxLg8h29k/NMi79XMahqDu3QvQiQnQ8JNK4hPC74Tw==}
+  plpgsql-deparser@18.3.17:
+    resolution: {integrity: sha512-bK/o0FliTKyFE7pmQIB7BEMtEn8nrTzkmIunGMn6LfgEZuhA41YqlnY/WPXAPzyIGHh8StaPUjfLBdQG/534tA==}
 
-  plpgsql-parser@0.5.16:
-    resolution: {integrity: sha512-zMHt7xLNW//88KzoKSDyhbDvQeEISzllZKYLl5VcpUlKy/v/EA2SnRkBQz2L6Rv+cOMNv/mzckOpyBUdUMjPdA==}
+  plpgsql-parser@18.6.18:
+    resolution: {integrity: sha512-kS4IfT0wtPfrfbee0tG+AVVq6N82nDuarzuoQYjQSRMxl+ed/0UTYk6HnVe9IwAZ6Zavs/2+lypGdkPpg6P+5g==}
 
   pngjs@3.4.0:
     resolution: {integrity: sha512-NCrCHhWmnQklfH4MtJMRjZ2a8c80qXeMlQMv2uVp9ISJMTt562SbGd6n2oq0PaPgKm7Z6pL9E2UlLIhC+SHL3w==}
@@ -14929,9 +14884,6 @@ packages:
 
   streamx@2.28.1:
     resolution: {integrity: sha512-zEzXb0s5Cds7tqMH6rhZ05lcJydCWiQPEwiNngVqzsxCc962vLY4Uw+mW7od8kDH258k2Uz/JrOkdIAAhSh9VA==}
-
-  strfy-js@3.2.3:
-    resolution: {integrity: sha512-dLqW3f1vwYFj49pakKmSmBPTVRrVkvTtAmymBNtVnVbXG/uY1r5PpFFwB5ZI5viVFOaXnn5X64fY+D5zQ/jHwA==}
 
   string-width@4.2.3:
     resolution: {integrity: sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==}
@@ -16312,8 +16264,10 @@ snapshots:
   '@ark/schema@0.56.9':
     dependencies:
       '@ark/util': 0.56.9
+    optional: true
 
-  '@ark/util@0.56.9': {}
+  '@ark/util@0.56.9':
+    optional: true
 
   '@astrojs/compiler-binding-android-arm64@0.5.3':
     optional: true
@@ -16913,18 +16867,6 @@ snapshots:
       '@babel/parser': 7.29.15
       '@babel/types': 7.29.15
 
-  '@babel/traverse@7.28.5(supports-color@11.0.0)':
-    dependencies:
-      '@babel/code-frame': 7.29.7
-      '@babel/generator': 7.29.15
-      '@babel/helper-globals': 7.29.7
-      '@babel/parser': 7.29.15
-      '@babel/template': 7.29.7
-      '@babel/types': 7.28.5
-      debug: 4.4.3(supports-color@11.0.0)
-    transitivePeerDependencies:
-      - supports-color
-
   '@babel/traverse@7.29.15(supports-color@11.0.0)':
     dependencies:
       '@babel/code-frame': 7.29.7
@@ -16936,11 +16878,6 @@ snapshots:
       debug: 4.4.3(supports-color@11.0.0)
     transitivePeerDependencies:
       - supports-color
-
-  '@babel/types@7.28.5':
-    dependencies:
-      '@babel/helper-string-parser': 7.29.15
-      '@babel/helper-validator-identifier': 7.29.7
 
   '@babel/types@7.29.15':
     dependencies:
@@ -18511,25 +18448,6 @@ snapshots:
       react: 19.3.1
     transitivePeerDependencies:
       - zod
-
-  '@launchql/protobufjs@7.2.6':
-    dependencies:
-      '@protobufjs/aspromise': 1.1.2
-      '@protobufjs/base64': 1.1.2
-      '@protobufjs/codegen': 2.0.5
-      '@protobufjs/eventemitter': 1.1.1
-      '@protobufjs/fetch': 1.1.1
-      '@protobufjs/float': 1.0.2
-      '@protobufjs/inquire': 1.1.2
-      '@protobufjs/path': 1.1.2
-      '@protobufjs/pool': 1.1.0
-      '@protobufjs/utf8': 1.1.2
-      '@types/node': 26.6.11
-      long: 5.3.2
-
-  '@libpg-query/parser@17.8.0':
-    dependencies:
-      '@pgsql/types': 17.6.2
 
   '@lukeed/csprng@1.1.0': {}
 
@@ -20324,14 +20242,16 @@ snapshots:
 
   '@pgsql/quotes@17.1.0': {}
 
-  '@pgsql/traverse@17.2.6(supports-color@11.0.0)':
+  '@pgsql/quotes@18.2.7': {}
+
+  '@pgsql/traverse@18.8.18':
     dependencies:
-      '@pgsql/types': 17.6.2
-      pg-proto-parser: 1.30.6(supports-color@11.0.0)
-    transitivePeerDependencies:
-      - supports-color
+      '@pgsql/types': 18.0.0
+      plpgsql-deparser: 18.3.17
 
   '@pgsql/types@17.6.2': {}
+
+  '@pgsql/types@18.0.0': {}
 
   '@pinojs/redact@0.4.0': {}
 
@@ -20374,28 +20294,6 @@ snapshots:
   '@powersync/shared-internals@1.6.0(@powersync/common@2.5.0)':
     optionalDependencies:
       '@powersync/common': 2.5.0
-
-  '@protobufjs/aspromise@1.1.2': {}
-
-  '@protobufjs/base64@1.1.2': {}
-
-  '@protobufjs/codegen@2.0.5': {}
-
-  '@protobufjs/eventemitter@1.1.1': {}
-
-  '@protobufjs/fetch@1.1.1':
-    dependencies:
-      '@protobufjs/aspromise': 1.1.2
-
-  '@protobufjs/float@1.0.2': {}
-
-  '@protobufjs/inquire@1.1.2': {}
-
-  '@protobufjs/path@1.1.2': {}
-
-  '@protobufjs/pool@1.1.0': {}
-
-  '@protobufjs/utf8@1.1.2': {}
 
   '@publint/pack@0.1.7':
     dependencies:
@@ -21435,7 +21333,7 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
 
-  '@supabase/auth-js@2.120.0':
+  '@supabase/auth-js@2.120.1':
     dependencies:
       tslib: 2.8.1
 
@@ -21463,7 +21361,7 @@ snapshots:
   '@supabase/cli-windows-x64@3.6.0':
     optional: true
 
-  '@supabase/config@1.14.1(@effect/platform-node@4.1.7(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1)))(effect@4.2.0)':
+  '@supabase/config@2.0.0(@effect/platform-node@4.1.7(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1)))(effect@4.2.0)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       dedent: 1.7.2
@@ -21475,18 +21373,18 @@ snapshots:
     transitivePeerDependencies:
       - babel-plugin-macros
 
-  '@supabase/functions-js@2.120.0':
+  '@supabase/functions-js@2.120.1':
     dependencies:
       tslib: 2.8.1
 
-  '@supabase/lite@0.11.0(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(hono@4.13.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))':
+  '@supabase/lite@0.11.0(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(@supabase/pg-topo@1.0.0-alpha.10)(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(hono@4.13.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))':
     dependencies:
       '@commander-js/extra-typings': 14.0.0(commander@14.0.3)
       '@electric-sql/pglite': 0.4.5
       '@hono/node-server': 1.19.19(hono@4.13.23)
       '@sentry/node': 10.78.0(@opentelemetry/core@2.12.1(@opentelemetry/api@1.9.1))(supports-color@11.0.0)
-      '@supabase/pg-delta': 1.0.0-alpha.34(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)
-      '@supabase/supabase-js': 2.120.0(@opentelemetry/api@1.9.1)
+      '@supabase/pg-delta': 1.0.0-alpha.34(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)
+      '@supabase/supabase-js': 2.120.1(@opentelemetry/api@1.9.1)
       '@vercel/detect-agent': 1.2.7
       bcryptjs: 3.0.3
       chokidar: 5.0.0
@@ -21515,19 +21413,19 @@ snapshots:
       - supports-color
       - typescript
 
-  '@supabase/mcp-server-supabase@0.21.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
+  '@supabase/mcp-server-supabase@0.22.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
       '@mjackson/multipart-parser': 0.10.1
       '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.5.0)
       '@modelcontextprotocol/server': 2.5.0
-      '@supabase/mcp-utils': 0.11.1(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+      '@supabase/mcp-utils': 0.12.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       common-tags: 1.8.2
       gqlmin: 0.3.2
       graphql: 16.15.0
       openapi-fetch: 0.13.8
       zod: 4.6.7
 
-  '@supabase/mcp-utils@0.11.1(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
+  '@supabase/mcp-utils@0.12.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
       '@modelcontextprotocol/server': 2.5.0
       zod: 4.6.7
@@ -21538,69 +21436,66 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
 
-  '@supabase/pg-delta@1.0.0-alpha.34(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)':
+  '@supabase/pg-delta@1.0.0-alpha.34(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)':
     dependencies:
       debug: 4.4.3(supports-color@11.0.0)
       pg: 8.23.1
       pg-connection-string: 2.14.1
     optionalDependencies:
-      '@supabase/pg-topo': 1.0.0-alpha.9(supports-color@11.0.0)
+      '@supabase/pg-topo': 1.0.0-alpha.10
     transitivePeerDependencies:
       - pg-native
       - supports-color
 
-  '@supabase/pg-delta@1.0.0-alpha.60(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)':
+  '@supabase/pg-delta@1.0.0-alpha.61(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)':
     dependencies:
       debug: 4.4.3(supports-color@11.0.0)
       pg: 8.23.1
       pg-connection-string: 2.14.1
     optionalDependencies:
-      '@supabase/pg-topo': 1.0.0-alpha.9(supports-color@11.0.0)
+      '@supabase/pg-topo': 1.0.0-alpha.10
     transitivePeerDependencies:
       - pg-native
       - supports-color
 
-  '@supabase/pg-delta@1.0.0-alpha.62(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)':
+  '@supabase/pg-delta@1.0.0-alpha.66(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)':
     dependencies:
       debug: 4.4.3(supports-color@11.0.0)
       pg: 8.23.1
       pg-connection-string: 2.14.1
     optionalDependencies:
-      '@supabase/pg-topo': 1.0.0-alpha.9(supports-color@11.0.0)
+      '@supabase/pg-topo': 1.0.0-alpha.10
     transitivePeerDependencies:
       - pg-native
       - supports-color
 
   '@supabase/pg-parser@0.1.7': {}
 
-  '@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0)':
+  '@supabase/pg-topo@1.0.0-alpha.10':
     dependencies:
-      '@pgsql/traverse': 17.2.6(supports-color@11.0.0)
-      plpgsql-parser: 0.5.16(supports-color@11.0.0)
-    transitivePeerDependencies:
-      - supports-color
+      plpgsql-parser: 18.6.18
 
   '@supabase/phoenix@0.4.5': {}
 
-  '@supabase/postgrest-js@2.120.0':
+  '@supabase/postgrest-js@2.120.1':
     dependencies:
       tslib: 2.8.1
 
-  '@supabase/postgrest-typegen@0.9.0(oxfmt@0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0)))':
+  '@supabase/postgrest-typegen@0.11.0(oxfmt@0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0)))':
     dependencies:
-      arktype: 2.2.10
+      arktype: 3.0.4
     optionalDependencies:
       oxfmt: 0.81.0(@astrojs/compiler-rs@0.5.3)(svelte@5.60.2(@typescript-eslint/types@8.73.0))
 
-  '@supabase/realtime-js@2.120.0':
+  '@supabase/realtime-js@2.120.1':
     dependencies:
       '@supabase/phoenix': 0.4.5
       tslib: 2.8.1
 
-  '@supabase/server@1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)':
+  '@supabase/server@1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)':
     dependencies:
       '@supabase/middleware': 1.0.0(typescript@7.0.2)
-      '@supabase/supabase-js': 2.120.0(@opentelemetry/api@1.9.1)
+      '@supabase/supabase-js': 2.120.1(@opentelemetry/api@1.9.1)
       jose: 6.2.18
     optionalDependencies:
       '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0)
@@ -21611,23 +21506,23 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@supabase/ssr@0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))':
+  '@supabase/ssr@0.12.7(@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1))':
     dependencies:
-      '@supabase/supabase-js': 2.120.0(@opentelemetry/api@1.9.1)
+      '@supabase/supabase-js': 2.120.1(@opentelemetry/api@1.9.1)
       cookie: 1.1.1
 
-  '@supabase/storage-js@2.120.0':
+  '@supabase/storage-js@2.120.1':
     dependencies:
       iceberg-js: 0.8.1
       tslib: 2.8.1
 
-  '@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1)':
+  '@supabase/supabase-js@2.120.1(@opentelemetry/api@1.9.1)':
     dependencies:
-      '@supabase/auth-js': 2.120.0
-      '@supabase/functions-js': 2.120.0
-      '@supabase/postgrest-js': 2.120.0
-      '@supabase/realtime-js': 2.120.0
-      '@supabase/storage-js': 2.120.0
+      '@supabase/auth-js': 2.120.1
+      '@supabase/functions-js': 2.120.1
+      '@supabase/postgrest-js': 2.120.1
+      '@supabase/realtime-js': 2.120.1
+      '@supabase/storage-js': 2.120.1
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
 
@@ -23660,12 +23555,16 @@ snapshots:
   arkregex@0.0.15:
     dependencies:
       '@ark/util': 0.56.9
+    optional: true
 
   arktype@2.2.10:
     dependencies:
       '@ark/schema': 0.56.9
       '@ark/util': 0.56.9
       arkregex: 0.0.15
+    optional: true
+
+  arktype@3.0.4: {}
 
   asap@2.0.6: {}
 
@@ -24213,8 +24112,6 @@ snapshots:
   caniuse-lite@1.0.30001826: {}
 
   caniuse-lite@1.0.30001830: {}
-
-  case@1.6.3: {}
 
   cbor-extract@2.2.3:
     dependencies:
@@ -26880,6 +26777,10 @@ snapshots:
     dependencies:
       '@pgsql/types': 17.6.2
 
+  libpg-query@18.3.0:
+    dependencies:
+      '@pgsql/types': 18.0.0
+
   lie@3.3.0:
     dependencies:
       immediate: 3.0.6
@@ -27015,8 +26916,6 @@ snapshots:
       string-width: 8.3.0
       strip-ansi: 7.2.0
       wrap-ansi: 10.0.2
-
-  long@5.3.2: {}
 
   longest-streak@3.1.0: {}
 
@@ -27998,8 +27897,6 @@ snapshots:
       content-type: 2.1.0
 
   neotraverse@1.0.2: {}
-
-  nested-obj@0.2.3: {}
 
   next-intl-swc-plugin-extractor@4.15.1: {}
 
@@ -29124,20 +29021,6 @@ snapshots:
     dependencies:
       pg: 8.23.1
 
-  pg-proto-parser@1.30.6(supports-color@11.0.0):
-    dependencies:
-      '@babel/generator': 7.29.15
-      '@babel/parser': 7.29.15
-      '@babel/traverse': 7.28.5(supports-color@11.0.0)
-      '@babel/types': 7.28.5
-      '@launchql/protobufjs': 7.2.6
-      case: 1.6.3
-      deepmerge: 4.3.1
-      nested-obj: 0.2.3
-      strfy-js: 3.2.3
-    transitivePeerDependencies:
-      - supports-color
-
   pg-protocol@1.16.1: {}
 
   pg-types@2.2.0:
@@ -29167,10 +29050,10 @@ snapshots:
       '@pgsql/quotes': 17.1.0
       '@pgsql/types': 17.6.2
 
-  pgsql-deparser@17.18.5:
+  pgsql-deparser@18.5.11:
     dependencies:
-      '@pgsql/quotes': 17.1.0
-      '@pgsql/types': 17.6.2
+      '@pgsql/quotes': 18.2.7
+      '@pgsql/types': 18.0.0
 
   pgsql-parser@17.9.15:
     dependencies:
@@ -29236,20 +29119,19 @@ snapshots:
       base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
-  plpgsql-deparser@0.7.13:
+  plpgsql-deparser@18.3.17:
     dependencies:
-      '@pgsql/types': 17.6.2
-      pgsql-deparser: 17.18.5
+      '@pgsql/types': 18.0.0
+      libpg-query: 18.3.0
+      pgsql-deparser: 18.5.11
 
-  plpgsql-parser@0.5.16(supports-color@11.0.0):
+  plpgsql-parser@18.6.18:
     dependencies:
-      '@libpg-query/parser': 17.8.0
-      '@pgsql/traverse': 17.2.6(supports-color@11.0.0)
-      '@pgsql/types': 17.6.2
-      pgsql-deparser: 17.18.5
-      plpgsql-deparser: 0.7.13
-    transitivePeerDependencies:
-      - supports-color
+      '@pgsql/traverse': 18.8.18
+      '@pgsql/types': 18.0.0
+      libpg-query: 18.3.0
+      pgsql-deparser: 18.5.11
+      plpgsql-deparser: 18.3.17
 
   pngjs@3.4.0: {}
 
@@ -30540,10 +30422,6 @@ snapshots:
     transitivePeerDependencies:
       - bare-abort-controller
       - react-native-b4a
-
-  strfy-js@3.2.3:
-    dependencies:
-      minimatch: 10.2.6
 
   string-width@4.2.3:
     dependencies:

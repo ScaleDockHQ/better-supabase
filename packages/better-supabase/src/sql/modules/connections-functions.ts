@@ -2,6 +2,11 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   fail,
   serviceGrant,
   userGrant,
@@ -156,16 +161,16 @@ as $$
 declare
   v_row ${connections}%rowtype;
 begin
-  select * into v_row from ${connections} where ${c("id")} = delete_connection.connection_id;
-  if not found then
-    return null;
-  end if;
-  if not (${ctx.scope.can(`v_row.${c("tenant")}`, manage)} or coalesce(v_row.${c("user")} = (select auth.uid()), false)) then
+  ${loadRecord(
+    `select * into v_row from ${connections} where ${c("id")} = delete_connection.connection_id;`,
+    "return null;",
+    `if not (${ctx.scope.can(`v_row.${c("tenant")}`, manage)} or coalesce(v_row.${c("user")} = (select auth.uid()), false)) then
     if not (${ctx.scope.can(`v_row.${c("tenant")}`, read)}) then
       return null;
     end if;
     ${fail("CONNECTION_FORBIDDEN", "not allowed to disconnect this account")}
-  end if;
+  end if;`,
+  )}
   delete from ${connections} where ${c("id")} = v_row.${c("id")};
   ${connectionEvent("connection.deleted", "v_row")}
   return ${connectionJson("v_row")};
@@ -189,16 +194,16 @@ begin
   if claim_connection_refresh.lease_seconds is null or claim_connection_refresh.lease_seconds not between 1 and 3600 then
     ${fail("CONNECTION_INVALID", "lease_seconds must be between 1 and 3600", "22023")}
   end if;
-  update ${connections} x set
+  ${requireTouched(
+    `update ${connections} x set
     ${c("refreshClaim")} = gen_random_uuid(),
     ${c("refreshLeaseUntil")} = now() + make_interval(secs => claim_connection_refresh.lease_seconds)
   where x.${c("id")} = claim_connection_refresh.connection_id
     and x.${c("status")} = 'active'
     and (x.${c("refreshLeaseUntil")} is null or x.${c("refreshLeaseUntil")} <= now())
-  returning x.* into v_row;
-  if not found then
-    return null;
-  end if;
+  returning x.* into v_row;`,
+    "return null;",
+  )}
   return ${connectionJson("v_row")} || jsonb_build_object('claim', v_row.${c("refreshClaim")});
 end;
 $$;
@@ -243,7 +248,8 @@ as $$
 declare
   v_row ${connections}%rowtype;
 begin
-  update ${connections} x set
+  ${requireTouched(
+    `update ${connections} x set
     ${c("refreshClaim")} = null,
     ${c("refreshLeaseUntil")} = null,
     ${c("lastError")} = left(fail_connection_refresh.error, 2000),
@@ -251,10 +257,9 @@ begin
     ${c("status")} = case when fail_connection_refresh.reauthorize then 'reauthorize' else x.${c("status")} end,
     ${c("updatedAt")} = now()
   where x.${c("id")} = fail_connection_refresh.connection_id and x.${c("refreshClaim")} = fail_connection_refresh.claim
-  returning x.* into v_row;
-  if not found then
-    return false;
-  end if;
+  returning x.* into v_row;`,
+    "return false;",
+  )}
   if fail_connection_refresh.reauthorize then
     ${connectionEvent("connection.updated", "v_row")}
   end if;
@@ -302,15 +307,17 @@ begin
   if claim_connection_sync.lease_seconds is null or claim_connection_sync.lease_seconds not between 1 and 86400 then
     ${fail("CONNECTION_SYNC_INVALID", "lease_seconds must be between 1 and 86400", "22023")}
   end if;
-  select ${c("tenant")} into v_tenant from ${connections}
-    where ${c("id")} = claim_connection_sync.connection_id and ${c("status")} = 'active';
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(
+    `select ${c("tenant")} into v_tenant from ${connections}
+    where ${c("id")} = claim_connection_sync.connection_id and ${c("status")} = 'active';`,
+    "return null;",
+    "service caller",
+  )}
   insert into ${syncs} (${s("tenant")}, ${s("connection")}, ${s("resource")}, ${s("targetType")}, ${s("targetId")})
   values (v_tenant, claim_connection_sync.connection_id, claim_connection_sync.resource, claim_connection_sync.target_type, claim_connection_sync.target_id)
   on conflict (${s("connection")}, ${s("resource")}) do nothing;
-  update ${syncs} x set
+  ${requireTouched(
+    `update ${syncs} x set
     ${s("claim")} = gen_random_uuid(),
     ${s("leaseUntil")} = now() + make_interval(secs => claim_connection_sync.lease_seconds),
     ${s("lastRunAt")} = now(),
@@ -322,10 +329,9 @@ begin
     and x.${s("status")} <> 'disabled'
     and (x.${s("leaseUntil")} is null or x.${s("leaseUntil")} <= now())
     and (claim_connection_sync.force or x.${s("nextAttemptAt")} <= now())
-  returning x.* into v_row;
-  if not found then
-    return null;
-  end if;
+  returning x.* into v_row;`,
+    "return null;",
+  )}
   return ${syncJson("v_row")} || jsonb_build_object('claim', v_row.${s("claim")});
 end;
 $$;
@@ -379,7 +385,8 @@ begin
   if coalesce(fail_connection_sync.max_failures, 0) < 1 or coalesce(fail_connection_sync.base_seconds, -1) < 0 or coalesce(fail_connection_sync.max_seconds, -1) < 0 then
     ${fail("CONNECTION_SYNC_INVALID", "max_failures must be at least 1 and the backoff seconds at least 0", "22023")}
   end if;
-  update ${syncs} x set
+  ${requireTouched(
+    `update ${syncs} x set
     ${s("failures")} = x.${s("failures")} + 1,
     ${s("status")} = case when x.${s("failures")} + 1 >= fail_connection_sync.max_failures then 'disabled' else 'failing' end,
     ${s("disabledAt")} = case when x.${s("failures")} + 1 >= fail_connection_sync.max_failures then now() else null end,
@@ -393,10 +400,9 @@ begin
       fail_connection_sync.base_seconds * power(2::double precision, least(x.${s("failures")}, 30)))),
     ${s("updatedAt")} = now()
   where x.${s("id")} = fail_connection_sync.sync_id and x.${s("claim")} = fail_connection_sync.claim
-  returning x.* into v_row;
-  if not found then
-    return null;
-  end if;
+  returning x.* into v_row;`,
+    "return null;",
+  )}
   return jsonb_build_object('failures', v_row.${s("failures")}, 'nextAttemptAt', v_row.${s("nextAttemptAt")}, 'disabled', v_row.${s("status")} = 'disabled');
 end;
 $$;
@@ -511,10 +517,7 @@ declare
   v_tenant ${id};
   v_changed jsonb;
 begin
-  select ${c("tenant")} into v_tenant from ${connections} where ${c("id")} = upsert_connection_mappings.connection_id;
-  if not found then
-    ${fail("CONNECTION_NOT_FOUND", "connection not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select ${c("tenant")} into v_tenant from ${connections} where ${c("id")} = upsert_connection_mappings.connection_id;`, fail("CONNECTION_NOT_FOUND", "connection not found", "P0002"), "service caller")}
   with input as materialized (
     select distinct on (e.item ->> 'externalId')
       e.item ->> 'externalId' as external_id,

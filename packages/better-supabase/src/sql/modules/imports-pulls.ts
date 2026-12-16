@@ -2,6 +2,11 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import {
+  loadRecordUnguarded,
+  requireRow,
+  requireTouched,
+} from "../record-guard.ts";
 import { conflict, ensureCheck, fail, serviceGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
@@ -256,10 +261,7 @@ declare
   v_run uuid;
   v_stored boolean := true;
 begin
-  perform 1 from ${pulls} x where ${held("advance_import_pull")} for update;
-  if not found then
-    ${notHeld}
-  end if;
+  ${requireRow(`perform 1 from ${pulls} x where ${held("advance_import_pull")} for update;`, notHeld)}
   if advance_import_pull.stage is not null then
     if jsonb_typeof(advance_import_pull.stage) <> 'object' or nullif(advance_import_pull.stage ->> 'run', '') is null
       or nullif(advance_import_pull.stage ->> 'entity', '') is null or jsonb_typeof(advance_import_pull.stage -> 'chunk') <> 'number' then
@@ -304,11 +306,12 @@ as $$
 declare
   v_failed boolean;
 begin
-  select x.${p("lastError")} is not null or x.${p("failures")} > 0 into v_failed
-  from ${pulls} x where ${held("complete_import_pull")} for update;
-  if not found then
-    ${notHeld}
-  end if;
+  ${loadRecordUnguarded(
+    `select x.${p("lastError")} is not null or x.${p("failures")} > 0 into v_failed
+  from ${pulls} x where ${held("complete_import_pull")} for update;`,
+    notHeld,
+    "service caller",
+  )}
   if complete_import_pull.run is not null then
     ${runCheck("complete_import_pull", "complete_import_pull.run")}
   end if;
@@ -337,13 +340,13 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  update ${pulls} x set ${p("status")} = 'failed', ${p("claim")} = null, ${p("leaseUntil")} = null,
+  ${requireTouched(
+    `update ${pulls} x set ${p("status")} = 'failed', ${p("claim")} = null, ${p("leaseUntil")} = null,
     ${p("lastError")} = left(coalesce(fail_import_pull.message, ''), 2000), ${p("lastErrorAt")} = now(),
     ${p("failures")} = x.${p("failures")} + 1, ${p("nextDueAt")} = fail_import_pull.retry_at, ${p("updatedAt")} = now()
-  where ${held("fail_import_pull")};
-  if not found then
-    ${notHeld}
-  end if;
+  where ${held("fail_import_pull")};`,
+    notHeld,
+  )}
   ${audited("fail_import_pull", "import_pull.failed", "pull failed", "left(coalesce(fail_import_pull.message, ''), 2000)")}
   return true;
 end;
@@ -362,12 +365,12 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  delete from ${pulls} x
+  ${requireTouched(
+    `delete from ${pulls} x
   where x.${p("tenant")} = delete_import_pull.tenant and x.${p("source")} = delete_import_pull.source
-    and x.${p("key")} = coalesce(delete_import_pull.key, '');
-  if not found then
-    return false;
-  end if;
+    and x.${p("key")} = coalesce(delete_import_pull.key, '');`,
+    "return false;",
+  )}
   ${audited("delete_import_pull", "import_pull.deleted", "pull deleted")}
   return true;
 end;

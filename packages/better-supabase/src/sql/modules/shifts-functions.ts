@@ -1,7 +1,11 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -271,14 +275,15 @@ begin
     values (upsert_shift_template.tenant, v_name, upsert_shift_template.team_id${insertVal("templates", "location", "upsert_shift_template.location_id")}, upsert_shift_template.starts_time, upsert_shift_template.ends_time, coalesce(upsert_shift_template.break_minutes, 0), coalesce(upsert_shift_template.headcount, 1), v_required, v_weekdays)
     returning * into v_row;
   else
-    update ${templates} x set
+    ${requireTouched(
+      `update ${templates} x set
       ${templateSets},
       ${t("archivedAt")} = null
     where x.${t("id")} = upsert_shift_template.template_id and x.${t("tenant")} = upsert_shift_template.tenant
-    returning x.* into v_row;
-    if not found then
-      ${templateNotFound}
-    end if;
+    returning x.* into v_row;`,
+      templateNotFound,
+      4,
+    )}
   end if;
   return ${templateJson(ctx, "v_row")};
 end;
@@ -375,11 +380,12 @@ begin
   if not ${allowed("generate_shifts.tenant", write)} then
     ${forbidden("not allowed to plan shifts")}
   end if;
-  select * into v_template from ${templates} x
-  where x.${t("id")} = generate_shifts.template_id and x.${t("tenant")} = generate_shifts.tenant and x.${t("archivedAt")} is null;
-  if not found then
-    ${templateNotFound}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_template from ${templates} x
+  where x.${t("id")} = generate_shifts.template_id and x.${t("tenant")} = generate_shifts.tenant and x.${t("archivedAt")} is null;`,
+    templateNotFound,
+    "organization argument",
+  )}
   if generate_shifts.from_date is null or generate_shifts.until_date is null or generate_shifts.until_date < generate_shifts.from_date then
     ${invalid("until_date is on or after from_date")}
   end if;
@@ -449,12 +455,14 @@ begin
     returning * into v_row;${writeExtraColumns(shifts, extras, "upsert_shift.fields", `x.${s("id")} = v_row.${s("id")}`, "v_row")}
     ${shiftEvent("shift.created", `, 'status', v_row.${s("status")}`, "Shift created")}
   else
-    select * into v_row from ${shifts} x
+    ${loadRecordUnguarded(
+      `select * into v_row from ${shifts} x
     where x.${s("id")} = upsert_shift.shift_id and x.${s("tenant")} = upsert_shift.tenant
-    for update;
-    if not found then
-      ${shiftNotFound}
-    end if;
+    for update;`,
+      shiftNotFound,
+      "organization argument",
+      4,
+    )}
     if v_row.${s("status")} = 'canceled' then
       ${fail("SHIFT_CANCELED", "the shift is canceled", "55000")}
     end if;

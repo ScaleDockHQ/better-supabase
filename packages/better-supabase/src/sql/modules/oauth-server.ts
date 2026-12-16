@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -535,10 +536,7 @@ security definer
 set search_path = ''
 as $$
 begin${guard}
-  delete from ${clients} c where c.${cc("clientId")} = delete_oauth_client.client_id;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(`delete from ${clients} c where c.${cc("clientId")} = delete_oauth_client.client_id;`, `return false;`)}
   ${clientEvent(ctx, "oauth_client.deleted", "delete_oauth_client.client_id")}
   return true;
 end;

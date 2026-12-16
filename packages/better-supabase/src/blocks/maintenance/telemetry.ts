@@ -201,6 +201,13 @@ export interface TelemetryIngestOptions {
   readonly meterFor: (device: string, metric: string) => string | undefined;
 }
 
+/** Whether a point is later than another, or higher at the same time. */
+function isLater(point: TelemetryPoint, other: TelemetryPoint): boolean {
+  const delta = point.at.getTime() - other.at.getTime();
+
+  return delta > 0 || (delta === 0 && point.value > other.value);
+}
+
 function decimal(value: number): string {
   const text = String(value);
 
@@ -208,17 +215,18 @@ function decimal(value: number): string {
 }
 
 /**
- * Writes a batch as meter readings. A meter counts up, so the point with the
- * highest value per meter wins, at its own time; lower or repeated points of
- * the same batch change nothing. A meter whose stored reading is higher than
- * the batch's refuses it as `recordReading` does, and the summary lists it
- * under `failures` without stopping the others. Negative values are refused.
+ * Writes a batch as meter readings. The latest point per meter wins, so a spike
+ * earlier in the batch never becomes the reading. A meter whose stored reading
+ * is higher than the batch's refuses it as `recordReading` does, and the
+ * summary lists it under `failures` without stopping the others; correct the
+ * stored reading with `correctReading` when that one was wrong. Negative values
+ * are refused.
  */
 export async function ingestTelemetry(
   options: TelemetryIngestOptions,
   points: readonly TelemetryPoint[],
 ): Promise<TelemetrySummary> {
-  const best = new Map<string, TelemetryPoint>();
+  const latest = new Map<string, TelemetryPoint>();
   let unmapped = 0;
   let accepted = 0;
 
@@ -232,20 +240,20 @@ export async function ingestTelemetry(
 
     accepted += 1;
 
-    const current = best.get(meterId);
+    const current = latest.get(meterId);
 
     if (
       point.value >= 0 &&
-      (current === undefined || point.value > current.value)
+      (current === undefined || isLater(point, current))
     ) {
-      best.set(meterId, point);
+      latest.set(meterId, point);
     }
   }
 
   const updated: string[] = [];
   const failures: TelemetryError[] = [];
 
-  for (const [meterId, point] of best) {
+  for (const [meterId, point] of latest) {
     const result = await options.maintenance.recordReading({
       meterId,
       value: decimal(point.value),
@@ -270,6 +278,16 @@ export interface TelemetryHandlerOptions
    * maintenance data and must not be open.
    */
   readonly authorize: (request: Request) => Promise<boolean>;
+  /**
+   * Keeps every point before the meters are updated, such as with
+   * `observations.telemetry.ingest`. `batchKey` is the request's
+   * `Idempotency-Key` header. An error is the response, so the gateway sends
+   * the batch again.
+   */
+  readonly store?: (
+    points: readonly TelemetryPoint[],
+    batch: { readonly batchKey?: string },
+  ) => PromiseLike<Result<unknown>>;
   /** `points` (default) for the gateway JSON, or `otlp` for OTLP/HTTP JSON. */
   readonly format?: "points" | "otlp";
   /** Largest body, in bytes. Default 1,000,000. */
@@ -350,6 +368,17 @@ export function createTelemetryHandler(
       }
 
       points = parsed.data;
+    }
+
+    const batchKey = request.headers.get("idempotency-key");
+
+    const stored = await options.store?.(
+      points,
+      batchKey === null ? {} : { batchKey },
+    );
+
+    if (stored?.ok === false) {
+      return refuse(stored.error);
     }
 
     const summary = await ingestTelemetry(options, points);

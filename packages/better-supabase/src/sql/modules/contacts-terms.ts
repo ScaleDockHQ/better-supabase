@@ -422,12 +422,14 @@ export function termsImportTargets(
         {
           entity: "payment_term",
           subjectType: "payment_term",
+          table: plain(own.table("terms")),
           write: plain(own.fn("import_payment_term")),
           updatedAt: plain(own.fn("payment_term_updated_at")),
         },
         {
           entity: "document_delivery_preference",
           subjectType: "document_delivery_preference",
+          table: plain(own.table("deliveryPreferences")),
           write: plain(own.fn("import_document_delivery_preference")),
           updatedAt: plain(own.fn("document_delivery_preference_updated_at")),
         },

@@ -224,6 +224,9 @@ describe.skipIf(!live)("shifts", () => {
       expect(new Set(events.map((row) => row.type))).toEqual(
         new Set([
           "shift.created",
+          "shift.status_changed",
+          "shift_assignment.status_changed",
+          "shift_swap.status_changed",
           "shift.published",
           "shift_assignment.created",
           "shift_assignment.released",

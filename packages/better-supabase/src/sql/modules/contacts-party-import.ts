@@ -722,6 +722,7 @@ export function partyImportTargets(
 
   const target = (
     entity: string,
+    tables: readonly string[],
     write: string,
     updatedAt: string,
     refs?: Readonly<Record<string, string>>,
@@ -729,6 +730,7 @@ export function partyImportTargets(
   ): ImportTargetContribution => ({
     entity,
     subjectType: entity,
+    table: tables.map((table) => plain(own.table(table))),
     write: plain(own.fn(write)),
     updatedAt: plain(own.fn(updatedAt)),
     ...(refs === undefined ? {} : { refs }),
@@ -739,31 +741,39 @@ export function partyImportTargets(
 
   return [
     {
-      ...target("party", "import_party", "party_updated_at", {
-        billTo: "party",
-      }),
+      ...target(
+        "party",
+        ["companies", "people"],
+        "import_party",
+        "party_updated_at",
+        { billTo: "party" },
+      ),
       batch: plain(own.fn("import_party_batch")),
     },
     target(
       "party_contact",
+      ["links"],
       "import_party_contact",
       "party_contact_updated_at",
       { company: "party", person: "party" },
     ),
     target(
       "contact_method",
+      ["channels"],
       "import_contact_method",
       "contact_method_updated_at",
       { party: "party" },
     ),
     target(
       "party_location",
+      ["locations"],
       "import_party_location",
       "party_location_updated_at",
       { party: "party" },
     ),
     target(
       "party_bank_account",
+      ["bankAccounts"],
       "import_party_bank_account",
       "party_bank_account_updated_at",
       { party: "party" },

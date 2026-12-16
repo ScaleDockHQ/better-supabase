@@ -3,6 +3,7 @@ import type { ApprovalSqlKit } from "./approvals-steps.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   extraFieldsJson,
@@ -292,10 +293,7 @@ begin
   if decide_approval_items.decided_by is not null and not v_service and decide_approval_items.decided_by is distinct from auth.uid() then
     ${fail("APPROVAL_FORBIDDEN", "only the service role decides for another user")}
   end if;
-  select * into v_req from ${requests} r where r.${c("id")} = decide_approval_items.request_id for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} r where r.${c("id")} = decide_approval_items.request_id for update;`, notFound, "guard in function")}
   if v_req.${c("status")} <> 'pending' then
     ${fail("APPROVAL_CLOSED", "this request is no longer pending", "22023")}
   end if;${
@@ -321,11 +319,13 @@ begin
     if v_decision is null or v_decision not in ('approved', 'rejected') or jsonb_typeof(v_each -> 'key') is distinct from 'string' then
       ${fail("APPROVAL_DECISION_INVALID", "each decision needs a key and a decision of approved or rejected", "22023")}
     end if;
-    select * into v_item from ${items} x
-    where x.${i("request")} = v_req.${c("id")} and x.${i("key")} = v_each ->> 'key' for update;
-    if not found then
-      ${fail("APPROVAL_ITEM_NOT_FOUND", "this request has no such item", "P0002")}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_item from ${items} x
+    where x.${i("request")} = v_req.${c("id")} and x.${i("key")} = v_each ->> 'key' for update;`,
+      fail("APPROVAL_ITEM_NOT_FOUND", "this request has no such item", "P0002"),
+      "parent record",
+      4,
+    )}
     if v_item.${i("status")} <> 'pending' then
       ${fail("APPROVAL_ITEM_CLOSED", "this item is no longer pending", "22023")}
     end if;
@@ -402,22 +402,19 @@ declare
   v_req ${requests}%rowtype;
   v_item ${items}%rowtype;
 begin
-  select * into v_req from ${requests} r where r.${c("id")} = record_approval_created.request_id;
-  if not found then
-    ${notFound}
-  end if;
-  ${sql.hide("v_req")}
+  ${loadRecord(`select * into v_req from ${requests} r where r.${c("id")} = record_approval_created.request_id;`, notFound, sql.hide("v_req"))}
   if not (${SERVICE_CALLER} or coalesce(v_req.${c("requestedBy")} = auth.uid(), false) or ${can(`v_req.${c("tenant")}`, sql.manage)}) then
     ${fail("APPROVAL_FORBIDDEN", "only the requester or a manager records what an item created")}
   end if;
   if nullif(btrim(record_approval_created.created_type), '') is null or nullif(btrim(record_approval_created.created_id), '') is null then
     ${fail("APPROVAL_ITEMS_INVALID", "created_type and created_id are required", "22023")}
   end if;
-  select * into v_item from ${items} x
-  where x.${i("request")} = v_req.${c("id")} and x.${i("key")} = record_approval_created.item_key for update;
-  if not found then
-    ${fail("APPROVAL_ITEM_NOT_FOUND", "this request has no such item", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_item from ${items} x
+  where x.${i("request")} = v_req.${c("id")} and x.${i("key")} = record_approval_created.item_key for update;`,
+    fail("APPROVAL_ITEM_NOT_FOUND", "this request has no such item", "P0002"),
+    "parent record",
+  )}
   if v_item.${i("status")} <> 'approved' then
     ${fail("APPROVAL_ITEM_CLOSED", "only an approved item records what it created", "22023")}
   end if;
@@ -448,10 +445,7 @@ begin
   if settle_approval.outcome not in ('approved', 'rejected') then
     ${fail("APPROVAL_DECISION_INVALID", "outcome must be approved or rejected", "22023")}
   end if;
-  select * into v_req from ${requests} r where r.${c("id")} = settle_approval.request_id for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} r where r.${c("id")} = settle_approval.request_id for update;`, notFound, "service caller")}
   if v_req.${c("status")} <> 'pending' then
     ${fail("APPROVAL_CLOSED", "this request is no longer pending", "22023")}
   end if;

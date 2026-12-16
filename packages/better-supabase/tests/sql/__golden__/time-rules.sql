@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:2c14e523616bb72e8477dfcb7794474b311bb4f30b2435357daa0a2fca72c268
+-- @bsb-hash sha256:3b787660535c7232b2a5b6017c2d8e3c8a930291558de13d5700bff466e7d62b
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -661,6 +661,40 @@ $$;
 revoke execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) from public, anon;
 grant execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) to authenticated, service_role;
 
+-- The time_rule_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_time_rule_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the time rule run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('reverse') then coalesce(better_supabase.can('tenant', new."tenant_id", 'time_rules.run'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_time_rule_run_status"() from public, anon, authenticated;
+create trigger "bsb_time_rule_run_status_guard" after update on "better_supabase"."time_rule_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_time_rule_run_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -754,7 +788,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:ec14dd7941d3843c137d9be37bfeb35109d98f93a1fdbe4996f10ec87f064902
+-- @bsb-hash sha256:c8cc3aa706d2126ae142dca6d8f7b7bdaf9c837291c00bcdf996ac5506018d99
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1457,6 +1491,64 @@ $$;
 revoke execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) from public, anon;
 grant execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) to authenticated, service_role;
 
+-- The time_rule_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_time_rule_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the time rule run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('reverse') then coalesce(better_supabase.can('tenant', new."tenant_id", 'time_rules.run'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_time_rule_run_status"() from public, anon, authenticated;
+create trigger "bsb_time_rule_run_status_guard" after update on "better_supabase"."time_rule_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_time_rule_run_status"();
+-- Records each time_rule_run status change. An import records none.
+create or replace function "better_supabase"."record_time_rule_run_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('time_rule_run.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'time_rule_run', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'time-rule-runs/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/time-rules');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'time_rule_run', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_time_rule_run_status"() from public, anon, authenticated;
+create trigger "bsb_time_rule_run_status_record" after update on "better_supabase"."time_rule_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_time_rule_run_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1554,7 +1646,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:eded26cbda441d3f2ad1fc38bfd756726cf40ce956ecea8cfc3ddf5d8e965b14
+-- @bsb-hash sha256:91428cf5e7f1cb9b0a766814734372614769fbf06e4faf048c78f697a8750b05
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2219,6 +2311,40 @@ $$;
 revoke execute on function "app_private"."time_rule_totals"(uuid, date, date, uuid) from public, anon;
 grant execute on function "app_private"."time_rule_totals"(uuid, date, date, uuid) to authenticated, service_role;
 
+-- The time_rule_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_time_rule_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the time rule run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('reverse') then coalesce(better_supabase.can('tenant', new."tenant_id", 'time_rules.run'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_time_rule_run_status"() from public, anon, authenticated;
+create trigger "bsb_time_rule_run_status_guard" after update on "app_private"."time_rule_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_time_rule_run_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2312,7 +2438,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:33c6e75182a66b134e7d9078273f798d44560711e92b6bf9dd550e21a6a9285c
+-- @bsb-hash sha256:e5ce602e014e3ea36e4ef06a51219931958dacac3b4abb85fa33ba48eb5817ff
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2971,6 +3097,40 @@ end;
 $$;
 revoke execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) from public, anon;
 grant execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) to authenticated, service_role;
+
+-- The time_rule_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_time_rule_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the time rule run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('reverse') then coalesce(better_supabase.can('tenant', new."tenant_id", 'time_rules.run'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_time_rule_run_status"() from public, anon, authenticated;
+create trigger "bsb_time_rule_run_status_guard" after update on "better_supabase"."time_rule_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_time_rule_run_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -3899,7 +4059,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:ed97d3e06b4af69bba3cd99ebbfdc9dadb37cdd22201169fa30b27ab0f0dd039
+-- @bsb-hash sha256:cc7c213a814d7a323e943c3650d1c9d99a934133c810f373d994c47e14c39885
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4558,6 +4718,40 @@ end;
 $$;
 revoke execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) from public, anon;
 grant execute on function "better_supabase"."time_rule_totals"(uuid, date, date, uuid) to authenticated, service_role;
+
+-- The time_rule_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_time_rule_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the time rule run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('reverse') then coalesce(better_supabase.can('tenant', new."org_id", 'time_rules.run'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_time_rule_run_status"() from public, anon, authenticated;
+create trigger "bsb_time_rule_run_status_guard" after update on "better_supabase"."time_rule_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_time_rule_run_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

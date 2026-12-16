@@ -302,24 +302,18 @@ export const PG_TOPO_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Two schema statements create the same object",
     description:
-      "More than one statement under `supabase/schemas` creates the same object (often a policy or function copied between files). pg-delta keeps the last one it loads, so the result depends on file order.",
+      "More than one statement under `supabase/schemas` creates the same object (often a policy or function copied between files). pg-delta keeps the last one it loads, so the result depends on file order. pg-delta 1.0.0-alpha.63 and later warn about it too, but only while they plan against a database; this check needs none and names the file and line. The same `create ... if not exists` in several files is one object and is not reported; two that differ are.",
     check: async (context) =>
       findings(
         await analysisOf(context),
         ["DUPLICATE_PRODUCER"],
-        // Every module file opens with `create schema if not exists` and
-        // `create extension if not exists`, which are idempotent, so repeats
-        // of those are not a copied definition. A unique constraint an app
-        // adds next to the module's unique index of the same columns is the
-        // same key, which pg-topo reads as a second producer. Workaround for
-        // supabase/pg-toolbelt#598 and #668: remove once pg-topo stops
-        // reporting both as DUPLICATE_PRODUCER.
+        // A unique constraint an app adds next to the module's unique index of
+        // the same columns is the same key, which pg-topo reads as a second
+        // producer. Workaround for supabase/pg-toolbelt#668: remove once
+        // pg-topo stops reporting it as DUPLICATE_PRODUCER.
         (diagnostic) =>
           !(diagnostic.objectRefs ?? []).every(
-            (ref) =>
-              ref.kind === "schema" ||
-              ref.kind === "extension" ||
-              ref.kind === "constraint",
+            (ref) => ref.kind === "constraint",
           ) || (diagnostic.objectRefs ?? []).length === 0,
         // Workaround for supabase/pg-toolbelt#600: read the structured details
         // instead of splitting `message` once pg-topo reports them.

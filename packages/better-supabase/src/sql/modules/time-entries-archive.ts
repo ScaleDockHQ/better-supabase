@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
+import { loadRecord } from "../record-guard.ts";
 import { conflict, SERVICE_CALLER, userGrant } from "../shared.ts";
 
 /** What the archive functions borrow from the module's `build`. */
@@ -49,11 +50,7 @@ export function archiveSql(
           table: entries,
           load: (
             name,
-          ) => `select * into v_row from ${entries} x where x.${e("id")} = ${name}.entry_id for update;
-  if not found then
-    ${h.entryNotFound}
-  end if;
-  ${h.hidden}
+          ) => `${loadRecord(`select * into v_row from ${entries} x where x.${e("id")} = ${name}.entry_id for update;`, h.entryNotFound, h.hidden)}
   if not (${SERVICE_CALLER} or ${h.ownerOrManage}) then
     ${h.forbidden("not allowed to change this entry")}
   end if;`,
@@ -85,11 +82,7 @@ as $$
 declare
   v_row ${entries}%rowtype;
 begin
-  select * into v_row from ${entries} x where x.${e("id")} = purge_time_entry.entry_id for update;
-  if not found then
-    ${h.entryNotFound}
-  end if;
-  ${h.hidden}
+  ${loadRecord(`select * into v_row from ${entries} x where x.${e("id")} = purge_time_entry.entry_id for update;`, h.entryNotFound, h.hidden)}
   if not (${SERVICE_CALLER} or ${purgeGuard}) then
     ${h.forbidden("not allowed to purge this entry")}
   end if;

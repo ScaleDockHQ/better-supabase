@@ -68,6 +68,13 @@ export type ImportsSqlOptions = {
    * `save_import_mapping` and `delete_import_mapping`. Default `false`.
    */
   readonly mappingProfiles?: boolean;
+  /**
+   * `true` records what each run writes, so `revert_import_run` can undo it:
+   * `import_changes` keeps the old values of the columns a run changed, which
+   * can be personal data, until `keepFor` after the run ended (default `"30
+   * days"`). Every write reads its row twice more. Default `false`.
+   */
+  readonly revert?: boolean | { readonly keepFor: string };
 };
 
 export const importsSqlOptions: BlockOptionsSchema<ImportsSqlOptions> =
@@ -89,4 +96,5 @@ export const importsSqlOptions: BlockOptionsSchema<ImportsSqlOptions> =
     clientHash: option.boolean(),
     pulls: option.string<"cursor">(),
     mappingProfiles: option.boolean(),
+    revert: option.unknown<boolean | { readonly keepFor: string }>(),
   });

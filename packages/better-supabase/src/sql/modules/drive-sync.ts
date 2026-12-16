@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { DriveKit } from "./drive-kit.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, sha256HexSql } from "../shared.ts";
 import { usable } from "./drive-kit.ts";
 
@@ -275,10 +276,7 @@ begin
   if not found or v_drive.${d("connection")} is null then
     ${fail("DRIVE_NOT_CONNECTED", "drive is not a connected drive", "P0002")}
   end if;
-  select * into v_connection from ${C} c where c.${c("id")} = v_drive.${d("connection")};
-  if not found then
-    ${fail("DRIVE_CONNECTION_NOT_FOUND", "connection not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_connection from ${C} c where c.${c("id")} = v_drive.${d("connection")};`, fail("DRIVE_CONNECTION_NOT_FOUND", "connection not found", "P0002"), "internal function")}
   v_source := v_connection.${c("provider")};${identity}
   ${itemsTable}
   delete from ${T} s

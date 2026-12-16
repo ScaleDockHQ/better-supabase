@@ -7,6 +7,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -220,17 +221,18 @@ begin
   if redeem_identity_link.code is null or v_value is null or length(v_value) = 0 then
     ${fail("IDENTITY_LINK_INVALID", "invalid or expired link code", "22023")}
   end if;
-  select ${c("id")}, ${c("user")} into v_code_id, v_user
+  ${loadRecordUnguarded(
+    `select ${c("id")}, ${c("user")} into v_code_id, v_user
   from ${codes}
   where ${c("codeHash")} = ${sha256HexSql("convert_to(upper(regexp_replace(redeem_identity_link.code, '[^0-9A-Za-z]', '', 'g')), 'utf8')")}
     and ${c("kind")} = ${ctx.cast("codes", "kind", "redeem_identity_link.kind", "null")}
     and ${c("provider")} is not distinct from redeem_identity_link.provider
     and ${c("usedAt")} is null
     and ${c("expiresAt")} > now()
-  for update;
-  if not found then
-    ${fail("IDENTITY_LINK_INVALID", "invalid or expired link code", "22023")}
-  end if;
+  for update;`,
+    fail("IDENTITY_LINK_INVALID", "invalid or expired link code", "22023"),
+    "service caller",
+  )}
   update ${codes} set ${c("usedAt")} = now() where ${c("id")} = v_code_id;
   select * into v_link from ${links}
   where ${l("kind")} = ${ctx.cast("links", "kind", "redeem_identity_link.kind")}

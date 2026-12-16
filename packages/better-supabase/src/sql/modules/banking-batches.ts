@@ -11,10 +11,12 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { lockTable, pageSize, userGrant } from "../shared.ts";
+import { BANKING_MACHINES } from "./banking-machines.ts";
 import { bankingSql, linked, optionalCurrency } from "./banking-sql.ts";
-import { BATCH_ITEM_STATUSES, BATCH_STATUSES } from "./banking-statuses.ts";
 
 /** The reference prefix of the allocation a reconciled batch records. */
 const BATCH_REFERENCE = "payment-batch:";
@@ -89,9 +91,6 @@ export function hasBatches(ctx: BlockSqlContext): boolean {
   );
 }
 
-const list = (values: readonly string[]): string =>
-  values.map((value) => `'${value}'`).join(", ");
-
 /** The batch and item tables with their indexes and read policies. */
 export function batchTablesSql(ctx: BlockSqlContext): string {
   const invoices = linked(ctx, "invoices");
@@ -140,7 +139,7 @@ create table if not exists ${batches} (
   -- Minor units paid out: the bills' balances less the discounts taken.
   ${b("total")} bigint not null check (${b("total")} > 0),
   ${b("itemCount")} integer not null check (${b("itemCount")} > 0),
-  ${b("status")} text not null default 'draft' check (${b("status")} in (${list(BATCH_STATUSES)})),
+  ${b("status")} text not null default 'draft' check (${statesCheck(ctx, BANKING_MACHINES, "batches")}),
   -- The bank transaction that reconciled it.
   ${b("transaction")} uuid,
   ${b("createdBy")} uuid,
@@ -174,7 +173,7 @@ create table if not exists ${items} (
   -- The SEPA EndToEndId: at most 35 characters.
   ${p("endToEndId")} text not null check (length(${p("endToEndId")}) between 1 and 35),
   ${p("remittance")} text check (${p("remittance")} is null or length(${p("remittance")}) <= 140),
-  ${p("status")} text not null default 'open' check (${p("status")} in (${list(BATCH_ITEM_STATUSES)})),
+  ${p("status")} text not null default 'open' check (${statesCheck(ctx, BANKING_MACHINES, "batchItems")}),
   foreign key (${p("tenant")}, ${p("batch")}) references ${batches} (${b("tenant")}, ${b("id")}) on delete cascade
 );
 create index if not exists ${name("batchItems", "parent_idx")} on ${items} (${p("tenant")}, ${p("batch")});
@@ -360,11 +359,12 @@ begin
     or jsonb_typeof(create_payment_batch.input -> 'creditors') is distinct from 'object' then
     ${invalid("input needs accountId, dueBy and creditors")}
   end if;
-  select * into v_account from ${q.accounts} x
-  where x.${a("id")} = (create_payment_batch.input ->> 'accountId')::uuid and x.${a("tenant")} = create_payment_batch.tenant and x.${a("archivedAt")} is null;
-  if not found then
-    ${q.accountMissing}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_account from ${q.accounts} x
+  where x.${a("id")} = (create_payment_batch.input ->> 'accountId')::uuid and x.${a("tenant")} = create_payment_batch.tenant and x.${a("archivedAt")} is null;`,
+    q.accountMissing,
+    "organization argument",
+  )}
   if v_account.${a("iban")} is null then
     ${invalid("the bank account needs an IBAN to pay from")}
   end if;${

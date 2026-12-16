@@ -8,7 +8,11 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+} from "../record-guard.ts";
 import { fail, pageSize, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { archiveFunctions } from "./scores-archive.ts";
@@ -452,7 +456,7 @@ as $$
 declare
   v_row ${models};
 begin
-  ${loadRecord(`select * into v_row from ${models} x where x.${m("id")} = purge_score_model.model_id for update;`, `return false;`, hide("return false;"))}
+  ${loadRecord(`select * into v_row from ${models} x where x.${m("id")} = purge_score_model.model_id for update;`, "return false;", hide("return false;"))}
   if not ${allowed(`v_row.${m("tenant")}`, purge)} then
     ${forbidden("not allowed to purge score models")}
   end if;
@@ -496,10 +500,7 @@ begin
   if not ${allowed("compute_score.tenant", compute)} then
     ${forbidden("not allowed to compute scores")}
   end if;
-  select * into v_model from ${models} x where x.${m("tenant")} = compute_score.tenant and x.${m("key")} = compute_score.model_key;
-  if not found then
-    ${modelMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_model from ${models} x where x.${m("tenant")} = compute_score.tenant and x.${m("key")} = compute_score.model_key;`, modelMissing, "organization argument")}
 ${
   archivable
     ? `  if v_model.${m("archivedAt")} is not null then

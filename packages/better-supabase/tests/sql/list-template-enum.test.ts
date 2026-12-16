@@ -41,7 +41,8 @@ begin
   alter table better_supabase.${table} alter column status drop default;
   alter table better_supabase.${table} alter column status type public.${type} using status::public.${type};
   foreach v_trigger in array v_triggers loop
-    execute v_trigger;
+    -- Postgres leaves the cast of a text column out of the definition.
+    execute replace(v_trigger, 'new.status =', 'new.status::text =');
   end loop;
 end;
 $$;

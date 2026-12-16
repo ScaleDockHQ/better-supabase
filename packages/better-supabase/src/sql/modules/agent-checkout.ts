@@ -15,6 +15,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, whenUntouched } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -511,10 +512,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${fail("CHECKOUT_FORBIDDEN", "only the service role completes checkout sessions")}
   end if;
-  select * into v_row from ${sessions} x where x.${s("id")} = complete_checkout_session.session_id for update;
-  if not found then
-    ${fail("CHECKOUT_SESSION_NOT_FOUND", "no such checkout session", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${sessions} x where x.${s("id")} = complete_checkout_session.session_id for update;`, fail("CHECKOUT_SESSION_NOT_FOUND", "no such checkout session", "P0002"), "service caller")}
   if v_row.${s("status")} = 'completed' then
     if v_row.${s("order")} = complete_checkout_session.order_id then
       return ${sessionJson("v_row")};
@@ -570,16 +568,16 @@ begin
   ) then
     ${fail("CHECKOUT_SESSION_NOT_FOUND", "no such checkout session", "P0002")}
   end if;
-  insert into ${mandates} (${m("tenant")}, ${m("session")}, ${m("vct")}, ${m("credential")}, ${m("credentialHash")}, ${m("issuerKid")}, ${m("subject")}, ${m("expiresAt")})
+  ${whenUntouched(
+    `insert into ${mandates} (${m("tenant")}, ${m("session")}, ${m("vct")}, ${m("credential")}, ${m("credentialHash")}, ${m("issuerKid")}, ${m("subject")}, ${m("expiresAt")})
   values (store_agent_mandate.tenant, nullif(v_input ->> 'sessionId', '')::uuid, v_input ->> 'vct', v_input ->> 'credential',
     v_input ->> 'credentialHash', nullif(v_input ->> 'issuerKid', ''), nullif(v_input ->> 'subject', ''), v_expires)
   on conflict (${m("tenant")}, ${m("credentialHash")}) do nothing
-  returning * into v_row;
-  if not found then
-    select * into v_row from ${mandates} x
+  returning * into v_row;`,
+    `select * into v_row from ${mandates} x
     where x.${m("tenant")} = store_agent_mandate.tenant and x.${m("credentialHash")} = v_input ->> 'credentialHash';
-    return ${mandateJson("v_row")};
-  end if;
+    return ${mandateJson("v_row")};`,
+  )}
   ${recordMandate("agent_mandate.created", "v_row", "agent mandate stored")}
   return ${mandateJson("v_row")};
 end;

@@ -10,6 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { whenColumn } from "../codes.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   extraFieldsJson,
   fail,
@@ -821,10 +822,7 @@ set search_path = ''
 as $$
 begin
   ${denied}
-  delete from ${flags} x where x.${f("key")} = delete_flag.key;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(`delete from ${flags} x where x.${f("key")} = delete_flag.key;`, "return false;")}
   ${flagEvent("flag.deleted", "delete_flag.key")}
   return true;
 end;
@@ -846,15 +844,16 @@ begin
     ${fail("FLAGS_OVERRIDE_TARGET", "Pass one target: a tenant, a member, or a context with its key", "22023")}
   end if;
   if variant is null then
-    delete from ${overrides} v
+    ${requireTouched(
+      `delete from ${overrides} v
     where v.${o("flag")} = set_flag_override.key
       and v.${o("tenant")} is not distinct from set_flag_override.tenant
       and v.${o("user")} is not distinct from set_flag_override.member
       and v.${o("context")} is not distinct from set_flag_override.context
-      and v.${o("contextKey")} is not distinct from set_flag_override.context_key;
-    if not found then
-      return false;
-    end if;
+      and v.${o("contextKey")} is not distinct from set_flag_override.context_key;`,
+      "return false;",
+      4,
+    )}
     ${overrideEvent}
     return true;
   end if;

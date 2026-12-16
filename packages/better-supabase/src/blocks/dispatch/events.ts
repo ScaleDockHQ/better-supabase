@@ -46,6 +46,8 @@ export interface WorkOrderStatusChangedEventData {
   readonly id: string;
   readonly from: string;
   readonly to: string;
+  /** The name of the move, such as `arrive`. */
+  readonly transition?: string | null;
   readonly technicianId: string | null;
   /** ISO 8601: the slot, which says which day's route the change is on. */
   readonly startsAt: string | null;
@@ -91,6 +93,8 @@ export interface DispatchBookingCreatedEventData {
 export interface DispatchBookingStatusChangedEventData extends DispatchBookingCreatedEventData {
   readonly from: string;
   readonly to: string;
+  /** The name of the move, such as `arrive`. */
+  readonly transition?: string | null;
   /** The visit finished the whole job. */
   readonly completesWorkOrder: boolean;
 }

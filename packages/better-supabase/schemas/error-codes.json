@@ -3338,8 +3338,12 @@
     "message": "missing ref "
   },
   {
+    "code": "IMPORT_REVERT_UNAVAILABLE",
+    "message": "this import can"
+  },
+  {
     "code": "IMPORT_RUN_ACTIVE",
-    "message": "an import of this source is already pending or running"
+    "message": "the import is still running; cancel it first"
   },
   {
     "code": "IMPORT_RUN_NOT_RUNNING",
@@ -4418,8 +4422,20 @@
     "message": "required qualifications need the qualifications block"
   },
   {
+    "code": "MAINTENANCE_METER_FOLLOWED",
+    "message": "another meter already follows these readings of the asset"
+  },
+  {
     "code": "MAINTENANCE_METER_NOT_FOUND",
     "message": "no such meter"
+  },
+  {
+    "code": "MAINTENANCE_METER_READING_NOT_FOUND",
+    "message": "no such meter reading"
+  },
+  {
+    "code": "MAINTENANCE_METER_READING_VOIDED",
+    "message": "the reading is already corrected"
   },
   {
     "code": "MAINTENANCE_PLAN_NOT_FOUND",
@@ -6565,6 +6581,10 @@
     "message": "every signer must be a member of the organization"
   },
   {
+    "code": "SIGNATURE_UNQUALIFIED",
+    "message": "you don"
+  },
+  {
     "code": "SIGNATURE_VERSION_NOT_FOUND",
     "message": "the version isn"
   },
@@ -6682,7 +6702,7 @@
   },
   {
     "code": "STATE_APPROVAL_REQUIRED",
-    "message": "that status change needs an approved request"
+    "message": "that status change waits for its approval request"
   },
   {
     "code": "STATE_FLAG_UNKNOWN",
@@ -7100,6 +7120,14 @@
   {
     "code": "TEAM_SLUG_INVALID",
     "message": "team name needs a slug"
+  },
+  {
+    "code": "TELEMETRY_BATCH_REUSED",
+    "message": "this batch key was used for other points"
+  },
+  {
+    "code": "TELEMETRY_FORBIDDEN",
+    "message": "only the service role ingests telemetry"
   },
   {
     "code": "TEMPLATE_EMPTY",

@@ -5,6 +5,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 
 /** What the deadlines functions share with their page and get reads. */
@@ -114,10 +115,7 @@ as $$
 declare
   v_row ${deadlines};
 begin
-  select * into v_row from ${deadlines} x where x.${d("id")} = get_deadline.deadline_id;
-  if not found then
-    ${missing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${deadlines} x where x.${d("id")} = get_deadline.deadline_id;`, missing, "row security")}
   return ${json("v_row")};
 end;
 $$;

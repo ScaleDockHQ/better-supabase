@@ -743,7 +743,7 @@ describe("buildModel comments", () => {
       columns: generator.columns.map((column) =>
         column.table === "customers" &&
         (column.name === "created_at" || column.name === "updated_at")
-          ? { ...column, default_value: null }
+          ? { ...column, default_value: null, has_default: false }
           : column,
       ),
     });
@@ -781,7 +781,12 @@ describe("buildModel comments", () => {
       columns: generator.columns.map((column) =>
         column.table === "customers" &&
         (column.name === "created_by" || column.name === "updated_by")
-          ? { ...column, default_value: null, is_nullable: false }
+          ? {
+              ...column,
+              default_value: null,
+              has_default: false,
+              is_nullable: false,
+            }
           : column,
       ),
     });
@@ -888,6 +893,7 @@ describe("views", () => {
             table_id: id,
             table: "customers_view",
             default_value: null,
+            has_default: false,
             is_updatable: true,
           })),
       ],
@@ -1173,9 +1179,10 @@ describe("buildModel column types", () => {
           column.name === "body"
             ? {
                 ...column,
-                data_type: "USER-DEFINED",
-                format: "score",
-                type_schema: "public",
+                data_type: "integer",
+                format: "int4",
+                type_schema: "pg_catalog",
+                domain: { schema: "public", name: "score" },
                 is_nullable: true,
               }
             : column,
@@ -1187,8 +1194,6 @@ describe("buildModel column types", () => {
           {
             schema: "public",
             name: "score",
-            baseType: "int4",
-            baseSchema: "pg_catalog",
             notNull: true,
             checks: ["CHECK ((VALUE >= 0))"],
           },

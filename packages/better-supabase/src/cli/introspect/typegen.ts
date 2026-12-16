@@ -7,12 +7,9 @@
 import type * as Generation from "@supabase/postgrest-typegen/generation";
 import type * as Oxfmt from "oxfmt";
 
-import { fileURLToPath } from "node:url";
-
 import type { GeneratorMetadata } from "../../config/index.ts";
 
 import { errorText } from "../core/errors.ts";
-import { versionAt } from "../peers.ts";
 import { TYPEGEN_VERSION } from "./typegen-version.ts";
 
 const TYPEGEN = "@supabase/postgrest-typegen";
@@ -37,22 +34,13 @@ const missing = (): never => {
  * `tsTypeOf`), so it loads with this module, which the commands that need it
  * import on demand. The package root builds its arktype schemas on import
  * (about 90 ms), so it loads only when a command validates metadata, not for
- * `--help`. `/introspection` no longer loads arktype since 0.9.0
- * (supabase/sdk#383) and stays lazy only because few commands need it.
+ * `--help`. `/introspection` loads no arktype (supabase/sdk#383) and stays lazy
+ * only because few commands need it.
  */
 const generation: typeof Generation | undefined =
   await import("@supabase/postgrest-typegen/generation").catch(() => undefined);
 
 const getGeneration = (): typeof Generation => generation ?? missing();
-
-/** The installed postgrest-typegen release, `undefined` when it is missing. */
-export async function typegenVersion(): Promise<string | undefined> {
-  if (generation === undefined) {
-    return undefined;
-  }
-
-  return versionAt(fileURLToPath(import.meta.resolve(`${TYPEGEN}/generation`)));
-}
 
 /**
  * Notice for a postgrest-typegen release other than the one this CLI is tested
@@ -109,8 +97,8 @@ export async function getGeneratorMetadata(
  * document is filtered. `introspect()` resolves it before `pruneTypes` runs, so
  * it is dropped here and `stabilizeMetadata` resolves it again from the pruned
  * document; `restrictSchemas` and `restrictTables` filter it with the rest.
- * Workaround for supabase/supabase#54369: remove once postgrest-typegen derives
- * `rpcFunctions` when it generates, not when it introspects.
+ * This is what postgrest-typegen documents for a filtered document
+ * (supabase/sdk#402).
  */
 function withoutRpcFunctions({
   rpcFunctions: _derived,
@@ -165,7 +153,7 @@ type RpcFunctions = NonNullable<GeneratorMetadata["rpcFunctions"]>;
  * with references to dropped relations cleared, as resolving them again from
  * that document would leave them. They cannot be resolved again after
  * `stabilizeMetadata`, whose hashed ids no longer name json, jsonb and text
- * (supabase/supabase#54369).
+ * (supabase/sdk#402).
  */
 function keepRpcFunctions(
   metadata: GeneratorMetadata,
@@ -480,10 +468,9 @@ export function tsTypeOf(
 
 /**
  * `introspect()` returns every type in the database (hundreds of built-ins).
- * Keep the ones in the read schemas and those referenced by columns, functions
- * and composite attributes; built-in scalars resolve by name. Workaround for
- * supabase/supabase#54366: remove once `introspect()` returns only the types
- * the included schemas use.
+ * Keep the ones in the read schemas and those referenced by columns, functions,
+ * domains and composite attributes; built-in scalars resolve by name.
+ * postgrest-typegen leaves pruning to the consumer (supabase/sdk#405).
  */
 function pruneTypes(
   metadata: GeneratorMetadata,
@@ -510,6 +497,8 @@ function pruneTypes(
 
     keep.add(id);
 
+    visit(type.base_type_id);
+
     for (const attribute of type.attributes) {
       visit(attribute.type_id);
     }
@@ -527,6 +516,10 @@ function pruneTypes(
       byName.get(`${column.type_schema}.${column.format.replace(/^_/, "")}`)
         ?.id,
     );
+
+    if (column.domain) {
+      visit(byName.get(`${column.domain.schema}.${column.domain.name}`)?.id);
+    }
   }
 
   for (const fn of metadata.functions) {

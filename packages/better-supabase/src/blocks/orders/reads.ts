@@ -12,11 +12,11 @@ import type {
 } from "../../core/entity-list.ts";
 import type { ReadType } from "../../core/read-type.ts";
 import type { AsyncResult } from "../../core/result.ts";
-import type { OrderStatusBoard } from "../../sql/modules/orders-reads.ts";
+import type { OrderStatusBoard } from "../../sql/modules/orders-values.ts";
 
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { decodeRead } from "../../core/read-type.ts";
-import { ORDER_STATUS_BOARD_RESULT } from "../../sql/modules/orders-reads.ts";
+import { ORDER_STATUS_BOARD_RESULT } from "../../sql/modules/orders-values.ts";
 import { orderListSurface } from "./lists.ts";
 
 export type {
@@ -24,7 +24,7 @@ export type {
   OrderStatusColumn,
   OrderStatusTotal,
   OrderStatusBoard,
-} from "../../sql/modules/orders-reads.ts";
+} from "../../sql/modules/orders-values.ts";
 
 const ORDER_PAGE_ROW: ReadType = {
   id: "text",

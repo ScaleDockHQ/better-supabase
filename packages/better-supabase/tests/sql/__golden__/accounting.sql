@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:8250b69547cc89892fa61b86b69e099225d2ce8cfa65f0446414c101013947d8
+-- @bsb-hash sha256:2fd7d4a55897058caab4bbf6b50c6aebdb38b95e9e1954aa5b74bd7c7b5274f8
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5971,6 +5971,40 @@ alter table "better_supabase"."accounting_recognition_rows" enable row level sec
 revoke all on "better_supabase"."accounting_recognition_rows" from anon, authenticated;
 grant all on "better_supabase"."accounting_recognition_rows" to service_role;
 
+-- The accounting_entry status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_accounting_entry_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the accounting entry can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_accounting_entry_status"() from public, anon, authenticated;
+create trigger "bsb_accounting_entry_status_guard" after update on "better_supabase"."accounting_entries"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_accounting_entry_status"();
+
 -- Seeds the rows every organization starts with for accounting. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "better_supabase"."seed_accounting_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -6847,7 +6881,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:cb72acd858b2bedd99078d7e062cd1561d1e4a49e3381a166b44e2d08d571561
+-- @bsb-hash sha256:a855550dec2d125e48c9dfbf538edaf5311966c087e954d78b6b645833ded3e2
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13050,6 +13084,64 @@ alter table "better_supabase"."accounting_recognition_rows" enable row level sec
 revoke all on "better_supabase"."accounting_recognition_rows" from anon, authenticated;
 grant all on "better_supabase"."accounting_recognition_rows" to service_role;
 
+-- The accounting_entry status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_accounting_entry_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the accounting entry can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_accounting_entry_status"() from public, anon, authenticated;
+create trigger "bsb_accounting_entry_status_guard" after update on "better_supabase"."accounting_entries"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_accounting_entry_status"();
+-- Records each accounting_entry status change. An import records none.
+create or replace function "better_supabase"."record_accounting_entry_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('accounting_entry.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'accounting_entry', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'accounting-entries/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/accounting');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'accounting_entry', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_accounting_entry_status"() from public, anon, authenticated;
+create trigger "bsb_accounting_entry_status_record" after update on "better_supabase"."accounting_entries"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_accounting_entry_status"();
+
 -- Seeds the rows every organization starts with for accounting. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "better_supabase"."seed_accounting_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -13936,7 +14028,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:da090c965e5f15f8c005a8131787e157b88baaae5a05971036c7f8a4711a2a89
+-- @bsb-hash sha256:58f06bce91edf8c4070f886dd5b1f6cf74c92c670c7bc2764757f70bea12e78f
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19911,6 +20003,40 @@ alter table "app_private"."accounting_recognition_rows" enable row level securit
 revoke all on "app_private"."accounting_recognition_rows" from anon, authenticated;
 grant all on "app_private"."accounting_recognition_rows" to service_role;
 
+-- The accounting_entry status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_accounting_entry_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the accounting entry can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_accounting_entry_status"() from public, anon, authenticated;
+create trigger "bsb_accounting_entry_status_guard" after update on "app_private"."accounting_entries"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_accounting_entry_status"();
+
 -- Seeds the rows every organization starts with for accounting. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "app_private"."seed_accounting_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -20787,7 +20913,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:c91d26a04a4b369dbd1889b82a87aa31843a237305ce8b54daf67d7638312a9b
+-- @bsb-hash sha256:d3346490d9795379d375034dbcea5ef493ccb0359f2a995bc46d23c1a6935558
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26756,6 +26882,40 @@ create index accounting_recognition_rows_due_idx on "better_supabase"."accountin
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;
 revoke all on "better_supabase"."accounting_recognition_rows" from anon, authenticated;
 grant all on "better_supabase"."accounting_recognition_rows" to service_role;
+
+-- The accounting_entry status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_accounting_entry_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the accounting entry can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_accounting_entry_status"() from public, anon, authenticated;
+create trigger "bsb_accounting_entry_status_guard" after update on "better_supabase"."accounting_entries"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_accounting_entry_status"();
 
 -- Seeds the rows every organization starts with for accounting. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
@@ -35277,7 +35437,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:190e30dca09a6cd5ecb9a523e753e0d563ad53074714ef3dc104df50e7d32634
+-- @bsb-hash sha256:676ae537fc24186be6e57cc34345b8c6a1076ee92436cba1b9a0c900bb107a72
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -41246,6 +41406,40 @@ create index accounting_recognition_rows_due_idx on "better_supabase"."accountin
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;
 revoke all on "better_supabase"."accounting_recognition_rows" from anon, authenticated;
 grant all on "better_supabase"."accounting_recognition_rows" to service_role;
+
+-- The accounting_entry status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_accounting_entry_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reversed' then 'reverse' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the accounting entry can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_accounting_entry_status"() from public, anon, authenticated;
+create trigger "bsb_accounting_entry_status_guard" after update on "better_supabase"."accounting_entries"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_accounting_entry_status"();
 
 -- Seeds the rows every organization starts with for accounting. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.

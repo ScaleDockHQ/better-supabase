@@ -1,7 +1,11 @@
 import type { InboxCommand, InboxSql } from "./inbox-names.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  whenAbsent,
+} from "../record-guard.ts";
 import { serviceGrant, fail } from "../shared.ts";
 import { inboxColumns, inboxWrites } from "./inbox-columns.ts";
 import {
@@ -124,13 +128,12 @@ grant execute on function ${signature} to authenticated, service_role;`;
     action: "read" | "reply" | "assign" | "manage",
   ): string => q.command(`v_conv.${cv("tenant")}`, name, action);
 
-  const getConversation = (
-    param: string,
-  ): string => `select * into v_conv from ${T("conversations")} where ${cv("id")} = ${param} for update;
-  if not found then
-    ${missing("conversation", "CONVERSATION_NOT_FOUND")}
-  end if;
-  ${conversationHidden(q)}`;
+  const getConversation = (param: string): string =>
+    loadRecord(
+      `select * into v_conv from ${T("conversations")} where ${cv("id")} = ${param} for update;`,
+      missing("conversation", "CONVERSATION_NOT_FOUND"),
+      conversationHidden(q),
+    );
 
   // A new conversation is a core conversation of kind inbox and the inbox row
   // with the same id. v_id holds the new id.
@@ -352,13 +355,13 @@ end;`
     : `declare
   v_tenant ${id};
 begin
-  select ${tm("tenant")} into v_tenant from ${T("teams")} where ${tm("id")} = set_inbox_team_member.team;
-  if not found then
-    ${missing("team", "INBOX_TEAM_NOT_FOUND")}
-  end if;
-  if not (${service} or ${q.can("v_tenant", "manage")}) then
+  ${loadRecord(
+    `select ${tm("tenant")} into v_tenant from ${T("teams")} where ${tm("id")} = set_inbox_team_member.team;`,
+    missing("team", "INBOX_TEAM_NOT_FOUND"),
+    `if not (${service} or ${q.can("v_tenant", "manage")}) then
     ${forbidden("not allowed to manage inboxes")}
-  end if;
+  end if;`,
+  )}
   if not coalesce(present, true) then
     delete from ${T("teamMembers")} t where t.${tmm("team")} = set_inbox_team_member.team and t.${tmm("user")} = ${ctx.owns("teamMembers") ? "member" : "set_inbox_team_member.member"};
     return found;
@@ -550,10 +553,7 @@ declare
   v_staff boolean;
   v_contact_input jsonb := coalesce(input -> 'contact', '{}'::jsonb);
 begin
-  select * into v_inbox from ${T("inboxes")} where ${ib("id")} = start_conversation.inbox${has("inboxes", "archivedAt") ? ` and ${ib("archivedAt")} is null` : ""};
-  if not found then
-    ${missing("inbox", "INBOX_NOT_FOUND")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_inbox from ${T("inboxes")} where ${ib("id")} = start_conversation.inbox${has("inboxes", "archivedAt") ? ` and ${ib("archivedAt")} is null` : ""};`, missing("inbox", "INBOX_NOT_FOUND"), "guard in function")}
   -- A signed-in caller who names no contact on a widget inbox is the
   -- visitor, staff included, so they can try their own widget.
   if not ${service} and (select auth.uid()) is not null and not (input ? 'contact')
@@ -715,18 +715,15 @@ declare
   v_input jsonb := coalesce(input -> 'message', '{}'::jsonb);
   v_contact_input jsonb := coalesce(input -> 'contact', '{}'::jsonb);
 begin
-  select * into v_inbox from ${T("inboxes")} where ${ib("id")} = (input ->> 'inbox_id')::uuid;
-  if not found then
-    ${missing("inbox", "INBOX_NOT_FOUND")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_inbox from ${T("inboxes")} where ${ib("id")} = (input ->> 'inbox_id')::uuid;`, missing("inbox", "INBOX_NOT_FOUND"), "service caller")}
   if v_contact_input ? 'external_id' and not v_contact_input ? 'identity' then
     v_contact_input := v_contact_input || jsonb_build_object('identity', jsonb_build_object('channel', coalesce(v_contact_input ->> 'channel', ${q.text("inboxes", `v_inbox.${ib("channel")}`)}), 'external_id', v_contact_input ->> 'external_id'));
   end if;
-  select * into v_conv from ${T("conversations")}
+  ${whenAbsent(
+    `select * into v_conv from ${T("conversations")}
   where ${cv("inbox")} = v_inbox.${ib("id")} and ${cv("thread")} = input ->> 'thread_id'
-  for update;
-  if not found then
-    v_contact := ${people.resolve}(v_inbox.${ib("tenant")}, v_contact_input);
+  for update;`,
+    `v_contact := ${people.resolve}(v_inbox.${ib("tenant")}, v_contact_input);
   ${contactUser}
     ${openCore(`v_inbox.${ib("tenant")}`)}
     insert into ${T("conversations")} (${columnsOf("conversations", w.inboundConversation)})
@@ -737,8 +734,8 @@ begin
     end if;
     v_created := true;
     ${log("opened", "jsonb_build_object('by', 'channel')")}
-    ${conversationEvent("inbox_conversation.opened", "")}
-  end if;
+    ${conversationEvent("inbox_conversation.opened", "")}`,
+  )}
   if v_input ? 'external_id' then
     v_duplicate := exists (select 1 from ${T("details")} d where d.${dt("conversation")} = v_conv.${cv("id")} and d.${dt("externalId")} = v_input ->> 'external_id');
   end if;
@@ -986,16 +983,16 @@ declare
   -- block.
   v_msg record;
 begin
-  select m.* into v_msg from ${core.t("messages")} m
+  ${loadRecord(
+    `select m.* into v_msg from ${core.t("messages")} m
   join ${T("details")} d on d.${dt("message")} = m.${cm("id")}
   where m.${cm("id")} = edit_inbox_message.message
-  for update of m;
-  if not found then
+  for update of m;`,
+    missing("message", "MESSAGE_NOT_FOUND"),
+    `if not ${messageSeen(q)} then
     ${missing("message", "MESSAGE_NOT_FOUND")}
-  end if;
-  if not ${messageSeen(q)} then
-    ${missing("message", "MESSAGE_NOT_FOUND")}
-  end if;
+  end if;`,
+  )}
   if not (${service} or (v_msg.${cm("author")} is not null and coalesce(v_msg.${cm("author")} = (select auth.uid()), false))) then
     ${forbidden("only the author edits a message")}
   end if;

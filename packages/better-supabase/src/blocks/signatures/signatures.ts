@@ -149,6 +149,8 @@ export interface SignatureRequest<F extends object = Record<never, never>> {
   readonly requiredProofs?: readonly SignatureProofKind[];
   /** While `awaiting_verification`: when the wait for proofs ends. */
   readonly verifyBy?: Temporal.Instant;
+  /** The qualification type keys every signer must hold when they sign. */
+  readonly requiredQualifications?: readonly string[];
   readonly requestedBy?: string;
   readonly createdAt: Temporal.Instant;
   readonly completedAt?: Temporal.Instant;
@@ -308,6 +310,16 @@ export interface Signatures<F extends object = Record<never, never>> {
     ttlSeconds?: number | undefined;
   }): AsyncResult<SignatureRequest<F>>;
   /**
+   * Requires qualifications (qualification type keys) of every signer of a
+   * pending request nobody signed yet. Signing fails with
+   * `SIGNATURE_UNQUALIFIED` for a signer who doesn't hold each one that day.
+   * Needs `options.qualifications`.
+   */
+  requireQualifications(input: {
+    requestId: string;
+    qualifications: readonly string[];
+  }): AsyncResult<SignatureRequest<F>>;
+  /**
    * Makes a code, stores only its hash, and sends it through
    * `options.codeSender`. Service role only.
    */
@@ -414,6 +426,12 @@ function requestOf(value: unknown, fn: string): SignatureRequest {
         : undefined,
     ),
     ...optional("verifyBy", optionalInstant(row["verifyBy"])),
+    ...optional(
+      "requiredQualifications",
+      Array.isArray(row["requiredQualifications"])
+        ? textsOf(row["requiredQualifications"])
+        : undefined,
+    ),
     ...optional("requestedBy", optionalText(row["requestedBy"])),
     ...optional("completedAt", optionalInstant(row["completedAt"])),
     fields: isRecord(row["fields"]) ? row["fields"] : {},
@@ -682,6 +700,12 @@ export function createSignatures<
           ttl_seconds: ttlSeconds ?? 86_400,
         },
         (value) => requestOf(value, "require_signature_verification"),
+      ).andThen(fields.row),
+    requireQualifications: ({ requestId, qualifications }) =>
+      call(
+        "require_signature_qualifications",
+        { request_id: requestId, type_keys: [...qualifications] },
+        (value) => requestOf(value, "require_signature_qualifications"),
       ).andThen(fields.row),
     issueCode: ({
       requestId,

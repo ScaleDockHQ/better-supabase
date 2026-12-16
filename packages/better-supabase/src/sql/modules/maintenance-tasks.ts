@@ -1,8 +1,9 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { MaintenanceSql } from "./maintenance-sql.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { triggerGrant, userGrant } from "../shared.ts";
-import { planView } from "./maintenance-functions.ts";
+import { planView, requalify } from "./maintenance-functions.ts";
 
 /** Where a due plan opens its work: `options.workItems`. */
 const WORK_ITEMS = ["dispatch", "tasks"] as const;
@@ -52,6 +53,7 @@ export function maintenanceTaskFunctions(
   const w = (column: string): string => tasks.col("items", column);
   const items = tasks.table("items");
   const trigger = ctx.naming.rename("bsb_maintenance_task");
+  const still = requalify(ctx, q, "auth.uid()");
 
   const live = ctx.has("plans", "archivedAt")
     ? ` and x.${p("archivedAt")} is null`
@@ -115,18 +117,15 @@ as $$
 declare
   v_plan ${plans};
   v_done timestamptz;
-  v_reading numeric;
+  v_reading numeric;${still.declare}
 begin
-  select * into v_plan from ${plans} x where x.${p("task")} = new.${w("id")} for update;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_plan from ${plans} x where x.${p("task")} = new.${w("id")} for update;`, "return null;", "row being written")}
   if not ${tasks.is("items", "state", `new.${w("state")}`, ["completed"])} then
     update ${plans} x set ${p("task")} = null, ${p("updatedAt")} = now() where x.${p("id")} = v_plan.${p("id")};
     return null;
-  end if;
+  end if;${still.check}
   v_done := coalesce(new.${w("closedAt")}, now());
-  select z.${q.m("reading")} into v_reading from ${q.meters} z where z.${q.m("id")} = v_plan.${p("meter")};
+  select ${q.meterTotal("z")} into v_reading from ${q.meters} z where z.${q.m("id")} = v_plan.${p("meter")};
   update ${plans} x set
     ${p("task")} = null,
     ${p("lastDoneAt")} = v_done,
@@ -146,7 +145,8 @@ end;
 $$;
 ${triggerGrant(`${fn("maintenance_task_closed")}()`)}
 drop trigger if exists ${trigger} on ${items};
-create trigger ${trigger} after update of ${w("closedAt")} on ${items}
+-- Not "of closed_at": the tasks block's own trigger sets it when the state moves.
+create trigger ${trigger} after update on ${items}
   for each row when (old.${w("closedAt")} is null and new.${w("closedAt")} is not null)
   execute function ${fn("maintenance_task_closed")}();
 `;

@@ -28,11 +28,11 @@ Jobs and applications on a pipeline per job, candidates from config.recordTypes,
 - Client: `hiringBlock` from `better-supabase/blocks/hiring`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `automations`, `employees`, `document-links`, `pipelines`
+- Works with: `outbox`, `automations`, `employees`, `state-machine`, `document-links`, `pipelines`
 - Entities: `job_opening`, `application`, `interview`
 - Tables: `job_openings`, `applications`, `interviews`
 - Permission keys: `hiring.read`, `hiring.write`, `hiring.manage`
-- Events (`HiringEvents`): `application.created`, `application.hired`, `application.rejected`, `application.retracted`, `interview.scheduled`, `job_opening.closed`, `job_opening.opened`, `scorecard.submitted`
+- Events (`HiringEvents`): `application.created`, `application.hired`, `application.rejected`, `application.retracted`, `application.status_changed`, `interview.scheduled`, `job_opening.closed`, `job_opening.opened`, `job_opening.status_changed`, `scorecard.submitted`
 
 ## employees
 
@@ -43,11 +43,11 @@ Employees with or without an account, a manager, team, job title, employment typ
 - Client: `employeesBlock` from `better-supabase/blocks/employees`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `document-links`, `outbox`, `relations`, `hiring`, `time-entries`, `approvals`, `teams`, `enrollments`, `shifts`
+- Works with: `document-links`, `outbox`, `relations`, `hiring`, `time-entries`, `approvals`, `teams`, `enrollments`, `shifts`, `state-machine`
 - Entities: `employee`
 - Tables: `employees`
 - Permission keys: `employees.read`, `employees.write`, `employees.read_sensitive`
-- Events (`EmployeesEvents`): `employee.created`, `employee.manager_changed`, `employee.offboarded`, `employee.purged`, `employee.updated`
+- Events (`EmployeesEvents`): `employee.created`, `employee.manager_changed`, `employee.offboarded`, `employee.purged`, `employee.status_changed`, `employee.updated`
 - Actions: `employees.from_application`
 
 ## leave
@@ -104,11 +104,11 @@ Shift templates that generate shifts on weekdays, shifts planned in draft and pu
 - Client: `shiftsBlock` from `better-supabase/blocks/shifts`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `teams`
-- Works with: `employees`, `leave`, `qualifications`, `time-entries`, `assets`, `approvals`, `notifications`, `outbox`, `audit`
+- Works with: `employees`, `leave`, `qualifications`, `time-entries`, `assets`, `approvals`, `notifications`, `outbox`, `audit`, `state-machine`
 - Entities: `shift`, `shift_template`, `shift_assignment`, `shift_swap`, `shift_availability`
 - Tables: `shifts`, `shift_templates`, `shift_assignments`, `shift_swaps`, `shift_availability`
 - Permission keys: `shifts.read`, `shifts.write`, `shifts.request`, `shifts.manage`
-- Events (`ShiftsEvents`): `shift.cancelled`, `shift.created`, `shift.published`, `shift.updated`, `shift_assignment.created`, `shift_assignment.released`, `shift_swap.decided`, `shift_swap.requested`, `shift_template.archived`, `shift_template.restored`
+- Events (`ShiftsEvents`): `shift.cancelled`, `shift.created`, `shift.published`, `shift.status_changed`, `shift.updated`, `shift_assignment.created`, `shift_assignment.released`, `shift_assignment.status_changed`, `shift_swap.decided`, `shift_swap.requested`, `shift_swap.status_changed`, `shift_template.archived`, `shift_template.restored`
 
 ## observations
 
@@ -119,7 +119,7 @@ Typed measurements of a record against definitions with a UCUM unit, a code (LOI
 - Client: `observationsBlock` from `better-supabase/blocks/observations`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `forms`, `notifications`, `outbox`, `audit`
+- Works with: `forms`, `notifications`, `outbox`, `audit`, `housekeeping`, `data-lifecycle`
 - Entities: `observation`, `observation_definition`
 - Tables: `observations`, `observation_definitions`
 - Permission keys: `observations.read`, `observations.record`, `observations.manage`
@@ -164,11 +164,11 @@ Payroll runs that collect the hours worked, the approved leave and optionally th
 - Client: `payrollExportBlock` from `better-supabase/blocks/payroll-export`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `time-entries`, `leave`, `shifts`, `time-rules`, `employees`, `outbox`, `audit`
+- Works with: `time-entries`, `leave`, `shifts`, `time-rules`, `employees`, `outbox`, `audit`, `state-machine`
 - Entities: `payroll_run`, `payroll_line`
 - Tables: `payroll_runs`, `payroll_lines`
 - Permission keys: `payroll_export.read`, `payroll_export.export`
-- Events (`PayrollExportEvents`): `payroll_run.created`, `payroll_run.exported`
+- Events (`PayrollExportEvents`): `payroll_run.created`, `payroll_run.exported`, `payroll_run.status_changed`
 
 ## clinical-decision-support
 
@@ -254,8 +254,8 @@ Profiles of ordered rules that turn logged hours into hour types and wage compon
 - Client: `timeRulesBlock` from `better-supabase/blocks/time-rules`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `time-entries`
-- Works with: `outbox`, `audit`, `public-holidays`
+- Works with: `outbox`, `audit`, `public-holidays`, `state-machine`
 - Entities: `time_rule_profile`, `time_rule_run`
 - Tables: `time_rule_profiles`, `time_rule_runs`
 - Permission keys: `time_rules.read`, `time_rules.manage`, `time_rules.run`
-- Events (`TimeRulesEvents`): `time_rule_profile.deleted`, `time_rule_profile.updated`, `time_rule_run.applied`, `time_rule_run.reversed`
+- Events (`TimeRulesEvents`): `time_rule_profile.deleted`, `time_rule_profile.updated`, `time_rule_run.applied`, `time_rule_run.reversed`, `time_rule_run.status_changed`

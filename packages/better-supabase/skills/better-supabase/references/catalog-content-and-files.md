@@ -69,7 +69,7 @@ Simple electronic signatures on a frozen version of a record: drawn, typed or cl
 - Client: `signaturesBlock` from `better-supabase/blocks/signatures`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `versions`
-- Works with: `approvals`, `attachments`, `outbox`, `audit`, `deals`, `quotes`
+- Works with: `approvals`, `attachments`, `outbox`, `audit`, `deals`, `quotes`, `qualifications`
 - Entities: `signature_request`
 - Tables: `signature_requests`
 - Permission keys: `signatures.read`, `signatures.request`, `signatures.manage`

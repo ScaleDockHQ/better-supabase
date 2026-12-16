@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { OrganizationReadNames } from "./organizations-reads.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { membershipDisabledAt, SERVICE_CALLER, fail } from "../shared.ts";
 import { OPERATIONS, modulePermission } from "./permissions-model.ts";
 
@@ -67,19 +68,20 @@ begin
     ${fail("ORGANIZATION_DISABLED", "The organization is unavailable")}
   end if;
   perform 1 from ${n.organization} o where o.${n.id} = organization for update;
-  select ${helpers.assignableRole(`m.${n.role}`)}, ${helpers.isOwner("m")} into current_role_value, is_owner
-  from ${n.m} m where m.${n.tenant} = organization and m.${n.user} = member;
-  if not found then
-    ${fail("ORGANIZATION_NOT_MEMBER", "Not a member", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select ${helpers.assignableRole(`m.${n.role}`)}, ${helpers.isOwner("m")} into current_role_value, is_owner
+  from ${n.m} m where m.${n.tenant} = organization and m.${n.user} = member;`,
+    fail("ORGANIZATION_NOT_MEMBER", "Not a member", "P0002"),
+    "guard in function",
+  )}
   if not better_supabase.can_assign(organization, current_role_value) then
     ${fail("ORGANIZATION_ROLE_CEILING", "That member's role is above your own")}
   end if;${lastOwner}
-  update ${n.m} set ${disabledAt} = ${suspend ? "now()" : "null"}
-  where ${n.tenant} = organization and ${n.user} = member and ${disabledAt} is ${suspend ? "" : "not "}null;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(
+    `update ${n.m} set ${disabledAt} = ${suspend ? "now()" : "null"}
+  where ${n.tenant} = organization and ${n.user} = member and ${disabledAt} is ${suspend ? "" : "not "}null;`,
+    `return false;`,
+  )}
   ${ctx.hook("after_member_change", [
     [id, "organization"],
     ["uuid", "member"],
