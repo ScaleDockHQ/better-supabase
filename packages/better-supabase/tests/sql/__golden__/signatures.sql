@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:add6c78b71361eb58e6fe48b2d281563147664db42e3408f5963365f31c1f2d8
+-- @bsb-hash sha256:c96fe3a7030eed1238bee185c4f2a3f036874509f65f095e3e3d7bb90792c98a
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -446,7 +446,8 @@ $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."decline_signature_request"(uuid, text) to authenticated, service_role;
 
--- The requester, or a holder of the manage permission, withdraws a request.
+-- The requester, or a holder of the manage permission, withdraws a request that
+-- waits for a signature or for a proof of consent.
 create or replace function "better_supabase"."cancel_signature_request"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -469,7 +470,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
     raise exception 'not allowed to cancel this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_req."status" <> 'pending' then
+  if v_req."status" not in ('pending', 'awaiting_verification') then
     raise exception 'this request is no longer pending' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
   end if;
   update "better_supabase"."signature_requests" x set "status" = 'cancelled', "completed_at" = now()
@@ -1247,7 +1248,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:4f6fadd950f3095b0410580b747825e5d56668db80cc8af450345a78371a86a3
+-- @bsb-hash sha256:8c0db206d41bab07380ab1a2732be342b80a327d652a1bc51172f4c069db93eb
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1733,7 +1734,8 @@ $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."decline_signature_request"(uuid, text) to authenticated, service_role;
 
--- The requester, or a holder of the manage permission, withdraws a request.
+-- The requester, or a holder of the manage permission, withdraws a request that
+-- waits for a signature or for a proof of consent.
 create or replace function "better_supabase"."cancel_signature_request"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -1756,7 +1758,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
     raise exception 'not allowed to cancel this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_req."status" <> 'pending' then
+  if v_req."status" not in ('pending', 'awaiting_verification') then
     raise exception 'this request is no longer pending' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
   end if;
   update "better_supabase"."signature_requests" x set "status" = 'cancelled', "completed_at" = now()
@@ -2578,7 +2580,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:4dc419e6b0cd040f168e3f0f4a8383015e852a74b610a40ea5bc18c14af1a161
+-- @bsb-hash sha256:5dd7dd245258d547716b1f9d3409c97f8336ba5530229d0b38d9c47c4e7a6fec
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3028,7 +3030,8 @@ $$;
 revoke execute on function "app_private"."decline_signature_request"(uuid, text) from public, anon;
 grant execute on function "app_private"."decline_signature_request"(uuid, text) to authenticated, service_role;
 
--- The requester, or a holder of the manage permission, withdraws a request.
+-- The requester, or a holder of the manage permission, withdraws a request that
+-- waits for a signature or for a proof of consent.
 create or replace function "app_private"."cancel_signature_request"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -3051,7 +3054,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
     raise exception 'not allowed to cancel this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_req."status" <> 'pending' then
+  if v_req."status" not in ('pending', 'awaiting_verification') then
     raise exception 'this request is no longer pending' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
   end if;
   update "app_private"."signature_requests" x set "status" = 'cancelled', "completed_at" = now()
@@ -3829,7 +3832,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:8f7a5e7f3e32e2651260bd9d37d645e3bbc4ff3a46388493add0304750b640fb
+-- @bsb-hash sha256:cc558c3d06026a9cf81c351178f7d5dafabb2e819ac878a627e8525d88c2c9a3
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4274,7 +4277,8 @@ $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."decline_signature_request"(uuid, text) to authenticated, service_role;
 
--- The requester, or a holder of the manage permission, withdraws a request.
+-- The requester, or a holder of the manage permission, withdraws a request that
+-- waits for a signature or for a proof of consent.
 create or replace function "better_supabase"."cancel_signature_request"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -4297,7 +4301,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
     raise exception 'not allowed to cancel this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_req."status" <> 'pending' then
+  if v_req."status" not in ('pending', 'awaiting_verification') then
     raise exception 'this request is no longer pending' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
   end if;
   update "better_supabase"."signature_requests" x set "status" = 'cancelled', "completed_at" = now()
@@ -5218,7 +5222,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:c883355ce355c47ee58bde9152d7f7ad121e21883710e171107ecba7d9c3ad62
+-- @bsb-hash sha256:91bd183bd3b8ca703720c2210ab65a50961ddc68fcd94380b08eb0da577b77cd
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5649,7 +5653,8 @@ $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."decline_signature_request"(uuid, text) to authenticated, service_role;
 
--- The requester, or a holder of the manage permission, withdraws a request.
+-- The requester, or a holder of the manage permission, withdraws a request that
+-- waits for a signature or for a proof of consent.
 create or replace function "better_supabase"."cancel_signature_request"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -5672,7 +5677,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
     raise exception 'not allowed to cancel this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_req."status" <> 'pending' then
+  if v_req."status" not in ('pending', 'awaiting_verification') then
     raise exception 'this request is no longer pending' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
   end if;
   update "better_supabase"."signature_requests" x set "status" = 'cancelled', "completed_at" = now()
@@ -6450,7 +6455,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:0c69e273d96104c87b938abe1d457f5409173eda33765529270d27913c696c65
+-- @bsb-hash sha256:b61b4a74e5884eb1dccbcd59dcc6f7ed9aab8493f0315e4598478da1f337ab66
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6895,7 +6900,8 @@ $$;
 revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."decline_signature_request"(uuid, text) to authenticated, service_role;
 
--- The requester, or a holder of the manage permission, withdraws a request.
+-- The requester, or a holder of the manage permission, withdraws a request that
+-- waits for a signature or for a proof of consent.
 create or replace function "better_supabase"."cancel_signature_request"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -6918,7 +6924,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."org_id", 'signatures.manage'), false)) then
     raise exception 'not allowed to cancel this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_req."status" <> 'pending' then
+  if v_req."status" not in ('pending', 'awaiting_verification') then
     raise exception 'this request is no longer pending' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
   end if;
   update "better_supabase"."signature_requests" x set "status" = 'cancelled', "completed_at" = now()

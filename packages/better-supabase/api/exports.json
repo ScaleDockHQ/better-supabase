@@ -11060,6 +11060,7 @@
       "ReverseChargeRefusal",
       "RpcClient",
       "SendEInvoiceOptions",
+      "SkippedSource",
       "SourceInvoice",
       "Totals",
       "WikBracket",

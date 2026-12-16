@@ -117,26 +117,43 @@ describe("the state-machine upgrade from 4", { timeout: 60_000 }, () => {
     expect(stack.url).not.toBe("");
   });
 
-  it("leaves a stored change that the record's own block recorded too", () => {
-    const sql = upgradePlan(
-      ["outbox", "dispatch", "state-machine"].map((module) => ({
-        module,
-        version: module === "state-machine" ? 4 : 99,
-      })),
-      {
-        modules: {
-          "state-machine": {
-            options: { machines: { work_order: machine("work_orders") } },
+  it("renames a stored change unless the block's functions recorded it too", () => {
+    const renames = (module: string, name: string, table: string): string =>
+      upgradePlan(
+        ["outbox", module, "state-machine"].map((each) => ({
+          module: each,
+          version: each === "state-machine" ? 4 : 99,
+        })),
+        {
+          modules: {
+            "state-machine": {
+              options: { machines: { [name]: { ...machine(table), table } } },
+            },
           },
         },
-      },
-    )
-      .find((plan) => plan.module === "state-machine")
-      ?.steps.map((each) => each.sql)
-      .join("\n");
+      )
+        .find((plan) => plan.module === "state-machine")
+        ?.steps.map((each) => each.sql)
+        .join("\n") ?? "";
 
-    expect(sql).toContain("'.status_paused'");
-    expect(sql).not.toContain("'.status_changed'");
+    const event = "|| '.status_changed'";
+
+    const recorded = renames(
+      "dispatch",
+      "work_order",
+      "better_supabase.work_orders",
+    );
+
+    expect(recorded).toContain("'.status_paused'");
+    expect(recorded).not.toContain(event);
+
+    // Before version 5 the quotes block recorded no change of a status.
+    expect(renames("quotes", "quote", "better_supabase.quotes")).toContain(
+      event,
+    );
+    expect(renames("dispatch", "work_order", "public.work_orders")).toContain(
+      event,
+    );
   });
 
   it("has nothing to run without machines", () => {
