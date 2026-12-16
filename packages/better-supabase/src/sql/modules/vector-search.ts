@@ -5,7 +5,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { SERVICE_CALLER, splitTable } from "../shared.ts";
 import {
   efSearchSql,
-  nearestSql,
+  nearestHitsSql,
   vectorIndexOptions,
 } from "../vector-index.ts";
 import { vectorSchemaOf } from "../vector-schema.ts";
@@ -14,9 +14,10 @@ const vectorSearchSql = (schema: string): string =>
   `create extension if not exists vector with schema ${schema};
 
 -- Functions for the tables in \`vectorSearch\` (better-supabase.config.ts); \`upgrade\` rewrites them.
--- They are security invoker, so RLS (a tenant policy, say) filters inside the
--- index scan. hnsw.iterative_scan keeps scanning until k visible rows are found
--- (pgvector 0.8+) instead of returning fewer.`;
+-- They are security invoker, so RLS (a tenant policy, say) filters the rows. A
+-- caller who can read up to 10,000 of them gets an exact search. More go through
+-- the index: hnsw.iterative_scan keeps scanning until k visible rows are found
+-- (pgvector 0.8+), and when it gives up early every visible row is compared.`;
 
 export const VECTOR_SEARCH: BlockSqlDefinition = {
   name: "vector-search",
@@ -30,7 +31,7 @@ export const VECTOR_SEARCH: BlockSqlDefinition = {
     {
       from: 1,
       description:
-        "search_<table> and search_<table>_scores take ef_search, which sets hnsw.ef_search for one call (the upgrade drops the functions without it), and an entry with index binary searches a bit index and re-scores on the stored vector. Entries without index return what they did.",
+        "search_<table> and search_<table>_scores take ef_search, which sets hnsw.ef_search for one call (the upgrade drops the functions without it), and an entry with index binary searches a bit index and re-scores on the stored vector. Both functions compare every row when the caller can read up to 10,000, or when the index finds fewer than k, so a small tenant in a large table no longer gets too few. They count up to 10,001 readable rows first, so index the column your policy filters on.",
       sql: () => "",
     },
   ],
@@ -251,16 +252,14 @@ function vectorRanking(
   from fused f join ${target} t on ${key} = f.id`
       : `select f.id, ${score} as score, row_number() over (order by ${score} desc) as ord from fused f`;
 
-  return `with vector_hits as materialized (
-    ${nearestSql(targetOf(entry, vector), {
-      columns: [[key, "id"]],
-      from: `${target} t`,
-      column,
-      query: "query",
-      where: `${column} is not null${advanced ? `${prefilter}${predicate}\n      and query is not null` : ""}`,
-      limit: candidates,
-    })}
-  ),
+  return `with ${nearestHitsSql(targetOf(entry, vector), {
+    columns: [[key, "id"]],
+    from: `${target} t`,
+    column,
+    query: "query",
+    where: `${column} is not null${advanced ? `${prefilter}${predicate}\n      and query is not null` : ""}`,
+    limit: candidates,
+  })},
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
   )${text},
@@ -338,7 +337,6 @@ function vectorSearchFunctions(
     const target = `${sqlIdent(schema)}.${sqlIdent(table)}`;
     const fn = `${sqlIdent(schema)}.${sqlIdent(`search_${table}`)}`;
     const scores = `${sqlIdent(schema)}.${sqlIdent(`search_${table}_scores`)}`;
-    const column = `t.${sqlIdent(entry.column)}`;
     const index = targetOf(entry, vector);
     const type = entry.type ?? "vector";
 
@@ -373,10 +371,7 @@ function vectorSearchFunctions(
       .filter(Boolean)
       .join(", ");
 
-    // A binary search ranks candidates first, so it joins the rows as well.
-    const main =
-      advanced || index.index === "binary"
-        ? `create or replace function ${fn}(${params})
+    const main = `create or replace function ${fn}(${params})
 returns setof ${target}
 language plpgsql
 stable
@@ -389,20 +384,6 @@ ${ITERATIVE_SCAN}
   ) r
   join ${target} t on t.${sqlIdent(entry.key ?? "id")} = r.id
   order by r.ord;
-${RESTORE_SCAN}
-$$;`
-        : `create or replace function ${fn}(${params})
-returns setof ${target}
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
-${ITERATIVE_SCAN}
-  return query select t.* from ${target} t
-  where ${column} is not null
-  order by ${column} operator(${vector}.${index.distance}) query
-  limit least(greatest(k, 1), 1000);
 ${RESTORE_SCAN}
 $$;`;
 
