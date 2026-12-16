@@ -35,6 +35,9 @@ const REQUEST_STATUSES: readonly string[] = [
   "expired",
 ];
 
+/** The statuses, as a SQL list, in which a request isn't settled yet. */
+export const OPEN_REQUEST = "('pending', 'awaiting_verification')";
+
 /** How long a one-time code lives, in seconds, unless the caller says. */
 const CODE_TTL_SECONDS = 600;
 
@@ -327,7 +330,7 @@ begin
   if not found then
     ${k.notFound}
   end if;
-  if v_req.${r("status")} not in ('pending', 'awaiting_verification') or not ('code' = any (coalesce(v_req.${r("verification")}, array[]::text[]))) then
+  if v_req.${r("status")} not in ${OPEN_REQUEST} or not ('code' = any (coalesce(v_req.${r("verification")}, array[]::text[]))) then
     ${fail("SIGNATURE_PROOF_NOT_ASKED", "this request is closed or asks for no one-time code", "22023")}
   end if;
   if not (issue_signature_code.signer = any (v_req.${r("signers")})) then
@@ -395,7 +398,7 @@ begin
   if not (v_me = any (v_req.${r("signers")})) then
     ${k.forbidden("not a signer on this request")}
   end if;
-  if v_req.${r("status")} not in ('pending', 'awaiting_verification') then
+  if v_req.${r("status")} not in ${OPEN_REQUEST} then
     ${fail("SIGNATURE_REQUEST_CLOSED", "this request is no longer open", "22023")}
   end if;
   select * into v_row from ${proofs} q
@@ -454,7 +457,7 @@ begin
   if not found then
     ${k.notFound}
   end if;
-  if v_req.${r("status")} not in ('pending', 'awaiting_verification') or not ('idin' = any (coalesce(v_req.${r("verification")}, array[]::text[]))) then
+  if v_req.${r("status")} not in ${OPEN_REQUEST} or not ('idin' = any (coalesce(v_req.${r("verification")}, array[]::text[]))) then
     ${fail("SIGNATURE_PROOF_NOT_ASKED", "this request is closed or asks for no iDIN result", "22023")}
   end if;
   if not (record_signature_idin.signer = any (v_req.${r("signers")})) then
@@ -496,7 +499,7 @@ begin
   if v_me is null or not (v_me = any (v_req.${r("signers")})) then
     ${k.forbidden("not a signer on this request")}
   end if;
-  if v_req.${r("status")} not in ('pending', 'awaiting_verification') or not ('voicelog' = any (coalesce(v_req.${r("verification")}, array[]::text[]))) then
+  if v_req.${r("status")} not in ${OPEN_REQUEST} or not ('voicelog' = any (coalesce(v_req.${r("verification")}, array[]::text[]))) then
     ${fail("SIGNATURE_PROOF_NOT_ASKED", "this request is closed or asks for no voicelog", "22023")}
   end if;
   if nullif(trim(attach_signature_voicelog.path), '') is null or attach_signature_voicelog.path ~ '^[a-z][a-z0-9+.-]*:' then

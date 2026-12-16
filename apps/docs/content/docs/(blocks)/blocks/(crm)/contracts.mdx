@@ -127,6 +127,12 @@ signatures block's request permission. When every signer signs, the contract
 becomes `active` and `signedAt` is set; a decline or a cancel returns it to
 `in_review`. `terminate` takes an optional reason.
 
+A request that asks for [proofs of consent](/docs/blocks/signatures#proof-of-consent)
+keeps the contract `out_for_signature` until the last proof is in, which makes it
+`active`. A person or the service role gives that last proof: an agent gets
+`ACTOR_APPROVAL_FORBIDDEN`. When the wait ends without the proofs, the contract
+goes back to `in_review`, and so it does on a `recall`.
+
 ## Renewals
 
 While a contract is active and has an end date, its owner has a reminder

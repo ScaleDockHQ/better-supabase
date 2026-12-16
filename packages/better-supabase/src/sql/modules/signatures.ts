@@ -38,6 +38,7 @@ import {
   LEGACY_HASH_ALG,
 } from "./signatures-evidence.ts";
 import {
+  OPEN_REQUEST,
   proofCompletion,
   proofFunctions,
   proofRequestColumns,
@@ -845,7 +846,8 @@ end;
 $$;
 ${userGrant(`${fn("decline_signature_request")}(uuid, text)`)}
 
--- The requester, or a holder of the manage permission, withdraws a request.
+-- The requester, or a holder of the manage permission, withdraws a request that
+-- waits for a signature or for a proof of consent.
 create or replace function ${fn("cancel_signature_request")}(request_id uuid)
 returns jsonb
 language plpgsql
@@ -865,7 +867,7 @@ begin
   if not (${SERVICE_CALLER} or coalesce(v_req.${r("requestedBy")} = auth.uid(), false) or ${ctx.can("tenant", `v_req.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to cancel this request")}
   end if;
-  if v_req.${r("status")} <> 'pending' then
+  if v_req.${r("status")} not in ${OPEN_REQUEST} then
     ${fail("SIGNATURE_REQUEST_CLOSED", "this request is no longer pending", "22023")}
   end if;
   update ${requests} x set ${r("status")} = 'cancelled', ${r("completedAt")} = now()

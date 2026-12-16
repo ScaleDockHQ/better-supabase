@@ -29,6 +29,7 @@ import { CONTRACT_RESERVED, keepsContract } from "./contracts-shared.ts";
 import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { OPEN_REQUEST } from "./signatures-proof.ts";
 
 /**
  * `options.reminderDays`: how many days before the notice deadline the owner
@@ -692,7 +693,9 @@ end;
 $$;
 ${userGrant(`${fn("send_contract_for_signature")}(uuid, uuid[], text, text)`)}
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function ${fn("contract_signature_settled")}()
 returns trigger
 language plpgsql
@@ -714,7 +717,7 @@ $$;
 ${triggerGrant(`${fn("contract_signature_settled")}()`)}
 drop trigger if exists ${ctx.trigger("contracts_signature_settled")} on ${sr};
 create trigger ${ctx.trigger("contracts_signature_settled")} after update of ${s("status")} on ${sr}
-  for each row when (old.${s("status")} = 'pending' and new.${s("status")} <> 'pending')
+  for each row when (old.${s("status")} in ${OPEN_REQUEST} and new.${s("status")} not in ${OPEN_REQUEST})
   execute function ${fn("contract_signature_settled")}();
 
 create or replace function ${fn("get_contract")}(contract_id uuid)
