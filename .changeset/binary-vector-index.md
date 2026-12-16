@@ -1,5 +1,0 @@
----
-"better-supabase": minor
----
-
-Embedding columns can use an index of one bit per dimension. Set `index: "binary"` on the `knowledge` or `memory` block, on `appTables.<name>.embedding` or on a `vectorSearch` entry, and the search ranks `rescore` times the wanted rows by the full vectors. In our measurement with 50,000 generated vectors of 1,536 dimensions the index went from 391 MB to 24 MB and found at least 99.8% of the exact results. `knowledge.search` and `db.$search` take `efSearch` to trade time for recall in one search, and `knowledge.recallProbe()` measures the recall on your own chunks. `knowledge_search` now uses the vector index when the documents it searches have more than 10,000 chunks; it sorted every chunk before, which took 123 ms instead of 2.3 ms at 50,000 chunks. With up to 10,000 chunks its results are exact, and above that they are as good as the index. `knowledge` goes to version 9 and `vector-search` to version 2: run `better-supabase upgrade` and create a migration. `knowledge_search`, `search_<table>` and `search_<table>_scores` gain `ef_search` as their last, optional argument.
