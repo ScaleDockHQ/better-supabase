@@ -746,11 +746,20 @@ export function subjectReadable(
      * function plans only the branch it runs. Needs no `guest`.
      */
     readonly statements?: boolean;
+    /**
+     * A boolean expression that is true for the service role, which holds no
+     * permission of the tenant. It then passes on the row alone: the record
+     * still has to exist in `args.tenant`.
+     */
+    readonly service?: string;
   } = {},
 ): string {
   if (subjects.length === 0) {
     return options.fallback ?? "true";
   }
+
+  const orService = (check: string): string =>
+    options.service === undefined ? check : `(${options.service} or ${check})`;
 
   const asSet = options.tenantColumn === true;
 
@@ -790,7 +799,7 @@ export function subjectReadable(
     const granted =
       recordRead === undefined
         ? ""
-        : ` and ${member === undefined ? recordRead : `(${recordRead} or ${member})`}`;
+        : ` and ${orService(member === undefined ? recordRead : `(${recordRead} or ${member})`)}`;
 
     const key =
       subject.read === undefined &&
@@ -809,7 +818,9 @@ export function subjectReadable(
           : `(${key} or ${member})`;
 
     const extra =
-      subject.read === undefined && held !== undefined ? ` and ${held}` : "";
+      subject.read === undefined && held !== undefined
+        ? ` and ${orService(held)}`
+        : "";
 
     return [
       type,
