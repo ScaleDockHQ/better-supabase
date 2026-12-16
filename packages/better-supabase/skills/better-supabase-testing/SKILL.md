@@ -62,6 +62,34 @@ expect(await alice.db.customers.get(OTHER_ORGANIZATION_CUSTOMER)).toMatchObject(
 - `alice.sql` runs the same checks over direct Postgres.
 - Assert on `result.error.kind` (`not_found`, `forbidden`, `conflict`, `validation`), not on messages.
 
+## Business flows
+
+`testFlow` runs a chain of blocks, with the automations between them, in one
+transaction that rolls back. Use it when one document is made from another:
+
+```ts
+await testFlow(
+  {
+    postgres,
+    tenant: ACME,
+    users: { seller: { sub: aliceId } },
+    blocks,
+    actions,
+  },
+  async (t) => {
+    await t
+      .as("seller")
+      .quotes.decide({ quoteId, decision: "accepted" })
+      .orThrow();
+    await t.drain();
+    await t.expectEvents(["quote.accepted", "order.placed"]);
+    await t.expectTrace({ type: "order", id: orderId }, ["quote", "deal"]);
+  },
+);
+```
+
+`drain` runs the automations on the new events and fails on a failed action.
+
 ## API tests
 
 Send `authorization: Bearer ${alice.token}` (or a token from `signLocalJwt`).
