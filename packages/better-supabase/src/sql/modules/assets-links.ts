@@ -44,7 +44,7 @@ export interface AssetLinkColumn {
  * `blocks.assets.options.links`, or `undefined` when the app maps the target to
  * `null`. Unset, the module adds `asset_id`.
  */
-export function assetLink(
+function assetLink(
   ctx: BlockSqlContext,
   key: AssetLinkKey,
 ): AssetLinkColumn | undefined {
