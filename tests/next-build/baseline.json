@@ -87,7 +87,7 @@
   "/[locale]/(app)/assistant/agents/memory/page": {
     "raw": 1337329,
     "gzip": 426946,
-    "brotli": 370801
+    "brotli": 371730
   },
   "/[locale]/(app)/assistant/agents/page": {
     "raw": 1596436,
@@ -1367,7 +1367,7 @@
   "/[locale]/(auth)/book/[token]/page": {
     "raw": 848776,
     "gzip": 281170,
-    "brotli": 245855
+    "brotli": 246482
   },
   "/[locale]/(auth)/forgot-password/page": {
     "raw": 671581,
@@ -1422,7 +1422,7 @@
   "/[locale]/(auth)/waitlist/page": {
     "raw": 851345,
     "gzip": 283035,
-    "brotli": 247488
+    "brotli": 248119
   },
   "/[locale]/(public)/portal/page": {
     "raw": 632386,
