@@ -145,6 +145,19 @@ export interface BlockSqlTableSpec {
    */
   readonly mappable?: readonly string[];
   readonly yieldsToExtra?: readonly string[];
+  /**
+   * The table holds one row per user of a parent record, such as the team of an
+   * inspection, and `check` is the module's function that returns a value when
+   * the signed-in user has one. An offline pack states a select policy's
+   * `check(id) is not null` by it: the parent ids of the user's rows.
+   */
+  readonly membership?: {
+    readonly check: string;
+    /** The logical column that holds the parent record's id. */
+    readonly parent: string;
+    /** The logical column that holds the user's id. */
+    readonly user: string;
+  };
 }
 
 export interface BlockSqlTableErase {
@@ -1003,7 +1016,7 @@ function omitTables(
   const byUnset = Object.entries(names.tables).filter(
     ([table, spec]) =>
       spec.omitUnlessSet !== undefined &&
-      config.options[spec.omitUnlessSet] === undefined &&
+      (config.options[spec.omitUnlessSet] ?? false) === false &&
       !byOption.some(([each]) => each === table),
   );
 

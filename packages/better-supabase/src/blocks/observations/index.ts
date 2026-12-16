@@ -25,6 +25,16 @@ export {
   type ObservationValueType,
 } from "./observations.ts";
 
+export type {
+  ObservationTelemetry,
+  TelemetryBucketStats,
+  TelemetryIngestResult,
+  TelemetryInputPoint,
+  TelemetryLatest,
+  TelemetrySeriesInput,
+  TelemetrySeriesPoint,
+} from "./telemetry.ts";
+
 export {
   extendBlock,
   withBlockHooks,

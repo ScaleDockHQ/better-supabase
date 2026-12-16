@@ -36,6 +36,7 @@ import {
   evidenceHashSql,
   JCS_HASH_ALG,
   LEGACY_HASH_ALG,
+  legacyHash,
 } from "./signatures-evidence.ts";
 import {
   OPEN_REQUEST,
@@ -45,6 +46,12 @@ import {
   proofsOn,
   proofTable,
 } from "./signatures-proof.ts";
+import {
+  qualificationColumn,
+  qualificationFunctions,
+  qualifiedSigner,
+  signerQualifications,
+} from "./signatures-qualifications.ts";
 
 const SUBJECT_PAYLOAD = ["organizationId", "subjectType", "subjectId"] as const;
 
@@ -98,13 +105,19 @@ const NAMES: BlockSqlNames = {
     "before_signature_sign",
     "after_signature_sign",
   ],
-  options: ["meanings", "requireAal"],
+  options: ["meanings", "requireAal", "qualifications"],
   tables: {
     requests: {
       name: "signature_requests",
       app: {},
       lifecycle: { tenant: "tenant", user: "requestedBy", export: true },
-      optional: ["meaning", "verification", "verificationTtl", "verifyBy"],
+      optional: [
+        "meaning",
+        "verification",
+        "verificationTtl",
+        "verifyBy",
+        "requiredQualifications",
+      ],
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -121,6 +134,7 @@ const NAMES: BlockSqlNames = {
         verification: "verification",
         verificationTtl: "verification_ttl",
         verifyBy: "verify_until",
+        requiredQualifications: "required_qualifications",
         requestedBy: "requested_by",
         createdAt: "created_at",
         completedAt: "completed_at",
@@ -227,25 +241,6 @@ const versionHash = (
     `coalesce(${row}.${v("content")}::text, '') || coalesce(${row}.${v("storagePath")}, '')`,
   )} else ${sha256HexSql(`coalesce(${row}.${v("content")}::text, '') || ${row}.${v("fileHash")}`)} end`;
 
-/**
- * The hash signatures stored before the canonical evidence (`hash_alg`
- * `sha-256-concat`): the request, the signed version's content hash, the
- * signer, how they signed and when, joined with colons. Verification still
- * recomputes it for those rows.
- */
-const legacyHash = (parts: {
-  readonly request: string;
-  readonly contentHash: string;
-  readonly signer: string;
-  readonly method: string;
-  readonly typedName: string;
-  readonly image: string;
-  readonly signedAt: string;
-}): string =>
-  sha256HexSql(
-    `${parts.request}::text || ':' || ${parts.contentHash} || ':' || ${parts.signer}::text || ':' || ${parts.method} || ':' || coalesce(${parts.typedName}, '') || ':' || coalesce(${parts.image}::text, '') || ':' || to_char(${parts.signedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-  );
-
 const AAL_LEVELS = ["aal1", "aal2", "aal3"] as const;
 
 /**
@@ -322,7 +317,7 @@ function build(ctx: BlockSqlContext): string {
   const extra = extraFieldsArg(extras);
 
   const requestJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'versionId', ${row}.${r("version")}, 'contentHash', ${row}.${r("contentHash")}, 'signers', to_jsonb(${row}.${r("signers")}), 'order', ${row}.${r("order")}, 'status', ${row}.${r("status")}, 'approvalRequestId', ${row}.${r("approval")}, 'message', ${row}.${r("message")}, 'meaning', ${meaning(row)}, 'requiredProofs', ${proofsOn(ctx) ? `to_jsonb(${row}.${r("verification")})` : "null::jsonb"}, 'verifyBy', ${proofsOn(ctx) ? `${row}.${r("verifyBy")}` : "null::timestamptz"}, 'requestedBy', ${row}.${r("requestedBy")}, 'createdAt', ${row}.${r("createdAt")}, 'completedAt', ${row}.${r("completedAt")}${extraFieldsJson(row, extras)})`;
+    `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'versionId', ${row}.${r("version")}, 'contentHash', ${row}.${r("contentHash")}, 'signers', to_jsonb(${row}.${r("signers")}), 'order', ${row}.${r("order")}, 'status', ${row}.${r("status")}, 'approvalRequestId', ${row}.${r("approval")}, 'message', ${row}.${r("message")}, 'meaning', ${meaning(row)}, 'requiredProofs', ${proofsOn(ctx) ? `to_jsonb(${row}.${r("verification")})` : "null::jsonb"}, 'verifyBy', ${proofsOn(ctx) ? `${row}.${r("verifyBy")}` : "null::timestamptz"}, ${signerQualifications(ctx) === undefined ? "" : `'requiredQualifications', to_jsonb(${row}.${r("requiredQualifications")}), `}'requestedBy', ${row}.${r("requestedBy")}, 'createdAt', ${row}.${r("createdAt")}, 'completedAt', ${row}.${r("completedAt")}${extraFieldsJson(row, extras)})`;
 
   const signatureJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${s("id")}, 'requestId', ${row}.${s("request")}, 'signer', ${row}.${s("signer")}, 'method', ${row}.${s("method")}, 'typedName', ${row}.${s("typedName")}, 'imageAttachmentId', ${row}.${s("image")}, 'signedHash', ${row}.${s("signedHash")}, 'hashAlg', ${row}.${s("hashAlg")}, 'aal', ${row}.${s("aal")}, 'amr', to_jsonb(${row}.${s("amr")}), 'seal', ${row}.${s("seal")}, 'timestampToken', ${row}.${s("timestampToken")}, 'sealedAt', ${row}.${s("sealedAt")}, 'ip', ${row}.${s("ip")}, 'userAgent', ${row}.${s("userAgent")}, 'signedAt', ${row}.${s("signedAt")})`;
@@ -469,7 +464,7 @@ function build(ctx: BlockSqlContext): string {
 );
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 alter table ${requests} add column if not exists ${r("meaning")} text;
-${proofRequestColumns(ctx)}create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")});
+${proofRequestColumns(ctx)}${qualificationColumn(ctx)}create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")});
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_version_idx`)} on ${requests} (${r("version")});
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_created_idx`)} on ${requests} (${r("tenant")}, ${r("createdAt")} desc, ${r("id")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_signers_idx`)} on ${requests} using gin (${r("signers")});
@@ -732,7 +727,7 @@ begin
   select count(*) into v_count from ${signatures} g where g.${s("request")} = v_req.${r("id")};
   if v_req.${r("order")} = 'sequential' and array_position(v_req.${r("signers")}, v_me) <> v_count + 1 then
     ${fail("SIGNATURE_OUT_OF_ORDER", "an earlier signer hasn't signed yet", "55000")}
-  end if;
+  end if;${qualifiedSigner(ctx, r)}
   ${imageCheck}
   select ${versionHash("x", v, versionsModule.fn("canonical_json"))} into v_current
     from ${vt} x where x.${v("id")} = v_req.${r("version")};
@@ -964,7 +959,7 @@ begin
 end;
 $$;
 ${userGrant(`${fn("page_signature_requests")}(${ctx.idType}, jsonb)`)}
-${proofsOn(ctx) ? proofFunctions(kit) : ""}`;
+${proofsOn(ctx) ? proofFunctions(kit) : ""}${qualificationFunctions(kit)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -1016,6 +1011,15 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
           { name: "list_signature_proofs", args: ["uuid"], returns: "jsonb" },
         ]
       : []),
+    ...(signerQualifications(ctx) === undefined
+      ? []
+      : [
+          {
+            name: "require_signature_qualifications",
+            args: ["uuid", "text[]"],
+            returns: "jsonb",
+          },
+        ]),
     {
       name: "page_signature_requests",
       args: ["{id}", "jsonb"],
@@ -1038,6 +1042,7 @@ export const SIGNATURES: BlockSqlDefinition = {
     "audit",
     "deals",
     "quotes",
+    "qualifications",
   ],
   target: "schema",
   modes: ["managed", "custom"],

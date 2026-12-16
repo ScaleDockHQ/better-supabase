@@ -15,11 +15,17 @@ export type ObservationsSqlOptions = {
    * key instead of a unique index. Default `false`.
    */
   readonly partitioned?: boolean;
-  /** Extra columns on the observations table. */
+  /**
+   * `true` keeps raw points from devices in a table of their own, partitioned
+   * by month, with the latest value per device and metric. `keepFor` is how
+   * long a point stays (default `"13 months"`). Default `false`.
+   */
+  readonly telemetry?: boolean | { readonly keepFor: string };
 };
 
 export const observationsSqlOptions: BlockOptionsSchema<ObservationsSqlOptions> =
   blockOptions<ObservationsSqlOptions>({
     defaults: option.string<"none" | "vitals">({ default: "none" }),
     partitioned: option.boolean({ default: false }),
+    telemetry: option.unknown<boolean | { readonly keepFor: string }>(),
   });

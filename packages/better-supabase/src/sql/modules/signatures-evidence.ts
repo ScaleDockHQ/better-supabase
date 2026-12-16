@@ -59,3 +59,22 @@ function evidenceJsonSql(parts: EvidenceParts): string {
 /** The SHA-256 (hex) of the canonical evidence. */
 export const evidenceHashSql = (parts: EvidenceParts): string =>
   sha256HexSql(`convert_to(${evidenceJsonSql(parts)}, 'UTF8')`);
+
+/**
+ * The hash signatures stored before the canonical evidence (`hash_alg`
+ * `sha-256-concat`): the request, the signed version's content hash, the
+ * signer, how they signed and when, joined with colons. Verification still
+ * recomputes it for those rows.
+ */
+export const legacyHash = (parts: {
+  readonly request: string;
+  readonly contentHash: string;
+  readonly signer: string;
+  readonly method: string;
+  readonly typedName: string;
+  readonly image: string;
+  readonly signedAt: string;
+}): string =>
+  sha256HexSql(
+    `${parts.request}::text || ':' || ${parts.contentHash} || ':' || ${parts.signer}::text || ':' || ${parts.method} || ':' || coalesce(${parts.typedName}, '') || ':' || coalesce(${parts.image}::text, '') || ':' || to_char(${parts.signedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+  );

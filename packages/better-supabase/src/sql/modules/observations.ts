@@ -34,6 +34,12 @@ import {
   vitalsData,
 } from "./observations-shared.ts";
 import { observationSubmissions } from "./observations-submissions.ts";
+import {
+  TELEMETRY_TABLES,
+  telemetryContract,
+  telemetryKeepOf,
+  telemetrySql,
+} from "./observations-telemetry.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -95,7 +101,7 @@ const NAMES: BlockSqlNames = {
     "before_observation_mark_error",
     "after_observation_mark_error",
   ],
-  options: ["defaults", "partitioned"],
+  options: ["defaults", "partitioned", "telemetry"],
   tables: {
     definitions: {
       name: "observation_definitions",
@@ -154,6 +160,7 @@ const NAMES: BlockSqlNames = {
       },
       optional: ["reason", "method", "device", "note"],
     },
+    ...TELEMETRY_TABLES,
   },
 };
 
@@ -323,7 +330,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 -- Observations: typed measurements of a record (vital signs, scores, lab
 -- values) against definitions with a unit, a code and ranges that flag
 -- them, with amendments and entered-in-error corrections kept as history.
-${tables(ctx, layout)}${observationFunctions(ctx)}${observationReads(ctx)}${observationPages(ctx)}${observationSubmissions(ctx)}`;
+${tables(ctx, layout)}${observationFunctions(ctx)}${observationReads(ctx)}${observationPages(ctx)}${observationSubmissions(ctx)}${telemetrySql(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -406,6 +413,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
           },
         ]
       : []),
+    ...telemetryContract(ctx),
   ];
 }
 
@@ -416,7 +424,26 @@ export const OBSERVATIONS: BlockSqlDefinition = {
   description:
     "Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.",
   requires: ["memberships", "permissions", "subjects"],
-  integrates: ["forms", "notifications", "outbox", "audit"],
+  integrates: [
+    "forms",
+    "notifications",
+    "outbox",
+    "audit",
+    "housekeeping",
+    "data-lifecycle",
+  ],
+  contributes: {
+    housekeeping: (own) =>
+      own.manages && telemetryKeepOf(own) !== undefined
+        ? [
+            {
+              job: "telemetry",
+              function: own.fn("purge_telemetry"),
+              every: "1 hour",
+            },
+          ]
+        : [],
+  },
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { BlockSqlLayout } from "../../src/sql/module-types.ts";
 
@@ -411,22 +411,28 @@ describe("the functions that write a declared status", BOOT, () => {
     expect(Object.fromEntries(found)).toEqual(WRITERS);
   });
 
-  it.each(RUNS)(
-    "makes no move its machine doesn't declare, with $name",
-    async ({ options, makes }) => {
-      const made = await tryWriters(options);
+  describe.each(RUNS)("with $name", ({ options, makes }) => {
+    let made: readonly Made[] = [];
 
-      const line = (each: Made): string =>
-        `${each.machine}: ${each.writer}: ${each.from} to ${each.to}`;
+    beforeAll(async () => {
+      made = await tryWriters(options);
+    }, BOOT.timeout);
 
+    const line = (each: Made): string =>
+      `${each.machine}: ${each.writer}: ${each.from} to ${each.to}`;
+
+    it("makes no move its machine doesn't declare", () => {
       expect(
         made
           .filter((each) => each.hint === "STATE_TRANSITION_INVALID")
           .map(line),
       ).toEqual([]);
+    });
+
+    it("makes the moves of the options", () => {
       expect(made.filter((each) => each.from !== each.to).map(line)).toEqual(
         expect.arrayContaining([...makes]),
       );
-    },
-  );
+    });
+  });
 });
