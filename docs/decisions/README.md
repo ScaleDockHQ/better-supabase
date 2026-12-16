@@ -770,6 +770,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1410](1410-start-once-on-start-hooks.md) | `startOnce` without a `registry` claims its key with an atomic start hook on Worlds that have them | accepted | 2026-12-15 |
 | [1411](1411-unchecked-purchase-order-functions.md) | `purchaseOrderFunctions: "unchecked"` renders the purchase order writes under `_unchecked` names for the service role only, and the options that fit them to an app's own tables | accepted | 2026-12-15 |
 | [1412](1412-webhook-authority-follows-who-points-the-endpoint.md) | Pointing an endpoint makes the caller its owner, and a delivery's payload needs the permission its event was published with | accepted | 2026-12-15 |
+| [1420](1420-catalog-every-event-with-a-schema-and-a-version.md) | Event schemas are generated from the blocks' TypeScript event maps, and each outbox row carries its version and cause | accepted | 2026-12-15 |
+| [1421](1421-name-status-events-after-the-record.md) | A state machine records `<record>.status_changed` instead of `status.changed` | accepted | 2026-12-15 |
 
 ## Archive
 

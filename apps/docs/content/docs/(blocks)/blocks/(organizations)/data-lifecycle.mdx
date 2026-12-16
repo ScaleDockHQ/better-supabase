@@ -193,7 +193,7 @@ const exporter = createDataExporter({
   storage: supabaseAdmin.storage,
 });
 
-await outbox.relay("data-exports", exporter.sink());
+await outbox.relay({ consumer: "data-exports", sink: exporter.sink() });
 ```
 
 The exporter writes `concurrency` tables at a time (4 by default), each in

@@ -25,6 +25,10 @@ export type {
   ForwardBlockOptions,
 } from "./cloud-event.ts";
 
+export { eventDataschema } from "./dataschema.ts";
+
+export type { DataschemaEvent } from "./dataschema.ts";
+
 export const ROW_EVENT_TYPES: { readonly [K in MutationIntent]: string } = {
   insert: "dev.better-supabase.row.created",
   upsert: "dev.better-supabase.row.upserted",

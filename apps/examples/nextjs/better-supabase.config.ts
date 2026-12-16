@@ -926,7 +926,7 @@ export default defineConfig({
       options: {
         machines: {
           // Any state may follow any other, as the board allows; the machine
-          // adds the history and the status.changed events.
+          // adds the history and the work_item.status_changed events.
           work_item: {
             column: "state",
             initial: "backlog",

@@ -822,6 +822,7 @@ describe("createRuleDispatcher", () => {
             subjectId: "c1",
             payload: { conversationId: "c1", assigneeId: "u1" },
             eventId: "e1",
+            cause: { causationId: "e1", correlationId: "e1" },
           },
         },
       ],

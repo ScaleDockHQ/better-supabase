@@ -106,7 +106,7 @@ describe("watcherSink", () => {
     });
 
     await sink.send([
-      event("status.changed", {
+      event("deal.status_changed", {
         organizationId: "org_1",
         subjectType: "deal",
         subjectId: "d1",
@@ -179,7 +179,7 @@ describe("watcherHandler", () => {
     const handle = watcherHandler(notifications, {
       types: {
         "subject.tagged": "comment.posted",
-        "status.changed": "comment.posted",
+        "*.status_changed": "comment.posted",
       },
     });
 
@@ -190,18 +190,22 @@ describe("watcherHandler", () => {
         "u1",
       ),
       row(
-        "status.changed",
+        "deal.status_changed",
         { subjectType: "deal", subjectId: "d1", actorId: "u3" },
         "u2",
       ),
-      row("status.changed", { subjectType: "deal", subjectId: "d2" }, null),
+      row(
+        "deal.status_changed",
+        { subjectType: "deal", subjectId: "d2" },
+        null,
+      ),
     ]);
     expect(
       sent.map((n) => [n["key"], n["tenant"], n["actor"] ?? null]),
     ).toEqual([
       ["watch:id-subject.tagged", "org_1", "u1"],
-      ["watch:id-status.changed", "org_1", "u3"],
-      ["watch:id-status.changed", "org_1", null],
+      ["watch:id-deal.status_changed", "org_1", "u3"],
+      ["watch:id-deal.status_changed", "org_1", null],
     ]);
   });
 });

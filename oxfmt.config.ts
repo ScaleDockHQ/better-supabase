@@ -52,6 +52,9 @@ const config: OxfmtConfig = defineConfig({
     // `catalog:check` compares it with `formatNameRegistry` byte for byte.
     "packages/better-supabase/src/blocks/name-registry.generated.ts",
     "packages/better-supabase/src/blocks/hint-codes.generated.ts",
+    // `gen:event-catalog --check` compares them with its output byte for byte.
+    "packages/better-supabase/src/event-catalog/catalog.generated.ts",
+    "packages/better-supabase/schemas/events-v1.json",
     // `client-functions:check` compares it with the writer's output byte for byte.
     "packages/better-supabase/src/sql/client-functions.generated.ts",
     // `pnpm adrs` writes the index rows unpadded, and `check:adrs` compares the file byte for byte.

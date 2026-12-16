@@ -691,6 +691,11 @@ purchase order: saving or placing one fails with
 `PURCHASE_ORDER_SUPPLIER_BLOCKED`. Without contacts the module stores the pair
 and doesn't check it.
 
+Creating an order records `purchase_order.created`, and saving a draft again
+`purchase_order.updated`. Pass an `idempotencyKey` next to `input`, with the
+`idempotency` option on `createInventory`, so a repeated request returns the first
+order instead of a second one.
+
 ### Orders in another currency
 
 A variant keeps its average cost in one currency. To receive an order in

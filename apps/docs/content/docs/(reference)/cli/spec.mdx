@@ -61,6 +61,15 @@ export const api = defineApi(betterSupabase, {
 
 The module is loaded fresh on every run, so `--watch` sees your edits.
 
+### Without an entry
+
+`spec emit asyncapi` and `spec validate asyncapi` also work in a project that
+has no entry module. They describe every event the config records: those of the
+installed blocks, of the state machines and of the app tables with `events`, with
+the schemas of the [event catalog](/docs/extending/events#the-event-catalog). The
+title and version come from `package.json`. An entry that exists is always used,
+and the other formats need one.
+
 ## Configure the outputs
 
 The `specs` key in `better-supabase.config.ts` lists the documents to

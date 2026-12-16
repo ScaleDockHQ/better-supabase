@@ -808,7 +808,7 @@ describe("postgresExecutor rpc", () => {
       executor.rpc!(name, {}, { schema: "public", errorMappers: [] });
 
     expect(await call("noop")).toMatchObject({ ok: true, data: null });
-    expect(fake.texts()).toContain('select "public"."noop"()');
+    expect(fake.texts()).toContain('select "public"."noop"() as value');
     expect(await call("boom")).toMatchObject({
       ok: false,
       error: { kind: "raised", hint: "PROBE" },

@@ -4,9 +4,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CloudEvent } from "../../src/events/index.ts";
 import type { SqlClient } from "../../src/postgres/executor.ts";
 
-import { createOutbox, sqlTransport } from "../../src/blocks/outbox/index.ts";
+import {
+  createOutbox,
+  sqlTransport,
+  withCause,
+} from "../../src/blocks/outbox/index.ts";
 import { xidSql } from "../../src/cli/baseline/catalog.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
+import { upgradePlan } from "../../src/sql/upgrade.ts";
 import { stackDbUrl } from "./stack-env.ts";
 
 const dbUrl = stackDbUrl();
@@ -47,6 +52,10 @@ describe.skipIf(!live)("outbox", () => {
     source: "https://crm.example.com",
   });
 
+  const layout = {
+    modules: { outbox: { schema: SCHEMA, idType: "text" as const } },
+  };
+
   let registered = true;
 
   beforeAll(async () => {
@@ -55,10 +64,6 @@ describe.skipIf(!live)("outbox", () => {
     );
 
     registered = Boolean(rows[0]?.present);
-
-    const layout = {
-      modules: { outbox: { schema: SCHEMA, idType: "text" as const } },
-    };
 
     const client = await pool.connect();
 
@@ -229,6 +234,37 @@ describe.skipIf(!live)("outbox", () => {
     });
   });
 
+  it("gives a consumer one event of every record with a *.event pattern", async () => {
+    expect(
+      (
+        await outbox.register({
+          consumer: "statuses",
+          types: ["*.status_changed"],
+        })
+      ).ok,
+    ).toBe(true);
+
+    for (const type of [
+      "deal.status_changed",
+      "deal.status_paused",
+      "quote.status_changed",
+      "quote.old_status_changed",
+    ]) {
+      await pool.query(`select ${SCHEMA}.emit_event($1, '{}')`, [type]);
+    }
+
+    const seen: string[] = [];
+
+    await outbox.consume({
+      consumer: "statuses",
+      handler: (events) => {
+        seen.push(...events.map((event) => event.type));
+      },
+    });
+
+    expect(seen).toEqual(["deal.status_changed", "quote.status_changed"]);
+  });
+
   it("hands consume handlers the rows with the actor", async () => {
     expect(
       (await outbox.register({ consumer: "rows", types: ["rows.*"] })).ok,
@@ -394,6 +430,161 @@ describe.skipIf(!live)("outbox", () => {
     expect(sent.map((event) => event.type)).toEqual([
       "dev.better-supabase.restored.new",
     ]);
+  });
+
+  it("gives every event of a chain the same correlation id", async () => {
+    expect(
+      (await outbox.register({ consumer: "chain", types: ["chain.*"] })).ok,
+    ).toBe(true);
+
+    const caused = (cause: string, correlationId?: string) =>
+      createOutbox({
+        transport: withCause(sqlTransport(sql), {
+          causationId: cause,
+          ...(correlationId === undefined ? {} : { correlationId }),
+        }),
+        schema: SCHEMA,
+        source: "https://crm.example.com",
+      });
+
+    const first = await outbox.emit({ type: "chain.first" }).orThrow();
+
+    const second = await caused(first)
+      .emit({ type: "chain.second", schemaVersion: 2 })
+      .orThrow();
+
+    const third = await caused(second).emit({ type: "chain.third" }).orThrow();
+
+    await caused("not-an-event-id").emit({ type: "chain.foreign" }).orThrow();
+    await caused(third, "named").emit({ type: "chain.named" }).orThrow();
+    // The settings end with the call's statement.
+    const last = await outbox.emit({ type: "chain.last" }).orThrow();
+
+    const sent: CloudEvent[] = [];
+
+    await outbox.relay({
+      consumer: "chain",
+      sink: { send: (events) => void sent.push(...events) },
+    });
+
+    expect(
+      sent.map((event) => [event["causationid"], event["correlationid"]]),
+    ).toEqual([
+      [undefined, first],
+      [first, first],
+      [second, first],
+      ["not-an-event-id", sent[3]?.id],
+      [third, "named"],
+      [undefined, last],
+    ]);
+
+    const { rows } = await pool.query(
+      `select schema_version from ${SCHEMA}.outbox_events where id = $1`,
+      [second],
+    );
+
+    expect(rows).toEqual([{ schema_version: 2 }]);
+  });
+
+  it("reads the cause in the request headers for the service role only", async () => {
+    const emitted = async (role: string): Promise<unknown> => {
+      const client = await pool.connect();
+
+      try {
+        await client.query("begin");
+        await client.query(
+          "select set_config('request.jwt.claims', $1, true), set_config('request.headers', $2, true)",
+          [
+            JSON.stringify({ role }),
+            JSON.stringify({
+              "x-bsb-causation-id": "e1",
+              "x-bsb-correlation-id": "c1",
+            }),
+          ],
+        );
+
+        const { rows } = await client.query<{ id: string }>(
+          `select ${SCHEMA}.emit_event('headers.sent') as id`,
+        );
+
+        const stored = await client.query(
+          `select causation_id, correlation_id from ${SCHEMA}.outbox_events where id::text = $1`,
+          [rows[0]?.id],
+        );
+
+        return stored.rows[0];
+      } finally {
+        await client.query("rollback");
+        client.release();
+      }
+    };
+
+    expect(await emitted("service_role")).toEqual({
+      causation_id: "e1",
+      correlation_id: "c1",
+    });
+    expect(await emitted("authenticated")).toEqual({
+      causation_id: null,
+      correlation_id: null,
+    });
+  });
+
+  it("relays an event stored before the envelope columns", async () => {
+    expect(
+      (await outbox.register({ consumer: "old", types: ["old.*"] })).ok,
+    ).toBe(true);
+
+    // The table as version 7 made it, with an event no consumer has read.
+    await pool.query(
+      `alter table ${SCHEMA}.outbox_events drop column schema_version, drop column causation_id, drop column correlation_id`,
+    );
+
+    const { rows } = await pool.query<{ id: string }>(
+      `insert into ${SCHEMA}.outbox_events (type, subject, tenant_id, payload) values ('old.stored', 'old/1', 'tenant-1', '{"n":1}') returning id::text`,
+    );
+
+    const id = rows[0]?.id ?? "";
+
+    for (const plan of upgradePlan(
+      [{ module: "outbox", version: 7 }],
+      layout,
+    )) {
+      for (const step of plan.steps) {
+        await pool.query(step.sql);
+      }
+    }
+
+    for (const file of renderBlocks(["outbox"], {
+      ...layout,
+      rerunnable: true,
+    })) {
+      await pool.query(file.contents);
+    }
+
+    await createOutbox({
+      transport: withCause(sqlTransport(sql), { causationId: id }),
+      schema: SCHEMA,
+      source: "https://crm.example.com",
+    })
+      .emit({ type: "old.after" })
+      .orThrow();
+
+    const sent: CloudEvent[] = [];
+
+    await outbox.relay({
+      consumer: "old",
+      sink: { send: (events) => void sent.push(...events) },
+    });
+
+    expect(sent[0]).toMatchObject({
+      id,
+      type: "dev.better-supabase.old.stored",
+      subject: "old/1",
+      partitionkey: "tenant-1",
+      correlationid: id,
+      data: { n: 1 },
+    });
+    expect(sent[1]).toMatchObject({ causationid: id, correlationid: id });
   });
 
   it("starts a consumer registered in the emitting transaction after its own event", async () => {

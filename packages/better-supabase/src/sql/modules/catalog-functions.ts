@@ -99,25 +99,26 @@ export function storefrontOption(ctx: BlockSqlContext): boolean {
 }
 
 /**
- * Whether a `state-machine` machine drives the products table's status column:
- * `set_product_status` then writes the status and leaves the transition rules,
- * history and `status.changed` to the machine's trigger.
+ * The `state-machine` machine that drives the products table's status column,
+ * if one does: `set_product_status` then writes the status and leaves the
+ * transition rules, the history and, when the machine is named after the
+ * product, `product.status_changed` to the machine's trigger.
  */
-function machineGoverns(ctx: BlockSqlContext): boolean {
+function governingMachine(ctx: BlockSqlContext): string | undefined {
   if (!ctx.installed("state-machine")) {
-    return false;
+    return undefined;
   }
 
   const raw = ctx.of("state-machine").option("machines");
 
   if (typeof raw !== "object" || raw === null) {
-    return false;
+    return undefined;
   }
 
   const { schema, name } = ctx.tableName("products");
   const column = ctx.col("products", "status").replaceAll('"', "");
 
-  return Object.values(raw).some((entry: unknown) => {
+  return Object.entries(raw).find(([, entry]: [string, unknown]) => {
     if (!isRecord(entry)) {
       return false;
     }
@@ -130,7 +131,7 @@ function machineGoverns(ctx: BlockSqlContext): boolean {
         (schema === "public" && table === name)) &&
       col === column
     );
-  });
+  })?.[0];
 }
 
 const QUALIFIED = /^[A-Za-z_][\w$]*\.[A-Za-z_][\w$]*$/;
@@ -214,7 +215,8 @@ export function productFunctions(ctx: BlockSqlContext, names: Names): string {
   const p = (column: string): string => ctx.col("products", column);
   const desc = ctx.has("products", "description");
   const kind = ctx.has("products", "kind");
-  const governed = machineGoverns(ctx);
+  const machine = governingMachine(ctx);
+  const governed = machine !== undefined;
   const extras = productExtras(ctx);
   const settings = productSettings(ctx);
   const baseArgs = `${ctx.idType}, uuid, text, text, text, text`;
@@ -411,13 +413,17 @@ ${edges}
 `
 }  update ${products} x set ${p("status")} = ${ctx.cast("products", "status", "set_product_status.status")}, ${p("updatedAt")} = now()
   where x.${p("id")} = set_product_status.product;
-  ${ctx.record({
-    type: "product.status_changed",
-    payload: `jsonb_build_object('organizationId', v_tenant, 'id', set_product_status.product, 'from', v_from, 'to', v_to)`,
-    subject: `'products/' || set_product_status.product::text`,
-    tenant: "v_tenant",
-    audit: false,
-  })}
+  ${
+    machine === ctx.naming.rename("product")
+      ? "-- The machine records product.status_changed."
+      : ctx.record({
+          type: "product.status_changed",
+          payload: `jsonb_build_object('organizationId', v_tenant, 'id', set_product_status.product, 'from', v_from, 'to', v_to)`,
+          subject: `'products/' || set_product_status.product::text`,
+          tenant: "v_tenant",
+          audit: false,
+        })
+  }
   if v_to = 'archived' then
     ${ctx.record({
       type: "product.archived",

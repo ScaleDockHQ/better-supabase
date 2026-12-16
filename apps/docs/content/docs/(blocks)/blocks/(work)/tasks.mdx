@@ -196,7 +196,7 @@ import { createTasks, taskRecurrenceSink } from "better-supabase/blocks/tasks";
 
 const serviceItems = createTasks({ transport: serviceTransport });
 
-outbox.relay("tasks", taskRecurrenceSink(serviceItems));
+outbox.relay({ consumer: "tasks", sink: taskRecurrenceSink(serviceItems) });
 ```
 
 The sink calls `repeat(id, dueAt)` with the rule's first occurrence after the completed item's due date. `repeat` copies the title, body, parent, team, project, priority, estimate, assignees, extra columns and an unchecked checklist, shifts the start and end dates by the same amount, and moves the rule to the copy, so a `COUNT` keeps counting. The copy's `recursFromId` names the item it repeats, and a second `repeat` of the same item returns the same copy, so a redelivered event changes nothing. After `names: { work_item: "task" }`, pass `{ type: "task.closed" }`.

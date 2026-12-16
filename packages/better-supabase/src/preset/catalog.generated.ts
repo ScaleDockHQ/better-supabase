@@ -35684,6 +35684,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "type": "ShiftsEvents",
         "types": [
           "shift.created",
+          "shift.updated",
           "shift.published",
           "shift.cancelled",
           "shift_template.archived",
@@ -38320,6 +38321,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "transfer.shipped",
           "transfer.received",
           "transfer.cancelled",
+          "purchase_order.created",
+          "purchase_order.updated",
           "purchase_order.placed",
           "purchase_order.received",
           "purchase_order.cancelled",
@@ -43216,16 +43219,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       "provides": [],
       "composedBy": [
         "care"
-      ],
-      "events": {
-        "type": "StateMachineEvents",
-        "types": [
-          "status.changed",
-          "status.paused",
-          "status.resumed",
-          "status.flagged"
-        ]
-      }
+      ]
     },
     {
       "name": "streams",

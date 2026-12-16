@@ -331,6 +331,7 @@ const entries = [
   "generators/nuqs/index",
   "generators/tags/index",
   "events/index",
+  "event-catalog/index",
   "spec/index",
   "otel/index",
   "otel/vercel/index",

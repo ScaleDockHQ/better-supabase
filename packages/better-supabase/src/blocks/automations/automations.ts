@@ -951,6 +951,8 @@ export interface RuleSinkEvent {
   /** The CloudEvents subject, such as `conversations/<id>`. */
   readonly subject?: string | null;
   readonly tenant?: string | null;
+  /** The chain the event belongs to. Default: the event's own id. */
+  readonly correlationId?: string;
 }
 
 /**
@@ -1065,12 +1067,18 @@ export function automationSink(
         continue;
       }
 
-      const context: ActionContext = target.context ?? {
-        organizationId: target.organizationId,
-        subjectType: target.subjectType ?? "",
-        subjectId: target.subjectId ?? "",
-        payload: payloadOf(event),
-        eventId: event.id,
+      const context: ActionContext = {
+        cause: {
+          causationId: event.id,
+          correlationId: event.correlationId ?? event.id,
+        },
+        ...(target.context ?? {
+          organizationId: target.organizationId,
+          subjectType: target.subjectType ?? "",
+          subjectId: target.subjectId ?? "",
+          payload: payloadOf(event),
+          eventId: event.id,
+        }),
       };
 
       const outcomes = await options.dispatcher

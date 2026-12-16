@@ -69,6 +69,8 @@ function event(overrides: Partial<OutboxEvent> = {}): OutboxEvent {
     key: null,
     actorId: "u1",
     createdAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
+    schemaVersion: 1,
+    correlationId: "e1",
     ...overrides,
   };
 }

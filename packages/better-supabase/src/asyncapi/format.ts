@@ -134,6 +134,7 @@ function referencedSchemas(
   model: ApiModel,
   roots: readonly unknown[],
 ): Record<string, JsonSchema> {
+  const known = { ...model.messageSchemas, ...model.schemas };
   const out: Record<string, JsonSchema> = {};
   const pending: string[] = [];
 
@@ -151,11 +152,13 @@ function referencedSchemas(
         .replaceAll("~1", "/")
         .replaceAll("~0", "~");
 
-      if (name in out || !model.schemas[name]) {
+      const schema = known[name];
+
+      if (name in out || schema === undefined) {
         continue;
       }
 
-      out[name] = model.schemas[name];
+      out[name] = schema;
       pending.push(name);
     }
   };

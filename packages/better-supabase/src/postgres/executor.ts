@@ -11,6 +11,7 @@ import type { Operation } from "../ir/types.ts";
 import { compileSql, quoteIdent } from "../compile/sql.ts";
 import { isPlainObject } from "../core/clone.ts";
 import { dbError, mapDbError, withMaxAffected } from "../core/errors.ts";
+import { causedQuery } from "../core/event-cause-sql.ts";
 import { err, ok, toDbError } from "../core/result.ts";
 import { encodeArgument } from "../ir/wire.ts";
 import { fromPgError } from "./pg-error.ts";
@@ -471,8 +472,17 @@ async function callFunction(
 
     const call = `${quoteIdent(context.schema)}.${quoteIdent(name)}(${named.join(", ")})`;
 
+    const run = (text: string) => {
+      const query =
+        context.cause === undefined
+          ? { text, params }
+          : causedQuery(text, params, context.cause);
+
+      return client.queryRaw<{ value: unknown }>(query.text, query.params);
+    };
+
     if (signature.returnsVoid) {
-      await client.queryRaw(`select ${call}`, params);
+      await run(`select ${call} as value`);
 
       return ok(null);
     }
@@ -487,9 +497,8 @@ async function callFunction(
           .join(", ")} from ${call} as bsb_call)`
       : call;
 
-    const rows = await client.queryRaw<{ value: unknown }>(
+    const rows = await run(
       `select to_json(bsb_call) as value from ${source} as bsb_call`,
-      params,
     );
 
     const values = rows.map((row) => row.value);

@@ -1,6 +1,6 @@
 -- better-supabase module: outbox
--- @bsb-block outbox@7 managed
--- @bsb-hash sha256:4ec07c453ef7fc42f7ad3534b65dc5e1bb6150661d1310b61ce7f0efcd74deac
+-- @bsb-block outbox@8 managed
+-- @bsb-hash sha256:25a76a5d0451d4d993eac42eb309914ce58097c999f1252ec71031a733fa895f
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17,6 +17,9 @@ create table "better_supabase"."outbox_events" (
   "actor_id" uuid,
   "traceparent" text,
   "tracestate" text,
+  "schema_version" integer,
+  "causation_id" text,
+  "correlation_id" text,
   "created_at" timestamptz not null default now(),
   "xid" xid8 not null default pg_current_xact_id()
 );
@@ -93,6 +96,12 @@ grant all on "better_supabase"."outbox_dead_letters" to service_role;
 -- returns the first event's id. The payload is at most 65536 bytes as JSON.
 -- traceparent and tracestate (W3C Trace Context) default to the request
 -- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
+-- causation_id is the id of the event that caused this one and correlation_id
+-- the id of the chain both belong to. They default to the transaction settings
+-- better_supabase.causation_id and better_supabase.correlation_id, then, for the
+-- service role only, to the request headers x-bsb-causation-id and
+-- x-bsb-correlation-id. Without a correlation_id an event joins its
+-- cause's chain. schema_version is null for version 1 of the event's schema.
 create or replace function "better_supabase"."emit_event"(
   event_type text,
   payload jsonb default '{}',
@@ -101,7 +110,10 @@ create or replace function "better_supabase"."emit_event"(
   key text default null,
   source text default null,
   traceparent text default null,
-  tracestate text default null
+  tracestate text default null,
+  schema_version integer default null,
+  causation_id text default null,
+  correlation_id text default null
 )
 returns text
 language plpgsql
@@ -113,11 +125,20 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
-  v_headers jsonb := case
-    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
-  end;
+  v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
-  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
+  v_tracestate text := coalesce(tracestate, case when traceparent is null then v_headers ->> 'tracestate' end);
+  v_service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
+  v_causation text := left(coalesce(
+    nullif(btrim(causation_id), ''),
+    nullif(current_setting('better_supabase.causation_id', true), ''),
+    case when v_service then nullif(btrim(v_headers ->> 'x-bsb-causation-id'), '') end
+  ), 200);
+  v_correlation text := left(coalesce(
+    nullif(btrim(correlation_id), ''),
+    nullif(current_setting('better_supabase.correlation_id', true), ''),
+    case when v_service then nullif(btrim(v_headers ->> 'x-bsb-correlation-id'), '') end
+  ), 200);
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
@@ -158,8 +179,12 @@ begin
       return found_id;
     end if;
   end if;
-  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id", "traceparent", "tracestate")
-  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid(), v_traceparent, v_tracestate)
+  if v_correlation is null and v_causation is not null then
+    select coalesce(e."correlation_id", e."id"::text) into v_correlation from "better_supabase"."outbox_events" e
+    where e."id" = better_supabase.try_column_type(v_causation, (null::"better_supabase"."outbox_events")."id");
+  end if;
+  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id", "traceparent", "tracestate", "schema_version", "causation_id", "correlation_id")
+  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid(), v_traceparent, v_tracestate, schema_version, v_causation, v_correlation)
   on conflict do nothing
   returning "id"::text into found_id;
   if found_id is null then
@@ -170,8 +195,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
+revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -283,7 +308,10 @@ begin
     'key', e."key",
     'actor_id', e."actor_id",
     'traceparent', e."traceparent",
-    'tracestate', e."tracestate"
+    'tracestate', e."tracestate",
+    'schema_version', e."schema_version",
+    'causation_id', e."causation_id",
+    'correlation_id', e."correlation_id"
   ) as event, row_number() over (order by e."xid", e."position") as n
     from "better_supabase"."outbox_events" e
     where (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -292,6 +320,7 @@ begin
         select 1 from unnest(c."types") p
         where p = '*' or p = e."type"
           or (right(p, 2) = '.*' and starts_with(e."type", left(p, -1)))
+          or (left(p, 2) = '*.' and right(e."type", length(p) - 1) = substr(p, 2))
       ))
     order by e."xid", e."position"
     limit case when c."attempts" > 0 then 1 else max_events end
@@ -385,7 +414,10 @@ begin
     'key', e."key",
     'actor_id', e."actor_id",
     'traceparent', e."traceparent",
-    'tracestate', e."tracestate"
+    'tracestate', e."tracestate",
+    'schema_version', e."schema_version",
+    'causation_id', e."causation_id",
+    'correlation_id', e."correlation_id"
   ), c."attempts", c."last_error"
     from "better_supabase"."outbox_events" e
     where e."position" = failed and (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -457,7 +489,10 @@ as $$
     'key', e."key",
     'actor_id', e."actor_id",
     'traceparent', e."traceparent",
-    'tracestate', e."tracestate"
+    'tracestate', e."tracestate",
+    'schema_version', e."schema_version",
+    'causation_id', e."causation_id",
+    'correlation_id', e."correlation_id"
   ) as event, e."position" as position
     from "better_supabase"."outbox_events" e
     where e."position" > "outbox_history".after
@@ -608,14 +643,14 @@ create trigger bsb_updated_at before update on "better_supabase"."outbox_consume
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."emit_event"(event_type text, payload jsonb default '{}', subject text default null, tenant text default null, key text default null, source text default null, traceparent text default null, tracestate text default null)
+create or replace function "api"."emit_event"(event_type text, payload jsonb default '{}', subject text default null, tenant text default null, key text default null, source text default null, traceparent text default null, tracestate text default null, schema_version integer default null, causation_id text default null, correlation_id text default null)
 returns text
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."emit_event"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "api"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
+as $$ select "better_supabase"."emit_event"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
+revoke execute on function "api"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) from public, anon, authenticated;
+grant execute on function "api"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) to service_role;
 
 create or replace function "api"."outbox_register"(consumer text, types text[] default null, from_start boolean default false)
 returns bigint

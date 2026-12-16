@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
@@ -21,6 +22,7 @@ import { display } from "../core/io.ts";
 import { commandMeta } from "../core/manifest.ts";
 import { writeAtomic } from "../introspect/cache.ts";
 import { SPEC_CACHE_DIR, sha256 } from "../spec/cache.ts";
+import { configSpecEntry } from "../spec/config-entry.ts";
 import {
   FAIL_ON,
   buildManifest,
@@ -63,7 +65,7 @@ const ARGS = {
   entry: {
     type: "string",
     description:
-      "Defaults to api.specs.entry. Exports `api` (defineApi) or a document",
+      "Defaults to api.specs.entry. Exports `api` (defineApi) or a document. Without one, `spec emit asyncapi` describes the events of the config",
     valueHint: "file",
   },
   yaml: { type: "boolean", description: "Write YAML instead of JSON" },
@@ -290,8 +292,17 @@ export async function runSpec(options: SpecRunOptions): Promise<CommandResult> {
   const entryPath = options.entry ?? config.specs.entry;
   let entry;
 
+  // Without an entry, AsyncAPI still describes the events of the config.
+  const fromConfig =
+    options.entry === undefined &&
+    options.filter.format === "asyncapi" &&
+    config.blockNames.length > 0 &&
+    !existsSync(resolve(root, entryPath));
+
   try {
-    entry = await getSpecEntry(resolve(root, entryPath));
+    entry = fromConfig
+      ? await configSpecEntry(config)
+      : await getSpecEntry(resolve(root, entryPath));
   } catch (cause) {
     return {
       code: 1,

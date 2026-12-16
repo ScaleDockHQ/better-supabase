@@ -11,6 +11,12 @@ export {
 
 export { stateMachineBlock } from "./manifest.ts";
 
-export { stateMachineEvents } from "./events.ts";
+export { defineMachineEvents, stateMachineEvents } from "./events.ts";
 
-export type { StateMachineEvents } from "./events.ts";
+export type {
+  StateMachineEvents,
+  StatusChangedEventData,
+  StatusEventData,
+  StatusFlaggedEventData,
+  StatusPausedEventData,
+} from "./events.ts";
