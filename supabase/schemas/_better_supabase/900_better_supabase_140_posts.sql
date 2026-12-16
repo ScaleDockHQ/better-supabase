@@ -1,6 +1,6 @@
 -- better-supabase module: posts
--- @bsb-block posts@1 managed
--- @bsb-hash sha256:f8dade4d39ec4f8889bf88081f3862c6f80bac284e0fa133bf6179474117c6ed
+-- @bsb-block posts@2 managed
+-- @bsb-hash sha256:4c54c2b8380c541abcaa1895e17b2b618329ef7385a1160e156177f9270c6066
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -45,6 +45,17 @@ create index "posts_board_idx" on "better_supabase"."posts" ("board_id", "pinned
 create index "posts_tenant_idx" on "better_supabase"."posts" ("tenant_id", "created_at" desc, "id" desc);
 create index "posts_author_idx" on "better_supabase"."posts" ("author_id");
 create index "posts_merged_idx" on "better_supabase"."posts" ("merged_into_id");
+-- What a model wrote: the model and the time, and the person who reviewed the
+-- text since its last change, if anyone did.
+alter table "better_supabase"."posts"
+  add column "ai_model" text constraint bsb_posts_ai_model_check check (length("ai_model") >= 1 and length("ai_model") <= 200),
+  add column "ai_generated_at" timestamptz,
+  add column "ai_reviewed_by" uuid references auth.users (id) on delete set null,
+  add column "ai_reviewed_at" timestamptz;
+alter table "better_supabase"."posts" add constraint "bsb_posts_ai_origin_check"
+  check (("ai_model" is null) = ("ai_generated_at" is null) and ("ai_reviewed_at" is null or "ai_model" is not null) and ("ai_reviewed_by" is null or "ai_reviewed_at" is not null));
+create index "posts_ai_reviewed_by_idx" on "better_supabase"."posts" ("ai_reviewed_by") where "ai_reviewed_by" is not null;
+
 
 alter table "better_supabase"."post_boards" enable row level security;
 revoke all on "better_supabase"."post_boards" from public, anon, authenticated;
@@ -190,6 +201,11 @@ declare
   v_row "better_supabase"."posts";
   v_title text := trim(create_post.post ->> 'title');
   v_body text := coalesce(create_post.post ->> 'body', '');
+  v_ai_origin jsonb;
+  v_ai_model text;
+  v_ai_generated_at timestamptz;
+  v_ai_reviewed_by uuid;
+  v_ai_reviewed_at timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -216,18 +232,44 @@ begin
   if length(v_body) > 20000 then
     raise exception 'a post''s body is at most 20000 characters' using errcode = '22023', hint = 'POST_INVALID';
   end if;
-  insert into "better_supabase"."posts" ("tenant_id", "board_id", "author_id", "title", "body", "moderation_status")
-  values (v_board."tenant_id", v_board."id", v_me, v_title, v_body, 'visible')
+  v_ai_origin := create_post.post -> 'aiOrigin';
+  if v_ai_origin is null or jsonb_typeof(v_ai_origin) = 'object' then
+    v_ai_model := coalesce(nullif(trim(v_ai_origin ->> 'model'), ''), v_row."ai_model");
+    v_ai_generated_at := coalesce(nullif(v_ai_origin ->> 'generatedAt', '')::timestamptz, v_row."ai_generated_at");
+    -- A review holds for the text it read: new text or a new model drops it.
+    if (v_ai_origin ->> 'reviewed') is null and not (false)
+      and v_ai_model is not distinct from v_row."ai_model"
+      and v_ai_generated_at is not distinct from v_row."ai_generated_at" then
+      v_ai_reviewed_by := v_row."ai_reviewed_by";
+      v_ai_reviewed_at := v_row."ai_reviewed_at";
+    elsif (v_ai_origin ->> 'reviewed')::boolean then
+      if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
+        raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
+      end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+      v_ai_reviewed_by := auth.uid();
+      v_ai_reviewed_at := now();
+    end if;
+    if v_ai_origin is not null and (v_ai_model is null or v_ai_generated_at is null or length(v_ai_model) > 200) then
+      raise exception 'aiOrigin needs a model of 1 to 200 characters and a generatedAt' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
+  elsif jsonb_typeof(v_ai_origin) <> 'null' then
+    raise exception 'aiOrigin is an object or null' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  insert into "better_supabase"."posts" ("tenant_id", "board_id", "author_id", "title", "body", "moderation_status", "ai_model", "ai_generated_at", "ai_reviewed_by", "ai_reviewed_at")
+  values (v_board."tenant_id", v_board."id", v_me, v_title, v_body, 'visible', v_ai_model, v_ai_generated_at, v_ai_reviewed_by, v_ai_reviewed_at)
   returning * into v_row;
   perform "better_supabase"."moderation_track"(v_row."tenant_id", 'post', v_row."id"::text, v_me, 'visible');
   perform "better_supabase".emit_event('post.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
 revoke execute on function "better_supabase"."create_post"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."create_post"(uuid, jsonb) to authenticated, service_role;
 
--- Changes a post's title, body or fields: its author while it isn't locked, or a
+-- Changes a post's title, body, fields or AI origin: its author while it isn't locked, or a
 -- moderator. Under pre-moderation the author's edit goes back to the queue.
 create or replace function "better_supabase"."update_post"(post_id uuid, attrs jsonb)
 returns jsonb
@@ -241,6 +283,11 @@ declare
   v_moderator boolean;
   v_title text;
   v_body text;
+  v_ai_origin jsonb;
+  v_ai_model text;
+  v_ai_generated_at timestamptz;
+  v_ai_reviewed_by uuid;
+  v_ai_reviewed_at timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -270,11 +317,37 @@ begin
   if length(v_body) > 20000 then
     raise exception 'a post''s body is at most 20000 characters' using errcode = '22023', hint = 'POST_INVALID';
   end if;
-  update "better_supabase"."posts" x set "title" = v_title, "body" = v_body, "updated_at" = now()
+  v_ai_origin := update_post.attrs -> 'aiOrigin';
+  if v_ai_origin is null or jsonb_typeof(v_ai_origin) = 'object' then
+    v_ai_model := coalesce(nullif(trim(v_ai_origin ->> 'model'), ''), v_row."ai_model");
+    v_ai_generated_at := coalesce(nullif(v_ai_origin ->> 'generatedAt', '')::timestamptz, v_row."ai_generated_at");
+    -- A review holds for the text it read: new text or a new model drops it.
+    if (v_ai_origin ->> 'reviewed') is null and not (v_title is distinct from v_row."title" or v_body is distinct from v_row."body")
+      and v_ai_model is not distinct from v_row."ai_model"
+      and v_ai_generated_at is not distinct from v_row."ai_generated_at" then
+      v_ai_reviewed_by := v_row."ai_reviewed_by";
+      v_ai_reviewed_at := v_row."ai_reviewed_at";
+    elsif (v_ai_origin ->> 'reviewed')::boolean then
+      if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() is null then
+        raise exception 'only a signed-in person records a review of generated text' using errcode = '22023', hint = 'POST_INVALID';
+      end if;
+      if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+      v_ai_reviewed_by := auth.uid();
+      v_ai_reviewed_at := now();
+    end if;
+    if v_ai_origin is not null and (v_ai_model is null or v_ai_generated_at is null or length(v_ai_model) > 200) then
+      raise exception 'aiOrigin needs a model of 1 to 200 characters and a generatedAt' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
+  elsif jsonb_typeof(v_ai_origin) <> 'null' then
+    raise exception 'aiOrigin is an object or null' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  update "better_supabase"."posts" x set "title" = v_title, "body" = v_body, "ai_model" = v_ai_model, "ai_generated_at" = v_ai_generated_at, "ai_reviewed_by" = v_ai_reviewed_by, "ai_reviewed_at" = v_ai_reviewed_at, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
   perform "better_supabase".emit_event('post.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id"), 'posts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/posts');
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
 revoke execute on function "better_supabase"."update_post"(uuid, jsonb) from public, anon;
@@ -343,7 +416,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id")
   );
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 exception when check_violation then
   raise exception 'unknown post status' using errcode = '22023', hint = 'POST_INVALID';
 end;
@@ -417,7 +490,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id")
   );
-  return jsonb_build_object('id', v_target."id", 'organizationId', v_target."tenant_id", 'boardId', v_target."board_id", 'authorId', v_target."author_id", 'mine', coalesce(v_target."author_id" = (select auth.uid()), false), 'title', v_target."title", 'body', v_target."body", 'status', v_target."status", 'moderation', v_target."moderation_status", 'pinnedAt', v_target."pinned_at", 'lockedAt', v_target."locked_at", 'archivedAt', v_target."archived_at", 'mergedIntoId', v_target."merged_into_id", 'replyCount', v_target."reply_count", 'lastActivityAt', v_target."last_activity_at", 'createdAt', v_target."created_at", 'updatedAt', v_target."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_target."tenant_id", 'post', v_target."id"::text));
+  return jsonb_build_object('id', v_target."id", 'organizationId', v_target."tenant_id", 'boardId', v_target."board_id", 'authorId', v_target."author_id", 'mine', coalesce(v_target."author_id" = (select auth.uid()), false), 'title', v_target."title", 'body', v_target."body", 'status', v_target."status", 'moderation', v_target."moderation_status", 'pinnedAt', v_target."pinned_at", 'lockedAt', v_target."locked_at", 'archivedAt', v_target."archived_at", 'mergedIntoId', v_target."merged_into_id", 'replyCount', v_target."reply_count", 'lastActivityAt', v_target."last_activity_at", 'createdAt', v_target."created_at", 'updatedAt', v_target."updated_at", 'aiOrigin', case when v_target."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_target."ai_model", 'generatedAt', v_target."ai_generated_at", 'reviewedBy', v_target."ai_reviewed_by", 'reviewedAt', v_target."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_target."tenant_id", 'post', v_target."id"::text));
 end;
 $$;
 revoke execute on function "better_supabase"."merge_posts"(uuid, uuid) from public, anon;
@@ -449,7 +522,7 @@ begin
     raise exception 'not allowed to change this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
   if v_row."archived_at" is not null then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
   end if;
   update "better_supabase"."posts" x set
     "archived_at" = now(),
@@ -467,7 +540,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
 revoke execute on function "better_supabase"."archive_post"(uuid) from public, anon;
@@ -498,7 +571,7 @@ begin
     raise exception 'not allowed to change this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
   if v_row."archived_at" is null then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
   end if;
   update "better_supabase"."posts" x set
     "archived_at" = null,
@@ -516,7 +589,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
 revoke execute on function "better_supabase"."restore_post"(uuid) from public, anon;
@@ -559,7 +632,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'status', v_row."status", 'moderation', v_row."moderation_status", 'mergedIntoId', v_row."merged_into_id")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
 revoke execute on function "better_supabase"."purge_post"(uuid) from public, anon;
@@ -573,7 +646,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', coalesce(s."score", 0), 'up', coalesce(s."up", 0), 'down', coalesce(s."down", 0), 'vote', coalesce((
+  select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', coalesce(s."score", 0), 'up', coalesce(s."up", 0), 'down', coalesce(s."down", 0), 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -628,7 +701,7 @@ begin
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
     from (
-      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', coalesce(s."score", 0), 'up', coalesce(s."up", 0), 'down', coalesce(s."down", 0), 'vote', coalesce((
+      select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', coalesce(s."score", 0), 'up', coalesce(s."up", 0), 'down', coalesce(s."down", 0), 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -785,7 +858,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -816,7 +889,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -847,7 +920,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -878,7 +951,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -909,7 +982,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -940,7 +1013,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -971,7 +1044,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'
@@ -1002,7 +1075,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', x.vote_score, 'up', x.vote_up, 'down', x.vote_down, 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
         and r."subject_id" = x."id"::text and r."kind" = 'vote'

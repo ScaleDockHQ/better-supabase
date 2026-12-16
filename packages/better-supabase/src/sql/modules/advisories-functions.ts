@@ -247,7 +247,7 @@ function sbomFunctions(q: AdvisoriesSql, ctx: BlockSqlContext): string {
   );
 
   return `
--- Replaces the components of a version with a parsed CycloneDX BOM. components
+-- Replaces the components of a version with a parsed SBOM. components
 -- is [{ bomRef, type, name, version, purl, cpe, supplier, licenses, hashes }];
 -- the TypeScript client parses the document, this function validates and stores
 -- the result. package_purl is the purl without version, qualifiers and subpath,

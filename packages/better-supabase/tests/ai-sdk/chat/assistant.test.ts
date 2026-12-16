@@ -2,14 +2,20 @@ import type { UIMessage } from "ai";
 
 import { APICallError, jsonSchema, streamText } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
+import { Temporal } from "temporal-polyfill";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AssistantOptions } from "../../../src/ai-sdk/chat/index.ts";
+import type {
+  GatewayBudget,
+  GatewayBudgetDecision,
+} from "../../../src/ai-sdk/index.ts";
 
 import { assistantMetadata } from "../../../src/ai-sdk/chat/index.ts";
 import { AI_SDK_UI_FORMAT, fromUIMessage } from "../../../src/ai-sdk/index.ts";
 import { isRecord } from "../../../src/core/block-helpers.ts";
 import { dbError } from "../../../src/core/errors.ts";
+import { AsyncResult, err, ok } from "../../../src/core/result.ts";
 import {
   fakeChats,
   mockModel,
@@ -340,6 +346,110 @@ describe("createAssistant", () => {
         )
       ).status,
     ).toBe(200);
+  });
+
+  it("answers with the cheaper model the budget chose and says so", async () => {
+    const downgrade = {
+      from: "openai/gpt-5",
+      to: "openai/gpt-5-mini",
+      atBps: 8000,
+      usedBps: 8200,
+      fallbacks: [],
+    };
+
+    const check = vi.fn<GatewayBudget["check"]>(
+      (input) =>
+        new AsyncResult(
+          Promise.resolve(
+            ok({
+              organizationId: input.organizationId,
+              usedMicroUsd: 820,
+              limitMicroUsd: 1000,
+              remainingMicroUsd: 180,
+              resetsAt: Temporal.Instant.from("2026-11-01T00:00:00Z"),
+              model: downgrade.to,
+              downgrade,
+            }),
+          ),
+        ),
+    );
+
+    const onFinish = vi.fn();
+
+    const { assistant, context, pending, run } = setup({
+      budget: { check },
+      stream: assistantMetadata,
+      onFinish,
+    });
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      context,
+    );
+
+    const body = await response.text();
+    await Promise.all(pending);
+
+    expect(check.mock.calls[0]?.[0]).toMatchObject({
+      organizationId: "org",
+      model: expect.any(String),
+    });
+    expect(run.mock.calls[0]?.[0]).toMatchObject({
+      model: downgrade.to,
+      downgrade,
+      providerOptions: {
+        gateway: {
+          tags: expect.arrayContaining(["downgraded-from:openai/gpt-5"]),
+        },
+      },
+    });
+    expect(onFinish.mock.calls[0]?.[0]).toMatchObject({
+      model: downgrade.to,
+      downgrade,
+    });
+    // The client can show it: the first chunk names both models.
+    expect(body).toContain('"downgradedFrom":"openai/gpt-5"');
+  });
+
+  it("answers 429 when the budget is used up", async () => {
+    const failing = (kind: "quota_exceeded" | "unexpected") =>
+      setup({
+        budget: {
+          check: () =>
+            new AsyncResult<GatewayBudgetDecision>(
+              Promise.resolve(
+                err(
+                  kind === "quota_exceeded"
+                    ? dbError(kind, "used up", { meter: "ai", retryAfter: 9 })
+                    : dbError(kind, "no database"),
+                ),
+              ),
+            ),
+        },
+      });
+
+    const exceeded = failing("quota_exceeded");
+
+    const response = await exceeded.assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      exceeded.context,
+    );
+
+    expect(response.status).toBe(429);
+    expect(exceeded.run).not.toHaveBeenCalled();
+
+    // An unknown standing never lets the call through.
+    const broken = failing("unexpected");
+
+    expect(
+      (
+        await broken.assistant.respond(
+          post({ id: "c1", message: userMessage() }),
+          broken.context,
+        )
+      ).status,
+    ).toBe(500);
+    expect(broken.run).not.toHaveBeenCalled();
   });
 
   it("runs a chat without a tenant and skips the quota", async () => {

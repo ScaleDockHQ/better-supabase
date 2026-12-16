@@ -1,6 +1,8 @@
+import type { AiOriginSql } from "../ai-origin.ts";
 import type { ExtraColumn, BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { aiOriginSql } from "../ai-origin.ts";
 import { recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, withExtraFields } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -26,12 +28,15 @@ const POST_KEYS = [
   "lastActivityAt",
   "createdAt",
   "updatedAt",
+  "aiOrigin",
   "votes",
   "fields",
 ] as const;
 
 /** The SQL pieces the posts files share. */
 export interface PostsSql {
+  /** The marker of text a model wrote. */
+  readonly origin: AiOriginSql;
   readonly fn: (name: string) => string;
   /** A column of the boards table. */
   readonly b: (column: string) => string;
@@ -128,8 +133,14 @@ export function postsSql(ctx: BlockSqlContext): PostsSql {
   const postMissing = fail("POST_NOT_FOUND", "no such post", "P0002");
   const boardMissing = fail("POST_BOARD_NOT_FOUND", "no such board", "P0002");
 
+  const invalid = (message: string): string =>
+    fail("POST_INVALID", message, "22023");
+
+  const origin = aiOriginSql(ctx, "posts", invalid);
+
   return {
     fn: (name) => ctx.fn(name),
+    origin,
     b,
     p,
     hasBoard,
@@ -149,7 +160,7 @@ export function postsSql(ctx: BlockSqlContext): PostsSql {
     manage: ctx.permission("manage", keys.manage),
     allowed: (tenant, permission) =>
       `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.can("tenant", tenant, permission)}))`,
-    invalid: (message) => fail("POST_INVALID", message, "22023"),
+    invalid,
     forbidden: (message) => fail("POST_FORBIDDEN", message),
     postMissing,
     boardMissing,
@@ -178,7 +189,7 @@ export function postsSql(ctx: BlockSqlContext): PostsSql {
       `jsonb_build_object('id', ${row}.${b("id")}, 'organizationId', ${row}.${b("tenant")}, 'key', ${row}.${b("key")}, 'name', ${row}.${b("name")}, 'description', ${board(row, "description")}, 'kind', ${row}.${b("kind")}, 'archivedAt', ${board(row, "archivedAt")}, 'createdBy', ${board(row, "createdBy")}, 'createdAt', ${row}.${b("createdAt")}, 'updatedAt', ${board(row, "updatedAt", `${row}.${b("createdAt")}`)})`,
     postJson: (row) =>
       withExtraFields(
-        `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'boardId', ${row}.${p("board")}, 'authorId', ${row}.${p("author")}, 'mine', coalesce(${row}.${p("author")} = (select auth.uid()), false), 'title', ${row}.${p("title")}, 'body', ${row}.${p("body")}, 'status', ${row}.${p("status")}, 'moderation', ${row}.${p("moderation")}, 'pinnedAt', ${post(row, "pinnedAt")}, 'lockedAt', ${post(row, "lockedAt")}, 'archivedAt', ${post(row, "archivedAt")}, 'mergedIntoId', ${row}.${p("mergedInto")}, 'replyCount', ${post(row, "replyCount", "0")}, 'lastActivityAt', ${post(row, "lastActivityAt", `${row}.${p("createdAt")}`)}, 'createdAt', ${row}.${p("createdAt")}, 'updatedAt', ${post(row, "updatedAt", `${row}.${p("createdAt")}`)})`,
+        `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'boardId', ${row}.${p("board")}, 'authorId', ${row}.${p("author")}, 'mine', coalesce(${row}.${p("author")} = (select auth.uid()), false), 'title', ${row}.${p("title")}, 'body', ${row}.${p("body")}, 'status', ${row}.${p("status")}, 'moderation', ${row}.${p("moderation")}, 'pinnedAt', ${post(row, "pinnedAt")}, 'lockedAt', ${post(row, "lockedAt")}, 'archivedAt', ${post(row, "archivedAt")}, 'mergedIntoId', ${row}.${p("mergedInto")}, 'replyCount', ${post(row, "replyCount", "0")}, 'lastActivityAt', ${post(row, "lastActivityAt", `${row}.${p("createdAt")}`)}, 'createdAt', ${row}.${p("createdAt")}, 'updatedAt', ${post(row, "updatedAt", `${row}.${p("createdAt")}`)}, 'aiOrigin', ${origin.json(row)})`,
         row,
         extras,
       ),

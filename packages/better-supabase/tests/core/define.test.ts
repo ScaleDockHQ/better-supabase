@@ -593,6 +593,7 @@ describe("$search", () => {
         vector,
         filter: { kind: ["call", null] },
         text: "renewal",
+        efSearch: 200,
       });
     expect(executor.ops[0]).toMatchObject({
       source: {
@@ -601,6 +602,7 @@ describe("$search", () => {
           k: 10,
           filter: { kind: ["call", null] },
           text_query: "renewal",
+          ef_search: 200,
         },
       },
     });

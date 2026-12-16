@@ -4,8 +4,13 @@ import type { EventSink } from "../../events/index.ts";
 import type { JobHandler } from "../queue/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { DataExport, LifecycleStorage } from "./data-lifecycle.ts";
+import type {
+  ExportedFile,
+  ExportedTable,
+  ExportMetadataOptions,
+} from "./metadata.ts";
 
-import { toCsv } from "../../core/csv.ts";
+import { csvColumns, toCsv } from "../../core/csv.ts";
 import { dbError } from "../../core/errors.ts";
 import { err, ok } from "../../core/result.ts";
 import { eventTypeOf } from "../../events/cloud-event.ts";
@@ -19,6 +24,7 @@ import {
   stringsOf,
 } from "../shared.ts";
 import { exportOf, stored } from "./data-lifecycle.ts";
+import { exportedTables, exportMetadata, tableOfNames } from "./metadata.ts";
 
 export interface DataExporterOptions extends BlockTemporalOptions {
   /**
@@ -41,6 +47,13 @@ export interface DataExporterOptions extends BlockTemporalOptions {
    */
   readonly format?: "ndjson" | "csv";
   readonly concurrency?: number;
+  /**
+   * Describes the files next to them: `catalog.jsonld` (DCAT 3) for every
+   * export, `csv-metadata.json` (CSV on the Web) for CSV and a
+   * `<table>.schema.json` (JSON Schema 2020-12) for each NDJSON file. `true`
+   * uses the defaults. Off by default.
+   */
+  readonly metadata?: boolean | ExportMetadataOptions;
 }
 
 /** The payload `job` expects. */
@@ -88,6 +101,13 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
 
   const prefix = `${options.typePrefix ?? "dev.better-supabase"}.`;
 
+  const metadata =
+    options.metadata === true
+      ? {}
+      : options.metadata === false
+        ? undefined
+        : options.metadata;
+
   const write = async (
     claimed: DataExport,
     tables: readonly string[],
@@ -95,10 +115,28 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
   ): Promise<Result<readonly string[]>> => {
     const bucket = options.storage.from(claimed.bucket);
     const csv = (claimed.format ?? options.format) === "csv";
+    let described: ReadonlyMap<string, ExportedTable> = new Map();
 
-    const exportTable = async (table: string): Promise<Result<string>> => {
+    if (metadata !== undefined) {
+      const columns = await call(
+        "data_export_columns",
+        { id: claimed.id },
+        exportedTables,
+      );
+
+      if (!columns.ok) {
+        return columns;
+      }
+
+      described = columns.data;
+    }
+
+    const exportTable = async (
+      table: string,
+    ): Promise<Result<ExportedFile>> => {
       const lines: string[] = [];
       const records: Record<string, unknown>[] = [];
+      let count = 0;
       let after: string | undefined;
 
       do {
@@ -116,6 +154,8 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
 
         const rows = Array.isArray(page.data["rows"]) ? page.data["rows"] : [];
 
+        count += rows.length;
+
         for (const row of rows) {
           if (csv) {
             records.push(isRecord(row) ? row : { value: row });
@@ -128,6 +168,7 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
       } while (after !== undefined);
 
       const path = `${claimed.id}/${table}.${csv ? "csv" : "ndjson"}`;
+      const known = described.get(table);
 
       // RFC 4180 section 3 and RFC 7111: UTF-8, with a header row.
       const contentType = csv
@@ -136,9 +177,15 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
 
       const body = new Blob(
         csv
-          ? records.length === 0
+          ? records.length === 0 && known === undefined
             ? []
-            : [toCsv(records)]
+            : [
+                toCsv(
+                  records,
+                  // The order the metadata lists them in.
+                  known && { columns: known.columns.map(({ name }) => name) },
+                ),
+              ]
           : lines.length === 0
             ? []
             : [`${lines.join("\n")}\n`],
@@ -149,10 +196,17 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
         bucket.upload(path, body, { contentType, upsert: true }),
       );
 
-      return uploaded.ok ? ok(path) : uploaded;
+      return uploaded.ok
+        ? ok({
+            path,
+            bytes: body.size,
+            rows: count,
+            table: known ?? tableOfNames(table, csvColumns(records)),
+          })
+        : uploaded;
     };
 
-    const files: string[] = [];
+    const files: ExportedFile[] = [];
     let failed: Result<readonly string[]> | undefined;
     let next = 0;
     let stopped = false;
@@ -161,7 +215,7 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
       while (!stopped && failed === undefined && next < tables.length) {
         const index = next;
         next += 1;
-        let written: Result<string>;
+        let written: Result<ExportedFile>;
 
         try {
           written = await exportTable(tables[index]!);
@@ -184,7 +238,43 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
       Array.from({ length: Math.min(concurrency, tables.length) }, worker),
     );
 
-    return failed ?? ok(files);
+    if (failed !== undefined) {
+      return failed;
+    }
+
+    const paths = files.map((file) => file.path);
+
+    if (metadata === undefined) {
+      return ok(paths);
+    }
+
+    for (const file of exportMetadata({
+      exportId: claimed.id,
+      csv,
+      files,
+      options: metadata,
+    })) {
+      const path = `${claimed.id}/${file.name}`;
+      const { contentType } = file;
+
+      const uploaded = await stored(
+        bucket.upload(
+          path,
+          new Blob([`${JSON.stringify(file.content, null, 2)}\n`], {
+            type: contentType,
+          }),
+          { contentType, upsert: true },
+        ),
+      );
+
+      if (!uploaded.ok) {
+        return uploaded;
+      }
+
+      paths.push(path);
+    }
+
+    return ok(paths);
   };
 
   const run = ({

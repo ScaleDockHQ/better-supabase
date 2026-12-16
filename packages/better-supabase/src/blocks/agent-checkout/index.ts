@@ -20,6 +20,22 @@ export {
 } from "./agent-checkout.ts";
 
 export {
+  agentSignatureResponse,
+  type VerifiedAgent,
+  verifyAgentSignature,
+  type VerifyAgentSignatureOptions,
+  withSignedAgent,
+} from "./agent-signature.ts";
+
+export {
+  createKeyDirectory,
+  type KeyDirectoryOptions,
+  type KeyDirectoryResolver,
+  type ResolvedAgentKey,
+  type SignatureAgent,
+} from "./key-directory.ts";
+
+export {
   decodeX402Header,
   encodeX402Header,
   matchRequirement,

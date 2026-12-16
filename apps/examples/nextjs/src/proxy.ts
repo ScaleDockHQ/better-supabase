@@ -199,6 +199,6 @@ export const config = {
     // The workflow, Flags Explorer, MCP metadata, API catalog and JWKS routes
     // answer without a session; the proxy would redirect them to a locale or the
     // sign-in page.
-    "/((?!_next/static|_next/image|favicon.ico|\\.well-known/workflow/|\\.well-known/vercel/|\\.well-known/oauth-protected-resource|\\.well-known/jwks/|\\.well-known/api-catalog$|.*\\.(?:svg|png|jpg|jpeg|gif|avif|webp|ico|css|map|woff|woff2|ttf|otf|txt|js|html|webmanifest)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|\\.well-known/workflow/|\\.well-known/vercel/|\\.well-known/oauth-protected-resource|\\.well-known/jwks/|\\.well-known/http-message-signatures-directory$|\\.well-known/api-catalog$|.*\\.(?:svg|png|jpg|jpeg|gif|avif|webp|ico|css|map|woff|woff2|ttf|otf|txt|js|html|webmanifest)$).*)",
   ],
 };

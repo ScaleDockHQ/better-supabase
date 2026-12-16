@@ -4,9 +4,9 @@ import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
 import { err, ok } from "../../core/result.ts";
 
-/** A component of a CycloneDX BOM, flattened out of the component tree. */
+/** A component of a CycloneDX or SPDX bill of materials. */
 export interface SbomComponent {
-  /** The component's `bom-ref`, unique inside its BOM. */
+  /** The `bom-ref` or `spdxId`, unique inside its document. */
   readonly bomRef: string | undefined;
   /** `library`, `application`, `framework`, `container` and so on. */
   readonly type: string;
@@ -25,11 +25,11 @@ export interface SbomComponent {
   }[];
 }
 
-/** A CycloneDX document as the block stores it. */
+/** A bill of materials as the block stores it. */
 export interface Sbom {
-  /** `1.4` to `1.7`. */
+  /** `1.4` to `1.7` for CycloneDX, `3.0.1` for SPDX. */
   readonly specVersion: string;
-  /** The `urn:uuid:` serial number, when the BOM has one. */
+  /** The `urn:uuid:` serial number, or the `spdxId` of an SPDX document. */
   readonly serialNumber: string | undefined;
   readonly components: readonly SbomComponent[];
 }
@@ -42,11 +42,16 @@ const SPEC_VERSION = /^1\.[4-7]$/u;
 const SERIAL =
   /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-function invalid(message: string, path: readonly PropertyKey[]): Result<never> {
+/** The error for a bill of materials that can't be read, with its place. */
+export function invalidBom(
+  message: string,
+  path: readonly PropertyKey[],
+): Result<never> {
   return err(dbError("validation", message, { issues: [{ message, path }] }));
 }
 
-const text = (value: unknown): string | undefined =>
+/** A string with text in it, trimmed. */
+export const textOf = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim().length > 0
     ? value.trim()
     : undefined;
@@ -61,7 +66,7 @@ function licensesOf(value: unknown): readonly string[] {
       return [];
     }
 
-    const expression = text(entry["expression"]);
+    const expression = textOf(entry["expression"]);
 
     if (expression !== undefined) {
       return [expression];
@@ -73,7 +78,7 @@ function licensesOf(value: unknown): readonly string[] {
       return [];
     }
 
-    const found = text(license["id"]) ?? text(license["name"]);
+    const found = textOf(license["id"]) ?? textOf(license["name"]);
 
     return found === undefined ? [] : [found];
   });
@@ -91,8 +96,8 @@ function hashesOf(
       return [];
     }
 
-    const alg = text(entry["alg"]);
-    const content = text(entry["content"]);
+    const alg = textOf(entry["alg"]);
+    const content = textOf(entry["content"]);
 
     return alg === undefined || content === undefined ? [] : [{ alg, content }];
   });
@@ -101,7 +106,7 @@ function hashesOf(
 function componentOf(
   value: Record<string, unknown>,
 ): SbomComponent | undefined {
-  const name = text(value["name"]);
+  const name = textOf(value["name"]);
 
   if (name === undefined) {
     return undefined;
@@ -110,14 +115,14 @@ function componentOf(
   const supplier = value["supplier"];
 
   return {
-    bomRef: text(value["bom-ref"]),
-    type: text(value["type"]) ?? "library",
+    bomRef: textOf(value["bom-ref"]),
+    type: textOf(value["type"]) ?? "library",
     name,
-    version: text(value["version"]),
-    group: text(value["group"]),
-    purl: text(value["purl"]),
-    cpe: text(value["cpe"]),
-    supplier: isRecord(supplier) ? text(supplier["name"]) : undefined,
+    version: textOf(value["version"]),
+    group: textOf(value["group"]),
+    purl: textOf(value["purl"]),
+    cpe: textOf(value["cpe"]),
+    supplier: isRecord(supplier) ? textOf(supplier["name"]) : undefined,
     licenses: licensesOf(value["licenses"]),
     hashes: hashesOf(value["hashes"]),
   };
@@ -174,34 +179,38 @@ export function parseCycloneDx(input: unknown): Result<Sbom> {
     try {
       bom = JSON.parse(input);
     } catch {
-      return invalid("the BOM is not valid JSON", []);
+      return invalidBom("the BOM is not valid JSON", []);
     }
   }
 
   if (!isRecord(bom) || bom["bomFormat"] !== "CycloneDX") {
-    return invalid('bomFormat must be "CycloneDX"', ["bomFormat"]);
+    return invalidBom('bomFormat must be "CycloneDX"', ["bomFormat"]);
   }
 
-  const specVersion = text(bom["specVersion"]);
+  const specVersion = textOf(bom["specVersion"]);
 
   if (specVersion === undefined || !SPEC_VERSION.test(specVersion)) {
-    return invalid("specVersion must be 1.4, 1.5, 1.6 or 1.7", ["specVersion"]);
+    return invalidBom("specVersion must be 1.4, 1.5, 1.6 or 1.7", [
+      "specVersion",
+    ]);
   }
 
-  const serial = text(bom["serialNumber"]);
+  const serial = textOf(bom["serialNumber"]);
 
   if (serial !== undefined && !SERIAL.test(serial)) {
-    return invalid("serialNumber must be a urn:uuid", ["serialNumber"]);
+    return invalidBom("serialNumber must be a urn:uuid", ["serialNumber"]);
   }
 
   const components: SbomComponent[] = [];
 
   if (!collect(bom["components"], components, 0)) {
-    return invalid("components are nested more than 32 levels", ["components"]);
+    return invalidBom("components are nested more than 32 levels", [
+      "components",
+    ]);
   }
 
   if (components.length > MAX_SBOM_COMPONENTS) {
-    return invalid(
+    return invalidBom(
       `a BOM has at most ${String(MAX_SBOM_COMPONENTS)} components`,
       ["components"],
     );

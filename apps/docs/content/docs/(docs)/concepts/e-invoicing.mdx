@@ -1,12 +1,12 @@
 ---
 title: E-invoicing
-description: Write issued invoices and credit notes as UBL 2.1 documents for Peppol, validate them, read received ones into purchase bills, and send them through an access point such as eConnect.
+description: Write issued invoices and credit notes as UBL 2.1 documents for Peppol or as a German XRechnung, validate them, read received ones into purchase bills, and send them through an access point such as eConnect.
 ---
 
 `better-supabase/e-invoicing` turns an issued invoice from the
 [invoices block](/docs/blocks/invoices) into a UBL 2.1 document that follows
-EN 16931 and Peppol BIS Billing 3.0, and reads a received UBL invoice or
-credit note into the input of a purchase bill. It has pure functions, an
+EN 16931 and Peppol BIS Billing 3.0 or [XRechnung 3.0](#xrechnung), and reads
+a received UBL invoice or credit note into the input of a purchase bill. It has pure functions, an
 offline validator, a webhook handler and two ports: `EInvoiceChannel` for the
 access point and `EInvoiceValidator` for checks. The delivery log, the
 participant ids and their SMP registration live in the invoices block.
@@ -14,7 +14,8 @@ participant ids and their SMP registration live in the invoices block.
 is a ready channel for the eConnect access point. It runs on every WinterTC
 runtime. The versions it follows are pinned in `SPEC_PINS.ublEn16931`,
 `SPEC_PINS.en16931`, `SPEC_PINS.peppolBisBilling`,
-`SPEC_PINS.peppolBisArtefacts` and `SPEC_PINS.nlciusArtefacts`.
+`SPEC_PINS.peppolBisArtefacts`, `SPEC_PINS.nlciusArtefacts`,
+`SPEC_PINS.xrechnung` and `SPEC_PINS.xrechnungArtefacts`.
 
 ```ts
 import { fromUbl, toUbl } from "better-supabase/e-invoicing";
@@ -121,6 +122,63 @@ such as dunning fees, since the issued document can't state them: bill a
 charge on an invoice of its own, or leave out `charges` and `chargedTotal` to
 write the invoice as it was issued.
 
+### XRechnung
+
+`profile: "xrechnung-3.0"` writes the German XRechnung, the specification
+KoSIT maintains on top of EN 16931. It is UBL 2.1 with the same totals and VAT
+breakdown; what changes is the specification identifier
+(`XRECHNUNG_CUSTOMIZATION`) and what the document must state. Without a
+`profile`, `toUbl` writes Peppol BIS Billing 3.0 as before.
+
+```ts
+import { toUbl, xrechnungValidator } from "better-supabase/e-invoicing";
+
+const document = toUbl(issued, {
+  profile: "xrechnung-3.0",
+  seller: {
+    name: "Beispiel GmbH",
+    endpoint: { scheme: "9930", id: "DE123456789" },
+    address: { city: "Berlin", postalCode: "10115", country: "DE" },
+    vatId: "DE123456789",
+    contact: {
+      name: "Erika Muster",
+      phone: "+49 30 123456",
+      email: "rechnung@example.de",
+    },
+  },
+  buyer: {
+    name: "Stadt Musterstadt",
+    endpoint: { scheme: "0204", id: "04011000-12345-03" },
+    address: { city: "Bremen", postalCode: "28195", country: "DE" },
+  },
+  // The Leitweg-ID of a public buyer, or the reference a business asks for.
+  buyerReference: "04011000-12345-03",
+  payment: { iban: "DE89 3704 0044 0532 0130 00" },
+});
+
+await xrechnungValidator().validate(document);
+```
+
+XRechnung requires more than Peppol does: a buyer reference, payment
+instructions (an IBAN for a credit transfer), the seller's contact name, phone
+number and email address, and the city and postal code of the seller, the buyer
+and a delivery address. `toUbl` throws a `TypeError` that names every missing
+term with its `BR-DE` rule. A cash discount goes into `paymentTerms` as a
+`#SKONTO#TAGE=7#PROZENT=2.00#` line, and the writer adds the line break the
+syntax ends with.
+
+`xrechnungValidator()` checks the EN 16931 rules, the `BR-DE` rules and the
+Peppol rules KoSIT copies into its Schematron. It is a subset, like
+`coreRulesValidator`. The output of `toUbl` was checked against KoSIT's
+validator with the configuration in `E_INVOICE_ARTEFACTS.xrechnung`
+(2026-08-31, for XRechnung 3.0.2), and the rules accept every UBL example of
+KoSIT's test suite of that date. KoSIT plans XRechnung 4.0; a new version gets
+its own `profile`.
+
+`xrechnungFormat` is the `EInvoiceFormat` for [`sendEInvoice`](#send), with the
+options of `peppolBis3Format`. The library writes UBL only, not the CII syntax
+that XRechnung also allows, and no ZUGFeRD or Factur-X PDF.
+
 ## Validate
 
 An `EInvoiceValidator` checks a rendered document. Pass one to `sendEInvoice`
@@ -146,6 +204,7 @@ const result = await validator.validate(document);
 | Validator                   | What it runs                                                                                                                     |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `coreRulesValidator()`      | Offline, in every runtime: a listed subset of the official EN 16931, Peppol BIS Billing 3.0 and Dutch rules, with their rule ids |
+| `xrechnungValidator()`      | Offline: the EN 16931 rules, the `BR-DE` rules of XRechnung 3.0 and the Peppol rules it copies                                   |
 | `channelValidator(channel)` | The access point's own validator (`channel.validate`), which runs the official Schematron artefacts its network enforces         |
 | `allValidators(...)`        | Each in order, with the findings joined                                                                                          |
 
@@ -338,9 +397,13 @@ reason code and text). The codes are `AB` (acknowledged), `IP` (in process),
 
 `applyInvoiceResponse({ channel, messageId, response })` applies a response to
 its delivery: `AP`, `CA` and `PD` approve it, `RE` rejects it with the reasons
-joined, and `AB`, `IP` and `UQ` change nothing. The delivery log keeps only
-`approved` or `rejected`, so keep the responses you read, with their time, to
-show the whole story.
+joined, and `AB`, `IP` and `UQ` leave it open. An MLR only says whether the
+access point could read the document, so its `AP` is `delivered`. The log keeps
+the last code as `responseCode` and records `invoice.e_invoice_responded`, so an
+app can tell a colleague that the buyer has a question. A repeated or older
+code, or one that contradicts an approval or a rejection, changes nothing. A
+channel with webhooks does this for you. The log has one code per delivery, so
+keep the responses you read, with their time, to show the whole story.
 
 `peppolTimeline(events)` turns the delivery states and the responses you kept
 into the steps an invoice screen shows: `received`, `in_process`,
@@ -368,9 +431,66 @@ const { steps, current } = peppolTimeline([
 ]);
 ```
 
-The library follows Peppol BIS Invoice Response 3 and the MLR profile of
-the Peppol Post-Award specifications (docs.peppol.eu/poacc/billing/3.0/). It
-doesn't store the responses and doesn't send responses to a seller yet.
+### Answer a received invoice
+
+`respondToEInvoice({ organizationId, invoiceId, channel, answer })` answers the
+seller of a purchase bill that arrived over the network. It sends the answer
+with `channel.respond` and records the code on the received delivery. An answer
+already given sends nothing. Accept or reject the bill in your books first:
+`acceptEInvoice` issues it, and the response tells the seller.
+
+```ts
+await invoices.acceptEInvoice({ organizationId, invoiceId }).orThrow();
+
+await invoices
+  .respondToEInvoice({
+    organizationId,
+    invoiceId,
+    channel,
+    answer: { code: "AP" },
+  })
+  .orThrow();
+
+// Or ask for a new invoice:
+await invoices.respondToEInvoice({
+  organizationId,
+  invoiceId,
+  channel,
+  answer: {
+    code: "RE",
+    reasons: [{ code: "PRI", text: "We agreed on 100 euros an hour" }],
+    actions: [{ code: "NIN" }],
+  },
+});
+```
+
+`CA`, `UQ` and `RE` need a reason from `INVOICE_RESPONSE_REASONS`, and
+`INVOICE_RESPONSE_ACTIONS` lists what you can ask the seller to do. An answer
+the profile refuses is `E_INVOICE_RESPONSE_INVALID`, and a channel without
+`respond` `E_INVOICE_CHANNEL_UNSUPPORTED`.
+
+Some access points take the UBL document. `toInvoiceResponse` writes it, and
+`respondToEInvoice` hands it to the channel as `context.document`:
+
+```ts
+import { toInvoiceResponse } from "better-supabase/e-invoicing";
+
+const document = toInvoiceResponse({
+  id: crypto.randomUUID(),
+  issuedAt: Temporal.Now.instant(),
+  code: "AP",
+  invoice: { id: "S-2027-18" },
+  sender: { name: "Buyer B.V.", endpoint: { scheme: "0106", id: "12345678" } },
+  receiver: {
+    name: "Seller B.V.",
+    endpoint: { scheme: "0106", id: "87654321" },
+  },
+});
+```
+
+The library follows Peppol BIS Invoice Response 3 and the MLR profile of the
+Peppol Post-Award specifications (docs.peppol.eu/poacc/upgrade-3/). It doesn't
+write message level responses, which are the access point's job.
 
 ## Webhooks
 

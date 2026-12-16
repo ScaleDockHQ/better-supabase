@@ -843,7 +843,7 @@ describe("sameBlockFile", () => {
     );
     expect(file!.contents).toContain(
       [
-        'create or replace function "public"."search_chunks"(query extensions.vector, k integer default 10)',
+        'create or replace function "public"."search_chunks"(query extensions.vector, k integer default 10, ef_search integer default null)',
         'returns setof "public"."chunks"',
         "language plpgsql",
         "stable",
@@ -853,6 +853,7 @@ describe("sameBlockFile", () => {
         "#variable_conflict use_column",
         "declare",
         "  previous_scan text := current_setting('hnsw.iterative_scan', true);",
+        "  v_ef_search text := current_setting('hnsw.ef_search', true);",
         "begin",
         "  perform set_config('hnsw.iterative_scan', 'strict_order', true);",
       ].join("\n"),
@@ -868,7 +869,7 @@ describe("sameBlockFile", () => {
       'order by t."vec" operator(extensions.<#>) query',
     );
     expect(file!.contents).toContain(
-      'grant execute on function "docs"."search_pages"(extensions.vector, integer) to authenticated, service_role;',
+      'grant execute on function "docs"."search_pages"(extensions.vector, integer, integer) to authenticated, service_role;',
     );
     expect(renderBlocks(["vector-search"])[0]!.contents).not.toContain(
       "config.vectorSearch",
@@ -885,7 +886,7 @@ describe("sameBlockFile", () => {
       "create extension if not exists vector with schema public;",
     );
     expect(found).toContain(
-      '"public"."search_chunks"(query public.vector, k integer default 10)',
+      '"public"."search_chunks"(query public.vector, k integer default 10, ef_search integer default null)',
     );
     expect(found).toContain("operator(public.<=>) query");
     expect(found).not.toContain("extensions.");
@@ -922,7 +923,7 @@ describe("vector search options", () => {
   it("writes a scores function next to every search function", () => {
     const sql = render({});
     expect(sql).toContain(
-      'create or replace function "public"."search_chunks_scores"(query extensions.vector, k integer default 10)',
+      'create or replace function "public"."search_chunks_scores"(query extensions.vector, k integer default 10, ef_search integer default null)',
     );
     expect(sql).toContain(
       "returns table (id jsonb, score double precision, rank bigint)",
@@ -937,6 +938,21 @@ describe("vector search options", () => {
     expect(sql).toContain("1 - v.distance as score");
   });
 
+  it("ranks a bit index's candidates by the stored vector", () => {
+    const sql = render({ index: "binary", dimensions: 1536, rescore: 6 });
+
+    expect(sql).toContain(
+      'binary_quantize(t."embedding")::bit(1536)) operator(extensions.<~>)',
+    );
+    expect(sql).toContain(
+      "limit least((least(greatest(k, 1), 1000)) * 6, 4000)",
+    );
+    expect(sql).toContain('join "public"."chunks" t on t."id" = r.id');
+    expect(() => render({ index: "binary" })).toThrow(
+      "dimensions must be the size of the column's vectors",
+    );
+  });
+
   it("ranks halfvec columns with hybrid RRF, a boost and prefilters", () => {
     const sql = render({
       type: "halfvec",
@@ -948,7 +964,7 @@ describe("vector search options", () => {
     });
 
     expect(sql).toContain(
-      'create or replace function "public"."search_chunks"(query extensions.halfvec, k integer default 10, filter jsonb default \'{}\', text_query text default null)',
+      'create or replace function "public"."search_chunks"(query extensions.halfvec, k integer default 10, filter jsonb default \'{}\', text_query text default null, ef_search integer default null)',
     );
     expect(sql).toContain(
       "websearch_to_tsquery('english'::regconfig, text_query) q",

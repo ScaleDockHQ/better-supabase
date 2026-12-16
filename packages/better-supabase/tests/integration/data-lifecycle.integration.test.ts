@@ -1,3 +1,5 @@
+import addFormats from "ajv-formats";
+import Ajv2020 from "ajv/dist/2020.js";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -150,6 +152,7 @@ describe.skipIf(!live)("data lifecycle", () => {
         transport: sqlTransport(s.sql),
         storage: memory.storage,
         pageSize: 2,
+        metadata: true,
       });
 
       const ready = await exporter.run({ exportId: mine.id }).orThrow();
@@ -208,6 +211,31 @@ describe.skipIf(!live)("data lifecycle", () => {
 
       expect(organizationFile).toContain(owner.id);
       expect(organizationFile).toContain(member.id);
+
+      // Every exported line fits the schema the exporter wrote next to it.
+      const ajv = new Ajv2020({ strict: false });
+      addFormats(ajv);
+      let checked = 0;
+
+      for (const [path, text] of memory.files) {
+        if (!path.endsWith(".ndjson") || text === "") {
+          continue;
+        }
+
+        const schema = memory.files.get(
+          path.replace(/\.ndjson$/, ".schema.json"),
+        );
+
+        const validate = ajv.compile(JSON.parse(schema ?? "false"));
+
+        for (const line of text.trim().split("\n")) {
+          const fits = validate(JSON.parse(line));
+          expect([path, fits, validate.errors]).toEqual([path, true, null]);
+          checked += 1;
+        }
+      }
+
+      expect(checked).toBeGreaterThan(5);
 
       await s.rows(
         "insert into storage.objects (bucket_id, name, metadata) values ('data-exports', $1, '{}')",

@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { embeddingColumn } from "../embedding-column.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   raise,
@@ -12,7 +13,7 @@ import {
   revokeTable,
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
-import { vectorSchemaOf } from "../vector-schema.ts";
+import { efSearchSql, nearestSql, vectorIndexSql } from "../vector-index.ts";
 import { registryReadable } from "./attachments-app.ts";
 import {
   COLLECTION_GRANTS,
@@ -26,6 +27,7 @@ import {
 import { autoEmbedSql } from "./knowledge-embed.ts";
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
 import { QUALITY_TABLES, qualitySql } from "./knowledge-quality.ts";
+import { knowledgeRecallSql } from "./knowledge-recall.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -73,6 +75,8 @@ const NAMES: BlockSqlNames = {
   },
   options: [
     "dimensions",
+    "index",
+    "rescore",
     "type",
     "textSearch",
     "embedQueue",
@@ -125,57 +129,8 @@ const NAMES: BlockSqlNames = {
   },
 };
 
-/** The most dimensions an hnsw index takes for each type. */
-const MAX_DIMENSIONS = { vector: 2000, halfvec: 4000 } as const;
 const REGCONFIG = /^[a-z_]+$/;
 const QUEUE = /^[a-z_][a-z0-9_]{0,46}$/;
-
-export interface EmbeddingColumn {
-  /** The quoted vector type with its dimensions, e.g. `extensions.vector(1536)`. */
-  readonly column: string;
-  /** The quoted type without dimensions, for function arguments. */
-  readonly type: string;
-  /** The hnsw operator class for cosine distance. */
-  readonly opclass: string;
-  /** The cosine distance operator. */
-  readonly distance: string;
-  readonly dimensions: number;
-}
-
-/** The embedding column a module's `dimensions` and `type` options describe. */
-export function embeddingColumn(
-  ctx: BlockSqlContext,
-  layout: BlockSqlLayout,
-): EmbeddingColumn {
-  const vector = vectorSchemaOf(layout);
-  const type = ctx.text("type", "vector");
-
-  if (type !== "vector" && type !== "halfvec") {
-    throw new TypeError(
-      `blocks.${ctx.module}.options.type must be "vector" or "halfvec"`,
-    );
-  }
-
-  const dimensions = ctx.number("dimensions", 1536);
-
-  if (
-    !Number.isInteger(dimensions) ||
-    dimensions < 1 ||
-    dimensions > MAX_DIMENSIONS[type]
-  ) {
-    throw new TypeError(
-      `blocks.${ctx.module}.options.dimensions must be a whole number from 1 to ${String(MAX_DIMENSIONS[type])} for ${type}`,
-    );
-  }
-
-  return {
-    column: `${vector}.${type}(${String(dimensions)})`,
-    type: `${vector}.${type}`,
-    opclass: `${vector}.${type}_cosine_ops`,
-    distance: `operator(${vector}.<=>)`,
-    dimensions,
-  };
-}
 
 /** `blocks.<name>.options.textSearch`: the text search configuration. */
 export function textSearchConfig(ctx: BlockSqlContext): string {
@@ -299,6 +254,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const write = ctx.permission("write", permissions.write);
   const manage = ctx.permission("manage", permissions.manage);
   const embedding = embeddingColumn(ctx, layout);
+  const ef = efSearchSql("knowledge_search.ef_search");
   const config = sqlString(textSearchConfig(ctx));
   const queue = ctx.text("embedQueue", "knowledge_embed");
 
@@ -536,6 +492,31 @@ ${userGrant(`${fn("knowledge_subject_readable")}(text, text)`)}
     "document_id",
   );
 
+  // knowledge_search filters documents twice: once for the text half and the
+  // titles, and once inside the vector half. Reading the filtered documents from
+  // a CTE there hides their statistics, and the planner then sorts every chunk
+  // instead of using the vector index.
+  const searched = `(x.${d.tenant} = knowledge_search.tenant or x.${d.tenant} is null)${
+    collected
+      ? `
+      and (x.${d.collection} is null or ${collectionSearched(ctx, `x.${d.collection}`)})
+      and (knowledge_search.collections is null or x.${d.collection} = any(knowledge_search.collections))`
+      : `
+      and knowledge_search.collections is null`
+  }
+      and (v_scopes is null or exists (
+        select 1 from jsonb_array_elements(v_scopes) s
+        where s.value ->> 'scope' = ${asText(ctx, "documents", `x.${d.scope}`)}${
+          subjectColumns
+            ? `
+          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x.${d.scopeId})
+          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x.${d.subjectType}) and (s.value ->> 'id' is null or s.value ->> 'id' = x.${d.subjectId})))`
+            : `
+          and (s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x.${d.scopeId})`
+        }
+      ))
+      and (knowledge_search.filter is null${doc("metadata") ? ` or x.${d.metadata} @> knowledge_search.filter` : ""})`;
+
   return `${schemaPreamble(ctx)}
 ${knowledgeCollectionsSql(ctx)}
 -- Documents for retrieval: uploaded files, pasted text and synced rows, split
@@ -586,7 +567,16 @@ ${
 create unique index if not exists knowledge_chunks_id_key on ${chunks} (${c.id});
 `
     : ""
-}create index if not exists knowledge_chunks_embedding_idx on ${chunks} using hnsw (${c.embedding} ${embedding.opclass});
+}${vectorIndexSql(embedding.target, {
+    table: chunks,
+    dropFrom: ctx.rerunnable
+      ? sqlIdent(ctx.tableName("chunks").schema)
+      : undefined,
+    column: c.embedding,
+    opclass: embedding.opclass,
+    fullName: "knowledge_chunks_embedding_idx",
+    binaryName: "knowledge_chunks_embedding_bit_idx",
+  })}
 ${chunk("tsv") ? `create index if not exists knowledge_chunks_tsv_idx on ${chunks} using gin (${c.tsv});\n` : ""}create index if not exists knowledge_chunks_pending_idx on ${chunks} (${c.document}, ${c.index}) where ${c.embedding} is null;
 alter table ${chunks} enable row level security;
 ${revokeTable(chunks)}
@@ -816,10 +806,12 @@ ${userGrant(`${fn("delete_knowledge_document")}(uuid)`)}
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
--- different spaces.
+-- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
+-- finds more of the true neighbours and takes longer.
 drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb);
 drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[]);
 drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean);
+drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean, text);
 create or replace function ${fn("knowledge_search")}(
   tenant ${id},
   query_embedding ${embedding.type} default null,
@@ -829,7 +821,8 @@ create or replace function ${fn("knowledge_search")}(
   filter jsonb default null,
   collections uuid[] default null,
   priority_order boolean default true,
-  model text default null
+  model text default null,
+  ef_search integer default null
 )
 returns jsonb
 language plpgsql
@@ -843,41 +836,30 @@ declare
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
+  ${ef.declare}
 begin
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     ${raise("a query embedding needs the model that made it", "22023", "KNOWLEDGE_MODEL_REQUIRED")}
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  ${ef.set}
   with docs as materialized (
     select x.${d.id} as id, x.${d.tenant} as doc_tenant, x.${d.title} as title, x.${d.model} as model, ${collected ? collectionPriority(ctx, `x.${d.collection}`) : "0"} as priority from ${documents} x
-    where (x.${d.tenant} = knowledge_search.tenant or x.${d.tenant} is null)${
-      collected
-        ? `
-      and (x.${d.collection} is null or ${collectionSearched(ctx, `x.${d.collection}`)})
-      and (knowledge_search.collections is null or x.${d.collection} = any(knowledge_search.collections))`
-        : `
-      and knowledge_search.collections is null`
-    }
-      and (v_scopes is null or exists (
-        select 1 from jsonb_array_elements(v_scopes) s
-        where s.value ->> 'scope' = ${asText(ctx, "documents", `x.${d.scope}`)}${
-          subjectColumns
-            ? `
-          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x.${d.scopeId})
-          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x.${d.subjectType}) and (s.value ->> 'id' is null or s.value ->> 'id' = x.${d.subjectId})))`
-            : `
-          and (s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x.${d.scopeId})`
-        }
-      ))
-      and (knowledge_search.filter is null${doc("metadata") ? ` or x.${d.metadata} @> knowledge_search.filter` : ""})
+    where ${searched}
   ),
   vector_hits as materialized (
-    select t.${c.document} as document_id, t.${c.index} as idx, t.${c.embedding} ${embedding.distance} knowledge_search.query_embedding as distance
-    from ${chunks} t
-    where knowledge_search.query_embedding is not null and t.${c.embedding} is not null
-      and t.${c.document} in (select docs.id from docs where docs.model = knowledge_search.model)
-    order by t.${c.embedding} ${embedding.distance} knowledge_search.query_embedding
-    limit v_candidates
+    ${nearestSql(embedding.target, {
+      columns: [
+        [`t.${c.document}`, "document_id"],
+        [`t.${c.index}`, "idx"],
+      ],
+      from: `${chunks} t`,
+      column: `t.${c.embedding}`,
+      query: "knowledge_search.query_embedding",
+      where: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null
+      and t.${c.document} in (select x.${d.id} from ${documents} x where ${searched} and x.${d.model} = knowledge_search.model)`,
+      limit: "v_candidates",
+    })}
   ),
   vector_ranked as (
     select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
@@ -909,11 +891,14 @@ begin
     order by rank_priority ${priorityDirection(ctx)}, f.score desc, f.document_id, f.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
+  ${ef.restore}
   perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean, text)`)}
+${userGrant(`${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean, text, integer)`)}
+
+${knowledgeRecallSql(ctx, embedding)}
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -1080,9 +1065,15 @@ export const KNOWLEDGE: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "vector-search"],
   integrates: ["ai-chat", "ai-files", "drive", "queue", "subjects", "teams"],
   target: "schema",
-  version: 8,
+  version: 9,
   names: NAMES,
   upgrades: [
+    {
+      from: 8,
+      description:
+        "options.index (full, the default, or binary) picks the index of knowledge_chunks.embedding: binary indexes one bit per dimension and re-scores options.rescore candidates per row on the stored vector. knowledge_search takes ef_search as a tenth argument (the upgrade drops the nine-argument function), and probe_knowledge_recall measures the index against an exact search. The default index stays the same, and knowledge_search now reads large tables through it: it compared every chunk before, so a search can miss a chunk it found, and ef_search raises the recall.",
+      sql: () => "",
+    },
     {
       from: 7,
       description:

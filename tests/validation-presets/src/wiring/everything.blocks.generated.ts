@@ -1121,6 +1121,7 @@ export const blockEvents: Events<BlockEvents> = {
     "invoice.e_invoice_delivered",
     "invoice.e_invoice_received",
     "invoice.e_invoice_rejected",
+    "invoice.e_invoice_responded",
     "invoice.e_invoice_sent",
     "invoice.issued",
     "invoice.match_checked",

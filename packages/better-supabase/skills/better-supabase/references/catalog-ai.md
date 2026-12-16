@@ -135,7 +135,7 @@ Versioned prompt templates by name, per tenant or for the whole system, with lab
 
 ## ai-evals
 
-Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
+Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 
 - Title: AI evals
 - Docs: https://bettersupabase.com/docs/blocks/ai-evals

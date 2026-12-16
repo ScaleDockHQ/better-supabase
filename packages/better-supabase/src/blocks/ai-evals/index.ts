@@ -16,6 +16,7 @@ export {
   type EvalRun,
   type EvalRunStatus,
   type EvalScore,
+  type EvalSplit,
   type EvalSummary,
   createAiEvals,
 } from "./ai-evals.ts";
@@ -26,6 +27,28 @@ export {
   type EvalJobResult,
   createEvalJob,
 } from "./job.ts";
+
+export {
+  type EvalMonitorJobOptions,
+  type EvalMonitorJobResult,
+  type EvalMonitorScore,
+  createEvalMonitorJob,
+} from "./monitor-job.ts";
+
+export type {
+  CalibrationRequirement,
+  EvalCalibration,
+  EvalCalibrationReport,
+  EvalCalibrations,
+  EvalDisagreement,
+  EvalMonitor,
+  EvalMonitorHealth,
+  EvalMonitorInput,
+  EvalMonitors,
+  EvalMonitorSample,
+  EvalMonitorStatus,
+  LabelledAnswer,
+} from "./monitors.ts";
 
 export {
   type PromptfooAssertion,

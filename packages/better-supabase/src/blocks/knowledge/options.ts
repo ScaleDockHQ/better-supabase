@@ -6,6 +6,14 @@ import { blockOptions, option } from "../options.ts";
 export type KnowledgeSqlOptions = {
   readonly dimensions?: number;
   readonly type?: string;
+  /**
+   * `"binary"` indexes one bit per dimension instead of the vector, for a much
+   * smaller index, and re-scores candidates on the stored vector. Measure the
+   * recall before you choose it. Default `"full"`.
+   */
+  readonly index?: "full" | "binary";
+  /** With `index: "binary"`: candidates per requested row. Default 4. */
+  readonly rescore?: number;
   readonly textSearch?: string;
   readonly embedQueue?: string;
   readonly ingestQueue?: string;
@@ -38,6 +46,8 @@ export const knowledgeSqlOptions: BlockOptionsSchema<KnowledgeSqlOptions> =
   blockOptions<KnowledgeSqlOptions>({
     dimensions: option.number({ default: 1536 }),
     type: option.string({ default: "vector" }),
+    index: option.string<"full" | "binary">({ default: "full" }),
+    rescore: option.number(),
     textSearch: option.string({ default: "simple" }),
     embedQueue: option.string({ default: "knowledge_embed" }),
     ingestQueue: option.string({ default: "knowledge_ingest" }),

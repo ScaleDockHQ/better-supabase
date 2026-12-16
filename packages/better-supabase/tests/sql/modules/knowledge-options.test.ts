@@ -58,6 +58,42 @@ describe("knowledge priorityDirection", () => {
   });
 });
 
+describe("knowledge index", () => {
+  it("indexes the vector by default and its bits with binary", () => {
+    expect(rendered(base)).toContain(
+      'using hnsw ("embedding" extensions.vector_cosine_ops)',
+    );
+
+    const sql = rendered(base, {
+      knowledge: { options: { index: "binary", rescore: 8 } },
+    });
+
+    expect(sql).not.toContain("vector_cosine_ops");
+    expect(sql).toContain("knowledge_chunks_embedding_bit_idx");
+    expect(bodyOf(sql, "knowledge_search")).toContain(
+      "limit least((v_candidates) * 8, 4000)",
+    );
+  });
+
+  it("measures the index the search uses against an exact search", () => {
+    const sql = rendered(base, { knowledge: { options: { index: "binary" } } });
+
+    const probe = bodyOf(sql, "probe_knowledge_recall");
+
+    expect(probe).toContain("position('embedding_bit_idx' in v_plan::text)");
+    expect(probe.split("operator(extensions.<~>)")).toHaveLength(3);
+    expect(sql).not.toMatch(
+      /grant execute on function "better_supabase"\."probe_knowledge_recall"[^;]*authenticated/u,
+    );
+  });
+
+  it("refuses an index it doesn't know", () => {
+    expect(() =>
+      rendered(base, { knowledge: { options: { index: "ivfflat" } } }),
+    ).toThrow('blocks.knowledge.options.index must be "full" or "binary"');
+  });
+});
+
 describe("knowledge chunkIds", () => {
   it("joins the document id and idx by default", () => {
     const sql = rendered(base);

@@ -78,13 +78,14 @@ export function contentSnapshot(
 
   return `
   perform ${q.versions.fn("version_insert")}(${row}.${e("tenant")}, ${q.subject}, ${row}.${e("id")}::text,
-    jsonb_build_object('title', ${row}.${e("title")}, 'slug', ${row}.${e("slug")}, 'summary', ${q.of(row, "summary")}, 'body', ${row}.${e("body")}),
+    jsonb_build_object('title', ${row}.${e("title")}, 'slug', ${row}.${e("slug")}, 'summary', ${q.of(row, "summary")}, 'body', ${row}.${e("body")}, 'aiOrigin', ${q.origin.json(row)}),
     null, ${label === undefined ? "null" : sqlString(label)}, ${label === undefined ? "'auto'" : "'manual'"}, ${label === undefined ? "false" : "true"}, auth.uid());`;
 }
 
 function entryWrites(ctx: BlockSqlContext): string {
   const q = contentSql(ctx);
   const { fn, e, entries, invalid, forbidden, missing, json, has } = q;
+  const origins = q.origin.writes;
 
   const load = (
     func: string,
@@ -107,8 +108,9 @@ function entryWrites(ctx: BlockSqlContext): string {
     : "";
 
   return `-- An entry the caller writes: attrs is { type, locale, slug, title, summary,
--- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
--- names an entry of the same type whose translation group it joins.
+-- body, coverAttachmentId, translationOf, aiOrigin }. It starts as a draft.
+-- translationOf names an entry of the same type whose translation group it
+-- joins; aiOrigin { model, generatedAt, reviewed } says a model wrote it.
 create or replace function ${fn("create_content_entry")}(tenant ${ctx.idType}, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -126,7 +128,7 @@ declare
   v_summary text := nullif(trim(create_content_entry.attrs ->> 'summary'), '');
   v_body jsonb := coalesce(create_content_entry.attrs -> 'body', '{}'::jsonb);
   v_cover uuid := nullif(create_content_entry.attrs ->> 'coverAttachmentId', '')::uuid;
-  v_group uuid := gen_random_uuid();
+  v_group uuid := gen_random_uuid();${q.origin.declare}
 begin
   if not ${q.allowed("create_content_entry.tenant", q.write)} then
     ${forbidden("not allowed to write content")}
@@ -143,7 +145,7 @@ begin
   if v_locale is null then
     ${invalid("the locale is not one of options.locales")}
   end if;
-  ${validate(q, "create_content_entry.tenant")}
+  ${validate(q, "create_content_entry.tenant")}${q.origin.assign({ attrs: "create_content_entry.attrs", old: "v_row", changed: "false" })}
   if nullif(create_content_entry.attrs ->> 'translationOf', '') is not null then
     select * into v_source from ${entries} x
     where x.${e("id")} = (create_content_entry.attrs ->> 'translationOf')::uuid
@@ -166,8 +168,8 @@ begin
   v_row.${e("type")} := ${q.cast("type", "v_type")};
   v_row.${e("locale")} := ${q.cast("locale", "v_locale")};
   ${slugFree(q, "null::uuid")}
-  insert into ${entries} (${e("tenant")}, ${e("type")}, ${e("locale")}, ${e("slug")}, ${e("title")}, ${has("summary") ? `${e("summary")}, ` : ""}${e("body")}${has("cover") ? `, ${e("cover")}` : ""}, ${e("translationGroup")}, ${e("author")}${has("createdBy") ? `, ${e("createdBy")}` : ""})
-  values (create_content_entry.tenant, ${q.cast("type", "v_type")}, ${q.cast("locale", "v_locale")}, v_slug, v_title, ${has("summary") ? "v_summary, " : ""}v_body${has("cover") ? ", v_cover" : ""}, v_group, auth.uid()${has("createdBy") ? ", auth.uid()" : ""})
+  insert into ${entries} (${e("tenant")}, ${e("type")}, ${e("locale")}, ${e("slug")}, ${e("title")}, ${has("summary") ? `${e("summary")}, ` : ""}${e("body")}${has("cover") ? `, ${e("cover")}` : ""}, ${e("translationGroup")}, ${e("author")}${has("createdBy") ? `, ${e("createdBy")}` : ""}${origins.map(([column]) => `, ${column}`).join("")})
+  values (create_content_entry.tenant, ${q.cast("type", "v_type")}, ${q.cast("locale", "v_locale")}, v_slug, v_title, ${has("summary") ? "v_summary, " : ""}v_body${has("cover") ? ", v_cover" : ""}, v_group, auth.uid()${has("createdBy") ? ", auth.uid()" : ""}${origins.map(([, value]) => `, ${value}`).join("")})
   returning * into v_row;
   ${q.record("content_entry.created", "v_row", false)}
   return ${json("v_row")};
@@ -175,8 +177,9 @@ end;
 $$;
 ${userGrant(`${fn("create_content_entry")}(${ctx.idType}, jsonb)`)}
 
--- Changes an entry's slug, title, summary, body or cover. A change to a draft
--- withdraws its pending publish request, so the approver sees what goes live.
+-- Changes an entry's slug, title, summary, body, cover or AI origin. A change to
+-- a draft withdraws its pending publish request, so the approver sees what goes
+-- live. New text drops the review of generated text.
 create or replace function ${fn("update_content_entry")}(entry_id uuid, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -190,7 +193,7 @@ declare
   v_title text;
   v_summary text;
   v_body jsonb;
-  v_cover uuid;
+  v_cover uuid;${q.origin.declare}
 begin
   ${load("update_content_entry")}
   if not ${q.allowed(`v_row.${e("tenant")}`, q.write)} then
@@ -204,12 +207,16 @@ begin
   v_summary := case when update_content_entry.attrs ? 'summary' then nullif(trim(update_content_entry.attrs ->> 'summary'), '') else ${q.of("v_row", "summary")} end;
   v_body := case when update_content_entry.attrs ? 'body' then coalesce(update_content_entry.attrs -> 'body', '{}'::jsonb) else v_row.${e("body")} end;
   v_cover := case when update_content_entry.attrs ? 'coverAttachmentId' then nullif(update_content_entry.attrs ->> 'coverAttachmentId', '')::uuid else ${q.of("v_row", "cover")} end;
-  ${validate(q, `v_row.${e("tenant")}`)}
+  ${validate(q, `v_row.${e("tenant")}`)}${q.origin.assign({
+    attrs: "update_content_entry.attrs",
+    old: "v_row",
+    changed: `v_title is distinct from v_row.${e("title")} or v_summary is distinct from ${q.of("v_row", "summary")} or v_body is distinct from v_row.${e("body")}`,
+  })}
   ${slugFree(q, `v_row.${e("id")}`)}${q.withdraw("v_row")}
   update ${entries} x set
     ${e("slug")} = v_slug,
     ${e("title")} = v_title,${has("summary") ? `\n    ${e("summary")} = v_summary,` : ""}
-    ${e("body")} = v_body,${has("cover") ? `\n    ${e("cover")} = v_cover,` : ""}${clearApproval}
+    ${e("body")} = v_body,${has("cover") ? `\n    ${e("cover")} = v_cover,` : ""}${origins.map(([column, value]) => `\n    ${column} = ${value},`).join("")}${clearApproval}
     ${e("updatedAt")} = now()
   where x.${e("id")} = v_row.${e("id")}
   returning * into v_row;${contentSnapshot(q, "v_row", undefined)}

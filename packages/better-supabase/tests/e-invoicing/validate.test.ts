@@ -37,11 +37,13 @@ const rules = async (
 const cut = (xml: string, pattern: RegExp): string => xml.replace(pattern, "");
 
 describe("decimalOf", () => {
-  it("reads decimals up to six places", () => {
-    expect(decimalOf("12.5")).toBe(12_500_000n);
-    expect(decimalOf("-0.000001")).toBe(-1n);
-    expect(decimalOf("+3")).toBe(3_000_000n);
-    expect(decimalOf("1.2345678")).toBeUndefined();
+  it("reads decimals exactly up to ten places and cuts off the rest", () => {
+    expect(decimalOf("12.5")).toBe(125_000_000_000n);
+    expect(decimalOf("-0.0000000001")).toBe(-1n);
+    expect(decimalOf("+3")).toBe(30_000_000_000n);
+    expect(decimalOf("0.061232374")).toBe(612_323_740n);
+    expect(decimalOf("1.23456789019")).toBe(12_345_678_901n);
+    expect(decimalOf("1.")).toBeUndefined();
     expect(decimalOf("abc")).toBeUndefined();
     expect(decimalOf(undefined)).toBeUndefined();
   });

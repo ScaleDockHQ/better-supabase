@@ -14,6 +14,13 @@ export {
   type PublishedContentFilter,
 } from "./content.ts";
 
+export type {
+  AiOrigin,
+  AiOriginInput,
+  AiOriginUpdate,
+  PublicAiOrigin,
+} from "../ai-origin.ts";
+
 export {
   extendBlock,
   withBlockHooks,
