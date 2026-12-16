@@ -57,7 +57,15 @@ export function record(
   };
 }
 
+interface FakeRun {
+  readonly id: string;
+  readonly chatId: string;
+  readonly assistantMessageId: string | undefined;
+}
+
 interface FakeOptions {
+  /** The ids of the runs, in claim order. Defaults to `run1`. */
+  readonly runIds?: readonly string[];
   readonly models?: readonly string[];
   readonly claimed?: boolean;
   readonly getError?: DbError;
@@ -82,6 +90,8 @@ export interface FakeChats {
   readonly appended: unknown[];
   readonly moderated: unknown[];
   readonly stops: string[];
+  readonly updates: unknown[];
+  readonly runs: ReadonlyMap<string, FakeRun>;
 }
 
 export function fakeChats(options: FakeOptions = {}): FakeChats {
@@ -119,6 +129,8 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
   const appended: unknown[] = [];
   const moderated: unknown[] = [];
   const stops: string[] = [];
+  const updates: unknown[] = [];
+  const runs = new Map<string, FakeRun>();
 
   const api = {
     chats: {
@@ -136,11 +148,18 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
         input,
       }: {
         organizationId: string | null;
-        input: { id: string; model?: string };
+        input: {
+          id: string;
+          model?: string;
+          agentId?: string;
+          temporary?: boolean;
+        };
       }) => {
         const chat = record(input.id, {
           organizationId: organizationId ?? undefined,
           model: input.model,
+          agentId: input.agentId,
+          temporary: input.temporary ?? false,
         });
 
         chats.set(chat.id, chat);
@@ -246,7 +265,25 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
       },
     },
     runs: {
-      claim: ({ chatId, streamId }: { chatId: string; streamId: string }) => {
+      get: (runId: string) => {
+        const run = runs.get(runId);
+
+        return run ? result(run) : failure(dbError("not_found", "no run"));
+      },
+      update: (input: unknown) => {
+        updates.push(input);
+
+        return result({});
+      },
+      claim: ({
+        chatId,
+        streamId,
+        messageId,
+      }: {
+        chatId: string;
+        streamId: string;
+        messageId?: string;
+      }) => {
         if (options.failAt?.call === "claim") {
           return failure(options.failAt.error);
         }
@@ -269,7 +306,10 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
           });
         }
 
-        return result({ claimed: true, streamId, runId: "run1" });
+        const runId = options.runIds?.[runs.size] ?? "run1";
+        runs.set(runId, { id: runId, chatId, assistantMessageId: messageId });
+
+        return result({ claimed: true, streamId, runId });
       },
       release: ({
         chatId,
@@ -304,6 +344,8 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
     appended,
     moderated,
     stops,
+    updates,
+    runs,
   };
 }
 

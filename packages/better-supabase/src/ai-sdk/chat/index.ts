@@ -1,5 +1,8 @@
 export {
   type Assistant,
+  type AssistantActor,
+  type AssistantAnswer,
+  type AssistantCaller,
   type AssistantContext,
   type AssistantFinish,
   type AssistantMessageMetadata,
@@ -8,12 +11,20 @@ export {
   type AssistantRequestBody,
   type AssistantRunOptions,
   type AssistantRunResult,
+  type AssistantStartOptions,
   type AssistantStreamOptions,
   type AssistantTurn,
   type AssistantValidation,
   assistantMetadata,
   createAssistant,
 } from "./assistant.ts";
+
+export {
+  type AssistantContinuation,
+  type AssistantDecision,
+  type AssistantToolOutput,
+  assistantActorOf,
+} from "./continuation.ts";
 
 export {
   type GenerationContext,
