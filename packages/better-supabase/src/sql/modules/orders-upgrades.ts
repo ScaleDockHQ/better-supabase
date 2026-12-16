@@ -30,7 +30,9 @@ begin
     return;
   end if;
   select c.conname into v_check from pg_constraint c
-  where c.conrelid = v_table and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%''canceled''%';
+  where c.conrelid = v_table and c.contype = 'c'
+    -- A check of the app may name the old value too.
+    and pg_get_constraintdef(c.oid) like '%''requires_action''%''canceled''%';
   if v_check is not null then
     execute format('alter table %s drop constraint %I', v_table, v_check);
   end if;

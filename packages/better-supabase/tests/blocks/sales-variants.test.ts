@@ -115,7 +115,10 @@ describe("collective invoicing", () => {
           { id: "i1", currency: "EUR", total: "12100" },
           { id: "i2", currency: "USD", total: "500" },
         ],
-        skipped: [{ type: "order", id: "o3" }],
+        skipped: [
+          { type: "order", id: "o3" },
+          { type: "shipment", id: "s1", reason: "overlap", quantity: "2" },
+        ],
       }),
       sources_ready_to_invoice: () => [
         {
@@ -156,7 +159,10 @@ describe("collective invoicing", () => {
       12_100n,
       500n,
     ]);
-    expect(done.skipped).toStrictEqual([{ type: "order", id: "o3" }]);
+    expect(done.skipped).toStrictEqual([
+      { type: "order", id: "o3", reason: "invoiced" },
+      { type: "shipment", id: "s1", reason: "overlap", quantity: "2" },
+    ]);
     expect(t.calls[0]?.[1]).toMatchObject({
       tenant: "org",
       party,

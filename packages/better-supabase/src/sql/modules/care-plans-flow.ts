@@ -611,7 +611,7 @@ $$;
 ${triggerGrant(`${fn("care_plan_signature_settled")}()`)}
 drop trigger if exists ${ctx.trigger("care_plans_signature_settled")} on ${requests};
 create trigger ${ctx.trigger("care_plans_signature_settled")} after update of ${s("status")} on ${requests}
-  for each row when (old.${s("status")} = 'pending' and new.${s("status")} = 'completed')
+  for each row when (old.${s("status")} <> 'completed' and new.${s("status")} = 'completed')
   execute function ${fn("care_plan_signature_settled")}();
 `;
 }

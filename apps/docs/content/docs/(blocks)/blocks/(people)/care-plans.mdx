@@ -206,7 +206,8 @@ With signatures installed, `requestAgreement` asks the members who speak for
 the client (the client, a representative) to agree to an active plan. It needs
 `care_plans.publish` and the signatures request permission. The signature
 request has meaning `agreed` and points at the published version; when every
-signer has signed, the plan records `agreedAt` and `care_plan.agreed`.
+signer has signed and given the proofs the request asks for, the plan records
+`agreedAt` and `care_plan.agreed`.
 
 ```ts
 await db.carePlans

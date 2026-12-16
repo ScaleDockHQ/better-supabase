@@ -58,6 +58,15 @@ describe("a declared machine", () => {
       /"sent" is final, but recall leaves it/,
     ],
     [
+      "an option on a state the move doesn't leave",
+      {
+        transitions: {
+          send: { from: ["draft"], to: "sent", flagged: { sent: "resend" } },
+        },
+      },
+      /transitions\.send\.flagged: "sent" is not in from/,
+    ],
+    [
       "a human-only move the state-machine block runs",
       {
         event: "state-machine",
@@ -101,6 +110,24 @@ describe("a declared machine", () => {
       });
 
     expect(missing).toEqual([]);
+  });
+
+  it("makes a flagged move only with its option", () => {
+    const moves = (config: AnyBlocksConfig): string =>
+      /v_move := [^;]*;/.exec(
+        /function "better_supabase"\."guard_quote_status"[\s\S]*?\n\$\$;/.exec(
+          renderBlocks(["quotes"], { modules: config })
+            .map((file) => file.contents)
+            .join("\n"),
+        )?.[0] ?? "",
+      )?.[0] ?? "";
+
+    const on = moves({ quotes: { options: { workingCopy: true } } });
+
+    expect(moves({})).toContain("'draft>sent'");
+    expect(moves({})).not.toContain("'viewed>sent'");
+    expect(on.replace("when 'viewed>sent' then 'send' ", "")).toBe(moves({}));
+    expect(on).not.toBe(moves({}));
   });
 
   it("keeps the order of an app's own machine, and the human-only moves", () => {

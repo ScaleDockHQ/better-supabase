@@ -2,6 +2,7 @@ import type { SubjectsConfig } from "../../config/types/subjects.ts";
 import type { EntityNames } from "../../core/entity-naming.ts";
 import type { BlockSqlContext } from "../context.ts";
 
+import { isRecord } from "../../core/guards.ts";
 import { tenantColumnOf } from "../subject-registry.ts";
 import { templateRowsOf } from "../template-rows-sql.ts";
 import { workflowOf } from "./state-machine-lifecycle.ts";
@@ -196,6 +197,59 @@ export function declared(ctx: BlockSqlContext): readonly Machine[] {
       ...machine(each.name, each.entry, ctx.subjects, ctx.naming),
       contributed: true,
     }));
+}
+
+const qualified = (table: string): string =>
+  table.includes(".") ? table : `public.${table}`;
+
+/**
+ * The name of the app's own machine on a table's column, with the table it
+ * names or its `config.recordTypes` entry has.
+ */
+export function appMachineName(
+  ctx: BlockSqlContext,
+  table: string,
+  column: string,
+): string | undefined {
+  const raw = ctx.of("state-machine").option("machines");
+
+  return Object.entries(isRecord(raw) ? raw : {}).find(([name, entry]) => {
+    if (!isRecord(entry) || entry["column"] !== column) {
+      return false;
+    }
+
+    const own = entry["table"] ?? ctx.subjects[name]?.table;
+
+    return typeof own === "string" && qualified(own) === qualified(table);
+  })?.[0];
+}
+
+/**
+ * Who else records the changes of a machine's column under the machine's name:
+ * the `trigger` another block put on it, or that block's `functions`. Neither
+ * for a machine of the same name on a table of the app.
+ */
+export function otherRecorder(
+  ctx: BlockSqlContext,
+  item: Machine,
+): "trigger" | "functions" | undefined {
+  const table = qualified(item.table);
+
+  const own = ctx
+    .contributions("state-machine")
+    .find((each) => each.declared === true && each.name === item.name);
+
+  if (own !== undefined) {
+    if (own.entry["table"] !== table || own.entry["column"] !== item.column) {
+      return undefined;
+    }
+
+    return own.inFunctions === true ? "functions" : "trigger";
+  }
+
+  return ctx.recordedEvents().get(`${item.name}.status_changed`) === table
+    ? "functions"
+    : undefined;
 }
 
 /**

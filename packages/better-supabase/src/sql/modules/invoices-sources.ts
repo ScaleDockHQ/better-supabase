@@ -10,13 +10,15 @@ import { documentType } from "../document-type.ts";
 import { flowLink, flowStore } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, userGrant } from "../shared.ts";
+import {
+  orderInvoiceable,
+  sourceLinesSql,
+  sourceShipments,
+} from "./invoices-source-lines.ts";
 import { lockModuleTable } from "./over-app.ts";
 
 /** The source kinds `invoice_from_sources` takes. */
 const SOURCE_TYPES = ["order", "shipment", "time"] as const;
-
-/** The order statuses whose delivered lines can be invoiced. */
-const ORDER_STATUSES = ["confirmed", "paid", "fulfilled", "completed"];
 
 /**
  * The `invoice_line_sources` table: which order line, shipment line or time
@@ -116,13 +118,6 @@ export function sourceContract(
   ];
 }
 
-/** How the candidate query reads its sources. */
-interface Scope {
-  /** The orders and their lines, restricted to the refs or to a tenant. */
-  readonly orders: string;
-  readonly shipments: string;
-}
-
 /**
  * `invoice_from_sources` and `sources_ready_to_invoice`: one invoice per
  * billing party and currency from several delivered orders, delivered shipments
@@ -136,21 +131,11 @@ export function sourceFunctions(ctx: BlockSqlContext, n: InvoiceNames): string {
   const { fn, t } = n;
   const orders = ctx.of("orders");
   const catalog = ctx.of("catalog");
-  const i = (column: string): string => ctx.col("invoices", column);
   const s = (column: string): string => ctx.col("lineSources", column);
   const o = (column: string): string => orders.col("orders", column);
   const l = (column: string): string => orders.col("orderLines", column);
-  const oHas = (column: string): boolean => orders.has("orders", column);
-  const lHas = (column: string): boolean => orders.has("orderLines", column);
 
-  const ship = ctx.installed("shipments") ? ctx.of("shipments") : undefined;
-
-  const shipments =
-    ship !== undefined &&
-    ship.has("shipments", "subjectType") &&
-    ship.has("shipments", "subjectId")
-      ? ship
-      : undefined;
+  const shipments = sourceShipments(ctx);
 
   const time = ctx.installed("billable-time")
     ? ctx.of("billable-time")
@@ -158,154 +143,20 @@ export function sourceFunctions(ctx: BlockSqlContext, n: InvoiceNames): string {
 
   const variantType = sqlString(catalog.naming.rename("product_variant"));
 
-  const live = (alias: string): string =>
-    ctx.is("invoices", "status", `${alias}.${i("status")}`, ["void"], true);
+  const orderOk = (alias: string): string => orderInvoiceable(ctx, alias);
 
-  const orderOk = (alias: string): string =>
-    `${orders.is("orders", "status", `${alias}.${o("status")}`, ORDER_STATUSES)}${oHas("invoicedAt") ? ` and ${alias}.${o("invoicedAt")} is null` : ""}${oHas("isSelected") ? ` and ${alias}.${o("isSelected")}` : ""}`;
+  const listedLines = sourceLinesSql(ctx, n, {
+    tenant: "invoice_from_sources.tenant",
+    refs: "v_refs",
+  });
 
-  const column = (has: boolean, expression: string, otherwise: string) =>
-    has ? expression : otherwise;
+  const party = "sources_ready_to_invoice.party";
 
-  // Quantity of order line `line` already on a live invoice.
-  const invoicedOf = (line: string): string =>
-    `coalesce((select sum(z.${s("quantity")}) from ${t("lineSources")} z join ${t("invoices")} zi on zi.${i("id")} = z.${s("invoice")}
-      where z.${s("orderLine")} = ${line} and ${live("zi")}), 0)`;
+  const readyLines = sourceLinesSql(ctx, n, {
+    tenant: "sources_ready_to_invoice.tenant",
+    orders: `(${party} is null or (${orders.has("orders", "buyer") ? `o.${o("buyer")} @> ${party}` : "false"}))`,
+  });
 
-  const doneJoin = `cross join lateral (select ${invoicedOf(`l.${l("id")}`)}::numeric as done) d`;
-
-  // What was delivered of order line `l`, by its fulfillments or its shipments,
-  // less what came back and what is billed, whichever source billed it.
-  const shipped =
-    shipments === undefined
-      ? "0"
-      : `coalesce((select sum(dl.${shipments.col("lines", "quantity")}) from ${shipments.table("shipments")} ds
-        join ${shipments.table("lines")} dl on dl.${shipments.col("lines", "shipment")} = ds.${shipments.col("shipments", "id")} and dl.${shipments.col("lines", "direction")} = 'outbound'
-        where ds.${shipments.col("shipments", "tenant")} = o.${o("tenant")} and ds.${shipments.col("shipments", "subjectType")} = 'order' and ds.${shipments.col("shipments", "subjectId")} = o.${o("id")}::text
-          and ${shipments.is("shipments", "status", `ds.${shipments.col("shipments", "status")}`, ["delivered"])} and dl.${shipments.col("lines", "variant")} = l.${l("variant")}), 0)`;
-
-  const lineOpen = `greatest(least(l.${l("quantity")}, greatest(case when l.${l("requiresShipping")} then l.${l("fulfilled")} else l.${l("quantity")} end, ${shipped})) - l.${l("returned")}, 0)::numeric - d.done`;
-
-  const raw = (scope: Scope): string => {
-    const orderPart = `
-    select 'order'::text as source_type, o.${o("id")} as source_id, l.${l("id")} as source_line, l.${l("id")} as order_line,
-      o.${o("number")}::text as ref, l.${l("position")} as pos, l.${l("title")} as title,
-      greatest(case when l.${l("requiresShipping")} then l.${l("fulfilled")} else l.${l("quantity")} end - l.${l("returned")}, 0)::numeric - d.done as avail,
-      want.qty as requested, d.done, l.${l("quantity")}::numeric as order_quantity, l.${l("unitAmount")} as unit_amount,
-      l.${l("discount")} as discount, l.${l("total")} as total, l.${l("tax")} as tax, o.${o("taxInclusive")} as tax_inclusive,
-      ${column(lHas("taxCodeId"), `l.${l("taxCodeId")}`, "null::uuid")} as tax_code_id, l.${l("variant")} as variant,
-      ${column(lHas("billingParty"), `l.${l("billingParty")}`, "'customer'::text")} as billing_party,
-      ${column(lHas("billingPartyId"), `l.${l("billingPartyId")}`, "null::text")} as billing_party_id,
-      ${column(lHas("billingAccountId"), `l.${l("billingAccountId")}`, "null::uuid")} as billing_account_id,
-      ${column(lHas("unitCost"), `l.${l("unitCost")}`, "null::bigint")} as unit_cost,
-      o.${o("currency")}::text as currency, ${column(oHas("buyer"), `o.${o("buyer")}`, "null::jsonb")} as buyer,
-      ${lineOpen} as line_open
-    ${scope.orders}`;
-
-    const shipmentPart =
-      shipments === undefined
-        ? ""
-        : `
-    union all
-    select 'shipment'::text, sh.${shipments.col("shipments", "id")}, sl.${shipments.col("lines", "id")}, l.${l("id")},
-      coalesce(sh.${shipments.col("shipments", "reference")}, sh.${shipments.col("shipments", "id")}::text), l.${l("position")}, l.${l("title")},
-      least(sl.${shipments.col("lines", "quantity")}::numeric - coalesce((select sum(z.${s("quantity")}) from ${t("lineSources")} z join ${t("invoices")} zi on zi.${i("id")} = z.${s("invoice")}
-        where z.${s("source")} = 'shipment' and z.${s("sourceLine")} = sl.${shipments.col("lines", "id")} and ${live("zi")}), 0),
-        ${lineOpen}),
-      null::numeric, d.done, l.${l("quantity")}::numeric, l.${l("unitAmount")},
-      l.${l("discount")}, l.${l("total")}, l.${l("tax")}, o.${o("taxInclusive")},
-      ${column(lHas("taxCodeId"), `l.${l("taxCodeId")}`, "null::uuid")}, l.${l("variant")},
-      ${column(lHas("billingParty"), `l.${l("billingParty")}`, "'customer'::text")},
-      ${column(lHas("billingPartyId"), `l.${l("billingPartyId")}`, "null::text")},
-      ${column(lHas("billingAccountId"), `l.${l("billingAccountId")}`, "null::uuid")},
-      ${column(lHas("unitCost"), `l.${l("unitCost")}`, "null::bigint")},
-      o.${o("currency")}::text, ${column(oHas("buyer"), `o.${o("buyer")}`, "null::jsonb")},
-      ${lineOpen}
-    ${scope.shipments}`;
-
-    return `${orderPart}${shipmentPart}`;
-  };
-
-  // What each row adds to its order line. An order and its shipments, or two
-  // shipment lines of one variant, name the same order line: together they
-  // take no more than was delivered, so a later row gets what is left.
-  const shared = (rows: string): string => `
-    select x.*, coalesce(sum(x.want) over (partition by x.order_line order by x.source_type, x.source_id, x.source_line rows between unbounded preceding and 1 preceding), 0) as earlier
-    from (select y.*, greatest(least(coalesce(y.requested, y.avail), y.avail), 0) as want from (${rows}) y) x`;
-
-  // Each source on its own, for the list of what is ready.
-  const apart = (rows: string): string =>
-    `select x.*, 0::numeric as earlier from (${rows}) x`;
-
-  // The lines still to invoice: quantity now, the discount of that share and the
-  // tax rate the order's tax implies.
-  const candidates = (
-    scope: Scope,
-    share: (rows: string) => string,
-  ): string => `
-  select r.source_type as "sourceType", r.source_id as "sourceId", r.source_line as "sourceLine", r.order_line as "orderLine",
-    r.ref, r.pos, r.title || ' (' || r.ref || ')' as description, q.qty, r.avail, r.requested,
-    r.unit_amount as "unitAmount",
-    (round(r.discount::numeric * (r.done + r.earlier + q.qty) / r.order_quantity) - round(r.discount::numeric * (r.done + r.earlier) / r.order_quantity))::bigint as "discountAmount",
-    case when n.net > 0 then round(r.tax * 10000.0 / n.net)::integer else 0 end as "taxRateBps",
-    r.tax_code_id as "taxCodeId", r.variant, r.billing_party as "billingParty", r.billing_party_id as "billingPartyId",
-    r.billing_account_id as "billingAccountId", r.unit_cost as "unitCost", r.currency, r.tax_inclusive as "taxInclusive", r.buyer
-  from (${share(raw(scope))}) r
-  cross join lateral (select least(coalesce(r.requested, r.avail), r.avail, r.line_open - r.earlier) as qty) q
-  cross join lateral (select case when r.tax_inclusive then r.total - r.tax else r.total end as net) n
-  where q.qty > 0 or r.avail <= 0 or r.requested is not null`;
-
-  const wantedLine = (alias: string, ref: string): string =>
-    `left join lateral (select sum((w ->> 'quantity')::numeric) as qty from jsonb_array_elements(${ref} -> 'lines') w
-      where (w ->> 'id')::uuid = ${alias}.${l("id")}) want on true`;
-
-  const refScope: Scope = {
-    orders: `from jsonb_array_elements(v_refs) r0(ref)
-    join ${orders.table("orders")} o on r0.ref ->> 'type' = 'order' and o.${o("id")} = (r0.ref ->> 'id')::uuid and o.${o("tenant")} = invoice_from_sources.tenant and ${orderOk("o")}
-    join ${orders.table("orderLines")} l on l.${l("order")} = o.${o("id")}
-    ${wantedLine("l", "r0.ref")}
-    ${doneJoin}
-    where r0.ref -> 'lines' is null or want.qty is not null`,
-    shipments:
-      shipments === undefined
-        ? ""
-        : `from jsonb_array_elements(v_refs) r0(ref)
-    join ${shipments.table("shipments")} sh on r0.ref ->> 'type' = 'shipment' and sh.${shipments.col("shipments", "id")} = (r0.ref ->> 'id')::uuid and sh.${shipments.col("shipments", "tenant")} = invoice_from_sources.tenant
-      and ${shipments.is("shipments", "status", `sh.${shipments.col("shipments", "status")}`, ["delivered"])} and sh.${shipments.col("shipments", "subjectType")} = 'order'
-    join ${shipments.table("lines")} sl on sl.${shipments.col("lines", "shipment")} = sh.${shipments.col("shipments", "id")} and sl.${shipments.col("lines", "direction")} = 'outbound'
-    join ${orders.table("orders")} o on o.${o("id")}::text = sh.${shipments.col("shipments", "subjectId")} and o.${o("tenant")} = sh.${shipments.col("shipments", "tenant")} and ${orderOk("o")}
-    join lateral (select x.* from ${orders.table("orderLines")} x where x.${l("order")} = o.${o("id")} and x.${l("variant")} = sl.${shipments.col("lines", "variant")}
-      order by x.${l("position")}, x.${l("id")} limit 1) l on true
-    left join lateral (select null::numeric as qty) want on true
-    ${doneJoin}`,
-  };
-
-  const partyFilter = `(list_party is null or (${oHas("buyer") ? `o.${o("buyer")} @> list_party` : "false"}))`;
-
-  const allScope: Scope = {
-    orders: `from ${orders.table("orders")} o
-    join ${orders.table("orderLines")} l on l.${l("order")} = o.${o("id")}
-    left join lateral (select null::numeric as qty) want on true
-    ${doneJoin}
-    where o.${o("tenant")} = sources_ready_to_invoice.tenant and ${orderOk("o")}
-      and ${partyFilter.replaceAll("list_party", "sources_ready_to_invoice.party")}`,
-    shipments:
-      shipments === undefined
-        ? ""
-        : `from ${shipments.table("shipments")} sh
-    join ${shipments.table("lines")} sl on sl.${shipments.col("lines", "shipment")} = sh.${shipments.col("shipments", "id")} and sl.${shipments.col("lines", "direction")} = 'outbound'
-    join ${orders.table("orders")} o on o.${o("id")}::text = sh.${shipments.col("shipments", "subjectId")} and o.${o("tenant")} = sh.${shipments.col("shipments", "tenant")} and ${orderOk("o")}
-    join lateral (select x.* from ${orders.table("orderLines")} x where x.${l("order")} = o.${o("id")} and x.${l("variant")} = sl.${shipments.col("lines", "variant")}
-      order by x.${l("position")}, x.${l("id")} limit 1) l on true
-    left join lateral (select null::numeric as qty) want on true
-    ${doneJoin}
-    where sh.${shipments.col("shipments", "tenant")} = sources_ready_to_invoice.tenant and sh.${shipments.col("shipments", "subjectType")} = 'order'
-      and ${shipments.is("shipments", "status", `sh.${shipments.col("shipments", "status")}`, ["delivered"])}
-      and ${partyFilter.replaceAll("list_party", "sources_ready_to_invoice.party")}`,
-  };
-
-  // The candidate rows of the orders and shipments among the refs. A shipment
-  // line's quantity is capped by what its order line still has.
   const lineJson = (value: string): string =>
     `jsonb_strip_nulls(jsonb_build_object(
         'description', ${value} ->> 'description', 'quantity', (${value} ->> 'qty')::numeric,
@@ -467,8 +318,10 @@ export function sourceFunctions(ctx: BlockSqlContext, n: InvoiceNames): string {
 --     billable time at its rates.
 -- The sources split into one draft invoice per billing party and currency (and prices
 -- with or without tax); invoice_line_sources keeps what each line bills, so a source is
--- invoiced once: calling again returns it in skipped and writes nothing. A voided invoice
--- releases its sources. options: title, attrs (to create_invoice: termsDays, note,
+-- invoiced once: calling again returns it in skipped (reason invoiced) and writes nothing.
+-- Units that may be the same as units another source delivered are not billed and come back
+-- in skipped with their quantity (overlap), as do units shipped above what was ordered
+-- (not_ordered). A voided invoice releases its sources. options: title, attrs (to create_invoice: termsDays, note,
 -- legalEntityId and the extra columns; payment terms follow the party's). Not in import mode.
 create or replace function ${fn("invoice_from_sources")}(tenant ${ctx.idType}, party jsonb, source_refs jsonb, options jsonb default null)
 returns jsonb
@@ -512,7 +365,7 @@ begin
   end if;${refCheck}
   perform pg_advisory_xact_lock(hashtextextended('invoice_sources:' || invoice_from_sources.tenant::text, 0));${foundCheck}
   select coalesce(jsonb_agg(to_jsonb(c) order by c."sourceType", c.ref, c."sourceId", c.pos), '[]'::jsonb) into v_cand
-  from (${candidates(refScope, shared)}) c;${timeGather}
+  from (${listedLines}) c;${timeGather}
   if exists (select 1 from jsonb_array_elements(v_cand) e where e.value ->> 'requested' is not null
     and (e.value ->> 'requested')::numeric > (e.value ->> 'avail')::numeric and (e.value ->> 'avail')::numeric > 0) then
     ${fail("INVOICE_SOURCE_QUANTITY", "a line is invoiced for more than is delivered and not yet invoiced", "22023")}
@@ -522,10 +375,16 @@ begin
     and (e.value ->> 'qty')::numeric > 0) then
     ${fail("INVOICE_SOURCE_PARTY", "an order was placed by another buyer than the party", "22023")}
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('type', r.value ->> 'type', 'id', r.value ->> 'id', 'reason', 'invoiced')), '[]'::jsonb) into v_skipped
-  from jsonb_array_elements(v_refs) r
-  where r.value ->> 'type' in ('order', 'shipment') and not exists (
-    select 1 from jsonb_array_elements(v_cand) e where e.value ->> 'sourceId' = r.value ->> 'id' and (e.value ->> 'qty')::numeric > 0);
+  select coalesce(jsonb_agg(x.entry), '[]'::jsonb) into v_skipped from (
+    select jsonb_build_object('type', r.value ->> 'type', 'id', r.value ->> 'id', 'reason', 'invoiced') as entry
+    from jsonb_array_elements(v_refs) r
+    where r.value ->> 'type' in ('order', 'shipment') and not exists (
+      select 1 from jsonb_array_elements(v_cand) e where e.value ->> 'sourceId' = lower(r.value ->> 'id')
+        and ((e.value ->> 'qty')::numeric > 0 or e.value ->> 'reason' is not null))
+    union all
+    select jsonb_build_object('type', e.value ->> 'sourceType', 'id', e.value ->> 'sourceId', 'reason', e.value ->> 'reason', 'quantity', e.value ->> 'avail')
+    from jsonb_array_elements(v_cand) e where e.value ->> 'reason' is not null
+  ) x;
   for v_group in
     select distinct e.value ->> 'billingParty' as billing_party, e.value ->> 'billingPartyId' as billing_party_id,
       e.value ->> 'currency' as currency, (e.value ->> 'taxInclusive')::boolean as tax_inclusive
@@ -579,7 +438,7 @@ begin
       'lines', g.lines, 'quantity', g.quantity::text, 'amount', g.amount::text) order by g."sourceType", g.ref, g."sourceId")
     from (select c."sourceType", c."sourceId", min(c.ref) as ref, min(c.currency) as currency, count(*) as lines, sum(c.qty) as quantity,
         sum(round(c.qty * c."unitAmount") - c."discountAmount")::bigint as amount
-      from (${candidates(allScope, apart)}) c where c.qty > 0
+      from (${readyLines}) c where c.qty > 0
       group by c."sourceType", c."sourceId") g), '[]'::jsonb)
     || coalesce((select jsonb_agg(jsonb_build_object('type', 'time', 'id', null, 'reference', x.value ->> 'description', 'currency', x.value ->> 'currency',
         'lines', 1, 'quantity', x.value ->> 'quantity', 'amount', round((x.value ->> 'quantity')::numeric * (x.value ->> 'unitAmount')::numeric)::bigint::text,
