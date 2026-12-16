@@ -14073,6 +14073,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "consents",
+        "approvals",
         "outbox",
         "audit",
         "data-lifecycle"
@@ -14080,6 +14081,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       "manifest": "campaigns",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "approvals"
       ],
       "entities": {
         "specs": {
@@ -24149,6 +24153,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "ReportDeletedEventData"
+        },
+        {
+          "name": "ReportEmptyReason"
         },
         {
           "name": "ReportEntity"
@@ -40524,6 +40531,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "CampaignAddressColumns"
         },
         {
+          "name": "CampaignAudienceMember"
+        },
+        {
+          "name": "CampaignAudiencePreview"
+        },
+        {
           "name": "CampaignChannel"
         },
         {
@@ -40539,7 +40552,13 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "CampaignFeedbackKind"
         },
         {
+          "name": "CampaignHeldBackReason"
+        },
+        {
           "name": "CampaignInput"
+        },
+        {
+          "name": "CampaignLaunchApproval"
         },
         {
           "name": "CampaignMessage"
@@ -40573,6 +40592,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "CampaignSuppressionReason"
+        },
+        {
+          "name": "CampaignTestReport"
         },
         {
           "name": "CampaignUnsubscribeOptions"

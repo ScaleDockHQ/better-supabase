@@ -58,7 +58,10 @@ export { blockSqlVersion } from "./module-types.ts";
 
 export { moduleSource, resolveBlocks, SQL_MODULES } from "./registry.ts";
 
-export { seedDefaultsFunctions } from "./seed-functions.ts";
+export {
+  metricsBackfillFunction,
+  seedDefaultsFunctions,
+} from "./seed-functions.ts";
 
 export type { SeedDefaultsFunction } from "./seed-functions.ts";
 

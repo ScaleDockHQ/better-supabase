@@ -1,3 +1,4 @@
+// #region recipe:workflow-starter-gallery
 "use client";
 
 import { useAction, useErrorMessage } from "better-supabase/react";
@@ -76,3 +77,4 @@ export function TemplateGallery() {
     </div>
   );
 }
+// #endregion recipe:workflow-starter-gallery

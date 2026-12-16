@@ -5385,7 +5385,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "seeds",
       "title": "Seeds",
       "category": "Tenancy & accounts",
-      "description": "seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order. The organizations block calls it when an organization is created.",
+      "description": "seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order, then backfills the metrics for the organization when the metrics block is installed. The organizations block calls it when an organization is created.",
       "requires": [],
       "integrates": [],
       "modes": [
@@ -6003,6 +6003,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "consents",
+        "approvals",
         "outbox",
         "audit",
         "data-lifecycle"
@@ -6015,6 +6016,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "campaign.created",
         "campaign.launched",
         "campaign.sent",
+        "campaign.test_sent",
         "campaign.updated",
         "campaign_conversion.recorded",
         "campaign_recipient.bounced",

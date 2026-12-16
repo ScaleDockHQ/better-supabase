@@ -11,6 +11,7 @@ import type { Fetch } from "../seeds/cloud.ts";
 import type { SampleRequest } from "../seeds/contract.ts";
 
 import {
+  metricsBackfillFunction,
   moduleLayout,
   seedDefaultsFunctions,
   tenantsQuery,
@@ -25,6 +26,7 @@ import {
   requestSample,
   tokenPath,
 } from "../seeds/cloud.ts";
+import { backfillLine, backfillSeededMetrics } from "../seeds/metrics.ts";
 import { cloudFailure, cloudUrl } from "./account.ts";
 
 /** What `db seed --defaults` and `--sample` read from the flags. */
@@ -42,6 +44,24 @@ export interface CloudSeedFlags {
 }
 
 type DefaultsCall = SeedDefaultsFunction;
+
+/**
+ * Backfills the metrics for the seeded organizations when the metrics block is
+ * installed, as a line to add to the output (empty without it).
+ */
+export async function seededMetrics(
+  config: ResolvedConfig,
+  client: Parameters<typeof backfillSeededMetrics>[0],
+  tenants: readonly (string | null)[],
+): Promise<string> {
+  const fn = metricsBackfillFunction(config);
+
+  if (fn === undefined) {
+    return "";
+  }
+
+  return `\n${backfillLine(await backfillSeededMetrics(client, fn, tenants))}`;
+}
 
 const defaultsCalls = seedDefaultsFunctions;
 
@@ -158,6 +178,7 @@ export async function runSeedDefaults(
 
   const { client, close } = await open(url);
   let labels: string[];
+  let backfill = "";
 
   try {
     const found = await client.query<TenantRow>(query.text, [...query.values]);
@@ -193,13 +214,18 @@ export async function runSeedDefaults(
     }
 
     labels = found.rows.map((row) => row.slug ?? row.id);
+    backfill = await seededMetrics(
+      config,
+      client,
+      found.rows.map((row) => row.id),
+    );
   } finally {
     await close();
   }
 
   return {
     code: 0,
-    output: `Seeded the defaults of ${modules.join(", ")} for ${labels.join(", ")} (existing rows were kept).`,
+    output: `Seeded the defaults of ${modules.join(", ")} for ${labels.join(", ")} (existing rows were kept).${backfill}`,
     data: { modules, tenants: labels, applied: true, locale },
   };
 }
@@ -355,6 +381,7 @@ export async function runSeedSample(
   }
 
   const { client, close } = await open(url);
+  let backfill = "";
 
   try {
     await client.query("begin");
@@ -369,13 +396,16 @@ export async function runSeedSample(
       await client.query("rollback");
       throw error;
     }
+
+    // The sample may create its own organization, so every one is rolled up.
+    backfill = await seededMetrics(config, client, [null]);
   } finally {
     await close();
   }
 
   return {
     code: 0,
-    output: `${sample.summary}\nApplied ${sample.statements.length} statements (about ${String(sample.estimatedRows)} rows).`,
+    output: `${sample.summary}\nApplied ${sample.statements.length} statements (about ${String(sample.estimatedRows)} rows).${backfill}`,
     data: { ...data, applied: true },
   };
 }

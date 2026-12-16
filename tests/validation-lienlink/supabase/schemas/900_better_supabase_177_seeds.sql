@@ -1,7 +1,7 @@
 -- better-supabase module: seeds
 -- @bsb-block seeds@1 managed
 -- @bsb-hash sha256:8081cb13900eae05bf6bd67be45ecbbeadc5283b7648cf5925282db8e5fac949
--- seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order. The organizations block calls it when an organization is created.
+-- seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order, then backfills the metrics for the organization when the metrics block is installed. The organizations block calls it when an organization is created.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 

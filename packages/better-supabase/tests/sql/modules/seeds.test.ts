@@ -19,6 +19,28 @@ describe("seeds module", () => {
     expect(sql).toMatch(/perform .*seed_leave_defaults/u);
   });
 
+  it("backfills the metrics for the organization after its defaults", () => {
+    const seeds = (blocks: readonly string[]) =>
+      renderBlocks(blocks, {
+        seedDefaults: {
+          enabled: true,
+          onCreate: true,
+          locale: "en",
+          variants: {},
+        },
+      })
+        .filter((file) => file.module === "seeds")
+        .map((file) => file.contents)
+        .join("\n");
+
+    const sql = seeds(["organizations", "leave", "metrics"]);
+
+    expect(sql).toMatch(
+      /perform .*seed_leave_defaults[^\n]*\n {2}perform "better_supabase"\."metrics_backfill"\(null, p_tenant, now\(\), null\);/u,
+    );
+    expect(seeds(["organizations", "leave"])).not.toContain("metrics_backfill");
+  });
+
   it("bakes the configured locale and variants into the defaults", () => {
     const sql = moduleBody("seeds", {
       modules: { pipelines: {} },

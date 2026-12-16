@@ -17,6 +17,7 @@ export {
   type Kpi,
   type MetricDimension,
   type MetricInfo,
+  type MetricBackfill,
   type MetricKey,
   type MetricPoint,
   type MetricRange,
@@ -24,8 +25,11 @@ export {
   type Metrics,
   type MetricSeries,
   type MetricSeriesOptions,
+  type MetricsBackfillRequest,
+  type MetricsBackfillResult,
   type MetricsOptions,
   type MetricsRollupRequest,
+  type MetricStatus,
 } from "./metrics.ts";
 
 export {

@@ -271,6 +271,7 @@ may be your own enum or domain.
   - `better_supabase.campaign_recipients`: `id`, `campaign_id`, `tenant_id`, `subject_type`, `subject_id`, `address`, `variables`, `status`, `reason`, `provider`, `provider_message_id`, `error`, `claimed_at`, `sent_at`, `opened_at`, `clicked_at`, `replied_at`, `created_at`, `updated_at`
   - `better_supabase.campaign_suppressions`: `id`, `tenant_id`, `channel`, `address`, `reason`, `source`, `campaign_id`, `detail`, `created_by`, `created_at`
   - `better_supabase.campaign_conversions`: `id`, `campaign_id`, `recipient_id`, `tenant_id`, `subject_type`, `subject_id`, `reference`, `value`, `currency`, `occurred_at`, `detail`
+  - `better_supabase.campaign_test_sends`: `id`, `campaign_id`, `tenant_id`, `address`, `sent_by`, `created_at`
 - `care-plans`
   - `better_supabase.care_plans`: `id`, `tenant_id`, `subject_type`, `subject_id`, `title`, `status`, `version`, `starts_on`, `review_on`, `owner_id`, `signature_id`, `agreed_at`, `published_at`, `published_by`, `archived_at`, `review_notified_for`, `created_at`, `updated_at`
   - `better_supabase.care_plan_problems`: `id`, `tenant_id`, `plan_id`, `code_system`, `code`, `title`, `description`, `status`, `rank`, `created_at`, `updated_at`

@@ -1153,6 +1153,22 @@
     "message": "No phone number of an organization matches the call"
   },
   {
+    "code": "CAMPAIGN_APPROVAL_NOT_REQUIRED",
+    "message": "Launches need no approval: set blocks.campaigns.options.launchApproval and add the approvals block"
+  },
+  {
+    "code": "CAMPAIGN_APPROVAL_PENDING",
+    "message": "The launch of this campaign waits for its approval"
+  },
+  {
+    "code": "CAMPAIGN_APPROVAL_REQUIRED",
+    "message": "Launching this campaign needs an approved request; ask for one with request_campaign_launch_approval"
+  },
+  {
+    "code": "CAMPAIGN_APPROVAL_STALE",
+    "message": "The campaign changed after its launch was approved; ask for approval again"
+  },
+  {
     "code": "CAMPAIGN_AUDIENCE_MISSING",
     "message": "A campaign needs a segment before it launches"
   },
@@ -1179,6 +1195,13 @@
   {
     "code": "CAMPAIGN_STATE",
     "message": "Only a draft campaign can change"
+  },
+  {
+    "code": "CAMPAIGN_TEST_NO_ADDRESS",
+    "message": "Pass the addresses to send the test to; your account has no address on this channel"
+  },
+  {
+    "code": "CAMPAIGN_TEST_RATE_LIMITED"
   },
   {
     "code": "CARE_PLAN_ARCHIVED",

@@ -337,4 +337,74 @@ describe("metricsSink", () => {
     await sink.send([event("dev.better-supabase.entry.moved")]);
     expect(requests).toEqual(["2026-09-01T10:00:00Z", "2026-10-02T10:00:00Z"]);
   });
+
+  it("backfills through the service transport and carries on from before", async () => {
+    const { calls, transport } = recorder(() => ({
+      rows: 12,
+      complete: false,
+      metrics: [
+        {
+          metric: "orders",
+          rows: 12,
+          chunks: 24,
+          complete: false,
+          before: "2025-01-01T00:00:00Z",
+        },
+      ],
+    }));
+
+    const { calls: serviceCalls, transport: service } = recorder((fn, args) =>
+      transport.call("better_supabase", fn, args),
+    );
+
+    const metrics = createMetrics({ transport, service, metrics: [orders] });
+
+    const result = await metrics
+      .backfill({
+        metric: "orders",
+        organizationId: "t1",
+        before: at("2026-01-01T00:00:00Z"),
+        maxChunks: 24,
+      })
+      .orThrow();
+
+    expect(serviceCalls).toEqual([
+      {
+        fn: "metrics_backfill",
+        args: {
+          p_metric: "orders",
+          p_tenant: "t1",
+          p_before: "2026-01-01T00:00:00Z",
+          p_max_chunks: 24,
+        },
+      },
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(result.complete).toBe(false);
+    expect(result.metrics[0]?.before?.toString()).toBe("2025-01-01T00:00:00Z");
+  });
+
+  it("reads whether a metric's history is rolled up", async () => {
+    const { calls, transport } = recorder(() => ({
+      metric: "orders",
+      rolledUp: true,
+      oldestRow: "2026-01-03T10:00:00Z",
+      oldestPoint: null,
+      newestPoint: null,
+      pending: true,
+    }));
+
+    const metrics = createMetrics({ transport, metrics: [orders] });
+
+    const status = await metrics
+      .status({ metric: "orders", organizationId: "t1" })
+      .orThrow();
+
+    expect(calls).toEqual([
+      { fn: "metric_status", args: { p_metric: "orders", p_tenant: "t1" } },
+    ]);
+    expect(status.pending).toBe(true);
+    expect(status.oldestPoint).toBeNull();
+    expect(status.oldestRow?.toString()).toBe("2026-01-03T10:00:00Z");
+  });
 });

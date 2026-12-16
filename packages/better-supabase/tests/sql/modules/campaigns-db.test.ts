@@ -325,6 +325,103 @@ end $$;`,
     );
   });
 
+  it("previews the audience without writing recipients", async () => {
+    await db.run(
+      CAMPAIGNS,
+      check(`
+  v_result := better_supabase.preview_campaign_audience(v_id, 10);
+  if (v_result ->> 'total')::int <> 3 or (v_result ->> 'reachable')::int <> 1
+    or (v_result -> 'heldBack' ->> 'no_address')::int <> 1 or (v_result -> 'heldBack' ->> 'no_consent')::int <> 1
+    or v_result -> 'sample' -> 0 ->> 'subjectId' <> '${ALICE}' or v_result -> 'sample' -> 0 ->> 'reason' is not null
+    or jsonb_array_length(v_result -> 'sample') <> 3 then
+    raise exception 'preview %', v_result;
+  end if;
+  if exists (select 1 from better_supabase.campaign_recipients r where r.campaign_id = v_id) then
+    raise exception 'a preview wrote recipients';
+  end if;
+  perform better_supabase.add_campaign_suppression('${TENANT}', 'alice@example.com', 'email', 'manual');
+  v_result := better_supabase.preview_campaign_audience(v_id, 0);
+  if (v_result ->> 'reachable')::int <> 0 or (v_result -> 'heldBack' ->> 'suppressed')::int <> 1
+    or jsonb_array_length(v_result -> 'sample') <> 0 then
+    raise exception 'suppressed preview %', v_result;
+  end if;`),
+    );
+  });
+
+  it("refuses a launch when the audience grew past the confirmed count", async () => {
+    await db.run(
+      CAMPAIGNS,
+      check(`
+  begin
+    perform better_supabase.launch_campaign(v_id, null, 0);
+    raise exception 'launched past the confirmed count';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'CAMPAIGN_AUDIENCE_CHANGED' then raise; end if;
+  end;
+  if (select status from better_supabase.campaigns where id = v_id) <> 'draft'
+    or exists (select 1 from better_supabase.campaign_recipients r where r.campaign_id = v_id) then
+    raise exception 'a refused launch left rows behind';
+  end if;
+  v_result := better_supabase.launch_campaign(v_id, null, 1);
+  if v_result ->> 'status' <> 'sending' then raise exception 'confirmed launch %', v_result; end if;`),
+    );
+  });
+
+  it("claims a test send that never becomes a recipient, within its limits", async () => {
+    await db.run(
+      CAMPAIGNS,
+      check(`
+  v_result := better_supabase.claim_campaign_test_send(v_id, array[' Me@Example.com', 'me@example.com', 'you@example.com']);
+  if jsonb_array_length(v_result -> 'addresses') <> 2 or not (v_result -> 'addresses' ? 'me@example.com')
+    or v_result ->> 'subjectLine' <> 'Hello {{firstName}}' or v_result ->> 'channel' <> 'email' then
+    raise exception 'test send %', v_result;
+  end if;
+  if exists (select 1 from better_supabase.campaign_recipients r where r.campaign_id = v_id)
+    or exists (select 1 from better_supabase.campaign_suppressions) then
+    raise exception 'a test send wrote recipients or suppressions';
+  end if;
+  begin
+    perform better_supabase.claim_campaign_test_send(v_id, array['a@x.io', 'b@x.io', 'c@x.io', 'd@x.io', 'e@x.io', 'f@x.io']);
+    raise exception 'six addresses';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'CAMPAIGN_INVALID' then raise; end if;
+  end;
+  begin
+    perform better_supabase.claim_campaign_test_send(v_id);
+    raise exception 'no address';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'CAMPAIGN_TEST_NO_ADDRESS' then raise; end if;
+  end;
+  insert into better_supabase.campaign_test_sends (campaign_id, tenant_id, address)
+  select v_id, '${TENANT}', 'x' || g || '@example.com' from generate_series(1, 17) g;
+  begin
+    perform better_supabase.claim_campaign_test_send(v_id, array['late@example.com', 'later@example.com']);
+    raise exception 'past the hourly limit';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'CAMPAIGN_TEST_RATE_LIMITED' then raise; end if;
+  end;
+  perform better_supabase.claim_campaign_test_send(v_id, array['last@example.com']);`),
+    );
+  });
+
+  it("needs no launch approval without the option", async () => {
+    await db.run(
+      CAMPAIGNS,
+      check(`
+  begin
+    perform better_supabase.request_campaign_launch_approval(v_id, 1);
+    raise exception 'filed an approval';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'CAMPAIGN_APPROVAL_NOT_REQUIRED' then raise; end if;
+  end;`),
+    );
+  });
+
   it("keeps another organization's campaigns out of a page", async () => {
     await db.run(
       CAMPAIGNS,
