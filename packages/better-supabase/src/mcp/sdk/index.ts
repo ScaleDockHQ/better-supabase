@@ -6,6 +6,7 @@ export {
 
 export {
   explainPermissionHandler,
+  explainPermissionInput,
   explainPermissionInputSchema,
   registerExplainPermission,
   type ExplainPermissionInput,

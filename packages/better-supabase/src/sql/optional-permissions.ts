@@ -87,6 +87,14 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
     categoryUpdate: "tenant",
     categoryDelete: "tenant",
   },
+  inventory: {
+    purchaseCreate: "tenant",
+    purchaseUpdate: "tenant",
+    purchasePlace: "tenant",
+    purchaseReceive: "tenant",
+    purchaseCancel: "tenant",
+    purchaseClose: "tenant",
+  },
   invoices: {
     create: "tenant",
     update: "tenant",

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:8d387478dfa2e83b546bd934e2a3186cbb780203b18291f8e78e00bbc015c604
+-- @bsb-hash sha256:de3899707966150fd2851151b20815f9c07d2a0f72e343c615836e395b11eb5e
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2370,8 +2370,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -2398,13 +2399,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -2969,7 +2970,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:93d6d5625b29da2c75b7b69d67837281f22c355838c49ac9535be08a9c113e91
+-- @bsb-hash sha256:73893418c2c1cb7928dd317862e704f39d07378a06e7b2f36cd9afd47254d2f3
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5429,8 +5430,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -5457,13 +5459,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -6038,7 +6040,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:c6f380868c90d746ace6b208415bd0462d99d2961c2fa3e8568be58579bc93e8
+-- @bsb-hash sha256:c7ee25b5ee27333f0e277ef22cd77fd7cd6edb98cb4040350463d250a7956b4b
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8412,8 +8414,9 @@ $$;
 revoke execute on function "app_private"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "app_private"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "app_private"."suggest_receipt_putaway"(receipt_id uuid)
@@ -8440,13 +8443,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "app_private"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "app_private"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -9011,7 +9014,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:d1afa6a5a27c73b98eac90134d0f36e00e505282098f3e2dabf2cb67d7c28757
+-- @bsb-hash sha256:26f35529d47f4380740799a8fab7e8cd513666fb0f78314e0bcdc374fae4dafa
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11380,8 +11383,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -11408,13 +11412,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -12306,7 +12310,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:ddc32d434539ba732618cb5c32ddbe3273fb23079292a4fdf982feb73716fc0b
+-- @bsb-hash sha256:c29da99de93a482bcec2d9a4bdf381593f52b3844eedc96ab2a09387e7f31cef
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14659,8 +14663,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -14687,13 +14692,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -15253,7 +15258,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:3e98150ca2a75054941b933a07aa285c9b5bb48de0221ed41f0079c756926db8
+-- @bsb-hash sha256:2714b36fe6cf83b38d4829544d6ac9a4a03225d4d61bc81b48171f4132597b22
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17622,8 +17627,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -17650,13 +17656,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."org_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."org_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;

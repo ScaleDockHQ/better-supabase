@@ -1,18 +1,35 @@
 import type { BlockSqlContext } from "../context.ts";
+import type { PURCHASE_ORDER_TIMES } from "./inventory-purchase-lines.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
+import { sqlString } from "../../core/template.ts";
 import { lineRateValue } from "../line-items-sql.ts";
-import { fail, userGrant } from "../shared.ts";
+import {
+  extraFieldsArg,
+  fail,
+  insertExtraColumns,
+  serviceGrant,
+  updateExtraColumns,
+  userGrant,
+} from "../shared.ts";
 import { movementLots } from "./inventory-ledger.ts";
 import { receiptSql } from "./inventory-procurement.ts";
 import {
   closedStatus,
+  confirmsOverReceipt,
+  hasOrderTime,
   linesCheck,
   linesVariantCheck,
+  optionalPurchaseLocation,
+  orderHas,
   overReceipt,
-  purchaseOrderWrites,
+  purchaseExtras,
+  purchaseOrderMode,
+  purchaseSupplier,
+  purchaseSupplierSql,
   repeatVariants,
   UNIT_COST,
+  UUID,
 } from "./inventory-purchase-lines.ts";
 import {
   columns,
@@ -217,9 +234,59 @@ export function purchaseOrderFunctions(
   ctx: BlockSqlContext,
   names: InventoryNames,
 ): string {
-  if (!purchaseOrderWrites(ctx)) {
+  const mode = purchaseOrderMode(ctx);
+
+  if (mode === undefined) {
     return "";
   }
+
+  // In `unchecked` mode the app's own functions are the only callers: each
+  // function has its own name, checks no permission and is the service role's.
+  const checked = mode === "checked";
+
+  const named = (name: string): string =>
+    checked ? name : `${name}_unchecked`;
+
+  const grant = checked ? userGrant : serviceGrant;
+  const human = checked ? "-- @bsb-human-only\n" : "";
+  const save = named("upsert_purchase_order");
+  const place = named("place_purchase_order");
+  const receive = named("receive_purchase_order");
+  const cancelQuantity = named("cancel_purchase_order_quantity");
+  const cancel = named("cancel_purchase_order");
+  const close = named("close_purchase_order");
+  const supplier = purchaseSupplierSql(ctx);
+  const fixedSupplier = purchaseSupplier(ctx);
+  const typed = orderHas(ctx, "supplierType");
+  const optionalLocation = optionalPurchaseLocation(ctx);
+  const rated = ctx.has("purchaseOrders", "exchangeRate");
+  const confirms = confirmsOverReceipt(ctx);
+  const orderExtras = purchaseExtras(ctx, "purchaseOrders");
+  const lineExtras = purchaseExtras(ctx, "purchaseOrderLines");
+  const fieldsArg = extraFieldsArg(orderExtras);
+
+  // The key an action checks: its own when the app names one, else the one
+  // key of every purchase order write.
+  const key = (action: string): string => {
+    const own = ctx.namedKey(action);
+
+    return own === undefined ? names.purchase : sqlString(own);
+  };
+
+  // `, "closed_at" = now()` for a time the app maps, kept once it is set.
+  const stamp = (
+    time: (typeof PURCHASE_ORDER_TIMES)[number],
+    when?: string,
+  ): string => {
+    if (!hasOrderTime(ctx, time)) {
+      return "";
+    }
+
+    const at = po(time);
+    const now = `coalesce(x.${at}, now())`;
+
+    return ` ${at} = ${when === undefined ? now : `case when ${when} then ${now} else x.${at} end`},`;
+  };
 
   const { fn } = names;
   const orders = ctx.table("purchaseOrders");
@@ -231,7 +298,7 @@ export function purchaseOrderFunctions(
   const lv = columns(ctx, "levels");
   const l = locationsOf(ctx).col;
   const currencyUnits = ctx.of("catalog").fn("currency_minor_units");
-  const receipt = receiptSql(ctx);
+  const receipt = receiptSql(ctx, receive);
 
   // A supplier that names a contacts party marked blocked gets no order.
   const blocked = (id: string, tenant: string): string =>
@@ -240,7 +307,7 @@ export function purchaseOrderFunctions(
   // A drop-ship purchase order made from a sales order: the supplier ships to
   // the customer, so its receipts fulfill the order and move no stock.
   const dropShip =
-    linked(ctx, "orders") !== undefined && dropShipReceipts(ctx)
+    checked && linked(ctx, "orders") !== undefined && dropShipReceipts(ctx)
       ? {
           field: `,
     x.${po("originType")} is not distinct from 'order' and x.${po("originId")} is not null as drop_ship`,
@@ -248,20 +315,31 @@ export function purchaseOrderFunctions(
         }
       : undefined;
 
+  const missing = fail(
+    "INVENTORY_PURCHASE_ORDER_NOT_FOUND",
+    "purchase order not found",
+    "P0002",
+  );
+
   const load = (
     name: string,
+    action: string,
   ): string => `select x.${po("tenant")} as tenant, x.${po("location")} as location, ${ctx.label("purchaseOrders", "status", `x.${po("status")}`)} as status,
-    x.${po("supplierType")} as supplier_type, x.${po("supplierId")} as supplier_id, x.${po("currency")} as currency${dropShip?.field ?? ""}
+    ${supplier.type("x")} as supplier_type, ${supplier.id("x")} as supplier_id, x.${po("currency")} as currency${rated ? `, x.${po("exchangeRate")} as exchange_rate` : ""}${dropShip?.field ?? ""}
   into v_row from ${orders} x where x.${po("id")} = ${name}.purchase_order for update;
   if not found then
-    ${fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002")}
-  end if;
-  ${recordAccess(names, names.purchase, "v_row.tenant", fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002"))}`;
+    ${missing}
+  end if;${checked ? `\n  ${recordAccess(names, key(action), "v_row.tenant", missing)}` : ""}`;
 
-  const event = (type: string, name: string, status: string): string =>
+  const event = (
+    type: string,
+    name: string,
+    status: string,
+    location = "v_row.location",
+  ): string =>
     ctx.record({
       type,
-      payload: `jsonb_build_object('organizationId', v_row.tenant, 'id', ${name}.purchase_order, 'locationId', v_row.location, 'status', ${status}, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id)`,
+      payload: `jsonb_build_object('organizationId', v_row.tenant, 'id', ${name}.purchase_order, 'locationId', ${location}, 'status', ${status}, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id)`,
       subject: `'purchase-orders/' || ${name}.purchase_order::text`,
       tenant: "v_row.tenant",
       audit: false,
@@ -295,18 +373,37 @@ export function purchaseOrderFunctions(
     ctx.has("purchaseOrderTaxLines", "taxCode") &&
     ctx.has("purchaseOrderLines", "taxCode");
 
+  // A variant costed in another currency than the order's takes the cost at the
+  // order's exchange rate, in the minor units of its own currency.
+  const it = columns(ctx, "items");
+
+  const costed = rated
+    ? `v_cost := v_line.unit_cost;
+    v_currency := v_row.currency;
+    if v_row.exchange_rate is not null then
+      select y.${it("currency")} into v_currency from ${ctx.table("items")} y
+      where y.${it("variant")} = v_line.variant and y.${it("costing")} <> 'none' and y.${it("currency")} <> v_row.currency;
+      if found then
+        v_cost := round(v_line.unit_cost * v_row.exchange_rate * power(10::numeric, ${currencyUnits}(v_currency) - ${currencyUnits}(v_row.currency)), 6);
+      else
+        v_currency := v_row.currency;
+      end if;
+    end if;
+    `
+    : "";
+
   // Each line's net is its rounded quantity times cost and its tax that net at
   // the line's rate, rounded; the tax lines add those up per code and rate.
   const rebuildTaxLines = taxLines
     ? `
   delete from ${taxTable} x where x.${pt("order")} = v_id;
   insert into ${taxTable} (${pt("tenant")}, ${pt("order")}${codeOn ? `, ${pt("taxCode")}` : ""}, ${pt("taxRateBps")}, ${pt("net")}, ${pt("tax")}, ${pt("gross")})
-  select upsert_purchase_order.tenant, v_id${codeOn ? `, g.code` : ""}, g.rate, sum(g.net), sum(g.tax), sum(g.net + g.tax)
+  select ${save}.tenant, v_id${codeOn ? `, g.code` : ""}, g.rate, sum(g.net), sum(g.tax), sum(g.net + g.tax)
   from (
     select ${codeOn ? `nullif(trim(e ->> 'taxCode'), '') as code, ` : ""}coalesce((e ->> 'taxRateBps')::integer, 0) as rate,
       round((e ->> 'quantity')::numeric * (e ->> 'unitCost')::bigint)::bigint as net,
       round((e ->> 'quantity')::numeric * (e ->> 'unitCost')::bigint * coalesce((e ->> 'taxRateBps')::integer, 0) / 10000.0)::bigint as tax
-    from jsonb_array_elements(upsert_purchase_order.lines) e
+    from jsonb_array_elements(${save}.lines) e
   ) g
   where g.rate > 0
   group by ${codeOn ? "g.code, " : ""}g.rate;`
@@ -341,6 +438,49 @@ ${userGrant(`${fn("purchase_order_tax_lines")}(uuid)`)}
 `
     : "";
 
+  const baseTypes = `${ctx.idType}, uuid, uuid, text, text, text, timestamptz, jsonb, text`;
+  const numberedTypes = `${baseTypes}${numbered ? ", text" : ""}`;
+  const ratedTypes = `${numberedTypes}${rated ? ", numeric" : ""}`;
+  const saveTypes = `${ratedTypes}${fieldsArg.type}`;
+
+  // The signatures earlier releases and other column mappings created, so a
+  // call never matches two overloads.
+  const dropOlder = [
+    ...new Set([baseTypes, numberedTypes, ratedTypes, `${ratedTypes}, jsonb`]),
+  ]
+    .filter((types) => types !== saveTypes)
+    .map((types) => `drop function if exists ${fn(save)}(${types});\n`)
+    .join("");
+
+  const orderFields = insertExtraColumns(orders, orderExtras, "v_fields");
+
+  const lineFields = insertExtraColumns(
+    lines,
+    lineExtras,
+    "coalesce(e -> 'fields', '{}'::jsonb)",
+  );
+
+  const supplierType =
+    fixedSupplier === undefined
+      ? `${save}.supplier_type`
+      : `case when ${save}.supplier_id is not null then ${sqlString(fixedSupplier)} end`;
+
+  const saveGuard = (action: string): string =>
+    guard(names.scope, key(action), `${save}.tenant`);
+
+  // Creating and replacing a draft can each have a key of their own.
+  const splitKeys = key("purchaseCreate") !== key("purchaseUpdate");
+
+  const eitherGuard = splitKeys
+    ? `if v_id is null then
+    ${saveGuard("purchaseCreate")}
+  else
+    ${saveGuard("purchaseUpdate")}
+  end if;`
+    : saveGuard("purchaseCreate");
+
+  const saveAccess = checked ? `\n  ${eitherGuard}` : "";
+
   const statusError = fail(
     "INVENTORY_PURCHASE_ORDER_STATUS",
     "the purchase order can't do this in its current status",
@@ -351,23 +491,33 @@ ${userGrant(`${fn("purchase_order_tax_lines")}(uuid)`)}
 -- Creates a draft purchase order (purchase_order null) or replaces a draft's
 -- fields and lines. lines: [{ "variantId": uuid, "quantity": n, "unitCost": "minor units"
 -- }], and per line "taxRateBps" and "taxCode" when the order keeps tax lines.
--- supplier_type and supplier_id name a config.recordTypes record, or are both null.
-${numbered ? `drop function if exists ${fn("upsert_purchase_order")}(${ctx.idType}, uuid, uuid, text, text, text, timestamptz, jsonb, text);\n` : ""}create or replace function ${fn("upsert_purchase_order")}(tenant ${ctx.idType}, purchase_order uuid, location uuid, supplier_type text, supplier_id text, currency text, expected_at timestamptz, lines jsonb, note text${numbered ? ", number text default null" : ""})
+-- supplier_type and supplier_id name a config.recordTypes record, or are both null.${rated ? "\n-- exchange_rate is what one unit of the order's currency is worth in the\n-- currency the variants are costed in; null keeps the one the draft has." : ""}${lineExtras.length > 0 || orderExtras.length > 0 ? "\n-- fields, on the order and on each line, holds the columns your files add." : ""}
+${dropOlder}create or replace function ${fn(save)}(tenant ${ctx.idType}, purchase_order uuid, location uuid, supplier_type text, supplier_id text, currency text, expected_at timestamptz, lines jsonb, note text${numbered ? ", number text default null" : ""}${rated ? ", exchange_rate numeric default null" : ""}${fieldsArg.param})
 returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_id uuid := upsert_purchase_order.purchase_order;${numbered ? "\n  v_number text := nullif(btrim(upsert_purchase_order.number), '');" : ""}
-begin
-  ${guard(names.scope, names.purchase, "upsert_purchase_order.tenant")}
-  if not exists (select 1 from ${locations} x where x.${l("id")} = upsert_purchase_order.location and x.${l("tenant")} = upsert_purchase_order.tenant) then
+  v_id uuid := ${save}.purchase_order;${numbered ? `\n  v_number text := nullif(btrim(${save}.number), '');` : ""}${orderExtras.length > 0 ? `\n  v_fields jsonb := coalesce(nullif(${save}.fields, 'null'::jsonb), '{}'::jsonb);` : ""}
+begin${saveAccess}
+  if ${optionalLocation ? `${save}.location is not null and ` : ""}not exists (select 1 from ${locations} x where x.${l("id")} = ${save}.location and x.${l("tenant")} = ${save}.tenant) then
     ${fail("INVENTORY_LOCATION_NOT_FOUND", "location not found in this organization", "P0002")}
   end if;
-  if (upsert_purchase_order.supplier_type is null) <> (upsert_purchase_order.supplier_id is null) then
-    ${fail("INVENTORY_SUPPLIER_INVALID", "supplier_type and supplier_id go together", "22023")}
-  end if;${blocked("upsert_purchase_order.supplier_id", "upsert_purchase_order.tenant")}
+  if ${
+    fixedSupplier === undefined
+      ? `(${save}.supplier_type is null) <> (${save}.supplier_id is null)`
+      : `${save}.supplier_type is not null and (${save}.supplier_id is null or ${save}.supplier_type <> ${sqlString(fixedSupplier)})`
+  } then
+    ${fail("INVENTORY_SUPPLIER_INVALID", fixedSupplier === undefined ? "supplier_type and supplier_id go together" : `supplier_type is ${fixedSupplier} on every purchase order`, "22023")}
+  end if;${
+    ctx.owns("purchaseOrders")
+      ? ""
+      : `
+  if ${save}.supplier_id is not null and ${supplier.cast(`${save}.supplier_id`)} is null then
+    ${fail("INVENTORY_SUPPLIER_INVALID", "supplier_id isn't an id of a supplier", "22023")}
+  end if;`
+  }${blocked(`${save}.supplier_id`, `${save}.tenant`)}
 ${
   numbered
     ? `  if v_number is not null and length(v_number) > 50 then
@@ -375,33 +525,47 @@ ${
   end if;
 `
     : ""
-}  if upsert_purchase_order.currency is null or ${currencyUnits}(upsert_purchase_order.currency) is null then
+}${
+    rated
+      ? `  if ${save}.exchange_rate <= 0 then
+    ${fail("INVENTORY_EXCHANGE_RATE_INVALID", "the exchange rate is above zero", "22023")}
+  end if;
+`
+      : ""
+  }  if ${save}.currency is null or ${currencyUnits}(${save}.currency) is null then
     ${fail("INVENTORY_CURRENCY_INVALID", "the currency must be an ISO 4217 code", "22023")}
   end if;
-  ${linesCheck("upsert_purchase_order.lines", "variantId", `\n        or coalesce(e ->> 'unitCost', '') !~ ${UNIT_COST}${taxLines ? `\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '') !~ '^[0-9]{1,6}$')\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '0') ~ '^[0-9]{1,6}$' and (e ->> 'taxRateBps')::integer > 100000)` : ""}`, repeatVariants(ctx))}
-  ${linesVariantCheck(ctx, "upsert_purchase_order.lines", "upsert_purchase_order.tenant")}
+  ${linesCheck(`${save}.lines`, "variantId", `\n        or coalesce(e ->> 'unitCost', '') !~ ${UNIT_COST}${taxLines ? `\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '') !~ '^[0-9]{1,6}$')\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '0') ~ '^[0-9]{1,6}$' and (e ->> 'taxRateBps')::integer > 100000)` : ""}${lineExtras.length > 0 ? `\n        or coalesce(jsonb_typeof(e -> 'fields'), 'object') not in ('object', 'null')` : ""}`, { repeat: repeatVariants(ctx), empty: true })}
+  ${linesVariantCheck(ctx, `${save}.lines`, `${save}.tenant`)}
   if v_id is null then
-    insert into ${orders} (${po("tenant")}, ${po("location")}, ${po("supplierType")}, ${po("supplierId")}, ${po("currency")}, ${po("expectedAt")}, ${po("note")}${numbered ? `, ${po("number")}` : ""})
-    values (upsert_purchase_order.tenant, upsert_purchase_order.location, upsert_purchase_order.supplier_type, upsert_purchase_order.supplier_id,
-      upsert_purchase_order.currency, upsert_purchase_order.expected_at, upsert_purchase_order.note${numbered ? ", v_number" : ""})
+    insert into ${orders} (${po("tenant")}, ${po("location")}${typed ? `, ${po("supplierType")}` : ""}, ${po("supplierId")}, ${po("currency")}, ${po("expectedAt")}, ${po("note")}${numbered ? `, ${po("number")}` : ""}${orderFields.columns})
+    values (${save}.tenant, ${save}.location${typed ? `, ${supplierType}` : ""}, ${supplier.cast(`${save}.supplier_id`)},
+      ${save}.currency, ${save}.expected_at, ${save}.note${numbered ? ", v_number" : ""}${orderFields.values})
     returning ${po("id")} into v_id;
   else
-    perform 1 from ${orders} x where x.${po("id")} = v_id and x.${po("tenant")} = upsert_purchase_order.tenant for update;
+    perform 1 from ${orders} x where x.${po("id")} = v_id and x.${po("tenant")} = ${save}.tenant for update;
     if not found then
       ${fail("INVENTORY_PURCHASE_ORDER_NOT_FOUND", "purchase order not found", "P0002")}
     end if;
-    update ${orders} x set ${po("location")} = upsert_purchase_order.location, ${po("supplierType")} = upsert_purchase_order.supplier_type,
-      ${po("supplierId")} = upsert_purchase_order.supplier_id, ${po("currency")} = upsert_purchase_order.currency,
-      ${po("expectedAt")} = upsert_purchase_order.expected_at, ${po("note")} = upsert_purchase_order.note,${numbered ? ` ${po("number")} = coalesce(v_number, x.${po("number")}),` : ""} ${po("updatedAt")} = now()
+    update ${orders} x set ${po("location")} = ${save}.location,${typed ? ` ${po("supplierType")} = ${supplierType},` : ""}
+      ${po("supplierId")} = ${supplier.cast(`${save}.supplier_id`)}, ${po("currency")} = ${save}.currency,
+      ${po("expectedAt")} = ${save}.expected_at, ${po("note")} = ${save}.note,${numbered ? ` ${po("number")} = coalesce(v_number, x.${po("number")}),` : ""} ${po("updatedAt")} = now()${updateExtraColumns(orders, orderExtras, "v_fields")}
     where x.${po("id")} = v_id and ${ctx.is("purchaseOrders", "status", `x.${po("status")}`, ["draft"])};
     if not found then
       ${fail("INVENTORY_PURCHASE_ORDER_LOCKED", "only a draft purchase order can change", "55000")}
     end if;
     delete from ${lines} x where x.${pl("order")} = v_id;
-  end if;
-  insert into ${lines} (${pl("tenant")}, ${pl("order")}, ${pl("variant")}, ${pl("quantity")}, ${pl("unitCost")}${taxLines ? `, ${pl("taxRateBps")}${ctx.has("purchaseOrderLines", "taxCode") ? `, ${pl("taxCode")}` : ""}` : ""})
-  select upsert_purchase_order.tenant, v_id, (e ->> 'variantId')::uuid, (e ->> 'quantity')::numeric, (e ->> 'unitCost')::bigint${taxLines ? `, ${lineRateValue(ctx, "purchaseOrderLines", "taxRateBps", "(e ->> 'taxRateBps')::integer")}${ctx.has("purchaseOrderLines", "taxCode") ? ", nullif(trim(e ->> 'taxCode'), '')" : ""}` : ""}
-  from jsonb_array_elements(upsert_purchase_order.lines) e;${taxLines ? rebuildTaxLines : ""}
+  end if;${
+    rated
+      ? `
+  if ${save}.exchange_rate is not null then
+    update ${orders} x set ${po("exchangeRate")} = ${save}.exchange_rate where x.${po("id")} = v_id;
+  end if;`
+      : ""
+  }
+  insert into ${lines} (${pl("tenant")}, ${pl("order")}, ${pl("variant")}, ${pl("quantity")}, ${pl("unitCost")}${taxLines ? `, ${pl("taxRateBps")}${ctx.has("purchaseOrderLines", "taxCode") ? `, ${pl("taxCode")}` : ""}` : ""}${lineFields.columns})
+  select ${save}.tenant, v_id, (e ->> 'variantId')::uuid, (e ->> 'quantity')::numeric, (e ->> 'unitCost')::bigint${taxLines ? `, ${lineRateValue(ctx, "purchaseOrderLines", "taxRateBps", "(e ->> 'taxRateBps')::integer")}${ctx.has("purchaseOrderLines", "taxCode") ? ", nullif(trim(e ->> 'taxCode'), '')" : ""}` : ""}${lineFields.values}
+  from jsonb_array_elements(${save}.lines) e;${taxLines ? rebuildTaxLines : ""}
   return jsonb_build_object('id', v_id, 'status', 'draft'${numbered ? `, 'number', (select x.${po("number")} from ${orders} x where x.${po("id")} = v_id)` : ""});${
     numbered
       ? `
@@ -411,13 +575,12 @@ exception when unique_violation then
   }
 end;
 $$;
-${userGrant(`${fn("upsert_purchase_order")}(${ctx.idType}, uuid, uuid, text, text, text, timestamptz, jsonb, text${numbered ? ", text" : ""})`)}
+${grant(`${fn(save)}(${saveTypes})`)}
 ${taxReader}
--- Sends a draft purchase order: its quantities count as incoming at its location.
+-- Sends a draft purchase order: its quantities count as incoming at its location${optionalLocation ? ",\n-- when it has one" : ""}.
 -- An order without a number gets the next one: one more than the organization's
 -- highest all-digit number, under a transaction lock.
--- @bsb-human-only
-create or replace function ${fn("place_purchase_order")}(purchase_order uuid)
+${human}create or replace function ${fn(place)}(purchase_order uuid)
 returns boolean
 language plpgsql
 security definer
@@ -426,13 +589,16 @@ as $$
 declare
   v_row record;${numbered ? "\n  v_number text;" : ""}
 begin
-  ${load("place_purchase_order")}
+  ${load(place, "purchasePlace")}
   if v_row.status <> 'draft' then
     ${statusError}
+  end if;
+  if not exists (select 1 from ${lines} y where y.${pl("order")} = ${place}.purchase_order) then
+    ${fail("INVENTORY_PURCHASE_ORDER_EMPTY", "a purchase order needs a line before it is placed", "55000")}
   end if;${blocked("v_row.supplier_id", "v_row.tenant")}${
     numbered
       ? `
-  select x.${po("number")} into v_number from ${orders} x where x.${po("id")} = place_purchase_order.purchase_order;
+  select x.${po("number")} into v_number from ${orders} x where x.${po("id")} = ${place}.purchase_order;
   if v_number is null then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_row.tenant::text || ':inventory:purchase_order', 0));
     select (coalesce(max(case when y.${po("number")} ~ '^[0-9]{1,15}$' then y.${po("number")}::bigint end), 0) + 1)::text into v_number
@@ -442,25 +608,27 @@ begin
   }
   insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("incoming")})
   select v_row.tenant, y.${pl("variant")}, v_row.location, sum(y.${pl("quantity")})
-  from ${lines} y where y.${pl("order")} = place_purchase_order.purchase_order
+  from ${lines} y where y.${pl("order")} = ${place}.purchase_order${optionalLocation ? " and v_row.location is not null" : ""}
   group by y.${pl("variant")}
   on conflict (${lv("variant")}, ${lv("location")}) do update
     set ${lv("incoming")} = x.${lv("incoming")} + excluded.${lv("incoming")}, ${lv("updatedAt")} = now();
   update ${orders} x set ${po("status")} = ${ctx.value("purchaseOrders", "status", "ordered")}, ${po("placedAt")} = now(),${numbered ? ` ${po("number")} = v_number,` : ""} ${po("updatedAt")} = now()
-  where x.${po("id")} = place_purchase_order.purchase_order;
-  ${event("purchase_order.placed", "place_purchase_order", "'ordered'")}
+  where x.${po("id")} = ${place}.purchase_order;
+  ${event("purchase_order.placed", place, "'ordered'")}
   return true;
 end;
 $$;
-${userGrant(`${fn("place_purchase_order")}(uuid)`)}
+${grant(`${fn(place)}(uuid)`)}
 
 -- Receives some or all of a placed order's lines into stock.
 -- lines: [{ "lineId": uuid, "quantity": n, "lot"?: { code, expiresOn },
--- "lotId"?, "binId"?, "serials"?, "country"?, "netMassKg"? }]; the line's unit cost feeds the
--- variant's weighted average cost. Lines left short stay on
+-- "lotId"?, "binId"?, "serials"?, "country"?, "netMassKg"?, "locationId"?${confirms ? ',\n-- "allowOverReceipt"?' : ""} }]; the line's unit cost feeds the
+-- variant's weighted average cost${rated ? ", at the order's exchange rate when the\n-- variant is costed in another currency" : ""}. A line goes to its own location, else to
+-- the order's, and one order line can be received in several lots or places at
+-- once. Lines left short stay on
 -- backorder until a later receipt or a cancel. Returns the new status and
 -- the quantity still on backorder${receipt.result === "" ? "" : ", plus receiptId: the goods receipt of\n-- this delivery"}.
-create or replace function ${fn("receive_purchase_order")}(purchase_order uuid, lines jsonb)
+create or replace function ${fn(receive)}(purchase_order uuid, lines jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -469,56 +637,80 @@ as $$
 declare
   v_row record;
   v_line record;
+  v_location uuid;${rated ? "\n  v_cost numeric;\n  v_currency text;" : ""}
   v_backordered numeric;
   v_status text;${receipt.declare}
 begin
-  ${load("receive_purchase_order")}
-  if v_row.status not in ('ordered', 'partially_received') then
+  ${load(receive, "purchaseReceive")}
+  if v_row.status not in ('ordered', 'partially_received'${tolerance === undefined ? "" : ", 'received'"}) then
     ${statusError}
   end if;
-  ${linesCheck("receive_purchase_order.lines", "lineId")}${receipt.start}
+  ${linesCheck(`${receive}.lines`, "lineId", `\n        or coalesce(e ->> 'locationId', '00000000-0000-0000-0000-000000000000') !~ ${UUID}`, { repeat: true })}
+  if exists (
+    select 1 from jsonb_array_elements(${receive}.lines) e
+    where e ->> 'locationId' is not null and not exists (select 1 from ${locations} x where x.${l("id")} = (e ->> 'locationId')::uuid and x.${l("tenant")} = v_row.tenant)
+  ) then
+    ${fail("INVENTORY_LOCATION_NOT_FOUND", "location not found in this organization", "P0002")}
+  end if;${
+    optionalLocation
+      ? `
+  if v_row.location is null and exists (select 1 from jsonb_array_elements(${receive}.lines) e where e ->> 'locationId' is null) then
+    ${fail("INVENTORY_LOCATION_REQUIRED", "the purchase order has no location, so each line names one", "22023")}
+  end if;`
+      : ""
+  }
+  v_location := coalesce((${receive}.lines -> 0 ->> 'locationId')::uuid, v_row.location);${receipt.start}
   for v_line in
     select y.${pl("id")} as id, y.${pl("variant")} as variant, y.${pl("quantity")}${canceled("y")} as ordered,
       y.${pl("received")} as received, (e ->> 'quantity')::numeric as quantity, y.${pl("unitCost")} as unit_cost,
-      jsonb_strip_nulls(jsonb_build_object('lot', e -> 'lot', 'lotId', e -> 'lotId', 'binId', e -> 'binId', 'serials', e -> 'serials', 'country', e -> 'country', 'netMassKg', e -> 'netMassKg')) as detail
-    from jsonb_array_elements(receive_purchase_order.lines) e
-    left join ${lines} y on y.${pl("id")} = (e ->> 'lineId')::uuid and y.${pl("order")} = receive_purchase_order.purchase_order
+      jsonb_strip_nulls(jsonb_build_object('lot', e -> 'lot', 'lotId', e -> 'lotId', 'binId', e -> 'binId', 'serials', e -> 'serials', 'country', e -> 'country', 'netMassKg', e -> 'netMassKg', 'locationId', e -> 'locationId')) as detail,
+      coalesce((e ->> 'locationId')::uuid, v_row.location) as location${confirms ? ", coalesce(e -> 'allowOverReceipt' = 'true'::jsonb, false) as allow_over" : ""}
+    from jsonb_array_elements(${receive}.lines) with ordinality as i(e, n)
+    left join ${lines} y on y.${pl("id")} = (e ->> 'lineId')::uuid and y.${pl("order")} = ${receive}.purchase_order
+    order by i.n
   loop
     if v_line.id is null then
       ${fail("INVENTORY_LINE_NOT_FOUND", "a line isn't on this purchase order", "P0002")}
     end if;
+    -- An earlier line of this call may have received the same order line.
+    select y.${pl("received")} into v_line.received from ${lines} y where y.${pl("id")} = v_line.id;
 ${
-  tolerance === Number.POSITIVE_INFINITY
-    ? ""
-    : `    if v_line.received + v_line.quantity > ${tolerance === undefined ? "v_line.ordered" : `v_line.ordered + v_line.ordered * ${tolerance} / 100.0`} then
+  confirms
+    ? `    if not v_line.allow_over and v_line.received + v_line.quantity > v_line.ordered then
+      ${fail("INVENTORY_OVER_RECEIPT", "a line would receive more than was ordered", "22023")}
+    end if;
+`
+    : tolerance === Number.POSITIVE_INFINITY
+      ? ""
+      : `    if v_line.received + v_line.quantity > ${tolerance === undefined ? "v_line.ordered" : `v_line.ordered + v_line.ordered * ${tolerance} / 100.0`} then
       ${tolerance === undefined ? fail("INVENTORY_OVER_RECEIPT", "a line would receive more than was ordered", "22023") : fail("INVENTORY_OVER_RECEIPT", "a line would receive more than the over-receipt tolerance allows", "22023")}
     end if;
 `
 }    update ${lines} y set ${pl("received")} = y.${pl("received")} + v_line.quantity where y.${pl("id")} = v_line.id;
     update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - ${tolerance === undefined ? "v_line.quantity" : "least(v_line.quantity, greatest(v_line.ordered - v_line.received, 0))"}, 0), ${lv("updatedAt")} = now()
     where x.${lv("variant")} = v_line.variant and x.${lv("location")} = v_row.location;
-    ${(() => {
-      const move = `perform ${moveStock(ctx, { tenant: "v_row.tenant", variant: "v_line.variant", location: "v_row.location", quantity: "v_line.quantity", reason: "'receipt'", referenceType: "'purchase_order'", referenceId: "receive_purchase_order.purchase_order::text", detail: "v_line.detail || jsonb_build_object('unitCost', v_line.unit_cost::text, 'currency', v_row.currency::text)" })};`;
+    ${costed}${(() => {
+      const move = `perform ${moveStock(ctx, { tenant: "v_row.tenant", variant: "v_line.variant", location: "v_line.location", quantity: "v_line.quantity", reason: "'receipt'", referenceType: "'purchase_order'", referenceId: `${receive}.purchase_order::text`, detail: `v_line.detail || jsonb_build_object('unitCost', ${rated ? "v_cost" : "v_line.unit_cost"}::text, 'currency', ${rated ? "v_currency" : "v_row.currency"}::text)` })};`;
 
       return dropShip === undefined
         ? move
         : `if v_row.drop_ship then
-      perform ${dropShip.receive}(receive_purchase_order.purchase_order, v_line.variant, v_line.quantity);
+      perform ${dropShip.receive}(${receive}.purchase_order, v_line.variant, v_line.quantity);
     else
       ${move}
     end if;`;
     })()}${receipt.line}
   end loop;
   select coalesce(sum(${owedOf(`y.${pl("quantity")}${canceled("y")} - y.${pl("received")}`)}), 0) into v_backordered
-  from ${lines} y where y.${pl("order")} = receive_purchase_order.purchase_order;
+  from ${lines} y where y.${pl("order")} = ${receive}.purchase_order;
   v_status := case when v_backordered = 0 then 'received' else 'partially_received' end;
-  update ${orders} x set ${po("status")} = ${ctx.cast("purchaseOrders", "status", "v_status")}, ${po("updatedAt")} = now()
-  where x.${po("id")} = receive_purchase_order.purchase_order;
-  ${event("purchase_order.received", "receive_purchase_order", "v_status")}${receipt.finish}
+  update ${orders} x set ${po("status")} = ${ctx.cast("purchaseOrders", "status", "v_status")},${stamp("receivedAt", "v_status = 'received'")} ${po("updatedAt")} = now()
+  where x.${po("id")} = ${receive}.purchase_order;
+  ${event("purchase_order.received", receive, "v_status", "v_location")}${receipt.finish}
   return jsonb_build_object('status', v_status, 'backordered', v_backordered${receipt.result});
 end;
 $$;
-${userGrant(`${fn("receive_purchase_order")}(uuid, jsonb)`)}
+${grant(`${fn(receive)}(uuid, jsonb)`)}
 
 
 ${
@@ -530,7 +722,7 @@ ${
 -- incoming. An order with nothing left owed becomes received, or cancelled when
 -- nothing was received. Returns the new status and the quantity still on
 -- backorder.
-create or replace function ${fn("cancel_purchase_order_quantity")}(purchase_order uuid, lines jsonb)
+create or replace function ${fn(cancelQuantity)}(purchase_order uuid, lines jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -543,16 +735,16 @@ declare
   v_received numeric;
   v_status text;
 begin
-  ${load("cancel_purchase_order_quantity")}
+  ${load(cancelQuantity, "purchaseCancel")}
   if v_row.status not in ('ordered', 'partially_received') then
     ${statusError}
   end if;
-  ${linesCheck("cancel_purchase_order_quantity.lines", "lineId")}
+  ${linesCheck(`${cancelQuantity}.lines`, "lineId")}
   for v_line in
     select y.${pl("id")} as id, y.${pl("variant")} as variant,
       y.${pl("quantity")} - y.${pl("quantityCanceled")} - y.${pl("received")} as owed, (e ->> 'quantity')::numeric as quantity
-    from jsonb_array_elements(cancel_purchase_order_quantity.lines) e
-    left join ${lines} y on y.${pl("id")} = (e ->> 'lineId')::uuid and y.${pl("order")} = cancel_purchase_order_quantity.purchase_order
+    from jsonb_array_elements(${cancelQuantity}.lines) e
+    left join ${lines} y on y.${pl("id")} = (e ->> 'lineId')::uuid and y.${pl("order")} = ${cancelQuantity}.purchase_order
   loop
     if v_line.id is null then
       ${fail("INVENTORY_LINE_NOT_FOUND", "a line isn't on this purchase order", "P0002")}
@@ -565,21 +757,21 @@ begin
     where x.${lv("variant")} = v_line.variant and x.${lv("location")} = v_row.location;
   end loop;
   select coalesce(sum(${owedOf(`y.${pl("quantity")} - y.${pl("quantityCanceled")} - y.${pl("received")}`)}), 0), coalesce(sum(y.${pl("received")}), 0)
-  into v_backordered, v_received from ${lines} y where y.${pl("order")} = cancel_purchase_order_quantity.purchase_order;
+  into v_backordered, v_received from ${lines} y where y.${pl("order")} = ${cancelQuantity}.purchase_order;
   v_status := case when v_backordered > 0 then v_row.status when v_received > 0 then 'received' else 'cancelled' end;
-  update ${orders} x set ${po("status")} = ${ctx.cast("purchaseOrders", "status", "v_status")}, ${po("updatedAt")} = now()
-  where x.${po("id")} = cancel_purchase_order_quantity.purchase_order;
-  ${event("purchase_order.line_cancelled", "cancel_purchase_order_quantity", "v_status")}
+  update ${orders} x set ${po("status")} = ${ctx.cast("purchaseOrders", "status", "v_status")},${stamp("receivedAt", "v_status = 'received'")}${stamp("cancelledAt", "v_status = 'cancelled'")} ${po("updatedAt")} = now()
+  where x.${po("id")} = ${cancelQuantity}.purchase_order;
+  ${event("purchase_order.line_cancelled", cancelQuantity, "v_status")}
   return jsonb_build_object('status', v_status, 'backordered', v_backordered);
 end;
 $$;
-${userGrant(`${fn("cancel_purchase_order_quantity")}(uuid, jsonb)`)}
+${grant(`${fn(cancelQuantity)}(uuid, jsonb)`)}
 `
     : ""
 }
 -- Cancels a purchase order that isn't fully received; what's still on
 -- backorder stops counting as incoming.
-create or replace function ${fn("cancel_purchase_order")}(purchase_order uuid)
+create or replace function ${fn(cancel)}(purchase_order uuid)
 returns boolean
 language plpgsql
 security definer
@@ -588,30 +780,30 @@ as $$
 declare
   v_row record;
 begin
-  ${load("cancel_purchase_order")}
+  ${load(cancel, "purchaseCancel")}
   if v_row.status not in ('draft', 'ordered', 'partially_received') then
     ${statusError}
   end if;
   if v_row.status <> 'draft' then
     update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - y.owed, 0), ${lv("updatedAt")} = now()
     from (select z.${pl("variant")} as variant, sum(${owedOf(`z.${pl("quantity")}${canceled("z")} - z.${pl("received")}`)}) as owed
-      from ${lines} z where z.${pl("order")} = cancel_purchase_order.purchase_order group by z.${pl("variant")}) y
+      from ${lines} z where z.${pl("order")} = ${cancel}.purchase_order group by z.${pl("variant")}) y
     where x.${lv("variant")} = y.variant and x.${lv("location")} = v_row.location;
   end if;
-  update ${orders} x set ${po("status")} = ${ctx.value("purchaseOrders", "status", "cancelled")}, ${po("updatedAt")} = now()
-  where x.${po("id")} = cancel_purchase_order.purchase_order;
-  ${event("purchase_order.cancelled", "cancel_purchase_order", "'cancelled'")}
+  update ${orders} x set ${po("status")} = ${ctx.value("purchaseOrders", "status", "cancelled")},${stamp("cancelledAt")} ${po("updatedAt")} = now()
+  where x.${po("id")} = ${cancel}.purchase_order;
+  ${event("purchase_order.cancelled", cancel, "'cancelled'")}
   return true;
 end;
 $$;
-${userGrant(`${fn("cancel_purchase_order")}(uuid)`)}
+${grant(`${fn(cancel)}(uuid)`)}
 ${
   closedStatus(ctx)
     ? `
 -- Closes a placed purchase order short (options.closedStatus): the supplier
 -- sends nothing more, so what is still on backorder stops counting as
--- incoming. What was received stays. A received order can be closed too.
-create or replace function ${fn("close_purchase_order")}(purchase_order uuid)
+-- incoming${canceledOn ? " and is recorded as canceled on its line" : ""}. What was received stays. A received order can be closed too.
+create or replace function ${fn(close)}(purchase_order uuid)
 returns boolean
 language plpgsql
 security definer
@@ -620,21 +812,27 @@ as $$
 declare
   v_row record;
 begin
-  ${load("close_purchase_order")}
+  ${load(close, "purchaseClose")}
   if v_row.status not in ('ordered', 'partially_received', 'received') then
     ${statusError}
   end if;
   update ${levels} x set ${lv("incoming")} = greatest(x.${lv("incoming")} - y.owed, 0), ${lv("updatedAt")} = now()
   from (select z.${pl("variant")} as variant, sum(greatest(z.${pl("quantity")}${canceled("z")} - z.${pl("received")}, 0)) as owed
-    from ${lines} z where z.${pl("order")} = close_purchase_order.purchase_order group by z.${pl("variant")}) y
-  where x.${lv("variant")} = y.variant and x.${lv("location")} = v_row.location and y.owed > 0;
-  update ${orders} x set ${po("status")} = ${ctx.value("purchaseOrders", "status", "closed")}, ${po("updatedAt")} = now()
-  where x.${po("id")} = close_purchase_order.purchase_order;
-  ${event("purchase_order.closed", "close_purchase_order", "'closed'")}
+    from ${lines} z where z.${pl("order")} = ${close}.purchase_order group by z.${pl("variant")}) y
+  where x.${lv("variant")} = y.variant and x.${lv("location")} = v_row.location and y.owed > 0;${
+    canceledOn
+      ? `
+  update ${lines} y set ${pl("quantityCanceled")} = y.${pl("quantity")} - y.${pl("received")}
+  where y.${pl("order")} = ${close}.purchase_order and y.${pl("quantity")} - y.${pl("quantityCanceled")} - y.${pl("received")} > 0;`
+      : ""
+  }
+  update ${orders} x set ${po("status")} = ${ctx.value("purchaseOrders", "status", "closed")},${stamp("closedAt")} ${po("updatedAt")} = now()
+  where x.${po("id")} = ${close}.purchase_order;
+  ${event("purchase_order.closed", close, "'closed'")}
   return true;
 end;
 $$;
-${userGrant(`${fn("close_purchase_order")}(uuid)`)}
+${grant(`${fn(close)}(uuid)`)}
 `
     : ""
 }`;

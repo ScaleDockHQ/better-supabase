@@ -175,7 +175,7 @@ describe("closed purchase orders and over-receipt, rendered", () => {
   it("refuses an over-receipt tolerance below 0", () => {
     expect(() =>
       sqlOf(stock, "inventory", inventoryWith({ overReceipt: -1 })),
-    ).toThrow(/overReceipt must be a boolean or a tolerance/u);
+    ).toThrow(/overReceipt must be a boolean, "confirm" or a tolerance/u);
   });
 
   it("writes a percent tax rate to the app's line table with lineRates percent", () => {
