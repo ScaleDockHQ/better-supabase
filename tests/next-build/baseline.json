@@ -920,7 +920,7 @@
     "brotli": 469235
   },
   "/[locale]/(app)/rules/[rule]/page": {
-    "raw": 1508241,
+    "raw": 1508080,
     "gzip": 486886,
     "brotli": 425378
   },
@@ -975,8 +975,8 @@
     "brotli": 453721
   },
   "/[locale]/(app)/settings/billing/page": {
-    "raw": 1379583,
-    "gzip": 443530,
+    "raw": 1376626,
+    "gzip": 442409,
     "brotli": 385280
   },
   "/[locale]/(app)/settings/custom-fields/page": {
@@ -1035,7 +1035,7 @@
     "brotli": 366553
   },
   "/[locale]/(app)/settings/members/page": {
-    "raw": 1617035,
+    "raw": 1614078,
     "gzip": 516975,
     "brotli": 449457
   },
@@ -1200,7 +1200,7 @@
     "brotli": 463586
   },
   "/[locale]/(app)/shop/inventory/[variantId]/page": {
-    "raw": 1436233,
+    "raw": 1433316,
     "gzip": 463351,
     "brotli": 403127
   },
@@ -1220,14 +1220,14 @@
     "brotli": 455881
   },
   "/[locale]/(app)/shop/kitchen/board/page": {
-    "raw": 1426711,
-    "gzip": 460177,
-    "brotli": 400325
+    "raw": 1421289,
+    "gzip": 458430,
+    "brotli": 398756
   },
   "/[locale]/(app)/shop/kitchen/page": {
-    "raw": 1365423,
-    "gzip": 439500,
-    "brotli": 382081
+    "raw": 1360001,
+    "gzip": 437754,
+    "brotli": 380522
   },
   "/[locale]/(app)/shop/orders/[id]/page": {
     "raw": 1535605,
