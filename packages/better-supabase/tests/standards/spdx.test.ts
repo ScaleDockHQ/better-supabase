@@ -326,4 +326,62 @@ describe(`SPDX ${SPEC_PINS.spdx}`, () => {
       }),
     ]);
   });
+
+  it("works out each license once, however often sets name it", () => {
+    const levels = 12;
+
+    const sets = Array.from({ length: levels }, (_, level) =>
+      node("expandedlicensing_ConjunctiveLicenseSet", `set${String(level)}`, {
+        expandedlicensing_member: Array.from({ length: 9 }, () =>
+          level + 1 === levels
+            ? "https://spdx.org/licenses/MIT"
+            : `${NS}set${String(level + 1)}`,
+        ),
+      }),
+    );
+
+    const started = performance.now();
+
+    // Spelled out, this would name MIT 9^12 times.
+    expect(
+      licensesOf(
+        ...sets,
+        license("left-pad", "hasConcludedLicense", `${NS}set0`),
+      ),
+    ).toEqual([]);
+    expect(
+      licensesOf(
+        ...sets,
+        license("left-pad", "hasConcludedLicense", `${NS}missing`),
+        license("left-pad", "hasDeclaredLicense", `${NS}set${levels - 1}`),
+      ),
+    ).toEqual([Array.from({ length: 9 }, () => "MIT").join(" AND ")]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("leaves out a set with too many members", () => {
+    const many = node("expandedlicensing_DisjunctiveLicenseSet", "many", {
+      expandedlicensing_member: Array.from(
+        { length: 201 },
+        () => "https://spdx.org/licenses/MIT",
+      ),
+    });
+
+    expect(
+      licensesOf(many, license("left-pad", "hasConcludedLicense", `${NS}many`)),
+    ).toEqual([]);
+  });
+
+  it("ignores a relationship named after an object property", () => {
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      expect(
+        parseSpdx(
+          document(
+            library,
+            license("left-pad", name, "https://spdx.org/licenses/MIT"),
+          ),
+        ),
+      ).toMatchObject({ ok: true, data: { components: [{ licenses: [] }] } });
+    }
+  });
 });
