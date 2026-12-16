@@ -466,6 +466,13 @@ export interface StateMachineContribution {
    * only move to `initial`. For tables where only some rows run the machine.
    */
   readonly optional?: boolean;
+  /**
+   * The block guards and records the column itself (`BlockMachine`), so the
+   * `state-machine` block only reads its history.
+   */
+  readonly declared?: true;
+  /** The name of each move, by `from>to`, for the event's `transition`. */
+  readonly moves?: Readonly<Record<string, string>>;
 }
 
 /** One section `record_summary` counts. */

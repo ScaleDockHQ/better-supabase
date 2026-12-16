@@ -159,6 +159,7 @@ const SETUP = `
   v_quote := better_supabase.create_quote('${TENANT}', jsonb_build_object('title', 'Offer', 'currency', 'EUR',
       'company', jsonb_build_object('type', 'company', 'id', '${COMPANY}'), 'origin', jsonb_build_object('type', 'deal', 'id', v_deal ->> 'id')),
     '[{"description":"Chairs","quantity":4,"unitAmount":"1000"},{"description":"Setup","quantity":1,"unitAmount":"500"}]'::jsonb);
+  update better_supabase.quotes set status = 'sent' where id = (v_quote ->> 'id')::uuid;
   update better_supabase.quotes set status = 'accepted' where id = (v_quote ->> 'id')::uuid;`;
 
 /** The document-links upgrade step from version 1, for `SALES`. */
@@ -315,6 +316,7 @@ begin${SETUP}
   if v_contract ->> 'value' <> '4500' or v_contract ->> 'counterpartyId' <> '${COMPANY}' then raise exception 'contract: %', v_contract; end if;
   if better_supabase.contract_from_quote((v_quote ->> 'id')::uuid, null) ->> 'id' <> v_contract ->> 'id' then raise exception 'made twice'; end if;
   ${refuses("better_supabase.invoice_from_contract((v_contract ->> 'id')::uuid, null)", "INVOICE_CONTRACT_NOT_ACTIVE")}
+  update better_supabase.contracts set status = 'in_review';
   update better_supabase.contracts set status = 'active', starts_on = current_date;
   v_made := better_supabase.invoice_from_contract((v_contract ->> 'id')::uuid, '{"amount":"4000"}'::jsonb);
   v_invoice := (v_made ->> 'id')::uuid;
@@ -508,6 +510,7 @@ begin
   v_deal := better_supabase.create_deal('${TENANT}', '{"name":"Big deal","currency":"EUR","closeOn":"2099-01-01"}'::jsonb, null);
   v_quote := better_supabase.create_estimate('${TENANT}', jsonb_build_object('title', 'Offer', 'currency', 'EUR', 'origin', jsonb_build_object('type', 'deal', 'id', v_deal ->> 'id')),
     '[{"description":"Chairs","quantity":4,"unitAmount":"1000"}]'::jsonb);
+  update better_supabase.estimates set status = 'sent';
   update better_supabase.estimates set status = 'accepted';
   v_order := better_supabase.order_from_quote((v_quote ->> 'id')::uuid, null);
   v_list := ${traced("order", "v_order ->> 'id'", "sources")};

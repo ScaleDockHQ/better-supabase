@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { machineStates } from "../machines.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -14,6 +15,7 @@ import { variantTracked } from "./catalog-tracking.ts";
 import { locationsOf, moveStock } from "./inventory-stock.ts";
 import { releaseAllocations } from "./orders-documents.ts";
 import { lineExtrasOf, lineJson, staffOrderJson } from "./orders-fields.ts";
+import { ORDER_MACHINES } from "./orders-machines.ts";
 import { cartCreditSql } from "./orders-procurement.ts";
 import {
   amountOf,
@@ -76,11 +78,8 @@ function orderInvoice(
   };
 }
 
-const PAYMENT_STATUSES =
-  "('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled')";
-
 /** Payment statuses a late webhook can't move a payment back from. */
-const SETTLED = ["succeeded", "failed", "canceled"];
+const SETTLED = ["succeeded", "failed", "cancelled"];
 
 /**
  * `order_json(order)`: the order with its lines, payments, fulfillments,
@@ -455,6 +454,8 @@ declare
   v_seq bigint;
   v_number text;${invoice ? "\n  v_invoice jsonb;" : ""}
   v_claims text;
+  -- Stripe and the provider interface spell it canceled.
+  v_status text := case record_payment.status when 'canceled' then 'cancelled' else record_payment.status end;
 begin
   ${serviceOnlyGuard()}
   if v_id is null then
@@ -465,7 +466,7 @@ begin
   if not found then
     ${fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002")}
   end if;
-  if record_payment.status is null or record_payment.status not in ${PAYMENT_STATUSES} then
+  if v_status is null or v_status not in (${machineStates(ctx, ORDER_MACHINES, "payments").map(sqlString).join(", ")}) then
     ${fail("ORDERS_PAYMENT_STATUS_INVALID", "unknown payment status", "22023")}
   end if;
   if record_payment.currency is distinct from v_order.currency then
@@ -476,7 +477,7 @@ begin
   end if;
   insert into ${payments} as x (${p("tenant")}, ${p("order")}, ${p("provider")}, ${p("reference")}, ${p("status")}, ${p("currency")},
     ${p("amount")}, ${p("captured")}, ${p("refunded")})
-  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, ${ctx.cast("payments", "status", "record_payment.status")}, record_payment.currency,
+  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, ${ctx.cast("payments", "status", "v_status")}, record_payment.currency,
     record_payment.amount, coalesce(record_payment.captured, 0), coalesce(record_payment.refunded, 0))
   on conflict (${p("provider")}, ${p("reference")}) do update set
     ${p("status")} = case when ${settled(`x.${p("status")}`)} and ${settled(`excluded.${p("status")}`, true)} then x.${p("status")} else excluded.${p("status")} end,

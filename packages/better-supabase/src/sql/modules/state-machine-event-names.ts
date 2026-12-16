@@ -11,7 +11,7 @@ const SUBJECT = ["organizationId", "subjectType", "subjectId", "id"] as const;
 export const EVENTS: BlockSqlEvents<StateMachineEvents<"*", "*">> = {
   "*.status_changed": {
     subject: "statuses",
-    payload: [...SUBJECT, "from", "to", "reason"],
+    payload: [...SUBJECT, "from", "to", "transition", "reason"],
   },
   "*.status_paused": {
     subject: "statuses",

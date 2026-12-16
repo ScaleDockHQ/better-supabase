@@ -16,6 +16,12 @@ export interface ContractStatusChangedEventData {
   readonly contractId: string;
   readonly status: string;
   readonly previousStatus: string;
+  /** The same as `previousStatus`. */
+  readonly from?: string;
+  /** The same as `status`. */
+  readonly to?: string;
+  /** The name of the move, such as `activate`. */
+  readonly transition?: string | null;
 }
 
 /** `contract.renewed`: an auto-renewing contract reached its end date. */
@@ -27,15 +33,20 @@ export interface ContractRenewedEventData {
   readonly renewedCount: number;
 }
 
-/**
- * `contract_obligation.created`, `contract_obligation.updated` and
- * `contract_obligation.status_changed`.
- */
+/** `contract_obligation.created` and `contract_obligation.updated`. */
 export interface ObligationEventData {
   readonly organizationId: string;
   readonly obligationId: string;
   readonly contractId: string;
   readonly status: string;
+}
+
+/** `contract_obligation.status_changed`: marked open, done or waived. */
+export interface ObligationStatusChangedEventData extends ObligationEventData {
+  readonly from?: string;
+  readonly to?: string;
+  /** The name of the move, such as `complete`; `null` when it stayed. */
+  readonly transition?: string | null;
 }
 
 /** `contract_coverage.activated`: a coverage or warranty took effect. */
@@ -69,7 +80,7 @@ export type ContractsEvents = {
   readonly "contract.renewed": ContractRenewedEventData;
   readonly "contract_obligation.created": ObligationEventData;
   readonly "contract_obligation.updated": ObligationEventData;
-  readonly "contract_obligation.status_changed": ObligationEventData;
+  readonly "contract_obligation.status_changed": ObligationStatusChangedEventData;
   readonly "contract_coverage.activated": CoverageActivatedEventData;
   readonly "contract_coverage.override_applied": CoverageOverriddenEventData;
 };
@@ -82,7 +93,8 @@ export const contractsEvents: Events<ContractsEvents> = defineEvents({
   "contract.renewed": event<ContractRenewedEventData>(),
   "contract_obligation.created": event<ObligationEventData>(),
   "contract_obligation.updated": event<ObligationEventData>(),
-  "contract_obligation.status_changed": event<ObligationEventData>(),
+  "contract_obligation.status_changed":
+    event<ObligationStatusChangedEventData>(),
   "contract_coverage.activated": event<CoverageActivatedEventData>(),
   "contract_coverage.override_applied": event<CoverageOverriddenEventData>(),
 });

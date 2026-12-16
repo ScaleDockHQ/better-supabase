@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:67278662fc8771a0d262a634ce8505025d216a7f094456c9a9d0d0ee5d8c468d
+-- @bsb-hash sha256:5f72f7ce1949813f8cfdfd3dad1a6796ac53e0189fa5831e1509fc70390a63ea
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5070,6 +5070,55 @@ $$;
 revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."tenant_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5326,7 +5375,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:58a0d266b1bda2aeae03d12753ae5f793df549278b26b68a06b6a85aa7a77cce
+-- @bsb-hash sha256:682872a16c7c1d372281abeb0ba69842bfd376c9899b36946f80ea2b99584975
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11833,6 +11882,79 @@ as $$
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_payment_reversal_lines"(text) from public, anon, authenticated;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."tenant_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
+-- Records each invoice status change. An import records none.
+create or replace function "better_supabase"."record_invoice_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('invoice.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'invoice', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'invoices/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/invoices');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'invoice', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_record" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -12113,7 +12235,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:72f5ec7d04d4d837155d87cf16d62136c1f4ff0e4067b1324daef2589c5fcd7a
+-- @bsb-hash sha256:49a1848ac6ed236357ceb6af2dcfbaeb663345f1a22b0a2848b0bc69af070b95
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17187,6 +17309,55 @@ $$;
 revoke execute on function "app_private"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "app_private"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."tenant_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "app_private"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "app_private"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "app_private"."guard_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -17443,7 +17614,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:b40a29e25e3f5d6b2b01fcc3dfd65ead3f183df85fd70f1625772bd6ff59b053
+-- @bsb-hash sha256:e61403cd50325128782b77ac12d31cdc016a4b51efc478a95a7ce66df8c737e8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22512,6 +22683,55 @@ $$;
 revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."tenant_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -23410,7 +23630,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:ceb2d1ddb3ea24a92030b5995d02bb1f1b19fde721cc0a885c2a6423ce7cda88
+-- @bsb-hash sha256:b68ab0b29af83eab5982f6596502fe5b31d76fc11981924626c66b439b949ff8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28453,6 +28673,45 @@ $$;
 revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -28709,7 +28968,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:842bcbbef573ef96b9f3a1830ed637f3aa3986969d85d8e24fb349b1032c6f06
+-- @bsb-hash sha256:3c5f25872f0ce2837df2a0cb9ba15fc5fc90c9c9afb7e1a6a5f9707bb03e1a3d
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33777,6 +34036,55 @@ as $$
 $$;
 revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
+
+-- The invoice status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_invoice_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>issued' then 'issue' when 'issued>partially_paid' then 'part_pay' when 'uncollectible>partially_paid' then 'part_pay' when 'issued>paid' then 'pay' when 'partially_paid>paid' then 'pay' when 'uncollectible>paid' then 'pay' when 'partially_paid>issued' then 'reopen' when 'paid>issued' then 'reopen' when 'paid>partially_paid' then 'part_reopen' when 'draft>void' then 'void' when 'issued>void' then 'void' when 'issued>uncollectible' then 'write_off' when 'partially_paid>uncollectible' then 'write_off' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('void', 'write_off') or (v_move is null and v_to in ('void', 'uncollectible')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the invoice can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('issue', 'void', 'write_off') then coalesce(better_supabase.can('tenant', new."org_id", 'invoices.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
+create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_invoice_status"();
+create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
+for each row when (new."status"::text in ('void', 'uncollectible'))
+execute function "better_supabase"."guard_invoice_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

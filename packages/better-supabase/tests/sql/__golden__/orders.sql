@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
--- @bsb-block orders@6 managed
--- @bsb-hash sha256:1bf33a69febec7f0db8d5ac617b613885dcb85a46c293c06316471af1a42ce8b
+-- @bsb-block orders@7 managed
+-- @bsb-hash sha256:c8d4b6f9158cb26c8837f1d672581654b5a46243c08ff5e06c05dafe8bafef9c
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -204,7 +204,7 @@ create table "better_supabase"."order_payments" (
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "provider" text not null,
   "reference" text not null,
-  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled')),
+  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled')),
   "currency" char(3) not null constraint bsb_order_payments_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint not null default 0 constraint bsb_order_payments_amount_check check ("amount" >= 0),
   "captured" bigint not null default 0 constraint bsb_order_payments_captured_check check ("captured" >= 0),
@@ -857,17 +857,7 @@ begin
   if v_from = p_to then
     return v_from;
   end if;
-  if not (case v_from
-    when 'draft' then p_to = any ('{confirmed,cancelled}'::text[])
-    when 'pending_payment' then p_to = any ('{paid,cancelled,on_hold}'::text[])
-    when 'confirmed' then p_to = any ('{paid,fulfilled,cancelled,on_hold}'::text[])
-    when 'on_hold' then p_to = any ('{pending_payment,confirmed,cancelled}'::text[])
-    when 'paid' then p_to = any ('{fulfilled,refunded}'::text[])
-    when 'fulfilled' then p_to = any ('{paid,completed,refunded}'::text[])
-    when 'completed' then p_to = any ('{refunded}'::text[])
-    when 'cancelled' then p_to = any ('{}'::text[])
-    when 'refunded' then p_to = any ('{}'::text[])
-    else false end) then
+  if (case v_from || '>' || p_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end) is null then
     raise exception 'the order can''t move to this status' using errcode = '55000', hint = 'ORDERS_TRANSITION_INVALID';
   end if;
   update "better_supabase"."orders" x set "status" = p_to, "updated_at" = now(),
@@ -1089,6 +1079,8 @@ declare
   v_seq bigint;
   v_number text;
   v_claims text;
+  -- Stripe and the provider interface spell it canceled.
+  v_status text := case record_payment.status when 'canceled' then 'cancelled' else record_payment.status end;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'only the service role can do this' using errcode = '42501', hint = 'ORDERS_FORBIDDEN';
@@ -1101,7 +1093,7 @@ begin
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
   end if;
-  if record_payment.status is null or record_payment.status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled') then
+  if v_status is null or v_status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled') then
     raise exception 'unknown payment status' using errcode = '22023', hint = 'ORDERS_PAYMENT_STATUS_INVALID';
   end if;
   if record_payment.currency is distinct from v_order.currency then
@@ -1112,10 +1104,10 @@ begin
   end if;
   insert into "better_supabase"."order_payments" as x ("tenant_id", "order_id", "provider", "reference", "status", "currency",
     "amount", "captured", "refunded")
-  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, record_payment.status, record_payment.currency,
+  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, v_status, record_payment.currency,
     record_payment.amount, coalesce(record_payment.captured, 0), coalesce(record_payment.refunded, 0))
   on conflict ("provider", "reference") do update set
-    "status" = case when x."status" in ('succeeded', 'failed', 'canceled') and excluded."status" not in ('succeeded', 'failed', 'canceled') then x."status" else excluded."status" end,
+    "status" = case when x."status" in ('succeeded', 'failed', 'cancelled') and excluded."status" not in ('succeeded', 'failed', 'cancelled') then x."status" else excluded."status" end,
     "amount" = excluded."amount",
     "captured" = greatest(x."captured", excluded."captured"),
     "refunded" = greatest(x."refunded", excluded."refunded"),
@@ -2832,6 +2824,231 @@ $$;
 revoke execute on function "better_supabase"."page_orders"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_orders"(uuid, jsonb) to authenticated, service_role;
 
+-- The order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('confirm') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('confirm', 'hold', 'release', 'release_confirmed', 'fulfill', 'unfulfill', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_status"() from public, anon, authenticated;
+create trigger "bsb_order_status_guard" after update on "better_supabase"."orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_status"();
+
+-- The fulfillment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_fulfillment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>shipped' then 'ship' when 'shipped>delivered' then 'deliver' when 'pending>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the fulfillment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('ship', 'deliver', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_fulfillment_status"() from public, anon, authenticated;
+create trigger "bsb_fulfillment_status_guard" after update on "better_supabase"."order_fulfillments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_fulfillment_status"();
+
+-- The order_payment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_payment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'processing>requires_action' then 'require_action' when 'authorized>requires_action' then 'require_action' when 'requires_action>processing' then 'process' when 'authorized>processing' then 'process' when 'requires_action>authorized' then 'authorize' when 'processing>authorized' then 'authorize' when 'requires_action>succeeded' then 'succeed' when 'processing>succeeded' then 'succeed' when 'authorized>succeeded' then 'succeed' when 'failed>succeeded' then 'succeed' when 'cancelled>succeeded' then 'succeed' when 'requires_action>failed' then 'fail' when 'processing>failed' then 'fail' when 'authorized>failed' then 'fail' when 'succeeded>failed' then 'fail' when 'cancelled>failed' then 'fail' when 'requires_action>cancelled' then 'cancel' when 'processing>cancelled' then 'cancel' when 'authorized>cancelled' then 'cancel' when 'succeeded>cancelled' then 'cancel' when 'failed>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order payment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_payment_status"() from public, anon, authenticated;
+create trigger "bsb_order_payment_status_guard" after update on "better_supabase"."order_payments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_payment_status"();
+
+-- The order_refund status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_refund_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>succeeded' then 'succeed' when 'pending>failed' then 'fail' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order refund can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_refund_status"() from public, anon, authenticated;
+create trigger "bsb_order_refund_status_guard" after update on "better_supabase"."order_refunds"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_refund_status"();
+
+-- The return status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_return_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>received' then 'receive' when 'requested>rejected' then 'reject' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('reject') or (v_move is null and v_to in ('rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the return can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('receive', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_return_status"() from public, anon, authenticated;
+create trigger "bsb_return_status_guard" after update on "better_supabase"."order_returns"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_return_status"();
+create trigger "bsb_return_status_insert_guard" after insert on "better_supabase"."order_returns"
+for each row when (new."status"::text in ('rejected'))
+execute function "better_supabase"."guard_return_status"();
+
+-- The cart status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_cart_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>converted' then 'convert' when 'open>abandoned' then 'abandon' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the cart can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_cart_status"() from public, anon, authenticated;
+create trigger "bsb_cart_status_guard" after update on "better_supabase"."carts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_cart_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -3042,21 +3259,21 @@ create trigger bsb_updated_at before update on "better_supabase"."order_payments
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
--- @bsb-hash sha256:31229227298a04e6abd1bf86478faf83fe5fe24dc60da2a4b27e00972a6e78c3
+-- @bsb-hash sha256:f9225dde3e2f376a8c1b4e441a76a2d6e75aa5b72c77a3e449bb6b55cd27a21f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('orders', 6, 'managed')
+values ('orders', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
--- @bsb-block orders@6 managed
--- @bsb-hash sha256:a08e7f649934cb3059be62a964b526c53d98a0b6d687fc81f7e91df7d64da4a2
+-- @bsb-block orders@7 managed
+-- @bsb-hash sha256:da08043d972d75efafc818a99de89cc3475ac557aa8873ae1a2095c3808cd36f
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3259,7 +3476,7 @@ create table "better_supabase"."order_payments" (
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "provider" text not null,
   "reference" text not null,
-  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled')),
+  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled')),
   "currency" char(3) not null constraint bsb_order_payments_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint not null default 0 constraint bsb_order_payments_amount_check check ("amount" >= 0),
   "captured" bigint not null default 0 constraint bsb_order_payments_captured_check check ("captured" >= 0),
@@ -3920,17 +4137,7 @@ begin
   if v_from = p_to then
     return v_from;
   end if;
-  if not (case v_from
-    when 'draft' then p_to = any ('{confirmed,cancelled}'::text[])
-    when 'pending_payment' then p_to = any ('{paid,cancelled,on_hold}'::text[])
-    when 'confirmed' then p_to = any ('{paid,fulfilled,cancelled,on_hold}'::text[])
-    when 'on_hold' then p_to = any ('{pending_payment,confirmed,cancelled}'::text[])
-    when 'paid' then p_to = any ('{fulfilled,refunded}'::text[])
-    when 'fulfilled' then p_to = any ('{paid,completed,refunded}'::text[])
-    when 'completed' then p_to = any ('{refunded}'::text[])
-    when 'cancelled' then p_to = any ('{}'::text[])
-    when 'refunded' then p_to = any ('{}'::text[])
-    else false end) then
+  if (case v_from || '>' || p_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end) is null then
     raise exception 'the order can''t move to this status' using errcode = '55000', hint = 'ORDERS_TRANSITION_INVALID';
   end if;
   update "better_supabase"."orders" x set "status" = p_to, "updated_at" = now(),
@@ -4201,6 +4408,8 @@ declare
   v_number text;
   v_invoice jsonb;
   v_claims text;
+  -- Stripe and the provider interface spell it canceled.
+  v_status text := case record_payment.status when 'canceled' then 'cancelled' else record_payment.status end;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'only the service role can do this' using errcode = '42501', hint = 'ORDERS_FORBIDDEN';
@@ -4213,7 +4422,7 @@ begin
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
   end if;
-  if record_payment.status is null or record_payment.status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled') then
+  if v_status is null or v_status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled') then
     raise exception 'unknown payment status' using errcode = '22023', hint = 'ORDERS_PAYMENT_STATUS_INVALID';
   end if;
   if record_payment.currency is distinct from v_order.currency then
@@ -4224,10 +4433,10 @@ begin
   end if;
   insert into "better_supabase"."order_payments" as x ("tenant_id", "order_id", "provider", "reference", "status", "currency",
     "amount", "captured", "refunded")
-  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, record_payment.status, record_payment.currency,
+  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, v_status, record_payment.currency,
     record_payment.amount, coalesce(record_payment.captured, 0), coalesce(record_payment.refunded, 0))
   on conflict ("provider", "reference") do update set
-    "status" = case when x."status" in ('succeeded', 'failed', 'canceled') and excluded."status" not in ('succeeded', 'failed', 'canceled') then x."status" else excluded."status" end,
+    "status" = case when x."status" in ('succeeded', 'failed', 'cancelled') and excluded."status" not in ('succeeded', 'failed', 'cancelled') then x."status" else excluded."status" end,
     "amount" = excluded."amount",
     "captured" = greatest(x."captured", excluded."captured"),
     "refunded" = greatest(x."refunded", excluded."refunded"),
@@ -6286,6 +6495,375 @@ $$;
 revoke execute on function "better_supabase"."page_orders"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_orders"(uuid, jsonb) to authenticated, service_role;
 
+-- The order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('confirm') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('confirm', 'hold', 'release', 'release_confirmed', 'fulfill', 'unfulfill', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_status"() from public, anon, authenticated;
+create trigger "bsb_order_status_guard" after update on "better_supabase"."orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_status"();
+-- Records each order status change. An import records none.
+create or replace function "better_supabase"."record_order_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('order.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'order', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'orders/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/orders');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'order', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_order_status"() from public, anon, authenticated;
+create trigger "bsb_order_status_record" after update on "better_supabase"."orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_order_status"();
+
+-- The fulfillment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_fulfillment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>shipped' then 'ship' when 'shipped>delivered' then 'deliver' when 'pending>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the fulfillment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('ship', 'deliver', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_fulfillment_status"() from public, anon, authenticated;
+create trigger "bsb_fulfillment_status_guard" after update on "better_supabase"."order_fulfillments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_fulfillment_status"();
+-- Records each fulfillment status change. An import records none.
+create or replace function "better_supabase"."record_fulfillment_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('fulfillment.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'fulfillment', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>shipped' then 'ship' when 'shipped>delivered' then 'deliver' when 'pending>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'fulfillments/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/orders');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'fulfillment', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_fulfillment_status"() from public, anon, authenticated;
+create trigger "bsb_fulfillment_status_record" after update on "better_supabase"."order_fulfillments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_fulfillment_status"();
+
+-- The order_payment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_payment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'processing>requires_action' then 'require_action' when 'authorized>requires_action' then 'require_action' when 'requires_action>processing' then 'process' when 'authorized>processing' then 'process' when 'requires_action>authorized' then 'authorize' when 'processing>authorized' then 'authorize' when 'requires_action>succeeded' then 'succeed' when 'processing>succeeded' then 'succeed' when 'authorized>succeeded' then 'succeed' when 'failed>succeeded' then 'succeed' when 'cancelled>succeeded' then 'succeed' when 'requires_action>failed' then 'fail' when 'processing>failed' then 'fail' when 'authorized>failed' then 'fail' when 'succeeded>failed' then 'fail' when 'cancelled>failed' then 'fail' when 'requires_action>cancelled' then 'cancel' when 'processing>cancelled' then 'cancel' when 'authorized>cancelled' then 'cancel' when 'succeeded>cancelled' then 'cancel' when 'failed>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order payment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_payment_status"() from public, anon, authenticated;
+create trigger "bsb_order_payment_status_guard" after update on "better_supabase"."order_payments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_payment_status"();
+-- Records each order_payment status change. An import records none.
+create or replace function "better_supabase"."record_order_payment_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('order_payment.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'order_payment', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'processing>requires_action' then 'require_action' when 'authorized>requires_action' then 'require_action' when 'requires_action>processing' then 'process' when 'authorized>processing' then 'process' when 'requires_action>authorized' then 'authorize' when 'processing>authorized' then 'authorize' when 'requires_action>succeeded' then 'succeed' when 'processing>succeeded' then 'succeed' when 'authorized>succeeded' then 'succeed' when 'failed>succeeded' then 'succeed' when 'cancelled>succeeded' then 'succeed' when 'requires_action>failed' then 'fail' when 'processing>failed' then 'fail' when 'authorized>failed' then 'fail' when 'succeeded>failed' then 'fail' when 'cancelled>failed' then 'fail' when 'requires_action>cancelled' then 'cancel' when 'processing>cancelled' then 'cancel' when 'authorized>cancelled' then 'cancel' when 'succeeded>cancelled' then 'cancel' when 'failed>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'order-payments/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/orders');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'order_payment', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_order_payment_status"() from public, anon, authenticated;
+create trigger "bsb_order_payment_status_record" after update on "better_supabase"."order_payments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_order_payment_status"();
+
+-- The order_refund status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_refund_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>succeeded' then 'succeed' when 'pending>failed' then 'fail' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order refund can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_refund_status"() from public, anon, authenticated;
+create trigger "bsb_order_refund_status_guard" after update on "better_supabase"."order_refunds"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_refund_status"();
+-- Records each order_refund status change. An import records none.
+create or replace function "better_supabase"."record_order_refund_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('order_refund.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'order_refund', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>succeeded' then 'succeed' when 'pending>failed' then 'fail' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'order-refunds/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/orders');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'order_refund', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_order_refund_status"() from public, anon, authenticated;
+create trigger "bsb_order_refund_status_record" after update on "better_supabase"."order_refunds"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_order_refund_status"();
+
+-- The return status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_return_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>received' then 'receive' when 'requested>rejected' then 'reject' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('reject') or (v_move is null and v_to in ('rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the return can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('receive', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_return_status"() from public, anon, authenticated;
+create trigger "bsb_return_status_guard" after update on "better_supabase"."order_returns"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_return_status"();
+create trigger "bsb_return_status_insert_guard" after insert on "better_supabase"."order_returns"
+for each row when (new."status"::text in ('rejected'))
+execute function "better_supabase"."guard_return_status"();
+-- Records each return status change. An import records none.
+create or replace function "better_supabase"."record_return_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('return.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'return', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'requested>received' then 'receive' when 'requested>rejected' then 'reject' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'returns/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/orders');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'return', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_return_status"() from public, anon, authenticated;
+create trigger "bsb_return_status_record" after update on "better_supabase"."order_returns"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_return_status"();
+
+-- The cart status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_cart_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>converted' then 'convert' when 'open>abandoned' then 'abandon' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the cart can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_cart_status"() from public, anon, authenticated;
+create trigger "bsb_cart_status_guard" after update on "better_supabase"."carts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_cart_status"();
+-- Records each cart status change. An import records none.
+create or replace function "better_supabase"."record_cart_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('cart.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'cart', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'open>converted' then 'convert' when 'open>abandoned' then 'abandon' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'carts/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/orders');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'cart', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_cart_status"() from public, anon, authenticated;
+create trigger "bsb_cart_status_record" after update on "better_supabase"."carts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_cart_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -6500,21 +7078,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
--- @bsb-hash sha256:31229227298a04e6abd1bf86478faf83fe5fe24dc60da2a4b27e00972a6e78c3
+-- @bsb-hash sha256:f9225dde3e2f376a8c1b4e441a76a2d6e75aa5b72c77a3e449bb6b55cd27a21f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('orders', 6, 'managed')
+values ('orders', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
--- @bsb-block orders@6 managed
--- @bsb-hash sha256:b8c355ffb0431448543035b44b2237b84d41bc9dcd7f9b9d69cba33895e572ea
+-- @bsb-block orders@7 managed
+-- @bsb-hash sha256:97f745284fce7e280520998b50283b570e8ab10ddc2debe85d471343e64fc7db
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6722,7 +7300,7 @@ create table "app_private"."order_payments" (
   "order_id" uuid not null references "app_private"."orders" ("id") on delete cascade,
   "provider" text not null,
   "reference" text not null,
-  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled')),
+  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled')),
   "currency" char(3) not null constraint bsb_order_payments_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint not null default 0 constraint bsb_order_payments_amount_check check ("amount" >= 0),
   "captured" bigint not null default 0 constraint bsb_order_payments_captured_check check ("captured" >= 0),
@@ -7375,17 +7953,7 @@ begin
   if v_from = p_to then
     return v_from;
   end if;
-  if not (case v_from
-    when 'draft' then p_to = any ('{confirmed,cancelled}'::text[])
-    when 'pending_payment' then p_to = any ('{paid,cancelled,on_hold}'::text[])
-    when 'confirmed' then p_to = any ('{paid,fulfilled,cancelled,on_hold}'::text[])
-    when 'on_hold' then p_to = any ('{pending_payment,confirmed,cancelled}'::text[])
-    when 'paid' then p_to = any ('{fulfilled,refunded}'::text[])
-    when 'fulfilled' then p_to = any ('{paid,completed,refunded}'::text[])
-    when 'completed' then p_to = any ('{refunded}'::text[])
-    when 'cancelled' then p_to = any ('{}'::text[])
-    when 'refunded' then p_to = any ('{}'::text[])
-    else false end) then
+  if (case v_from || '>' || p_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end) is null then
     raise exception 'the order can''t move to this status' using errcode = '55000', hint = 'ORDERS_TRANSITION_INVALID';
   end if;
   update "app_private"."orders" x set "status" = p_to, "updated_at" = now(),
@@ -7607,6 +8175,8 @@ declare
   v_seq bigint;
   v_number text;
   v_claims text;
+  -- Stripe and the provider interface spell it canceled.
+  v_status text := case record_payment.status when 'canceled' then 'cancelled' else record_payment.status end;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'only the service role can do this' using errcode = '42501', hint = 'ORDERS_FORBIDDEN';
@@ -7619,7 +8189,7 @@ begin
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
   end if;
-  if record_payment.status is null or record_payment.status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled') then
+  if v_status is null or v_status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled') then
     raise exception 'unknown payment status' using errcode = '22023', hint = 'ORDERS_PAYMENT_STATUS_INVALID';
   end if;
   if record_payment.currency is distinct from v_order.currency then
@@ -7630,10 +8200,10 @@ begin
   end if;
   insert into "app_private"."order_payments" as x ("tenant_id", "order_id", "provider", "reference", "status", "currency",
     "amount", "captured", "refunded")
-  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, record_payment.status, record_payment.currency,
+  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, v_status, record_payment.currency,
     record_payment.amount, coalesce(record_payment.captured, 0), coalesce(record_payment.refunded, 0))
   on conflict ("provider", "reference") do update set
-    "status" = case when x."status" in ('succeeded', 'failed', 'canceled') and excluded."status" not in ('succeeded', 'failed', 'canceled') then x."status" else excluded."status" end,
+    "status" = case when x."status" in ('succeeded', 'failed', 'cancelled') and excluded."status" not in ('succeeded', 'failed', 'cancelled') then x."status" else excluded."status" end,
     "amount" = excluded."amount",
     "captured" = greatest(x."captured", excluded."captured"),
     "refunded" = greatest(x."refunded", excluded."refunded"),
@@ -9350,6 +9920,231 @@ $$;
 revoke execute on function "app_private"."page_orders"(uuid, jsonb) from public, anon;
 grant execute on function "app_private"."page_orders"(uuid, jsonb) to authenticated, service_role;
 
+-- The order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('confirm') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('confirm', 'hold', 'release', 'release_confirmed', 'fulfill', 'unfulfill', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_order_status"() from public, anon, authenticated;
+create trigger "bsb_order_status_guard" after update on "app_private"."orders"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_order_status"();
+
+-- The fulfillment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_fulfillment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>shipped' then 'ship' when 'shipped>delivered' then 'deliver' when 'pending>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the fulfillment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('ship', 'deliver', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_fulfillment_status"() from public, anon, authenticated;
+create trigger "bsb_fulfillment_status_guard" after update on "app_private"."order_fulfillments"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_fulfillment_status"();
+
+-- The order_payment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_order_payment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'processing>requires_action' then 'require_action' when 'authorized>requires_action' then 'require_action' when 'requires_action>processing' then 'process' when 'authorized>processing' then 'process' when 'requires_action>authorized' then 'authorize' when 'processing>authorized' then 'authorize' when 'requires_action>succeeded' then 'succeed' when 'processing>succeeded' then 'succeed' when 'authorized>succeeded' then 'succeed' when 'failed>succeeded' then 'succeed' when 'cancelled>succeeded' then 'succeed' when 'requires_action>failed' then 'fail' when 'processing>failed' then 'fail' when 'authorized>failed' then 'fail' when 'succeeded>failed' then 'fail' when 'cancelled>failed' then 'fail' when 'requires_action>cancelled' then 'cancel' when 'processing>cancelled' then 'cancel' when 'authorized>cancelled' then 'cancel' when 'succeeded>cancelled' then 'cancel' when 'failed>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order payment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_order_payment_status"() from public, anon, authenticated;
+create trigger "bsb_order_payment_status_guard" after update on "app_private"."order_payments"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_order_payment_status"();
+
+-- The order_refund status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_order_refund_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>succeeded' then 'succeed' when 'pending>failed' then 'fail' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order refund can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_order_refund_status"() from public, anon, authenticated;
+create trigger "bsb_order_refund_status_guard" after update on "app_private"."order_refunds"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_order_refund_status"();
+
+-- The return status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_return_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>received' then 'receive' when 'requested>rejected' then 'reject' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('reject') or (v_move is null and v_to in ('rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the return can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('receive', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_return_status"() from public, anon, authenticated;
+create trigger "bsb_return_status_guard" after update on "app_private"."order_returns"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_return_status"();
+create trigger "bsb_return_status_insert_guard" after insert on "app_private"."order_returns"
+for each row when (new."status"::text in ('rejected'))
+execute function "app_private"."guard_return_status"();
+
+-- The cart status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_cart_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>converted' then 'convert' when 'open>abandoned' then 'abandon' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the cart can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_cart_status"() from public, anon, authenticated;
+create trigger "bsb_cart_status_guard" after update on "app_private"."carts"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_cart_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -9560,21 +10355,21 @@ create trigger bsb_updated_at before update on "app_private"."order_payments"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
--- @bsb-hash sha256:31229227298a04e6abd1bf86478faf83fe5fe24dc60da2a4b27e00972a6e78c3
+-- @bsb-hash sha256:f9225dde3e2f376a8c1b4e441a76a2d6e75aa5b72c77a3e449bb6b55cd27a21f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('orders', 6, 'managed')
+values ('orders', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
--- @bsb-block orders@6 managed
--- @bsb-hash sha256:a6ba301c8dbdde1e95e7ca54ef95b33539796e13fae519a68b43b96bcb8338a6
+-- @bsb-block orders@7 managed
+-- @bsb-hash sha256:1d22e58a7af4e8502d999e99c28ca47d51576fac21af7e1722568c36e175ca95
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9777,7 +10572,7 @@ create table "better_supabase"."order_payments" (
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "provider" text not null,
   "reference" text not null,
-  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled')),
+  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled')),
   "currency" char(3) not null constraint bsb_order_payments_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint not null default 0 constraint bsb_order_payments_amount_check check ("amount" >= 0),
   "captured" bigint not null default 0 constraint bsb_order_payments_captured_check check ("captured" >= 0),
@@ -10430,17 +11225,7 @@ begin
   if v_from = p_to then
     return v_from;
   end if;
-  if not (case v_from
-    when 'draft' then p_to = any ('{confirmed,cancelled}'::text[])
-    when 'pending_payment' then p_to = any ('{paid,cancelled,on_hold}'::text[])
-    when 'confirmed' then p_to = any ('{paid,fulfilled,cancelled,on_hold}'::text[])
-    when 'on_hold' then p_to = any ('{pending_payment,confirmed,cancelled}'::text[])
-    when 'paid' then p_to = any ('{fulfilled,refunded}'::text[])
-    when 'fulfilled' then p_to = any ('{paid,completed,refunded}'::text[])
-    when 'completed' then p_to = any ('{refunded}'::text[])
-    when 'cancelled' then p_to = any ('{}'::text[])
-    when 'refunded' then p_to = any ('{}'::text[])
-    else false end) then
+  if (case v_from || '>' || p_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end) is null then
     raise exception 'the order can''t move to this status' using errcode = '55000', hint = 'ORDERS_TRANSITION_INVALID';
   end if;
   update "better_supabase"."orders" x set "status" = p_to, "updated_at" = now(),
@@ -10662,6 +11447,8 @@ declare
   v_seq bigint;
   v_number text;
   v_claims text;
+  -- Stripe and the provider interface spell it canceled.
+  v_status text := case record_payment.status when 'canceled' then 'cancelled' else record_payment.status end;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'only the service role can do this' using errcode = '42501', hint = 'ORDERS_FORBIDDEN';
@@ -10674,7 +11461,7 @@ begin
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
   end if;
-  if record_payment.status is null or record_payment.status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled') then
+  if v_status is null or v_status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled') then
     raise exception 'unknown payment status' using errcode = '22023', hint = 'ORDERS_PAYMENT_STATUS_INVALID';
   end if;
   if record_payment.currency is distinct from v_order.currency then
@@ -10685,10 +11472,10 @@ begin
   end if;
   insert into "better_supabase"."order_payments" as x ("tenant_id", "order_id", "provider", "reference", "status", "currency",
     "amount", "captured", "refunded")
-  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, record_payment.status, record_payment.currency,
+  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, v_status, record_payment.currency,
     record_payment.amount, coalesce(record_payment.captured, 0), coalesce(record_payment.refunded, 0))
   on conflict ("provider", "reference") do update set
-    "status" = case when x."status" in ('succeeded', 'failed', 'canceled') and excluded."status" not in ('succeeded', 'failed', 'canceled') then x."status" else excluded."status" end,
+    "status" = case when x."status" in ('succeeded', 'failed', 'cancelled') and excluded."status" not in ('succeeded', 'failed', 'cancelled') then x."status" else excluded."status" end,
     "amount" = excluded."amount",
     "captured" = greatest(x."captured", excluded."captured"),
     "refunded" = greatest(x."refunded", excluded."refunded"),
@@ -12405,6 +13192,231 @@ $$;
 revoke execute on function "better_supabase"."page_orders"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_orders"(uuid, jsonb) to authenticated, service_role;
 
+-- The order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('confirm') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('confirm', 'hold', 'release', 'release_confirmed', 'fulfill', 'unfulfill', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_status"() from public, anon, authenticated;
+create trigger "bsb_order_status_guard" after update on "better_supabase"."orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_status"();
+
+-- The fulfillment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_fulfillment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>shipped' then 'ship' when 'shipped>delivered' then 'deliver' when 'pending>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the fulfillment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('ship', 'deliver', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_fulfillment_status"() from public, anon, authenticated;
+create trigger "bsb_fulfillment_status_guard" after update on "better_supabase"."order_fulfillments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_fulfillment_status"();
+
+-- The order_payment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_payment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'processing>requires_action' then 'require_action' when 'authorized>requires_action' then 'require_action' when 'requires_action>processing' then 'process' when 'authorized>processing' then 'process' when 'requires_action>authorized' then 'authorize' when 'processing>authorized' then 'authorize' when 'requires_action>succeeded' then 'succeed' when 'processing>succeeded' then 'succeed' when 'authorized>succeeded' then 'succeed' when 'failed>succeeded' then 'succeed' when 'cancelled>succeeded' then 'succeed' when 'requires_action>failed' then 'fail' when 'processing>failed' then 'fail' when 'authorized>failed' then 'fail' when 'succeeded>failed' then 'fail' when 'cancelled>failed' then 'fail' when 'requires_action>cancelled' then 'cancel' when 'processing>cancelled' then 'cancel' when 'authorized>cancelled' then 'cancel' when 'succeeded>cancelled' then 'cancel' when 'failed>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order payment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_payment_status"() from public, anon, authenticated;
+create trigger "bsb_order_payment_status_guard" after update on "better_supabase"."order_payments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_payment_status"();
+
+-- The order_refund status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_refund_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>succeeded' then 'succeed' when 'pending>failed' then 'fail' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order refund can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_refund_status"() from public, anon, authenticated;
+create trigger "bsb_order_refund_status_guard" after update on "better_supabase"."order_refunds"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_refund_status"();
+
+-- The return status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_return_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>received' then 'receive' when 'requested>rejected' then 'reject' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('reject') or (v_move is null and v_to in ('rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the return can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('receive', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_return_status"() from public, anon, authenticated;
+create trigger "bsb_return_status_guard" after update on "better_supabase"."order_returns"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_return_status"();
+create trigger "bsb_return_status_insert_guard" after insert on "better_supabase"."order_returns"
+for each row when (new."status"::text in ('rejected'))
+execute function "better_supabase"."guard_return_status"();
+
+-- The cart status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_cart_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>converted' then 'convert' when 'open>abandoned' then 'abandon' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the cart can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_cart_status"() from public, anon, authenticated;
+create trigger "bsb_cart_status_guard" after update on "better_supabase"."carts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_cart_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -12957,21 +13969,21 @@ grant execute on function "api"."page_orders"(uuid, jsonb) to authenticated, ser
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
--- @bsb-hash sha256:31229227298a04e6abd1bf86478faf83fe5fe24dc60da2a4b27e00972a6e78c3
+-- @bsb-hash sha256:f9225dde3e2f376a8c1b4e441a76a2d6e75aa5b72c77a3e449bb6b55cd27a21f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('orders', 6, 'managed')
+values ('orders', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
--- @bsb-block orders@6 managed
--- @bsb-hash sha256:e7d30cfd0aa41001d6152d5cfb2fbc12656717328c72f1d6c66562200eff94e7
+-- @bsb-block orders@7 managed
+-- @bsb-hash sha256:7c2a47bb95e905a4643b029041ada8c0457eaef3d42b441dae43c55b92d1c34e
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13166,7 +14178,7 @@ alter table "better_supabase"."order_payments" add column if not exists "tenant_
 alter table "better_supabase"."order_payments" add column if not exists "order_id" uuid references "better_supabase"."orders" ("id") on delete cascade;
 alter table "better_supabase"."order_payments" add column if not exists "provider" text;
 alter table "better_supabase"."order_payments" add column if not exists "reference" text;
-alter table "better_supabase"."order_payments" add column if not exists "status" text constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled'));
+alter table "better_supabase"."order_payments" add column if not exists "status" text constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled'));
 alter table "better_supabase"."order_payments" add column if not exists "currency" char(3) constraint bsb_order_payments_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."order_payments" add column if not exists "amount" bigint not null default 0 constraint bsb_order_payments_amount_check check ("amount" >= 0);
 alter table "better_supabase"."order_payments" add column if not exists "captured" bigint not null default 0 constraint bsb_order_payments_captured_check check ("captured" >= 0);
@@ -13809,17 +14821,7 @@ begin
   if v_from = p_to then
     return v_from;
   end if;
-  if not (case v_from
-    when 'draft' then p_to = any ('{confirmed,cancelled}'::text[])
-    when 'pending_payment' then p_to = any ('{paid,cancelled,on_hold}'::text[])
-    when 'confirmed' then p_to = any ('{paid,fulfilled,cancelled,on_hold}'::text[])
-    when 'on_hold' then p_to = any ('{pending_payment,confirmed,cancelled}'::text[])
-    when 'paid' then p_to = any ('{fulfilled,refunded}'::text[])
-    when 'fulfilled' then p_to = any ('{paid,completed,refunded}'::text[])
-    when 'completed' then p_to = any ('{refunded}'::text[])
-    when 'cancelled' then p_to = any ('{}'::text[])
-    when 'refunded' then p_to = any ('{}'::text[])
-    else false end) then
+  if (case v_from || '>' || p_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end) is null then
     raise exception 'the order can''t move to this status' using errcode = '55000', hint = 'ORDERS_TRANSITION_INVALID';
   end if;
   update "better_supabase"."orders" x set "status" = better_supabase.as_column_type(p_to, (null::"better_supabase"."orders")."status"), "updated_at" = now(),
@@ -14041,6 +15043,8 @@ declare
   v_seq bigint;
   v_number text;
   v_claims text;
+  -- Stripe and the provider interface spell it canceled.
+  v_status text := case record_payment.status when 'canceled' then 'cancelled' else record_payment.status end;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'only the service role can do this' using errcode = '42501', hint = 'ORDERS_FORBIDDEN';
@@ -14053,7 +15057,7 @@ begin
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
   end if;
-  if record_payment.status is null or record_payment.status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled') then
+  if v_status is null or v_status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled') then
     raise exception 'unknown payment status' using errcode = '22023', hint = 'ORDERS_PAYMENT_STATUS_INVALID';
   end if;
   if record_payment.currency is distinct from v_order.currency then
@@ -14064,10 +15068,10 @@ begin
   end if;
   insert into "better_supabase"."order_payments" as x ("tenant_id", "order_id", "provider", "reference", "status", "currency",
     "amount", "captured", "refunded")
-  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, better_supabase.as_column_type(record_payment.status, (null::"better_supabase"."order_payments")."status"), record_payment.currency,
+  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, better_supabase.as_column_type(v_status, (null::"better_supabase"."order_payments")."status"), record_payment.currency,
     record_payment.amount, coalesce(record_payment.captured, 0), coalesce(record_payment.refunded, 0))
   on conflict ("provider", "reference") do update set
-    "status" = case when x."status" in ('succeeded', 'failed', 'canceled') and excluded."status" not in ('succeeded', 'failed', 'canceled') then x."status" else excluded."status" end,
+    "status" = case when x."status" in ('succeeded', 'failed', 'cancelled') and excluded."status" not in ('succeeded', 'failed', 'cancelled') then x."status" else excluded."status" end,
     "amount" = excluded."amount",
     "captured" = greatest(x."captured", excluded."captured"),
     "refunded" = greatest(x."refunded", excluded."refunded"),
@@ -15784,6 +16788,75 @@ $$;
 revoke execute on function "better_supabase"."page_orders"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_orders"(uuid, jsonb) to authenticated, service_role;
 
+-- The order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('confirm') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_status"() from public, anon, authenticated;
+create trigger "bsb_order_status_guard" after update on "better_supabase"."orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_status"();
+
+-- The return status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_return_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>received' then 'receive' when 'requested>rejected' then 'reject' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('reject') or (v_move is null and v_to in ('rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_return_status"() from public, anon, authenticated;
+create trigger "bsb_return_status_guard" after update on "better_supabase"."order_returns"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_return_status"();
+create trigger "bsb_return_status_insert_guard" after insert on "better_supabase"."order_returns"
+for each row when (new."status"::text in ('rejected'))
+execute function "better_supabase"."guard_return_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -15994,21 +17067,21 @@ create trigger bsb_updated_at before update on "better_supabase"."order_payments
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
--- @bsb-hash sha256:31229227298a04e6abd1bf86478faf83fe5fe24dc60da2a4b27e00972a6e78c3
+-- @bsb-hash sha256:f9225dde3e2f376a8c1b4e441a76a2d6e75aa5b72c77a3e449bb6b55cd27a21f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('orders', 6, 'managed')
+values ('orders', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
--- @bsb-block orders@6 managed
--- @bsb-hash sha256:8a3aad162550c470888289aa1bb1eab4676ef69883e2796d739d3bc90ae544d2
+-- @bsb-block orders@7 managed
+-- @bsb-hash sha256:7b69e966fb9c2d17067ca56d848a46ebe534f0daf5da65399dbbd996a5f6f5bf
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16211,7 +17284,7 @@ create table "better_supabase"."order_payments" (
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "provider" text not null,
   "reference" text not null,
-  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled')),
+  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled')),
   "currency" char(3) not null constraint bsb_order_payments_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint not null default 0 constraint bsb_order_payments_amount_check check ("amount" >= 0),
   "captured" bigint not null default 0 constraint bsb_order_payments_captured_check check ("captured" >= 0),
@@ -16864,17 +17937,7 @@ begin
   if v_from = p_to then
     return v_from;
   end if;
-  if not (case v_from
-    when 'draft' then p_to = any ('{confirmed,cancelled}'::text[])
-    when 'pending_payment' then p_to = any ('{paid,cancelled,on_hold}'::text[])
-    when 'confirmed' then p_to = any ('{paid,fulfilled,cancelled,on_hold}'::text[])
-    when 'on_hold' then p_to = any ('{pending_payment,confirmed,cancelled}'::text[])
-    when 'paid' then p_to = any ('{fulfilled,refunded}'::text[])
-    when 'fulfilled' then p_to = any ('{paid,completed,refunded}'::text[])
-    when 'completed' then p_to = any ('{refunded}'::text[])
-    when 'cancelled' then p_to = any ('{}'::text[])
-    when 'refunded' then p_to = any ('{}'::text[])
-    else false end) then
+  if (case v_from || '>' || p_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end) is null then
     raise exception 'the order can''t move to this status' using errcode = '55000', hint = 'ORDERS_TRANSITION_INVALID';
   end if;
   update "better_supabase"."orders" x set "status" = p_to, "updated_at" = now(),
@@ -17096,6 +18159,8 @@ declare
   v_seq bigint;
   v_number text;
   v_claims text;
+  -- Stripe and the provider interface spell it canceled.
+  v_status text := case record_payment.status when 'canceled' then 'cancelled' else record_payment.status end;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'only the service role can do this' using errcode = '42501', hint = 'ORDERS_FORBIDDEN';
@@ -17108,7 +18173,7 @@ begin
   if not found then
     raise exception 'order not found' using errcode = 'P0002', hint = 'ORDERS_ORDER_NOT_FOUND';
   end if;
-  if record_payment.status is null or record_payment.status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled') then
+  if v_status is null or v_status not in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled') then
     raise exception 'unknown payment status' using errcode = '22023', hint = 'ORDERS_PAYMENT_STATUS_INVALID';
   end if;
   if record_payment.currency is distinct from v_order.currency then
@@ -17119,10 +18184,10 @@ begin
   end if;
   insert into "better_supabase"."order_payments" as x ("org_id", "order_id", "provider", "reference", "status", "currency",
     "amount", "captured", "refunded")
-  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, record_payment.status, record_payment.currency,
+  values (v_order.tenant, v_order.id, record_payment.provider, record_payment.reference, v_status, record_payment.currency,
     record_payment.amount, coalesce(record_payment.captured, 0), coalesce(record_payment.refunded, 0))
   on conflict ("provider", "reference") do update set
-    "status" = case when x."status" in ('succeeded', 'failed', 'canceled') and excluded."status" not in ('succeeded', 'failed', 'canceled') then x."status" else excluded."status" end,
+    "status" = case when x."status" in ('succeeded', 'failed', 'cancelled') and excluded."status" not in ('succeeded', 'failed', 'cancelled') then x."status" else excluded."status" end,
     "amount" = excluded."amount",
     "captured" = greatest(x."captured", excluded."captured"),
     "refunded" = greatest(x."refunded", excluded."refunded"),
@@ -18839,6 +19904,231 @@ $$;
 revoke execute on function "better_supabase"."page_orders"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_orders"(uuid, jsonb) to authenticated, service_role;
 
+-- The order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>confirmed' then 'confirm' when 'pending_payment>on_hold' then 'hold' when 'confirmed>on_hold' then 'hold' when 'on_hold>pending_payment' then 'release' when 'on_hold>confirmed' then 'release_confirmed' when 'pending_payment>paid' then 'pay' when 'confirmed>paid' then 'pay' when 'confirmed>fulfilled' then 'fulfill' when 'paid>fulfilled' then 'fulfill' when 'fulfilled>paid' then 'unfulfill' when 'fulfilled>completed' then 'complete' when 'draft>cancelled' then 'cancel' when 'pending_payment>cancelled' then 'cancel' when 'confirmed>cancelled' then 'cancel' when 'on_hold>cancelled' then 'cancel' when 'paid>refunded' then 'refund' when 'fulfilled>refunded' then 'refund' when 'completed>refunded' then 'refund' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('confirm') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('confirm', 'hold', 'release', 'release_confirmed', 'fulfill', 'unfulfill', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."org_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_status"() from public, anon, authenticated;
+create trigger "bsb_order_status_guard" after update on "better_supabase"."orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_status"();
+
+-- The fulfillment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_fulfillment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>shipped' then 'ship' when 'shipped>delivered' then 'deliver' when 'pending>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the fulfillment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('ship', 'deliver', 'cancel') then coalesce(better_supabase.can('tenant', new."org_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_fulfillment_status"() from public, anon, authenticated;
+create trigger "bsb_fulfillment_status_guard" after update on "better_supabase"."order_fulfillments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_fulfillment_status"();
+
+-- The order_payment status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_payment_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'processing>requires_action' then 'require_action' when 'authorized>requires_action' then 'require_action' when 'requires_action>processing' then 'process' when 'authorized>processing' then 'process' when 'requires_action>authorized' then 'authorize' when 'processing>authorized' then 'authorize' when 'requires_action>succeeded' then 'succeed' when 'processing>succeeded' then 'succeed' when 'authorized>succeeded' then 'succeed' when 'failed>succeeded' then 'succeed' when 'cancelled>succeeded' then 'succeed' when 'requires_action>failed' then 'fail' when 'processing>failed' then 'fail' when 'authorized>failed' then 'fail' when 'succeeded>failed' then 'fail' when 'cancelled>failed' then 'fail' when 'requires_action>cancelled' then 'cancel' when 'processing>cancelled' then 'cancel' when 'authorized>cancelled' then 'cancel' when 'succeeded>cancelled' then 'cancel' when 'failed>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order payment can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_payment_status"() from public, anon, authenticated;
+create trigger "bsb_order_payment_status_guard" after update on "better_supabase"."order_payments"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_payment_status"();
+
+-- The order_refund status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_order_refund_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>succeeded' then 'succeed' when 'pending>failed' then 'fail' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the order refund can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_order_refund_status"() from public, anon, authenticated;
+create trigger "bsb_order_refund_status_guard" after update on "better_supabase"."order_refunds"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_order_refund_status"();
+
+-- The return status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_return_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'requested>received' then 'receive' when 'requested>rejected' then 'reject' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('reject') or (v_move is null and v_to in ('rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the return can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('receive', 'reject') then coalesce(better_supabase.can('tenant', new."org_id", 'orders.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_return_status"() from public, anon, authenticated;
+create trigger "bsb_return_status_guard" after update on "better_supabase"."order_returns"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_return_status"();
+create trigger "bsb_return_status_insert_guard" after insert on "better_supabase"."order_returns"
+for each row when (new."status"::text in ('rejected'))
+execute function "better_supabase"."guard_return_status"();
+
+-- The cart status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_cart_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>converted' then 'convert' when 'open>abandoned' then 'abandon' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the cart can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_cart_status"() from public, anon, authenticated;
+create trigger "bsb_cart_status_guard" after update on "better_supabase"."carts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_cart_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -19049,13 +20339,13 @@ create trigger bsb_updated_at before update on "better_supabase"."order_payments
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
--- @bsb-hash sha256:31229227298a04e6abd1bf86478faf83fe5fe24dc60da2a4b27e00972a6e78c3
+-- @bsb-hash sha256:f9225dde3e2f376a8c1b4e441a76a2d6e75aa5b72c77a3e449bb6b55cd27a21f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('orders', 6, 'managed')
+values ('orders', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

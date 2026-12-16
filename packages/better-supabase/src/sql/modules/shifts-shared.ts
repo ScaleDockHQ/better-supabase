@@ -10,21 +10,6 @@ const WHERE = "blocks.shifts.options";
 /** The keys the shift reads return next to the extra columns. */
 export const SHIFT_RESERVED = ["fields", "assignments", "warnings"] as const;
 
-export const SHIFT_STATUSES = ["draft", "published", "canceled"] as const;
-
-export const ASSIGNMENT_STATUSES = [
-  "assigned",
-  "requested",
-  "released",
-] as const;
-
-export const SWAP_STATUSES = [
-  "pending",
-  "approved",
-  "rejected",
-  "canceled",
-] as const;
-
 export const AVAILABILITY_KINDS = [
   "available",
   "unavailable",

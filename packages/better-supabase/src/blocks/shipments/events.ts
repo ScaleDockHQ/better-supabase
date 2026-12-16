@@ -27,6 +27,8 @@ export interface ShipmentStatusChangedEventData {
   readonly id: string;
   readonly from: string;
   readonly to: string;
+  /** The name of the move, such as `deliver`. */
+  readonly transition?: string | null;
   readonly trackingNumber: string | null;
 }
 

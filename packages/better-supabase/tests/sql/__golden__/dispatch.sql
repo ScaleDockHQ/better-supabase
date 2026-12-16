@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:32263a61f980ac88590579810dfe53b3d9a9cff9859773acf8b68c6edb7b9af9
+-- @bsb-hash sha256:43faa7fcec5435395541ea70b9a7d889afcd3e4b2304ad86791cdb67b316a0dd
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2162,6 +2162,74 @@ $$;
 revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
 
+-- The work_order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_work_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the work order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('unschedule', 'schedule', 'depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_work_order_status"() from public, anon, authenticated;
+create trigger "bsb_work_order_status_guard" after update on "better_supabase"."work_orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_work_order_status"();
+
+-- The dispatch_booking status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_dispatch_booking_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the dispatch booking can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_dispatch_booking_status"() from public, anon, authenticated;
+create trigger "bsb_dispatch_booking_status_guard" after update on "better_supabase"."dispatch_bookings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_dispatch_booking_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2359,7 +2427,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:a52f16e53345b5c23e29696afc71a39aa7cabb6372e9772ac0d3770ac53c1df4
+-- @bsb-hash sha256:1de883deef3d5919d722c9636fe6aa8ee41083ced7b65c09a06fdbff68de4fb7
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2968,7 +3036,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'transition', (case v_from || '>' || set_work_order_status.status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at"), 'work-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
   perform better_supabase.audit_event(
     event_type => 'work_order.status_changed',
     category => 'data',
@@ -2977,7 +3045,7 @@ begin
     target_label => v_row."title",
     summary => 'work order ' || replace(v_row."status", '_', ' '),
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'from', v_from, 'to', v_row."status", 'transition', (case v_from || '>' || set_work_order_status.status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at")
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'title', v_row."title", 'description', v_row."description", 'priority', v_row."priority", 'status', v_row."status", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'day', (v_row."starts_at" at time zone 'UTC')::date, 'locationId', v_row."location_id", 'assetId', v_row."asset_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'address', v_row."address", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'completionNote', v_row."completion_note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
@@ -3849,7 +3917,7 @@ begin
   where x."id" = v_order."id"
   returning * into v_order;
   if v_from is distinct from v_status then
-    perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"), 'work-orders/' || v_order."id"::text, (v_order."tenant_id")::text, null, 'better-supabase/dispatch');
+    perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (case v_from || '>' || v_status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"), 'work-orders/' || v_order."id"::text, (v_order."tenant_id")::text, null, 'better-supabase/dispatch');
   perform better_supabase.audit_event(
     event_type => 'work_order.status_changed',
     category => 'data',
@@ -3858,7 +3926,7 @@ begin
     target_label => v_order."title",
     summary => 'work order ' || replace(v_status, '_', ' '),
     tenant => (v_order."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
+    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (case v_from || '>' || v_status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
   );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'substatus', v_row."substatus", 'completesWorkOrder', v_row."completes_work_order", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'note', v_row."note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -3945,7 +4013,7 @@ begin
     where y."work_order_id" = v_row."work_order_id" and y."id" <> v_row."id"
       and y."status" in ('scheduled', 'en_route', 'on_site');
   end if;
-  perform "better_supabase".emit_event('dispatch_booking.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'completesWorkOrder', v_row."completes_work_order"), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
+  perform "better_supabase".emit_event('dispatch_booking.status_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'transition', (case v_from_booking || '>' || v_row."status" when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'completesWorkOrder', v_row."completes_work_order"), 'work-orders/' || v_row."work_order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dispatch');
   perform better_supabase.audit_event(
     event_type => 'dispatch_booking.status_changed',
     category => 'data',
@@ -3953,7 +4021,7 @@ begin
     record_id => v_row."id"::text,
     summary => 'booking ' || replace(v_row."status", '_', ' '),
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'completesWorkOrder', v_row."completes_work_order")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'from', v_from_booking, 'to', v_row."status", 'transition', (case v_from_booking || '>' || v_row."status" when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'completesWorkOrder', v_row."completes_work_order")
   );
   select
     count(*) filter (where y."status" in ('scheduled', 'en_route', 'on_site')),
@@ -3990,7 +4058,7 @@ begin
   where x."id" = v_order."id"
   returning * into v_order;
   if v_from is distinct from v_status then
-    perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"), 'work-orders/' || v_order."id"::text, (v_order."tenant_id")::text, null, 'better-supabase/dispatch');
+    perform "better_supabase".emit_event('work_order.status_changed', jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (case v_from || '>' || v_status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at"), 'work-orders/' || v_order."id"::text, (v_order."tenant_id")::text, null, 'better-supabase/dispatch');
   perform better_supabase.audit_event(
     event_type => 'work_order.status_changed',
     category => 'data',
@@ -3999,7 +4067,7 @@ begin
     target_label => v_order."title",
     summary => 'work order ' || replace(v_status, '_', ' '),
     tenant => (v_order."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
+    metadata => jsonb_build_object('organizationId', v_order."tenant_id"::text, 'id', v_order."id", 'from', v_from, 'to', v_status, 'transition', (case v_from || '>' || v_status when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end), 'technicianId', v_order."technician_id", 'startsAt', v_order."starts_at")
   );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'workOrderId', v_row."work_order_id", 'technicianId', v_row."technician_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'substatus', v_row."substatus", 'completesWorkOrder', v_row."completes_work_order", 'enRouteAt', v_row."en_route_at", 'arrivedAt', v_row."arrived_at", 'completedAt', v_row."completed_at", 'cancelledAt', v_row."cancelled_at", 'note', v_row."note", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -4681,6 +4749,120 @@ $$;
 revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
 
+-- The work_order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_work_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the work order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('unschedule', 'schedule', 'depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_work_order_status"() from public, anon, authenticated;
+create trigger "bsb_work_order_status_guard" after update on "better_supabase"."work_orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_work_order_status"();
+-- Records each work_order status change. An import records none.
+create or replace function "better_supabase"."record_work_order_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'work_order', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_work_order_status"() from public, anon, authenticated;
+create trigger "bsb_work_order_status_record" after update on "better_supabase"."work_orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_work_order_status"();
+
+-- The dispatch_booking status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_dispatch_booking_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the dispatch booking can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_dispatch_booking_status"() from public, anon, authenticated;
+create trigger "bsb_dispatch_booking_status_guard" after update on "better_supabase"."dispatch_bookings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_dispatch_booking_status"();
+-- Records each dispatch_booking status change. An import records none.
+create or replace function "better_supabase"."record_dispatch_booking_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'dispatch_booking', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_dispatch_booking_status"() from public, anon, authenticated;
+create trigger "bsb_dispatch_booking_status_record" after update on "better_supabase"."dispatch_bookings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_dispatch_booking_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4883,7 +5065,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:30d512c359b1732e78f8351234c453cdd7840961bad44b2ed25f095b16fb3f15
+-- @bsb-hash sha256:8e1fa16375f3a13895b6a9c587dea44053699841f2960149a97d5733cebe1856
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7049,6 +7231,74 @@ $$;
 revoke execute on function "app_private"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
 grant execute on function "app_private"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
 
+-- The work_order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_work_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the work order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('unschedule', 'schedule', 'depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_work_order_status"() from public, anon, authenticated;
+create trigger "bsb_work_order_status_guard" after update on "app_private"."work_orders"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_work_order_status"();
+
+-- The dispatch_booking status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_dispatch_booking_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the dispatch booking can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_dispatch_booking_status"() from public, anon, authenticated;
+create trigger "bsb_dispatch_booking_status_guard" after update on "app_private"."dispatch_bookings"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_dispatch_booking_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -7246,7 +7496,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:d9282520fdabd9e48d7e06b1f12559992610cc57ce176e10becf1a74eb4ba98d
+-- @bsb-hash sha256:1a2202ce87600351f3402e9dc26d753a0532ab75125e99dc7cadbe5c55bf02c6
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9406,6 +9656,74 @@ end;
 $$;
 revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
+-- The work_order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_work_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the work order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('unschedule', 'schedule', 'depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_work_order_status"() from public, anon, authenticated;
+create trigger "bsb_work_order_status_guard" after update on "better_supabase"."work_orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_work_order_status"();
+
+-- The dispatch_booking status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_dispatch_booking_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the dispatch booking can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_dispatch_booking_status"() from public, anon, authenticated;
+create trigger "bsb_dispatch_booking_status_guard" after update on "better_supabase"."dispatch_bookings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_dispatch_booking_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -12251,7 +12569,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:50e3f40d4b326a9f856ab3f9c594516b06309b4cfa25d2121eb64b3380cc6b80
+-- @bsb-hash sha256:91f669e0c4a245c0b64597639d9ec447340ad2f1c12eef690ee267d2ea73010c
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14411,6 +14729,74 @@ end;
 $$;
 revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
+-- The work_order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_work_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>unscheduled' then 'unschedule' when 'en_route>unscheduled' then 'unschedule' when 'on_site>unscheduled' then 'unschedule' when 'done>unscheduled' then 'unschedule' when 'unscheduled>scheduled' then 'schedule' when 'en_route>scheduled' then 'schedule' when 'on_site>scheduled' then 'schedule' when 'done>scheduled' then 'schedule' when 'unscheduled>en_route' then 'depart' when 'scheduled>en_route' then 'depart' when 'on_site>en_route' then 'depart' when 'done>en_route' then 'depart' when 'unscheduled>on_site' then 'arrive' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'done>on_site' then 'arrive' when 'unscheduled>done' then 'complete' when 'scheduled>done' then 'complete' when 'en_route>done' then 'complete' when 'on_site>done' then 'complete' when 'unscheduled>cancelled' then 'cancel' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the work order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('unschedule', 'schedule', 'depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."org_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_work_order_status"() from public, anon, authenticated;
+create trigger "bsb_work_order_status_guard" after update on "better_supabase"."work_orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_work_order_status"();
+
+-- The dispatch_booking status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_dispatch_booking_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'scheduled>en_route' then 'depart' when 'scheduled>on_site' then 'arrive' when 'en_route>on_site' then 'arrive' when 'on_site>completed' then 'complete' when 'scheduled>cancelled' then 'cancel' when 'en_route>cancelled' then 'cancel' when 'on_site>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the dispatch booking can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('depart', 'arrive', 'complete', 'cancel') then coalesce(better_supabase.can('tenant', new."org_id", 'dispatch.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_dispatch_booking_status"() from public, anon, authenticated;
+create trigger "bsb_dispatch_booking_status_guard" after update on "better_supabase"."dispatch_bookings"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_dispatch_booking_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:aaf05ff85a6db03dd804dff0794b222e02c40a78e28304bf65ac24db84a7284e
+-- @bsb-hash sha256:713403e61a1c93c1c764535df7fa9172a5dbd0d0eeee030d27f5f322b2817371
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -537,6 +537,40 @@ $$;
 revoke execute on function "better_supabase"."delete_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_payroll_run"(uuid) to authenticated, service_role;
 
+-- The payroll_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_payroll_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>exported' then 'export' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the payroll run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('export') then coalesce(better_supabase.can('tenant', new."tenant_id", 'payroll_export.export'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_payroll_run_status"() from public, anon, authenticated;
+create trigger "bsb_payroll_run_status_guard" after update on "better_supabase"."payroll_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_payroll_run_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -594,7 +628,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:afc71bf9c2bf3c0c413348767e5c8446ef363c40451b2b2487543175c1406534
+-- @bsb-hash sha256:01c088ce557a6eb7eaa2efca3805ec74026d274208f84a13932456397c303948
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1200,6 +1234,64 @@ $$;
 revoke execute on function "better_supabase"."delete_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_payroll_run"(uuid) to authenticated, service_role;
 
+-- The payroll_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_payroll_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>exported' then 'export' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the payroll run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('export') then coalesce(better_supabase.can('tenant', new."tenant_id", 'payroll_export.export'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_payroll_run_status"() from public, anon, authenticated;
+create trigger "bsb_payroll_run_status_guard" after update on "better_supabase"."payroll_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_payroll_run_status"();
+-- Records each payroll_run status change. An import records none.
+create or replace function "better_supabase"."record_payroll_run_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('payroll_run.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payroll_run', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>exported' then 'export' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payroll-runs/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/payroll-export');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'payroll_run', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_payroll_run_status"() from public, anon, authenticated;
+create trigger "bsb_payroll_run_status_record" after update on "better_supabase"."payroll_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_payroll_run_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1261,7 +1353,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:dfa853a35d153cf3e418bddb272217b2edfad10a5a1085f46243065a530e36d2
+-- @bsb-hash sha256:7610cd62e5f635afe5b99d66901770421b1fd0115d6de1b7cea74fdf31384edd
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1802,6 +1894,40 @@ $$;
 revoke execute on function "app_private"."delete_payroll_run"(uuid) from public, anon;
 grant execute on function "app_private"."delete_payroll_run"(uuid) to authenticated, service_role;
 
+-- The payroll_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_payroll_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>exported' then 'export' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the payroll run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('export') then coalesce(better_supabase.can('tenant', new."tenant_id", 'payroll_export.export'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_payroll_run_status"() from public, anon, authenticated;
+create trigger "bsb_payroll_run_status_guard" after update on "app_private"."payroll_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_payroll_run_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1859,7 +1985,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:c796dc4ef2f31d64a74a5eb8561607fb4bd5315f9376f668348a97d050cb7430
+-- @bsb-hash sha256:671f16ee34949fc11ecdcc03d4aed7adbd89858b71f472eb7e3b79b7f599f668
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2394,6 +2520,40 @@ end;
 $$;
 revoke execute on function "better_supabase"."delete_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_payroll_run"(uuid) to authenticated, service_role;
+
+-- The payroll_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_payroll_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>exported' then 'export' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the payroll run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('export') then coalesce(better_supabase.can('tenant', new."tenant_id", 'payroll_export.export'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_payroll_run_status"() from public, anon, authenticated;
+create trigger "bsb_payroll_run_status_guard" after update on "better_supabase"."payroll_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_payroll_run_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -3113,7 +3273,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:4d73edbb2d0672f06507ce2f9828d0918f784a7acb48e4cce9268152efa99983
+-- @bsb-hash sha256:708293a997664fc51673990d5b950d3ce9ed805d625fc8d2018bf92676f973f2
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3648,6 +3808,40 @@ end;
 $$;
 revoke execute on function "better_supabase"."delete_payroll_run"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_payroll_run"(uuid) to authenticated, service_role;
+
+-- The payroll_run status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_payroll_run_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>exported' then 'export' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the payroll run can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('export') then coalesce(better_supabase.can('tenant', new."org_id", 'payroll_export.export'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_payroll_run_status"() from public, anon, authenticated;
+create trigger "bsb_payroll_run_status_guard" after update on "better_supabase"."payroll_runs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_payroll_run_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
