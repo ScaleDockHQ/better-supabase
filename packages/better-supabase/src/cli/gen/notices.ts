@@ -2,15 +2,12 @@ import type { ResolvedConfig } from "../../config/index.ts";
 import type { Snapshot } from "../introspect/types.ts";
 
 import { METADATA_GAPS_TEXT } from "../introspect/from-metadata.ts";
-import {
-  oxfmtInstalled,
-  typegenVersion,
-  typegenVersionNotice,
-} from "../introspect/typegen.ts";
+import { typegenVersion } from "../introspect/typegen-version.ts";
+import { oxfmtInstalled, typegenVersionNotice } from "../introspect/typegen.ts";
 import { declaredPeers, installedVersion, satisfies } from "../peers.ts";
 
 export const UNFORMATTED =
-  'oxfmt is not installed, so database.types.ts is not formatted like `supabase gen types` output. Install it: pnpm add -D oxfmt. @supabase/postgrest-typegen pins oxfmt 0.66.0 as its peer; to allow a newer one, add it to peerDependencyRules.allowedVersions in pnpm-workspace.yaml, keyed "@supabase/postgrest-typegen>oxfmt".';
+  "oxfmt is not installed, so database.types.ts is not formatted like `supabase gen types` output. Install it: pnpm add -D oxfmt.";
 
 const METADATA_ONLY = `Notice: the schema came from a GeneratorMetadata document, which has no ${METADATA_GAPS_TEXT}. Unique keys and checks cover single columns, relations have no onDelete, and a column a CHECK makes not null stays required on insert even when a before-insert trigger assigns it. Run \`better-supabase gen\` against the database for the full model.`;
 

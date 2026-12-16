@@ -134,8 +134,8 @@ rollouts edit their living record (1290 to 1294), not a new ADR. `scripts/check-
 | `@orpc/server`                    | 2.0.0-beta.54  | `better-supabase/orpc` targets oRPC 2, which has no stable          |
 | `@orpc/contract`, `@orpc/openapi` | 2.0.0-beta.54  | move with `@orpc/server`                                            |
 | `c12`                             | 4.0.0-rc.4     | loads a `.ts` config through Node type stripping (ADR 0003)         |
-| `@supabase/pg-delta`              | 1.0.0-alpha.62 | `db diff` plans with its library (ADR 1171)                         |
-| `@supabase/pg-topo`               | 1.0.0-alpha.9  | pg-delta's peer (ADR 1171)                                          |
+| `@supabase/pg-delta`              | 1.0.0-alpha.66 | `db diff` plans with its library (ADR 1171)                         |
+| `@supabase/pg-topo`               | 1.0.0-alpha.10 | pg-delta's peer (ADR 1171)                                          |
 | `@supabase/pg-parser`             | 0.1.7          | reads SQL, 0.x (ADR 1171)                                           |
 | `oxc-parser`                      | 0.161.0        | reads TypeScript, 0.x (ADR 1171)                                    |
 | `typescript` (`ts71` catalog)     | 7.1.0-beta     | `tests/types/ts-7.1`, content-mapper example, type bench (ADR 0097) |

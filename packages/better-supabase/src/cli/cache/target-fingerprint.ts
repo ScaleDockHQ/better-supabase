@@ -13,7 +13,7 @@ export const SKIPPED_CATALOGS: readonly string[] = [
 ];
 
 /**
- * The relations outside `pg_catalog` that pg-delta 1.0.0-alpha.62 reads, as
+ * The relations outside `pg_catalog` that pg-delta 1.0.0-alpha.66 reads, as
  * `tests/cli/cache/target-fingerprint.test.ts` finds them in its code
  * (`<schema>` is the extension's schema). `EXTENSION_TABLES` digests them.
  */

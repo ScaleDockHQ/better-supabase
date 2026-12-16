@@ -109,14 +109,14 @@ with `core.autocrlf` keeps its `\r\n` files, and `--check` passes on them.
 `database.types.ts` is formatted with [oxfmt](https://oxc.rs/docs/guide/usage/formatter),
 an optional peer. Without it, `gen` writes the file unformatted and says so;
 install it with `pnpm add -D oxfmt`. better-supabase accepts any oxfmt from
-0.66.0 up to, but not including, 1.0. `@supabase/postgrest-typegen` pins exactly 0.66.0 as its
-peer, the version that formats like `supabase gen types`, so pnpm
-warns about a newer oxfmt until you allow it in `pnpm-workspace.yaml`:
+0.66.0 up to, but not including, 1.0. `@supabase/postgrest-typegen` 0.11.0
+accepts 0.66.0 up to, but not including, 0.82.0, so pnpm warns about a newer
+oxfmt until you allow it in `pnpm-workspace.yaml`:
 
 ```yaml title="pnpm-workspace.yaml"
 peerDependencyRules:
   allowedVersions:
-    "@supabase/postgrest-typegen>oxfmt": "0.71.0"
+    "@supabase/postgrest-typegen>oxfmt": "0.82.0"
 ```
 
 Names are sorted by code point, not by locale, so every machine writes the
@@ -127,9 +127,8 @@ same files.
 Before reading a database, `gen` runs one query that hashes the system
 catalogs (tables, columns, constraints, policies, functions, grants, comments,
 role memberships and role settings; planner statistics are left out). When the hash, the
-schemas, the better-supabase version and the pinned typegen version match the
-last run, it reuses the
-snapshot cached in `node_modules/.cache/better-supabase` and skips
+schemas, the better-supabase version and the installed typegen version match the
+last run, it reuses the snapshot cached in `node_modules/.cache/better-supabase` and skips
 introspection. Deleting that folder clears the cache.
 
 [`dev`](/docs/cli/dev#watching) keeps one connection open and runs that query
@@ -473,7 +472,7 @@ In order:
    one comes first, because introspection needs a session);
 8. the local stack, on the `[db] port` from `supabase/config.toml`. When
    `config.toml` sets no port, as on the CLI's stack engine
-   (`[experimental] stack = true`), the `DB_URL` from `supabase status`. When
+   (`[experimental.stack] enabled = true`), the `DB_URL` from `supabase status`. When
    neither answers, the command fails with `not_found` and names both, instead
    of guessing port 54322, which could be another project's stack.
 
@@ -565,9 +564,20 @@ extra round trips:
   `not null` on the column itself when you can.
 - **Columns the database fills on insert.** A not-null column without a
   default is required in `InsertOf` and the insert validators. When a
-  trigger or another database rule fills it, list its database name in
-  `tables.<table>.insertOptional` and `gen` makes it optional on insert
-  while the row type stays not null:
+  trigger or another database rule fills it, put `@hasDefault` on a line of
+  its own in the column's comment. The column is then optional on insert in
+  `gen`'s types and in `database.types.ts`, and `supabase gen types` reads the
+  same line once the CLI ships postgrest-typegen 0.11. The row type stays not
+  null:
+
+  ```sql
+  comment on column public.invoices.number is
+    E'Assigned when the invoice is sent.\n@hasDefault';
+  ```
+
+  When you can't change the comment, list the column's database name in
+  `tables.<table>.insertOptional`. That covers `gen`'s own types, not
+  `database.types.ts`:
 
   ```ts title="better-supabase.config.ts"
   export default defineConfig({
@@ -760,8 +770,9 @@ Block schemas carry the names the config gives the entities, so with
 `work_item: "task"` the file has `taskInput` with a `taskId` field. An
 overloaded function gets no schema, because one schema can't pick a
 signature. A composite column and a composite function result become a nested
-object. A domain column uses the domain's base type, and a `not null` domain
-or a `VALUE IS NOT NULL` check drops `| null`. A simple `VALUE` comparison
+object. A column, function argument, function result or composite attribute
+typed as a domain, or as an array of one, uses the domain's base type. On a
+column, a `not null` domain or a `VALUE IS NOT NULL` check drops `| null`. A simple `VALUE` comparison
 (`VALUE >= 0`) becomes the same bound a table CHECK does. `geometry` and
 `geography` are `json`, because PostgREST returns GeoJSON. A `returns table`
 function with no backing table gets a `Result` schema from its columns.
@@ -1017,11 +1028,16 @@ would be indented, and an older indented snapshot still reads as before.
 `@supabase/postgrest-typegen` defines (`GeneratorMetadata`, versioned by
 `GENERATOR_METADATA_VERSION`), the same document
 [`@supabase/typegen`](https://github.com/supabase/sdk/tree/main/packages/typegen)
-pipes to out-of-process generators. Pass a file, or `-` to read stdin:
+pipes to out-of-process generators. Pass a file, or `-` to read stdin.
+`supabase gen types --lang json`, which is experimental, prints the document:
 
 ```bash
-better-supabase gen --metadata - < metadata.json > src/lib/supabase/generated.ts
+supabase gen types --lang json --local | better-supabase gen --metadata - > src/lib/supabase/generated.ts
 ```
+
+A document that postgrest-typegen before 0.11 wrote names no base types, so a
+function argument or result typed as a domain stays `unknown`. Supabase CLI
+3.6.0 writes such a document.
 
 It follows the registry's contract for an out-of-process tool:
 

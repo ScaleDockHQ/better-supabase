@@ -22,19 +22,13 @@ import { supabaseDir } from "../supabase-config.ts";
 import { parseTap, tapProblem } from "./tap.ts";
 
 /**
- * How long a file may run before the runner prints that it is still running.
- * Before CLI 3.6.0 `supabase test db` fails a file that prints nothing for
- * about six minutes with "Owner response unavailable" while Postgres keeps
- * running it (supabase/cli#8001); a line every minute keeps a CI log and any
- * wrapper with an idle limit alive. `supabase test db --jobs` (3.6.0,
- * supabase/cli#8000) runs files at once in one database, so files that lock the
- * same rows or objects can deadlock. The runner gives every shard its own copy
- * and stays for that (ADR 1303).
+ * How often the runner prints that a file is still running, which keeps a CI
+ * log and any wrapper with an idle limit alive. `supabase test db --jobs`
+ * (supabase/cli#8000) runs files at once in one database, so files that lock
+ * the same rows or objects can deadlock. The runner gives every shard its own
+ * copy and stays for that (ADR 1303).
  */
 const HEARTBEAT_MS = 60_000;
-
-/** A file slower than this may be dropped by `supabase test db` before 3.6.0. */
-export const STREAM_IDLE_LIMIT_MS = 300_000;
 
 const TEST_EXTENSIONS = new Set([".sql", ".pg"]);
 
@@ -80,8 +74,6 @@ export interface PgtapResult {
   readonly source: string;
   readonly failed: number;
   readonly tests: number;
-  /** Files near the idle limit `supabase test db` has before CLI 3.6.0. */
-  readonly slow: readonly string[];
   readonly timings: Readonly<Record<string, number>>;
 }
 
@@ -481,9 +473,6 @@ export async function runPgtap(
     source,
     failed: ordered.filter((file) => !file.ok).length,
     tests: ordered.reduce((sum, file) => sum + file.tests, 0),
-    slow: ordered
-      .filter((file) => file.ms > STREAM_IDLE_LIMIT_MS)
-      .map((file) => file.file),
     timings,
   };
 }

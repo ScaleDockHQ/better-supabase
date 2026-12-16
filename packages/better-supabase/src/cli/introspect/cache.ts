@@ -16,7 +16,7 @@ import type { Snapshot } from "./types.ts";
 import { CACHE_DIR } from "../cache/store.ts";
 import { VERSION } from "../version.ts";
 import { catalogFingerprint } from "./fingerprint.ts";
-import { TYPEGEN_VERSION } from "./typegen-version.ts";
+import { typegenVersion } from "./typegen-version.ts";
 
 export { CACHE_DIR } from "../cache/store.ts";
 
@@ -42,8 +42,8 @@ function isEntry(value: unknown): value is CacheEntry {
 /**
  * Calls `read`, or returns the snapshot cached under `root` when the catalog
  * fingerprint, the `inputs` (schemas and hooks), the CLI version and the
- * typegen version all match. One file per source keeps the cache from growing.
- * A source that cannot report a fingerprint is read every time.
+ * installed typegen version all match. One file per source keeps the cache from
+ * growing. A source that cannot report a fingerprint is read every time.
  */
 export async function cachedIntrospect(
   root: string,
@@ -62,7 +62,7 @@ export async function cachedIntrospect(
   const key = sha256(
     JSON.stringify([
       VERSION,
-      TYPEGEN_VERSION,
+      await typegenVersion(),
       source.describe,
       inputs,
       fingerprint,
@@ -96,16 +96,16 @@ export async function cachedIntrospect(
 
 /**
  * Calls `produce`, or returns the `database.types.ts` cached under `root` for
- * the same `inputs`, CLI version and typegen version. Typegen and oxfmt are
- * most of a `gen` run on a large schema, and their output only depends on the
- * inputs.
+ * the same `inputs`, CLI version and installed typegen version. Typegen and
+ * oxfmt are most of a `gen` run on a large schema, and their output only
+ * depends on the inputs.
  */
 export async function cachedDatabaseTypes(
   root: string,
   inputs: unknown,
   produce: () => Promise<string>,
 ): Promise<string> {
-  const key = sha256(JSON.stringify([VERSION, TYPEGEN_VERSION, inputs]));
+  const key = sha256(JSON.stringify([VERSION, await typegenVersion(), inputs]));
   const file = resolve(root, CACHE_DIR, "database-types.json");
 
   const cached: unknown = await readFile(file, "utf-8")
@@ -147,19 +147,20 @@ function configJson(config: ResolvedConfig): string {
 }
 
 /**
- * The key of the module the content mapper serves: the CLI and typegen
- * versions, the config (resolved, and the text of its file) and the snapshot.
- * `gen` and the mapper compute the same key, so a `gen` run warms the mapper.
+ * The key of the module the content mapper serves: the CLI version, the
+ * installed typegen version, the config (resolved, and the text of its file)
+ * and the snapshot. `gen` and the mapper compute the same key, so a `gen` run
+ * warms the mapper.
  */
-export function typesModuleKey(
+export async function typesModuleKey(
   config: ResolvedConfig,
   configText: string | undefined,
   snapshot: Snapshot,
-): string {
+): Promise<string> {
   return sha256(
     JSON.stringify([
       VERSION,
-      TYPEGEN_VERSION,
+      await typegenVersion(),
       configText ?? null,
       sha256(configJson(config)),
       sha256(JSON.stringify(snapshot)),

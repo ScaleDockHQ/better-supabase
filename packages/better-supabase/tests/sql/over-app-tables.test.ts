@@ -18,7 +18,7 @@ import { SQL_MODULES } from "../../src/sql/registry.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
 import { declaredIndexesOf } from "../helpers/facts.ts";
 import {
-  ALONE,
+  ALONE_SQL,
   OVER,
   registerAdoptedTables,
 } from "./over-app-tables-adopted.ts";
@@ -271,7 +271,7 @@ describe("every block table", () => {
 
   it("has a names.tables entry", () => {
     const specless = Object.fromEntries(
-      ALONE.flatMap((module) => {
+      [...ALONE_SQL].flatMap(([module, files]) => {
         const names = new Set(
           Object.values(SQL_MODULES[module]?.names?.tables ?? {}).map(
             (spec) => spec.name,
@@ -280,13 +280,9 @@ describe("every block table", () => {
 
         const tables = [
           ...new Set(
-            renderBlocks([module])
-              .filter((file) => file.module === module)
-              .flatMap((file) =>
-                [...file.contents.matchAll(CREATE_TABLE)].map(
-                  (match) => match[1] ?? "",
-                ),
-              ),
+            files.flatMap((sql) =>
+              [...sql.matchAll(CREATE_TABLE)].map((match) => match[1] ?? ""),
+            ),
           ),
         ].filter((table) => table !== REGISTRY && !names.has(table));
 
@@ -295,7 +291,7 @@ describe("every block table", () => {
     );
 
     expect(specless).toEqual(SPECLESS);
-  }, 90_000);
+  });
 });
 
 describe("withoutAppTableEdits", () => {

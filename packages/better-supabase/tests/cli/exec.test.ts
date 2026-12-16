@@ -12,8 +12,9 @@ import {
   runProcess,
   spawnInherited,
   supabaseCli,
+  SUPABASE_CLI_FLOOR,
   supabaseCliVersion,
-  withoutStackDeprecation,
+  versionAtLeast,
 } from "../../src/cli/exec.ts";
 
 const MISSING = "bsb-no-such-command-4f1c";
@@ -186,13 +187,13 @@ describe("supabaseCliVersion and requireCli", () => {
     ).catch((cause: unknown) => cause);
 
     expect(error).toMatchObject({ code: "supabase_cli_too_old" });
-    expect(String(error)).toContain("3.3.0");
+    expect(String(error)).toContain(SUPABASE_CLI_FLOOR);
     expect(String(error)).toContain("3.1.0");
   });
 
   it("passes at the minimum, and when the version is unreadable", async () => {
     await expect(
-      requireCli("stack prune", dir, await fake("3.3.0")),
+      requireCli("stack prune", dir, await fake(SUPABASE_CLI_FLOOR)),
     ).resolves.toBeUndefined();
     await expect(
       requireCli("stack prune", dir, await fake("garbage")),
@@ -200,18 +201,11 @@ describe("supabaseCliVersion and requireCli", () => {
   });
 });
 
-describe("withoutStackDeprecation", () => {
-  it("drops the 3.6.0 stack opt-in warnings and keeps every other line", () => {
-    const stderr = [
-      "Warning: `SUPABASE_EXPERIMENTAL_STACK` is deprecated; use `SUPABASE_EXPERIMENTAL_STACK_ENABLED`.",
-      "Warning: Setting `experimental.stack` to a boolean is deprecated; set `experimental.stack.enabled` to `true`.",
-      "Warning: stack logs is deprecated and will be removed in v4.",
-      "error: boom",
-    ].join("\n");
-
-    expect(withoutStackDeprecation(stderr)).toBe(
-      "Warning: stack logs is deprecated and will be removed in v4.\nerror: boom",
-    );
-    expect(withoutStackDeprecation("plain")).toBe("plain");
+describe("versionAtLeast", () => {
+  it("compares releases", () => {
+    expect(versionAtLeast("2.81.3", "2.81.3")).toBe(true);
+    expect(versionAtLeast("2.90.0", "2.81.3")).toBe(true);
+    expect(versionAtLeast("2.81.2", "2.81.3")).toBe(false);
+    expect(versionAtLeast("1.200.0", "2.81.3")).toBe(false);
   });
 });
