@@ -49,6 +49,27 @@ describe("pgtap module", () => {
     );
   });
 
+  it("renders the claim helpers without a role switch, and authenticate_as on top of them", () => {
+    const sql = body();
+
+    const helper = (name: string): string => {
+      const start = sql.indexOf(`function tests.${name}(`);
+      expect(start).toBeGreaterThan(-1);
+
+      return sql.slice(start, sql.indexOf("$$;", start));
+    };
+
+    expect(helper("set_claims")).toContain("'request.jwt.claims'");
+    expect(helper("set_claims")).not.toMatch(/\brole\s+authenticated;/u);
+    expect(helper("set_service_claims")).not.toContain("set local role");
+    expect(helper("authenticate_as")).toContain(
+      "perform tests.set_claims(user_id, claims);\n  set local role authenticated;",
+    );
+    expect(helper("authenticate_as_service")).toContain(
+      "perform tests.set_service_claims();\n  set local role service_role;",
+    );
+  });
+
   it("keeps authenticate_as itself security invoker, since set role is refused in a definer", () => {
     expect(body()).toMatch(
       /function tests\.authenticate_as\(user_email text\)\s+returns void\s+language plpgsql\s+set search_path/u,
@@ -141,6 +162,44 @@ begin
   end if;
   if tests.bulk_touch_subjects('invoice', 5) <> 2 then
     raise exception 'touched other records';
+  end if;
+end;
+$$;`,
+      ],
+    });
+
+    expect(stack.url).not.toBe("");
+  });
+
+  it("sets user and service claims without switching the role", async () => {
+    const files = renderBlocks(["pgtap"], {});
+
+    await using stack = await liteStack({
+      driver: "pglite",
+      seed: [
+        SETUP,
+        ...files.map((file) => file.contents.replace(EXTENSION, "")),
+        `insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000001', 'owner@acme.test');
+do $$
+declare
+  v_role text := current_user;
+  v_claims jsonb;
+begin
+  perform tests.set_claims('00000000-0000-4000-8000-000000000001', '{"tenant_id": "t1"}');
+  v_claims := current_setting('request.jwt.claims')::jsonb;
+  if current_user <> v_role then
+    raise exception 'set_claims switched the role to %', current_user;
+  end if;
+  if v_claims <> '{"sub": "00000000-0000-4000-8000-000000000001", "role": "authenticated", "email": "owner@acme.test", "aud": "authenticated", "tenant_id": "t1"}'::jsonb then
+    raise exception 'user claims %', v_claims;
+  end if;
+  perform tests.set_service_claims();
+  if current_user <> v_role or current_setting('request.jwt.claims')::jsonb <> '{"role": "service_role"}'::jsonb then
+    raise exception 'service claims % as %', current_setting('request.jwt.claims'), current_user;
+  end if;
+  perform tests.set_service_claims('{"sub": "00000000-0000-4000-8000-000000000001"}');
+  if current_setting('request.jwt.claims')::jsonb ->> 'sub' <> '00000000-0000-4000-8000-000000000001' then
+    raise exception 'extra service claims %', current_setting('request.jwt.claims');
   end if;
 end;
 $$;`,

@@ -612,6 +612,8 @@ rollback;
 | `tests.create_user(email, app_metadata, user_metadata)` | Inserts a confirmed user and returns its id; call it before switching roles                                         |
 | `tests.authenticate_as(user_id, claims)`                | Switches to `authenticated` with the user's claims for the rest of the transaction                                  |
 | `tests.authenticate_as(email)`                          | The same for the user with that email address; fails when there is none                                             |
+| `tests.set_claims(user_id, claims)`                     | Sets the same claims as `authenticate_as` but keeps the current role, for a test that runs as the table owner       |
+| `tests.set_service_claims(claims)`                      | Sets the service role's claims, plus `claims`, and keeps the current role                                           |
 | `tests.authenticate_as_issued(user_id, hook)`           | Runs the custom access token hook and signs in with the claims it adds; `hook` defaults to the one in `config.toml` |
 | `tests.act_as(role, user_id, claims)`                   | Switches to any role with the given `sub` and claims for the rest of the transaction                                |
 | `tests.visible_row_count(relation, filter)`             | Counts the rows the current role sees in a relation, with an optional `where` text; RLS applies                     |
