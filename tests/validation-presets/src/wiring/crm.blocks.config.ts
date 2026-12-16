@@ -62,6 +62,10 @@ export const blockConfig = {
     schema: "better_supabase",
     options: {},
   },
+  "document-links": {
+    schema: "better_supabase",
+    options: {},
+  },
   activities: {
     schema: "better_supabase",
     options: {},
@@ -262,6 +266,11 @@ export const permissions = {
     write: "deals.write",
     manage: "deals.manage",
   },
+  "document-links": {
+    read: "document_links.read",
+    link: "document_links.link",
+    close: "document_links.close",
+  },
   enrichment: {
     read: "enrichment.read",
     run: "enrichment.run",
@@ -390,4 +399,4 @@ export const permissions = {
  * the `permission` of actions and routes.
  * @public
  */
-export type PermissionKey = "activities.manage" | "activities.read" | "activities.read_restricted" | "activities.write" | "api_keys.manage" | "api_keys.own" | "assignment.assign" | "assignment.manage" | "assignment.read" | "audit.read" | "audit.revert" | "automations.manage" | "automations.publish" | "automations.read" | "automations.write" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "contacts.approve_supplier" | "contacts.manage" | "contacts.read" | "contacts.write" | "custom_fields.manage" | "custom_fields.read" | "custom_fields.read_sensitive" | "deals.manage" | "deals.read" | "deals.write" | "enrichment.read" | "enrichment.run" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "forecasts.read" | "forecasts.snapshot" | "goals.manage" | "goals.read" | "mail_sync.connect" | "mail_sync.manage" | "mail_sync.read" | "mail_sync.send" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "messages.moderate" | "messages.read" | "messages.send" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "pipelines.manage" | "pipelines.read" | "quotes.manage" | "quotes.read" | "quotes.write" | "relations.manage" | "relations.read" | "saved_views.publish" | "saved_views.read" | "saved_views.share" | "scores.compute" | "scores.manage" | "scores.read" | "search.read" | "segments.read" | "segments.write" | "sequences.enroll" | "sequences.manage" | "sequences.read" | "settings.manage" | "settings.read" | "settings.update" | "subjects.manage" | "tags.apply" | "tags.manage" | "tags.read" | "teams.manage" | "teams.read" | "timeline.read";
+export type PermissionKey = "activities.manage" | "activities.read" | "activities.read_restricted" | "activities.write" | "api_keys.manage" | "api_keys.own" | "assignment.assign" | "assignment.manage" | "assignment.read" | "audit.read" | "audit.revert" | "automations.manage" | "automations.publish" | "automations.read" | "automations.write" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "contacts.approve_supplier" | "contacts.manage" | "contacts.read" | "contacts.write" | "custom_fields.manage" | "custom_fields.read" | "custom_fields.read_sensitive" | "deals.manage" | "deals.read" | "deals.write" | "document_links.close" | "document_links.link" | "document_links.read" | "enrichment.read" | "enrichment.run" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "forecasts.read" | "forecasts.snapshot" | "goals.manage" | "goals.read" | "mail_sync.connect" | "mail_sync.manage" | "mail_sync.read" | "mail_sync.send" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "messages.moderate" | "messages.read" | "messages.send" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "pipelines.manage" | "pipelines.read" | "quotes.manage" | "quotes.read" | "quotes.write" | "relations.manage" | "relations.read" | "saved_views.publish" | "saved_views.read" | "saved_views.share" | "scores.compute" | "scores.manage" | "scores.read" | "search.read" | "segments.read" | "segments.write" | "sequences.enroll" | "sequences.manage" | "sequences.read" | "settings.manage" | "settings.read" | "settings.update" | "subjects.manage" | "tags.apply" | "tags.manage" | "tags.read" | "teams.manage" | "teams.read" | "timeline.read";

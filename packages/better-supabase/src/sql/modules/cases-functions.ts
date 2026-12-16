@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { CasesSql } from "./cases-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { createdFromLink } from "../links.ts";
+import { flowLink } from "../links.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
 import { fail, serviceGrant, userGrant, writeExtraColumns } from "../shared.ts";
@@ -271,12 +271,11 @@ function openFunctions(ctx: BlockSqlContext, q: CasesSql): string {
       }[column],
     }));
 
-  const origin = createdFromLink(ctx, {
+  const origin = flowLink(ctx, {
     tenant: `v_row.${c("tenant")}`,
-    sourceType: q.subject,
-    sourceId: `v_row.${c("id")}::text`,
-    originType: "v_input ->> 'originType'",
-    originId: "v_input ->> 'originId'",
+    from: { type: "v_input ->> 'originType'", id: "v_input ->> 'originId'" },
+    to: { type: q.subject, id: `v_row.${c("id")}::text` },
+    relation: true,
   });
 
   const forms =
@@ -678,12 +677,11 @@ function actionFunctions(ctx: BlockSqlContext, q: CasesSql): string {
   const link =
     tasks === undefined
       ? ""
-      : createdFromLink(ctx, {
+      : flowLink(ctx, {
           tenant: `v_row.${c("tenant")}`,
-          sourceType: sqlString(q.taskType),
-          sourceId: "v_task::text",
-          originType: q.subject,
-          originId: `v_row.${c("id")}::text`,
+          from: { type: q.subject, id: `v_row.${c("id")}::text` },
+          to: { type: sqlString(q.taskType), id: "v_task::text" },
+          relation: true,
         });
 
   const createBody =

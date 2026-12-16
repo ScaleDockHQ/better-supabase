@@ -975,14 +975,14 @@ export interface BlockNameRegistry {
   };
   readonly "document-links": {
     readonly tables: {
-      readonly "links": "id" | "tenant" | "sourceType" | "sourceId" | "sourceLine" | "targetType" | "targetId" | "targetLine" | "quantity" | "amount" | "createdBy" | "createdAt" | "releasedAt" | "releasedBy" | "releaseReason";
+      readonly "links": "id" | "tenant" | "sourceType" | "sourceId" | "sourceLine" | "targetType" | "targetId" | "targetLine" | "quantity" | "amount" | "kind" | "createdBy" | "createdAt" | "releasedAt" | "releasedBy" | "releaseReason";
       readonly "closures": "id" | "tenant" | "documentType" | "documentId" | "closedAt" | "closedBy" | "closeReason" | "reopenedAt" | "reopenedBy";
     };
-    readonly functions: "assert_document_cancellable" | "assert_document_not_pending" | "assert_document_openable" | "build_target" | "close_document" | "copy_document" | "document_links_cancel_guard" | "document_links_check" | "document_links_guard" | "get_document_closure" | "get_document_lines" | "link_documents" | "link_header_tenant" | "link_line_quantity" | "link_tolerance" | "list_document_links" | "release_document_links" | "release_links_for" | "reopen_document";
+    readonly functions: "assert_document_cancellable" | "assert_document_not_pending" | "assert_document_openable" | "build_target" | "close_document" | "copy_document" | "document_links_cancel_guard" | "document_links_check" | "document_links_guard" | "document_neighbors" | "document_readable" | "get_document_closure" | "get_document_lines" | "hidden_document_types" | "link_documents" | "link_header_tenant" | "link_line_quantity" | "link_tolerance" | "list_document_links" | "record_document_flow" | "release_document_links" | "release_links_for" | "reopen_document" | "trace_document";
     readonly actions: "read" | "link" | "close";
     readonly hooks: never;
     readonly entities: {
-      readonly "document_link": "id" | "tenant_id" | "source_type" | "source_id" | "source_line_id" | "target_type" | "target_id" | "target_line_id" | "quantity" | "amount" | "created_by" | "created_at" | "released_at" | "released_by" | "release_reason";
+      readonly "document_link": "id" | "tenant_id" | "source_type" | "source_id" | "source_line_id" | "target_type" | "target_id" | "target_line_id" | "quantity" | "amount" | "kind" | "created_by" | "created_at" | "released_at" | "released_by" | "release_reason";
       readonly "document_closure": "id" | "tenant_id" | "document_type" | "document_id" | "closed_at" | "closed_by" | "close_reason" | "reopened_at" | "reopened_by";
     };
     readonly primary: "document_link";

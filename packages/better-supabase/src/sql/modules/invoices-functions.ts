@@ -12,6 +12,7 @@ import {
 } from "../accounting-sources-sql.ts";
 import { archivedListFilter } from "../archive-sql.ts";
 import { asColumnType } from "../column-type.ts";
+import { documentType } from "../document-type.ts";
 import {
   declared,
   lineColumn,
@@ -20,7 +21,7 @@ import {
   lineItemsSql,
   TOTAL_COLUMNS,
 } from "../line-items-sql.ts";
-import { createdFromLink } from "../links.ts";
+import { flowLink, flowRelease, flowStore } from "../links.ts";
 import {
   filterAny,
   filterFirst,
@@ -132,9 +133,15 @@ export function invoiceParty(
 }
 
 /** The type a fixed party column holds: `options.company`, `contact` or a quote. */
-function fixedType(n: InvoiceNames, party: Party): string {
+function fixedType(
+  ctx: BlockSqlContext,
+  n: InvoiceNames,
+  party: Party,
+): string {
   if (party === "origin") {
-    return "quote";
+    return ctx.installed("quotes")
+      ? documentType(ctx.of("quotes"), "quotes", "quote")
+      : "quote";
   }
 
   return party === "company" ? n.company : n.contact;
@@ -155,7 +162,7 @@ export function partyTypeSql(
 
   return invoiceParty(ctx, party) === "pair"
     ? at(`${party}Type`)
-    : `(case when ${at(`${party}Id`)} is null then null else ${sqlString(fixedType(n, party))} end)`;
+    : `(case when ${at(`${party}Id`)} is null then null else ${sqlString(fixedType(ctx, n, party))} end)`;
 }
 
 export function invoiceFunctions(
@@ -449,8 +456,8 @@ export function invoiceFunctions(
     return `${
       mode === "fixed"
         ? `
-  if ${id} is not null and ${type} is distinct from ${sqlString(fixedType(n, party))} then
-    ${fail(`INVOICE_${kind}_UNSUPPORTED`, `this invoices table takes only a ${fixedType(n, party)} as the ${party}`, "22023")}
+  if ${id} is not null and ${type} is distinct from ${sqlString(fixedType(ctx, n, party))} then
+    ${fail(`INVOICE_${kind}_UNSUPPORTED`, `this invoices table takes only a ${fixedType(ctx, n, party)} as the ${party}`, "22023")}
   end if;`
         : ""
     }
@@ -517,9 +524,24 @@ export function invoiceFunctions(
       ? `,\n      ${i(logical)} = case when update_invoice.attrs ? ${sqlString(key)} then ${value} else x.${i(logical)} end`
       : "";
 
-  const relations = ctx.installed("relations")
-    ? ctx.of("relations")
-    : undefined;
+  const purchases =
+    has("purchaseOrder") && ctx.installed("inventory")
+      ? ctx.of("inventory")
+      : undefined;
+
+  // A bill entered by hand for a purchase order keeps where it came from.
+  const billed =
+    purchases?.hasTable("purchaseOrders") === true && flowStore(ctx)
+      ? `
+  if v_row.${i("purchaseOrder")} is not null then
+    ${flowLink(ctx, { tenant: `v_row.${i("tenant")}`, from: { type: sqlString(documentType(purchases, "purchaseOrders", "purchase_order")), id: `v_row.${i("purchaseOrder")}::text` }, to: { type: sqlString(documentType(ctx, "invoices", "invoice")), id: `v_row.${i("id")}::text` } })}
+  end if;`
+      : "";
+
+  const self = {
+    type: sqlString(documentType(ctx, "invoices", "invoice")),
+    id: `v_row.${i("id")}::text`,
+  };
 
   const discounts = has("discountBps") || has("discountAmount");
 
@@ -623,13 +645,7 @@ begin
   delete from ${t("charges")} y where y.${ch("invoice")} = v_row.${i("id")};`
       : ""
   }
-  delete from ${t("lines")} y where y.${l("parent")} = v_row.${i("id")};${
-    relations === undefined
-      ? ""
-      : `
-  delete from ${relations.table("relations")} y
-  where y.${relations.col("relations", "kind")} = 'created_from' and y.${relations.col("relations", "sourceType")} = 'invoice' and y.${relations.col("relations", "sourceId")} = v_row.${i("id")}::text;`
-  }
+  delete from ${t("lines")} y where y.${l("parent")} = v_row.${i("id")};${flowRelease(ctx, `v_row.${i("tenant")}`, self)}
   delete from ${t("invoices")} x where x.${i("id")} = v_row.${i("id")};
   ${record("invoice.deleted", "v_row")}
   return true;
@@ -930,9 +946,10 @@ begin
       ? ""
       : `
   if v_row.${i("originId")} is not null then
-    ${createdFromLink(ctx, { tenant: `v_row.${i("tenant")}`, sourceType: "'invoice'", sourceId: `v_row.${i("id")}::text`, originType: partyTypeSql(ctx, n, "origin", "v_row"), originId: `v_row.${i("originId")}::text` })}
+    ${flowLink(ctx, { tenant: `v_row.${i("tenant")}`, from: { type: partyTypeSql(ctx, n, "origin", "v_row"), id: `v_row.${i("originId")}::text` }, to: self, lines: "create_invoice.attrs #> '{origin,lines}'", relation: true })}
   end if;`
   }
+${billed}
   ${record("invoice.created", "v_row")}
   return (select ${row("x")} from ${t("invoices")} x where x.${i("id")} = v_row.${i("id")});
 end;
@@ -1299,6 +1316,7 @@ begin
   else
     perform ${fn("set_invoice_lines")}(v_row.${i("id")}, credit_invoice.lines);
   end if;
+  ${flowLink(ctx, { tenant: `v_row.${i("tenant")}`, from: { type: self.type, id: `v_original.${i("id")}::text` }, to: self })}
   ${record("invoice.created", "v_row")}
   if credit_invoice.fixed_number is not null then
     perform ${fn("issue_invoice")}(v_row.${i("id")}, coalesce(credit_invoice.issued_on, current_date), null, null, credit_invoice.fixed_number);

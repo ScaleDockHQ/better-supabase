@@ -450,11 +450,12 @@ function build(ctx: BlockSqlContext): string {
   const fn = (value: string): string => ctx.fn(value);
 
   const readable = (prefix: string, type: string, idValue: string): string =>
-    subjectReadable(ctx, list, {
-      type,
-      id: idValue,
-      tenant: `${prefix}.tenant`,
-    });
+    subjectReadable(
+      ctx,
+      list,
+      { type, id: idValue, tenant: `${prefix}.tenant` },
+      { service: "v_service" },
+    );
 
   const tables = ctx.manages
     ? `create table if not exists ${relations} (
@@ -596,13 +597,14 @@ as $$
 #variable_conflict use_column
 declare
 ${canonicalVars}
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_id uuid;
   v_created boolean := false;
   v_previous jsonb;
   v_replaced jsonb;
   v_old ${relations};
 begin
-  if not (auth.role() = 'service_role' or ${ctx.scope.can("link.tenant", manage)}) then
+  if not (v_service or ${ctx.scope.can("link.tenant", manage)}) then
     ${fail("RELATION_FORBIDDEN", "not allowed to link records")}
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -697,9 +699,10 @@ as $$
 #variable_conflict use_column
 declare
 ${canonicalVars}
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old ${relations};
 begin
-  if not (auth.role() = 'service_role' or ${ctx.scope.can("unlink.tenant", manage)}) then
+  if not (v_service or ${ctx.scope.can("unlink.tenant", manage)}) then
     ${fail("RELATION_FORBIDDEN", "not allowed to unlink records")}
   end if;
 ${canonical("unlink")}

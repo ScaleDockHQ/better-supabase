@@ -142,5 +142,9 @@ export const CARE_SETTINGS: NonNullable<Preset["instances"]> = {
 
 export const SAAS: readonly string[] = ["saas"];
 
-/** `SAAS` and `relations`, which the presets with declared conversions install. */
-export const SAAS_LINKED: readonly string[] = [...SAAS, "relations"];
+/** `SAAS` with the two blocks that record what a declared conversion made. */
+export const SAAS_LINKED: readonly string[] = [
+  ...SAAS,
+  "relations",
+  "document-links",
+];

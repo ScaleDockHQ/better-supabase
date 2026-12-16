@@ -1,6 +1,9 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
+import { sqlString } from "../../core/template.ts";
+import { documentType, isDocumentType, storedType } from "../document-type.ts";
+import { flowLink } from "../links.ts";
 import { fail, userGrant } from "../shared.ts";
 import { purchaseOrderWrites } from "./inventory-purchase-lines.ts";
 import { locationsOf } from "./inventory-stock.ts";
@@ -164,12 +167,14 @@ export function dropShipFunctions(
       ? "0"
       : `coalesce((select round(y.${it("averageCost")})::bigint from ${items} y where y.${it("variant")} = l.${ol("variant")} and y.${it("currency")} = v_order.currency), 0)`;
 
+  const orderType = storedType(ctx, "orders", "order");
+
   const marks = [
     inventory.has("purchaseOrders", "shipTo")
       ? `${po("shipTo")} = v_order.ship_to`
       : "",
     inventory.has("purchaseOrders", "originType")
-      ? `${po("originType")} = 'order'`
+      ? `${po("originType")} = ${sqlString(orderType.type)}`
       : "",
     inventory.has("purchaseOrders", "originId")
       ? `${po("originId")} = v_order.id::text`
@@ -223,6 +228,16 @@ begin
   end if;
   v_purchase := ${inventory.fn("upsert_purchase_order")}(v_order.tenant, null, v_location, purchase_order_from_order.supplier_type,
     purchase_order_from_order.supplier_id, v_order.currency, null, v_lines, 'Drop ship');${mark}
+  ${flowLink(ctx, {
+    tenant: "v_order.tenant",
+    from: { type: sqlString(orderType.type), id: "v_order.id::text" },
+    to: {
+      type: sqlString(
+        documentType(inventory, "purchaseOrders", "purchase_order"),
+      ),
+      id: "v_purchase ->> 'id'",
+    },
+  })}
   return v_purchase || jsonb_build_object('orderId', v_order.id, 'shipTo', v_order.ship_to);
 end;
 $$;
@@ -320,7 +335,7 @@ begin
   select ${orderFields(ctx, "x")} into v_order
   from ${inventory.table("purchaseOrders")} p
   join ${ctx.table("orders")} x on x.${o("id")} = better_supabase.try_column_type(p.${po("originId")}, (null::${ctx.table("orders")}).${o("id")}) and x.${o("tenant")} = p.${po("tenant")}
-  where p.${po("id")} = receive_drop_ship.purchase_order and p.${po("originType")} = 'order'
+  where p.${po("id")} = receive_drop_ship.purchase_order and ${isDocumentType(`p.${po("originType")}`, storedType(ctx, "orders", "order"))}
   for update of x;
   if not found then
     return null;

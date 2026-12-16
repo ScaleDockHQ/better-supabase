@@ -6,11 +6,14 @@ import type {
   BlockSqlNames,
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
+import type { LinkType } from "./document-links-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import { linkFunctions } from "./document-links-functions.ts";
+import { documentFlowUpgrade, storedLineage } from "./document-links-stored.ts";
+import { linkReadable } from "./document-links-trace.ts";
 import { linkTypes } from "./document-links-types.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -25,6 +28,7 @@ const LINK_PAYLOAD = [
   "targetLineId",
   "quantity",
   "amount",
+  "kind",
 ] as const;
 
 const CLOSURE_PAYLOAD = [
@@ -74,6 +78,7 @@ const NAMES: BlockSqlNames = {
         targetLine: "target_line_id",
         quantity: "quantity",
         amount: "amount",
+        kind: "kind",
         createdBy: "created_by",
         createdAt: "created_at",
         releasedAt: "released_at",
@@ -100,7 +105,7 @@ const NAMES: BlockSqlNames = {
   },
 };
 
-function tables(ctx: BlockSqlContext): string {
+function tables(ctx: BlockSqlContext, types: readonly LinkType[]): string {
   const links = ctx.table("links");
   const closures = ctx.table("closures");
   const l = (column: string): string => ctx.col("links", column);
@@ -110,9 +115,9 @@ function tables(ctx: BlockSqlContext): string {
   const index = (logical: string, suffix: string): string =>
     sqlIdent(`${ctx.tableName(logical).name}_${suffix}`);
 
-  const readPolicy = (logical: string, table: string, tenant: string): string =>
+  const readPolicy = (logical: string, table: string, using: string): string =>
     `drop policy if exists ${index(logical, "read")} on ${table};
-${renderPolicy(makePolicy({ table, name: index(logical, "read"), command: "select", roles: ["authenticated"], using: ctx.scope.check(tenant, read) }), { target: table })}`;
+${renderPolicy(makePolicy({ table, name: index(logical, "read"), command: "select", roles: ["authenticated"], using }), { target: table })}`;
 
   // close_document upserts on the document, which needs the key the inline
   // unique gives; the app's table gets it as an index.
@@ -126,7 +131,7 @@ ${renderPolicy(makePolicy({ table, name: index(logical, "read"), command: "selec
 
   return `
 -- A link from a source document to the document made from it, and for a line
--- the quantity it takes. Links are append-only: a cancelled target releases
+-- the quantity it takes. It is the one store of lineage (ADR 1422). Links are append-only: a cancelled target releases
 -- its links, which hands the quantity back to the source line.
 create table if not exists ${links} (
   ${l("id")} uuid primary key default gen_random_uuid(),
@@ -139,19 +144,23 @@ create table if not exists ${links} (
   ${l("quantity")} numeric check (${l("quantity")} is null or ${l("quantity")} > 0),
   -- An amount in minor units, such as the share of a fee quote that was billed.
   ${l("amount")} bigint check (${l("amount")} is null or ${l("amount")} >= 0),
+  -- copy: the target took the source's place or part of it, so the source can't
+  -- be cancelled while the copy is live. lineage: only where it came from.
+  ${l("kind")} text not null default 'copy' check (${l("kind")} in ('copy', 'lineage')),
   ${l("createdBy")} uuid default auth.uid(),
   ${l("createdAt")} timestamptz not null default now(),
   ${l("releasedAt")} timestamptz,
   ${l("releasedBy")} uuid,
   ${l("releaseReason")} text check (${l("releaseReason")} is null or length(${l("releaseReason")}) <= 2000),
   check ((${l("sourceLine")} is null) = (${l("quantity")} is null)),
-  check (not (${l("sourceType")} = ${l("targetType")} and ${l("sourceId")} = ${l("targetId")}))
+  check (not (${l("sourceType")} = ${l("targetType")} and ${l("sourceId")} = ${l("targetId")})),
+  check (${l("sourceLine")} is null or ${l("kind")} = 'copy')
 );
 create index if not exists ${index("links", "source_idx")} on ${links} (${l("tenant")}, ${l("sourceType")}, ${l("sourceId")});
 create index if not exists ${index("links", "target_idx")} on ${links} (${l("tenant")}, ${l("targetType")}, ${l("targetId")});
 create index if not exists ${index("links", "line_idx")} on ${links} (${l("sourceType")}, ${l("sourceLine")}) where ${l("sourceLine")} is not null and ${l("releasedAt")} is null;
 ${lockTable(links, { read: true })}
-${readPolicy("links", links, l("tenant"))}
+${readPolicy("links", links, linkReadable(ctx, types, read))}
 
 -- A document closed without a ledger or stock effect: no more copies are made
 -- from it, and the ones already made stay. It can be reopened.
@@ -169,7 +178,7 @@ create table if not exists ${closures} (
 );${closureKey}
 create index if not exists ${index("closures", "tenant_idx")} on ${closures} (${c("tenant")}, ${c("documentType")});
 ${lockTable(closures, { read: true })}
-${readPolicy("closures", closures, c("tenant"))}
+${readPolicy("closures", closures, ctx.scope.check(c("tenant"), read))}
 `;
 }
 
@@ -186,14 +195,14 @@ function build(ctx: BlockSqlContext): string {
 -- line has left is refused, cancelling a document fails while a live copy of
 -- it exists, and closing a document stops further copies without touching
 -- the ledger or stock.
-${tables(ctx)}${linkFunctions(ctx, types)}`;
+${tables(ctx, types)}${linkFunctions(ctx, types)}`;
 }
 
 function contract(): readonly BlockSqlContractFunction[] {
   return [
     {
       name: "link_documents",
-      args: ["{id}", "text", "text", "text", "text", "jsonb"],
+      args: ["{id}", "text", "text", "text", "text", "jsonb", "text"],
       returns: "jsonb",
     },
     {
@@ -218,12 +227,17 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     {
       name: "get_document_lines",
-      args: ["{id}", "text", "text"],
+      args: ["{id}", "text", "text", "text"],
       returns: "jsonb",
     },
     {
       name: "get_document_closure",
       args: ["{id}", "text", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "trace_document",
+      args: ["{id}", "text", "text", "text", "integer"],
       returns: "jsonb",
     },
     { name: "list_document_links", args: ["{id}", "jsonb"], returns: "jsonb" },
@@ -241,14 +255,24 @@ export const DOCUMENT_LINKS: BlockSqlDefinition = {
     "outbox",
     "audit",
     "approvals",
-    "orders",
-    "invoices",
-    "quotes",
+    "subjects",
+    "relations",
     "document-lifecycle",
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 1,
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "document_links is the one store of lineage. Links get a kind: copy holds the source document, lineage only records where a document came from, and existing links stay copies. The step copies the lineage the installed blocks kept elsewhere (the origin and foreign key columns of quotes, orders, invoices, purchase orders and employees, the lines of invoice_line_sources, the subject of payments and the created_from relations) and releases the links of cancelled documents. The old columns and relations stay. get_document_lines takes the target type, because a line's open quantity is now counted per target type.",
+      sql: (ctx) => documentFlowUpgrade(ctx, linkTypes(ctx)),
+    },
+  ],
+  data: (ctx) =>
+    ctx.mode === "custom" ? "" : storedLineage(ctx, linkTypes(ctx)),
+  internal: ["document_readable", "document_neighbors"],
   names: NAMES,
   contract,
   build,

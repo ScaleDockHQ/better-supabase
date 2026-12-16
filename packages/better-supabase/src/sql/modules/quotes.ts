@@ -8,7 +8,10 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { DecisionField, QuoteNames } from "./quotes-functions.ts";
 
-import { QUOTE_TO_ORDER } from "../../blocks/quotes/automations.ts";
+import {
+  DEAL_TO_QUOTE,
+  QUOTE_TO_ORDER,
+} from "../../blocks/quotes/automations.ts";
 import { sqlString } from "../../core/template.ts";
 import { billingPartyReportSql } from "../billing-party-sql.ts";
 import { guestOr } from "../guest-sql.ts";
@@ -28,6 +31,7 @@ import {
   templateGuardSql,
 } from "../template-rows-sql.ts";
 import { shippedAutomation } from "./automation-defaults.ts";
+import { quoteDocuments } from "./document-contributions.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
@@ -857,6 +861,7 @@ export const QUOTES: BlockSqlDefinition = {
     "Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.",
   requires: ["memberships", "permissions", "subjects"],
   integrates: [
+    "document-links",
     "outbox",
     "promotions",
     "notifications",
@@ -878,6 +883,7 @@ export const QUOTES: BlockSqlDefinition = {
   contract,
   build,
   contributes: {
+    "document-links": quoteDocuments,
     imports: quoteImportTargets,
     templates: (own) => {
       if (!quoteTemplatesOn(own)) {
@@ -907,8 +913,16 @@ export const QUOTES: BlockSqlDefinition = {
     },
   },
   data: (ctx) =>
-    shippedAutomation(ctx, QUOTE_TO_ORDER, {
-      module: "orders",
-      entity: "order",
-    }),
+    [
+      shippedAutomation(ctx, QUOTE_TO_ORDER, {
+        module: "orders",
+        entity: "order",
+      }),
+      shippedAutomation(ctx, DEAL_TO_QUOTE, {
+        module: "quotes",
+        entity: "quote",
+      }),
+    ]
+      .filter((sql) => sql !== "")
+      .join("\n\n"),
 };

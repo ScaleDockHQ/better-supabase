@@ -119,6 +119,7 @@ export {
   type ConversionContext,
   type ConversionOutcome,
   type ConversionRef,
+  type ConversionDocumentLinks,
   type ConversionRelations,
   type ConversionSpec,
 } from "./conversion.ts";

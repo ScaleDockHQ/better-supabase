@@ -848,7 +848,7 @@
   },
   {
     "code": "BILLABLE_TIME_EMPTY",
-    "message": "no unbilled billable time matches"
+    "message": "this work order has no billable time or parts"
   },
   {
     "code": "BILLABLE_TIME_FORBIDDEN",
@@ -859,12 +859,24 @@
     "message": "group_by is subject, member or entry"
   },
   {
+    "code": "BILLABLE_TIME_PART_AMOUNT",
+    "message": "partAmounts maps a part id to its unit amount in minor units"
+  },
+  {
     "code": "BILLABLE_TIME_RATE_NOT_FOUND",
     "message": "time rate not found"
   },
   {
     "code": "BILLABLE_TIME_STALE",
     "message": "some time entries were billed in the meantime"
+  },
+  {
+    "code": "BILLABLE_TIME_WORK_ORDER_NOT_FOUND",
+    "message": "no such work order you can bill"
+  },
+  {
+    "code": "BILLABLE_TIME_WORK_ORDER_NOT_POSTED",
+    "message": "post the work order before it is billed"
   },
   {
     "code": "BILLING_COMMISSION_APPEND_ONLY",
@@ -1770,6 +1782,14 @@
     "message": "obligation not found"
   },
   {
+    "code": "CONTRACT_ORIGIN_NOT_FOUND",
+    "message": "no such quote you can make a contract from"
+  },
+  {
+    "code": "CONTRACT_QUOTE_NOT_ACCEPTED",
+    "message": "only an accepted quote becomes a contract"
+  },
+  {
     "code": "CONTRACT_TRANSITION_INVALID",
     "message": "the contract can"
   },
@@ -2208,6 +2228,14 @@
   {
     "code": "DOCUMENT_LINKS_CLOSED",
     "message": "this document is closed"
+  },
+  {
+    "code": "DOCUMENT_LINKS_FORBIDDEN",
+    "message": "not allowed to read document links"
+  },
+  {
+    "code": "DOCUMENT_LINKS_INVALID",
+    "message": "direction is sources, targets or both"
   },
   {
     "code": "DOCUMENT_LINKS_LINE_NOT_FOUND",
@@ -3845,6 +3873,14 @@
     "message": "no such charge on an invoice you can edit"
   },
   {
+    "code": "INVOICE_CONTRACT_AMOUNT",
+    "message": "amount is a whole number of minor units"
+  },
+  {
+    "code": "INVOICE_CONTRACT_NOT_ACTIVE",
+    "message": "only an active contract is invoiced"
+  },
+  {
     "code": "INVOICE_CREDIT_INSUFFICIENT",
     "message": "the party doesn"
   },
@@ -3958,7 +3994,7 @@
   },
   {
     "code": "INVOICE_ORIGIN_NOT_FOUND",
-    "message": "no such quote you can invoice"
+    "message": "no such contract you can invoice"
   },
   {
     "code": "INVOICE_ORIGIN_UNSUPPORTED",
@@ -4002,7 +4038,7 @@
   },
   {
     "code": "INVOICE_PURCHASE_ORDER_NOT_FOUND",
-    "message": "no such purchase order in this organization"
+    "message": "no such purchase order you can bill"
   },
   {
     "code": "INVOICE_PURCHASE_ORDER_UNSUPPORTED",
@@ -4025,24 +4061,28 @@
     "message": "sources are not invoiced in import mode; import the invoices instead"
   },
   {
+    "code": "INVOICE_SOURCE_BILLED",
+    "message": "the quote this order came from has its own invoice; bill the rest with invoice_from_quote"
+  },
+  {
     "code": "INVOICE_SOURCE_INVALID",
-    "message": "each source is an object with a type of order, shipment or time"
+    "message": "lines is a list of { id, quantity } with a positive quantity"
   },
   {
     "code": "INVOICE_SOURCE_NOT_FOUND",
-    "message": "no such order in this organization"
+    "message": "no such order you can invoice"
   },
   {
     "code": "INVOICE_SOURCE_NOT_READY",
-    "message": "an order is invoiced once it is confirmed or paid and wasn"
+    "message": "nothing was received that is not billed yet"
   },
   {
     "code": "INVOICE_SOURCE_PARTY",
-    "message": "an order was placed by another buyer than the party"
+    "message": "this order names no buyer; pass attrs.party"
   },
   {
     "code": "INVOICE_SOURCE_QUANTITY",
-    "message": "a line is invoiced for more than is delivered and not yet invoiced"
+    "message": "a line is billed for more than was received and not yet billed"
   },
   {
     "code": "INVOICE_SOURCE_UNSUPPORTED",

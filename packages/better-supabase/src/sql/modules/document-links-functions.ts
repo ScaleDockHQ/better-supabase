@@ -15,6 +15,7 @@ import {
   triggerGrant,
   userGrant,
 } from "../shared.ts";
+import { idMatches, traceFunctions } from "./document-links-trace.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const typeBranches = (
@@ -85,7 +86,7 @@ export function linkFunctions(
   const linkJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${l("id")}, 'organizationId', ${row}.${l("tenant")}, 'sourceType', ${row}.${l("sourceType")}, 'sourceId', ${row}.${l("sourceId")},
       'sourceLineId', ${row}.${l("sourceLine")}, 'targetType', ${row}.${l("targetType")}, 'targetId', ${row}.${l("targetId")}, 'targetLineId', ${row}.${l("targetLine")},
-      'quantity', ${row}.${l("quantity")}::text, 'amount', ${row}.${l("amount")}::text, 'createdBy', ${row}.${l("createdBy")}, 'createdAt', ${row}.${l("createdAt")},
+      'quantity', ${row}.${l("quantity")}::text, 'amount', ${row}.${l("amount")}::text, 'kind', ${row}.${l("kind")}, 'createdBy', ${row}.${l("createdBy")}, 'createdAt', ${row}.${l("createdAt")},
       'releasedAt', ${row}.${l("releasedAt")}, 'releasedBy', ${row}.${l("releasedBy")}, 'releaseReason', ${row}.${l("releaseReason")})`;
 
   const closureJson = (row: string): string =>
@@ -96,7 +97,7 @@ export function linkFunctions(
   const recordLink = (type: "created" | "released", summary: string): string =>
     ctx.record({
       type: `document_link.${type}`,
-      payload: `jsonb_build_object('organizationId', v_link.${l("tenant")}, 'id', v_link.${l("id")}, 'sourceType', v_link.${l("sourceType")}, 'sourceId', v_link.${l("sourceId")}, 'sourceLineId', v_link.${l("sourceLine")}, 'targetType', v_link.${l("targetType")}, 'targetId', v_link.${l("targetId")}, 'targetLineId', v_link.${l("targetLine")}, 'quantity', v_link.${l("quantity")}::text, 'amount', v_link.${l("amount")}::text)`,
+      payload: `jsonb_build_object('organizationId', v_link.${l("tenant")}, 'id', v_link.${l("id")}, 'sourceType', v_link.${l("sourceType")}, 'sourceId', v_link.${l("sourceId")}, 'sourceLineId', v_link.${l("sourceLine")}, 'targetType', v_link.${l("targetType")}, 'targetId', v_link.${l("targetId")}, 'targetLineId', v_link.${l("targetLine")}, 'quantity', v_link.${l("quantity")}::text, 'amount', v_link.${l("amount")}::text, 'kind', v_link.${l("kind")})`,
       subject: `'document-links/' || v_link.${l("id")}::text`,
       tenant: `v_link.${l("tenant")}`,
       audit: {
@@ -131,7 +132,7 @@ export function linkFunctions(
     (type) =>
       type.table === undefined
         ? undefined
-        : `    select x.${sqlIdent(type.tenant)} into v_tenant from ${type.table} x where x.${sqlIdent(type.id)}::text = link_header_tenant.doc_id;
+        : `    select x.${sqlIdent(type.tenant)} into v_tenant from ${type.table} x where ${idMatches(type, "link_header_tenant.doc_id")};
     return v_tenant;`,
     "link_header_tenant.doc_type",
   );
@@ -142,7 +143,7 @@ export function linkFunctions(
       type.lines === undefined
         ? undefined
         : `    select x.${sqlIdent(type.lines.quantity)}::numeric into v_quantity from ${type.lines.table} x
-      where x.${sqlIdent(type.lines.id)}::text = link_line_quantity.line_id and x.${sqlIdent(type.lines.parent)}::text = link_line_quantity.doc_id
+      where x.${sqlIdent(type.lines.id)} = better_supabase.try_column_type(link_line_quantity.line_id, (null::${type.lines.table}).${sqlIdent(type.lines.id)}) and x.${sqlIdent(type.lines.parent)}::text = link_line_quantity.doc_id
       for update;
     return v_quantity;`,
     "link_line_quantity.doc_type",
@@ -173,11 +174,15 @@ export function linkFunctions(
         order by x.${sqlIdent(type.lines.id)})
       from ${type.lines.table} x
       left join lateral (
-        select sum(y.${l("quantity")}) as linked from ${links} y
-        where y.${l("tenant")} = get_document_lines.tenant and y.${l("sourceType")} = get_document_lines.doc_type
-          and y.${l("sourceLine")} = x.${sqlIdent(type.lines.id)}::text and y.${l("releasedAt")} is null
+        select max(t.taken) as linked from (
+          select sum(y.${l("quantity")}) as taken from ${links} y
+          where y.${l("tenant")} = get_document_lines.tenant and y.${l("sourceType")} = get_document_lines.doc_type
+            and y.${l("sourceLine")} = x.${sqlIdent(type.lines.id)}::text and y.${l("releasedAt")} is null
+            and (get_document_lines.target_type is null or y.${l("targetType")} = get_document_lines.target_type)
+          group by y.${l("targetType")}
+        ) t
       ) k on true
-      where x.${sqlIdent(type.lines.parent)}::text = get_document_lines.doc_id
+      where x.${sqlIdent(type.lines.parent)} = better_supabase.try_column_type(get_document_lines.doc_id, (null::${type.lines.table}).${sqlIdent(type.lines.parent)})
     ), '[]'::jsonb);`,
     "get_document_lines.doc_type",
   );
@@ -230,6 +235,8 @@ create trigger ${name} before update of ${sqlIdent(cancel.column)} on ${type.tab
       filterAny("sourceId", `x.${l("sourceId")}`),
       filterAny("targetType", `x.${l("targetType")}`),
       filterAny("targetId", `x.${l("targetId")}`),
+      `x.${l("sourceType")} <> all (v_hidden) and x.${l("targetType")} <> all (v_hidden)`,
+      filterAny("kind", `x.${l("kind")}`),
       `(not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x.${l("releasedAt")} is null)))`,
       `(v_search is null or x.${l("sourceId")} ilike v_search or x.${l("targetId")} ilike v_search)`,
     ],
@@ -254,20 +261,7 @@ create trigger ${name} before update of ${sqlIdent(cancel.column)} on ${type.tab
       fail("DOCUMENT_LINKS_INVALID", message, "22023"),
   } as const;
 
-  /** Inserts one link from the line object `v_line` (`sourceLineId`, ...). */
-  const insertLine = (
-    sourceType: string,
-    sourceId: string,
-    targetType: string,
-    targetId: string,
-    targetLine: string,
-  ): string => `
-    insert into ${links} (${l("tenant")}, ${l("sourceType")}, ${l("sourceId")}, ${l("sourceLine")}, ${l("targetType")}, ${l("targetId")}, ${l("targetLine")}, ${l("quantity")}, ${l("amount")})
-      values (tenant, ${sourceType}, ${sourceId}, nullif(v_line ->> 'sourceLineId', ''), ${targetType}, ${targetId}, ${targetLine},
-        nullif(v_line ->> 'quantity', '')::numeric, nullif(v_line ->> 'amount', '')::bigint)
-      returning * into v_link;
-    ${recordLink("created", "created")}
-    v_made := v_made || ${linkJson("v_link")};`;
+  const linkColumns = `${l("tenant")}, ${l("sourceType")}, ${l("sourceId")}, ${l("sourceLine")}, ${l("targetType")}, ${l("targetId")}, ${l("targetLine")}, ${l("quantity")}, ${l("amount")}, ${l("kind")}`;
 
   return `
 -- The tenant of a document type's header row, when blocks.document-links.on
@@ -368,8 +362,9 @@ end;
 $$;
 revoke execute on function ${fn("assert_document_openable")}(${idType}, text, text) from public, anon, authenticated;
 
--- Cancel is refused while a live document was copied from this one. A document
--- pending approval can't be cancelled either.
+-- Cancel is refused while a live copy of this document exists. A lineage link
+-- (a payment of an order, a task from a case) takes nothing from it and does
+-- not hold it. A document pending approval can't be cancelled either.
 create or replace function ${fn("assert_document_cancellable")}(tenant ${idType}, doc_type text, doc_id text)
 returns void
 language plpgsql
@@ -381,7 +376,7 @@ begin
   if exists (
     select 1 from ${links} x
     where x.${l("tenant")} = assert_document_cancellable.tenant and x.${l("sourceType")} = assert_document_cancellable.doc_type
-      and x.${l("sourceId")} = assert_document_cancellable.doc_id and x.${l("releasedAt")} is null
+      and x.${l("sourceId")} = assert_document_cancellable.doc_id and x.${l("kind")} = 'copy' and x.${l("releasedAt")} is null
   ) then
     ${conflict("DOCUMENT_LINKS_LIVE", "a live document was copied from this one: cancel that first, or close this document")}
   end if;
@@ -436,8 +431,10 @@ $$;
 ${triggerGrant(`${fn("document_links_guard")}()`)}
 
 -- A link to a source line can't take more than the line's quantity, with the
--- type's tolerance, over its live links. The line is locked first, so two
--- copies made at once queue instead of both passing.
+-- type's tolerance, over its live links to documents of the same type: an
+-- order line is delivered in full and invoiced in full, and neither takes from
+-- the other. The line is locked first, so two copies made at once queue
+-- instead of both passing.
 create or replace function ${fn("document_links_check")}()
 returns trigger
 language plpgsql
@@ -453,13 +450,13 @@ begin
   if v_header is not null and v_header is distinct from new.${l("tenant")} then
     ${fail("DOCUMENT_LINKS_NOT_FOUND", "no such document you can read", "P0002")}
   end if;
-  if new.${l("sourceLine")} is not null then
+  if new.${l("sourceLine")} is not null and new.${l("releasedAt")} is null then
     v_quantity := ${fn("link_line_quantity")}(new.${l("sourceType")}, new.${l("sourceId")}, new.${l("sourceLine")});
     if v_quantity is null then
       ${fail("DOCUMENT_LINKS_LINE_NOT_FOUND", "the source line is not a line of the source document", "P0002")}
     end if;
     select coalesce(sum(x.${l("quantity")}), 0) into v_used from ${links} x
-      where x.${l("sourceType")} = new.${l("sourceType")} and x.${l("sourceLine")} = new.${l("sourceLine")} and x.${l("releasedAt")} is null;
+      where x.${l("sourceType")} = new.${l("sourceType")} and x.${l("sourceLine")} = new.${l("sourceLine")} and x.${l("targetType")} = new.${l("targetType")} and x.${l("releasedAt")} is null;
     if v_used + new.${l("quantity")} > v_quantity * (1 + ${fn("link_tolerance")}(new.${l("sourceType")})) then
       ${conflict("DOCUMENT_LINKS_OVER_QUANTITY", "the line has less left than this link takes: copy no more than its open quantity")}
     end if;
@@ -503,8 +500,10 @@ create trigger ${ctx.trigger("document_links_check")} before insert on ${links}
   for each row execute function ${fn("document_links_check")}();
 ${cancelTriggers}
 
--- The lines of a document with what was copied and what is open.
-create or replace function ${fn("get_document_lines")}(tenant ${idType}, doc_type text, doc_id text)
+-- The lines of a document with what was copied and what is open for copies to
+-- target_type. Without one, what the type that took the most has taken.
+drop function if exists ${fn("get_document_lines")}(${idType}, text, text);
+create or replace function ${fn("get_document_lines")}(tenant ${idType}, doc_type text, doc_id text, target_type text default null)
 returns jsonb
 language plpgsql
 stable
@@ -519,19 +518,24 @@ begin
     ${typeError}
   end if;
   v_header := ${fn("link_header_tenant")}(get_document_lines.doc_type, get_document_lines.doc_id);
-  if v_header is distinct from get_document_lines.tenant or not ${can("get_document_lines.tenant", read)} then
+  if v_header is distinct from get_document_lines.tenant or not ${can("get_document_lines.tenant", read)}
+    or get_document_lines.doc_type = any (${fn("hidden_document_types")}(get_document_lines.tenant)) then
     ${notFound}
   end if;
 ${lineList}
   ${typeError}
 end;
 $$;
-${userGrant(`${fn("get_document_lines")}(${idType}, text, text)`)}
+${userGrant(`${fn("get_document_lines")}(${idType}, text, text, text)`)}
 
--- Links existing documents: header to header, or line to line with the
--- quantity each line takes. Each line is { sourceLineId, targetLineId?,
--- quantity, amount? }; without lines the link is between the headers.
-create or replace function ${fn("link_documents")}(tenant ${idType}, source_type text, source_id text, target_type text, target_id text, lines jsonb default null)
+-- Records that a document was made from another: the lines it took with their
+-- quantities, or the two headers. Every conversion of the installed blocks
+-- calls it in its own transaction, after its own permission check, and so does
+-- link_documents. kind copy holds the source: it must be open, and it can't be
+-- cancelled while the copy is live. kind lineage only remembers where the
+-- document came from, and adds nothing to a pair that is linked already. A pair
+-- of headers is linked once.
+create or replace function ${fn("record_document_flow")}(tenant ${idType}, source_type text, source_id text, target_type text, target_id text, lines jsonb default null, kind text default 'copy', amount bigint default null)
 returns jsonb
 language plpgsql
 security definer
@@ -541,8 +545,53 @@ as $$
 declare
   v_link ${links}%rowtype;
   v_line jsonb;
-  v_header ${idType};
   v_made jsonb := '[]'::jsonb;
+begin
+  if record_document_flow.kind = 'copy' then
+    perform ${fn("assert_document_openable")}(record_document_flow.tenant, record_document_flow.source_type, record_document_flow.source_id);
+  end if;
+  if record_document_flow.lines is null or jsonb_array_length(record_document_flow.lines) = 0 then
+    select * into v_link from ${links} x
+    where x.${l("tenant")} = record_document_flow.tenant and x.${l("sourceType")} = record_document_flow.source_type and x.${l("sourceId")} = record_document_flow.source_id
+      and x.${l("targetType")} = record_document_flow.target_type and x.${l("targetId")} = record_document_flow.target_id
+      and x.${l("releasedAt")} is null
+      and (record_document_flow.kind = 'lineage' or (x.${l("sourceLine")} is null and x.${l("kind")} = 'copy'))
+    limit 1;
+    if found then
+      return jsonb_build_array(${linkJson("v_link")});
+    end if;
+    insert into ${links} (${linkColumns})
+      values (tenant, record_document_flow.source_type, record_document_flow.source_id, null, record_document_flow.target_type, record_document_flow.target_id, null, null, record_document_flow.amount, record_document_flow.kind)
+      returning * into v_link;
+    ${recordLink("created", "created")}
+    return jsonb_build_array(${linkJson("v_link")});
+  end if;
+  for v_line in select e from jsonb_array_elements(record_document_flow.lines) e loop
+    insert into ${links} (${linkColumns})
+      values (tenant, record_document_flow.source_type, record_document_flow.source_id, nullif(v_line ->> 'sourceLineId', ''), record_document_flow.target_type, record_document_flow.target_id, nullif(v_line ->> 'targetLineId', ''),
+        nullif(v_line ->> 'quantity', '')::numeric, nullif(v_line ->> 'amount', '')::bigint, record_document_flow.kind)
+      returning * into v_link;
+    ${recordLink("created", "created")}
+    v_made := v_made || ${linkJson("v_link")};
+  end loop;
+  return v_made;
+end;
+$$;
+revoke execute on function ${fn("record_document_flow")}(${idType}, text, text, text, text, jsonb, text, bigint) from public, anon, authenticated;
+
+-- Links existing documents: header to header, or line to line with the
+-- quantity each line takes. Each line is { sourceLineId, targetLineId?,
+-- quantity, amount? }; without lines the link is between the headers. kind
+-- lineage only records where the target came from and takes no lines.
+drop function if exists ${fn("link_documents")}(${idType}, text, text, text, text, jsonb);
+create or replace function ${fn("link_documents")}(tenant ${idType}, source_type text, source_id text, target_type text, target_id text, lines jsonb default null, kind text default 'copy')
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_header ${idType};
 begin
   if not ${can("link_documents.tenant", link)} then
     ${forbidden("not allowed to link documents")}
@@ -550,26 +599,17 @@ begin
   if link_documents.lines is not null and jsonb_typeof(link_documents.lines) <> 'array' then
     ${invalid("DOCUMENT_LINKS_INVALID", "lines is a list of { sourceLineId, quantity }")}
   end if;
+  if coalesce(link_documents.kind, '') not in ('copy', 'lineage') or (link_documents.kind = 'lineage' and link_documents.lines is not null) then
+    ${invalid("DOCUMENT_LINKS_INVALID", "kind is copy or lineage, and lineage takes no lines")}
+  end if;
   v_header := ${fn("link_header_tenant")}(link_documents.source_type, link_documents.source_id);
   if v_header is not null and v_header <> link_documents.tenant then
     ${notFound}
   end if;
-  perform ${fn("assert_document_openable")}(link_documents.tenant, link_documents.source_type, link_documents.source_id);
-  if link_documents.lines is null or jsonb_array_length(link_documents.lines) = 0 then
-    v_line := '{}'::jsonb;
-    insert into ${links} (${l("tenant")}, ${l("sourceType")}, ${l("sourceId")}, ${l("targetType")}, ${l("targetId")})
-      values (tenant, link_documents.source_type, link_documents.source_id, link_documents.target_type, link_documents.target_id)
-      returning * into v_link;
-    ${recordLink("created", "created")}
-    v_made := v_made || ${linkJson("v_link")};
-  else
-    for v_line in select e from jsonb_array_elements(link_documents.lines) e loop${insertLine("link_documents.source_type", "link_documents.source_id", "link_documents.target_type", "link_documents.target_id", "nullif(v_line ->> 'targetLineId', '')")}
-    end loop;
-  end if;
-  return v_made;
+  return ${fn("record_document_flow")}(link_documents.tenant, link_documents.source_type, link_documents.source_id, link_documents.target_type, link_documents.target_id, link_documents.lines, link_documents.kind);
 end;
 $$;
-${userGrant(`${fn("link_documents")}(${idType}, text, text, text, text, jsonb)`)}
+${userGrant(`${fn("link_documents")}(${idType}, text, text, text, text, jsonb, text)`)}
 
 -- Copy to: makes a draft of the target type with the chosen quantities, by
 -- the build function of blocks.document-links.on, and writes the links in the
@@ -595,7 +635,7 @@ begin
   v_lines := copy_document.lines;
   if v_lines is null then
     select coalesce(jsonb_agg(jsonb_build_object('sourceLineId', e ->> 'sourceLineId', 'quantity', e ->> 'open')), '[]'::jsonb) into v_lines
-      from jsonb_array_elements(${fn("get_document_lines")}(copy_document.tenant, copy_document.source_type, copy_document.source_id)) e
+      from jsonb_array_elements(${fn("get_document_lines")}(copy_document.tenant, copy_document.source_type, copy_document.source_id, copy_document.target_type)) e
       where (e ->> 'open')::numeric > 0;
   elsif jsonb_typeof(v_lines) <> 'array' then
     ${invalid("DOCUMENT_LINKS_INVALID", "lines is a list of { sourceLineId, quantity }")}
@@ -715,8 +755,9 @@ begin
 end;
 $$;
 ${userGrant(`${fn("get_document_closure")}(${idType}, text, text)`)}
-
--- Links, latest first. filters is { sourceType, sourceId, targetType, targetId
+${traceFunctions(ctx, types)}
+-- Links, latest first, without those that name a kind of document the caller
+-- may not read. filters is { sourceType, sourceId, targetType, targetId, kind
 -- (each a value or a list), live, search, sort, direction, facet, count,
 -- limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function ${fn("list_document_links")}(tenant ${idType}, filters jsonb default '{}')
@@ -729,6 +770,7 @@ as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_document_links.filters, '{}'::jsonb);
+  v_hidden text[] := ${fn("hidden_document_types")}(list_document_links.tenant);
   v_search text := ${searchPattern()};
   ${listDeclare(lineSpec)}
 begin

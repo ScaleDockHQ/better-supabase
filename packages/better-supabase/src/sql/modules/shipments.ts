@@ -36,6 +36,7 @@ import {
 import { subjectTenant } from "../subject-check-sql.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import { shipmentDocuments } from "./document-contributions.ts";
 import { appUniqueIndex, asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
@@ -1042,6 +1043,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const SHIPMENTS: BlockSqlDefinition = {
+  contributes: { "document-links": shipmentDocuments },
   name: "shipments",
   scopes: ["tenant"],
   title: "Shipments",

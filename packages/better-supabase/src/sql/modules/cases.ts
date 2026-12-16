@@ -18,6 +18,7 @@ import { caseFunctions } from "./cases-functions.ts";
 import { caseReadFunctions } from "./cases-read.ts";
 import { CASE_STAGES, casesSql } from "./cases-sql.ts";
 import { CASE_ACTION_TYPES, CASE_STATUSES } from "./cases-values.ts";
+import { caseDocuments } from "./document-contributions.ts";
 import { myWorkTenant } from "./subjects.ts";
 
 const CASE = [
@@ -405,6 +406,7 @@ function contract(): readonly BlockSqlContractFunction[] {
 }
 
 const CONTRIBUTES: BlockContributes = {
+  "document-links": caseDocuments,
   approvals: (own) => [
     {
       subject: own.naming.rename("case"),
@@ -473,6 +475,7 @@ export const CASES: BlockSqlDefinition = {
   // The pipelines module binds the cases table, so the table comes first.
   before: "pipelines",
   integrates: [
+    "document-links",
     "tasks",
     "numbering",
     "forms",

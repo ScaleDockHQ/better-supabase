@@ -12,6 +12,7 @@ import { auditBlock } from "better-supabase/blocks/audit";
 import { billingBlock } from "better-supabase/blocks/billing";
 import { commentsBlock } from "better-supabase/blocks/comments";
 import { enrollmentsBlock } from "better-supabase/blocks/enrollments";
+import { documentLinksBlock } from "better-supabase/blocks/document-links";
 import { entitlementsBlock } from "better-supabase/blocks/entitlements";
 import { inboxBlock } from "better-supabase/blocks/inbox";
 import { queueBlock } from "better-supabase/blocks/queue";
@@ -49,6 +50,7 @@ export const blockSet = defineBlocks(blockConfig, {
   billing: billingBlock,
   comments: commentsBlock,
   enrollments: enrollmentsBlock,
+  documentLinks: documentLinksBlock,
   entitlements: entitlementsBlock,
   inbox: inboxBlock,
   queue: queueBlock,
