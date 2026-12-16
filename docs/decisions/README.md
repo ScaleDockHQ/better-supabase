@@ -770,6 +770,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1410](1410-start-once-on-start-hooks.md) | `startOnce` without a `registry` claims its key with an atomic start hook on Worlds that have them | accepted | 2026-12-15 |
 | [1411](1411-unchecked-purchase-order-functions.md) | `purchaseOrderFunctions: "unchecked"` renders the purchase order writes under `_unchecked` names for the service role only, and the options that fit them to an app's own tables | accepted | 2026-12-15 |
 | [1412](1412-webhook-authority-follows-who-points-the-endpoint.md) | Pointing an endpoint makes the caller its owner, and a delivery's payload needs the permission its event was published with | accepted | 2026-12-15 |
+| [1413](1413-store-runtime-custom-objects-as-checked-jsonb-rows.md) | The custom-objects block keeps tenant-defined entity types and their records in shared tables, checks every write in Postgres and never runs DDL at runtime | accepted | 2026-12-16 |
 
 ## Archive
 
