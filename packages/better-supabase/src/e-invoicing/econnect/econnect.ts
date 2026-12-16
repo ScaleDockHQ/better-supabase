@@ -11,7 +11,7 @@ import type {
   EInvoiceWebhookRequest,
 } from "../channel.ts";
 import type { EInvoiceEndpoint } from "../party.ts";
-import type { InvoiceResponseCode } from "../response.ts";
+import type { InvoiceResponseCode } from "../response-codes.ts";
 import type { EInvoiceAssertion, EInvoiceValidation } from "../validate.ts";
 
 import { eInvoiceResponseState } from "../../blocks/invoices/e-delivery-states.ts";
@@ -19,7 +19,7 @@ import { isRecord } from "../../core/block-helpers.ts";
 import { dbError } from "../../core/errors.ts";
 import { hmacHex, timingSafeEqual } from "../../core/hmac.ts";
 import { err, ok } from "../../core/result.ts";
-import { invoiceResponseStatus, isResponseCode } from "../response.ts";
+import { invoiceResponseStatus, isResponseCode } from "../response-codes.ts";
 
 /** The channel key `econnectChannel` logs deliveries under. */
 export const ECONNECT_CHANNEL = "econnect";

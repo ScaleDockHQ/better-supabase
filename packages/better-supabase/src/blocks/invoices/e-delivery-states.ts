@@ -1,5 +1,5 @@
 import type { EInvoiceRegistrationState } from "../../e-invoicing/channel.ts";
-import type { InvoiceResponseCode } from "../../e-invoicing/response.ts";
+import type { InvoiceResponseCode } from "../../e-invoicing/response-codes.ts";
 
 /** The states of the e-invoice delivery log, in the order a send moves. */
 export const E_INVOICE_DELIVERY_STATES = [

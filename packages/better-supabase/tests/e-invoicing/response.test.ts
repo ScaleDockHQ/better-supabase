@@ -2,15 +2,13 @@ import * as fastXmlParser from "fast-xml-parser";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
-import type { InvoiceResponseAnswer } from "../../src/e-invoicing/response.ts";
+import type { InvoiceResponseAnswer } from "../../src/e-invoicing/response-codes.ts";
 
+import { invoiceResponseProblem } from "../../src/e-invoicing/response-codes.ts";
 import {
-  INVOICE_RESPONSE_CODES,
-  invoiceResponseProblem,
-  invoiceResponseStatus,
-  toInvoiceResponse,
-  peppolTimeline,
   parseApplicationResponse,
+  peppolTimeline,
+  toInvoiceResponse,
 } from "../../src/e-invoicing/response.ts";
 
 const xmlParser = fastXmlParser;
@@ -95,41 +93,6 @@ describe("parseApplicationResponse", () => {
     await expect(
       parseApplicationResponse(response(IR, "ZZ"), { xmlParser }),
     ).rejects.toThrow(/ZZ/);
-  });
-});
-
-describe("invoiceResponseStatus", () => {
-  it.each([
-    ["AB", "delivered"],
-    ["IP", "delivered"],
-    ["UQ", "delivered"],
-    ["CA", "approved"],
-    ["AP", "approved"],
-    ["PD", "approved"],
-    ["RE", "rejected"],
-  ] as const)("maps %s to %s", (code, state) => {
-    expect(invoiceResponseStatus({ code, reasons: [] }).state).toBe(state);
-  });
-
-  it("joins the reasons for a rejection", () => {
-    expect(
-      invoiceResponseStatus({
-        code: "RE",
-        reasons: [{ code: "REF", text: "Wrong PO" }, { code: "SYN" }],
-      }),
-    ).toEqual({ state: "rejected", reason: "REF: Wrong PO; SYN" });
-  });
-
-  it("lists every code", () => {
-    expect(Object.keys(INVOICE_RESPONSE_CODES)).toEqual([
-      "AB",
-      "IP",
-      "UQ",
-      "CA",
-      "RE",
-      "AP",
-      "PD",
-    ]);
   });
 });
 
@@ -325,18 +288,5 @@ describe("toInvoiceResponse", () => {
     expect(() => toInvoiceResponse({ ...answer, reasons: [] })).toThrow(
       "toInvoiceResponse: RE needs a reason (PEPPOL-T111-R001)",
     );
-  });
-});
-
-describe("invoiceResponseStatus for a message level response", () => {
-  it("says only whether the document could be read", () => {
-    const kind = "message_level_response";
-
-    expect(invoiceResponseStatus({ kind, code: "AP", reasons: [] })).toEqual({
-      state: "delivered",
-    });
-    expect(
-      invoiceResponseStatus({ kind, code: "RE", reasons: [{ code: "SYN" }] }),
-    ).toEqual({ state: "rejected", reason: "SYN" });
   });
 });

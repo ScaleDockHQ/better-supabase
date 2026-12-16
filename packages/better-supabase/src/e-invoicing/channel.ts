@@ -5,7 +5,7 @@ import type {
   InvoiceResponseAnswer,
   InvoiceResponseCode,
   InvoiceResponseDocument,
-} from "./response.ts";
+} from "./response-codes.ts";
 import type { EInvoiceValidation } from "./validate.ts";
 
 import { portOf } from "../core/block-helpers.ts";

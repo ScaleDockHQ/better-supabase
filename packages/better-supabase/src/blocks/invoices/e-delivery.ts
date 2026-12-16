@@ -16,7 +16,7 @@ import type {
   InvoiceResponseAnswer,
   InvoiceResponseCode,
   InvoiceResponseDocument,
-} from "../../e-invoicing/response.ts";
+} from "../../e-invoicing/response-codes.ts";
 import type {
   EInvoiceValidation,
   EInvoiceValidator,
@@ -37,7 +37,7 @@ import {
   invoiceResponseStatus,
   isResponseCode,
   reasonText,
-} from "../../e-invoicing/response.ts";
+} from "../../e-invoicing/response-codes.ts";
 import { eInvoiceValidatorOf } from "../../e-invoicing/validate.ts";
 import { compact } from "../sales-shared.ts";
 import {

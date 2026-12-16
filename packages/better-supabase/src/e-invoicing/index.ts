@@ -58,10 +58,13 @@ export {
   type InvoiceResponseParty,
   invoiceResponseProblem,
   type InvoiceResponseReasonCode,
-  toInvoiceResponse,
   type InvoiceResponseCode,
   type InvoiceResponseReason,
   invoiceResponseStatus,
+} from "./response-codes.ts";
+
+export {
+  toInvoiceResponse,
   type PeppolStage,
   type PeppolTimeline,
   type PeppolTimelineEvent,
