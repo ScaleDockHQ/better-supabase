@@ -14,6 +14,7 @@ import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
 import type { BillableTimeEvents } from "better-supabase/blocks/billable-time";
 import type { ExpensesEvents } from "better-supabase/blocks/expenses";
 import type { ContractsEvents } from "better-supabase/blocks/contracts";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { ShiftsEvents } from "better-supabase/blocks/shifts";
 import type { SignaturesEvents } from "better-supabase/blocks/signatures";
 import type { InvoicesEvents } from "better-supabase/blocks/invoices";
@@ -48,6 +49,7 @@ import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/bl
 import { billableTimeBlock as billableTimeBlockInstance } from "better-supabase/blocks/billable-time";
 import { expensesBlock as expensesBlockInstance } from "better-supabase/blocks/expenses";
 import { contractsBlock as contractsBlockInstance } from "better-supabase/blocks/contracts";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { shiftsBlock as shiftsBlockInstance } from "better-supabase/blocks/shifts";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { signaturesBlock as signaturesBlockInstance } from "better-supabase/blocks/signatures";
@@ -102,6 +104,7 @@ export const blocks = {
   "billable-time": billableTimeBlockInstance,
   expenses: expensesBlockInstance,
   contracts: contractsBlockInstance,
+  "document-links": documentLinksBlockInstance,
   shifts: shiftsBlockInstance,
   entitlements: entitlementsBlockInstance,
   signatures: signaturesBlockInstance,
@@ -136,7 +139,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & LedgerEvents & EnrollmentsEvents & BillableTimeEvents & ExpensesEvents & ContractsEvents & ShiftsEvents & SignaturesEvents & InvoicesEvents & MessagingEvents & NotificationsEvents & NumberingEvents & OrganizationsEvents & ContactsEvents & PipelinesEvents & QuotesEvents & RelationsEvents & RemindersEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TagsEvents & TeamsEvents & TimeEntriesEvents & VersionsEvents & TasksEvents;
+export type BlockEvents = ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & LedgerEvents & EnrollmentsEvents & BillableTimeEvents & ExpensesEvents & ContractsEvents & DocumentLinksEvents & ShiftsEvents & SignaturesEvents & InvoicesEvents & MessagingEvents & NotificationsEvents & NumberingEvents & OrganizationsEvents & ContactsEvents & PipelinesEvents & QuotesEvents & RelationsEvents & RemindersEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TagsEvents & TeamsEvents & TimeEntriesEvents & VersionsEvents & TasksEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -201,6 +204,10 @@ export const blockEvents: Events<BlockEvents> = {
     "conversation.member_added",
     "conversation.member_removed",
     "conversation.restored",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "enrollment.cancelled",
     "enrollment.completed",
     "enrollment.created",
