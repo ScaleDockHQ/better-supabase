@@ -89,7 +89,7 @@ export interface BlockNameRegistry {
       readonly "notes": "activity" | "tenant" | "summary" | "model" | "source" | "createdBy" | "createdAt" | "updatedAt";
       readonly "actions": "id" | "tenant" | "activity" | "task" | "createdAt";
     };
-    readonly functions: "activities_of" | "amend_activity" | "archive_activity" | "complete_activity" | "log_activity" | "mark_activity_error" | "next_activity" | "open_activities" | "purge_activity" | "restore_activity" | "update_activity";
+    readonly functions: "activities_of" | "activity_updated_at" | "amend_activity" | "archive_activity" | "complete_activity" | "import_activity" | "log_activity" | "mark_activity_error" | "next_activity" | "open_activities" | "purge_activity" | "restore_activity" | "update_activity";
     readonly actions: "read" | "write" | "manage" | "readRestricted" | "purge";
     readonly hooks: "before_activity_log" | "after_activity_log";
     readonly entities: {
@@ -926,7 +926,7 @@ export interface BlockNameRegistry {
       readonly "members": "tenant" | "deal" | "user" | "role";
       readonly "lines": "id" | "tenant" | "parent" | "productType" | "productId" | "description" | "quantity" | "unitAmount" | "discountBps" | "taxRateBps" | "taxCode" | "position" | "createdAt";
     };
-    readonly functions: "archive_deal" | "close_deal" | "create_deal" | "deal_board" | "deal_forecast" | "deal_health" | "delete_deal" | "get_deal" | "list_deals_for_subject" | "mark_deal_won" | "page_deals" | "purge_deal" | "reopen_deal" | "set_deal_contacts" | "set_deal_lines" | "set_deal_lines_recount" | "set_deal_members" | "update_deals";
+    readonly functions: "archive_deal" | "close_deal" | "create_deal" | "deal_board" | "deal_forecast" | "deal_health" | "deal_updated_at" | "delete_deal" | "get_deal" | "import_deal" | "list_deals_for_subject" | "mark_deal_won" | "page_deals" | "purge_deal" | "reopen_deal" | "set_deal_contacts" | "set_deal_lines" | "set_deal_lines_recount" | "set_deal_members" | "update_deals";
     readonly actions: "read" | "write" | "manage" | "purge";
     readonly hooks: "before_deal_create" | "after_deal_create" | "before_deal_update" | "after_deal_update";
     readonly entities: {
@@ -1231,12 +1231,12 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "forms": "id" | "tenant" | "key" | "title" | "description" | "status" | "currentVersion" | "createdBy" | "createdAt" | "updatedAt";
       readonly "versions": "id" | "tenant" | "form" | "number" | "definition" | "schema" | "createdBy" | "createdAt";
-      readonly "submissions": "id" | "tenant" | "form" | "version" | "subjectType" | "subjectId" | "respondent" | "answers" | "status" | "source" | "reviewedBy" | "reviewedAt" | "archivedAt" | "createdAt" | "submittedAt" | "updatedAt" | "score" | "maxScore" | "passed";
+      readonly "submissions": "id" | "tenant" | "form" | "version" | "subjectType" | "subjectId" | "respondent" | "answers" | "status" | "source" | "reviewedBy" | "reviewedAt" | "archivedAt" | "createdAt" | "submittedAt" | "updatedAt" | "score" | "maxScore" | "passed" | "attribution";
       readonly "answerKeys": "version" | "tenant" | "answers" | "createdAt";
     };
     readonly functions: "archive_form_submission" | "create_form" | "delete_form_submission" | "form_answer_matches" | "form_answer_merge" | "form_answer_split" | "form_condition_holds" | "form_condition_schema" | "form_correct_fits" | "form_field_schema" | "form_nps" | "form_resolve" | "form_results" | "form_schema" | "form_score" | "form_submission_save" | "get_form" | "get_form_submission" | "get_form_version" | "list_form_submissions" | "list_forms" | "page_form_submissions" | "publish_form_version" | "purge_form_submission" | "restore_form_submission" | "review_form_submission" | "submit_form" | "update_form";
     readonly actions: "read" | "manage" | "submit" | "review" | "purge";
-    readonly hooks: "before_form_publish" | "after_form_publish" | "before_form_submission" | "after_form_submission" | "before_public_form_submission";
+    readonly hooks: "before_form_publish" | "after_form_publish" | "before_form_submission" | "after_form_submission" | "before_public_form_submission" | "before_form_submission_convert" | "after_form_submission_convert";
     readonly entities: {
       readonly "form": "id" | "tenant_id" | "key" | "title" | "description" | "status" | "current_version_id" | "created_by" | "created_at" | "updated_at";
     };
@@ -2054,7 +2054,7 @@ export interface BlockNameRegistry {
       readonly "transitions": "tenant" | "pipeline" | "from" | "to";
       readonly "history": "id" | "tenant" | "subjectType" | "subjectId" | "pipeline" | "fromStage" | "toStage" | "stageName" | "category" | "outcome" | "amount" | "currency" | "actor" | "enteredAt" | "exitedAt";
     };
-    readonly functions: "archive_pipeline" | "archive_pipeline_stage" | "default_pipeline" | "get_pipeline" | "list_pipelines" | "page_pipelines" | "pipeline_board" | "pipeline_health" | "pipeline_stats" | "rank_pipeline_stage" | "restore_pipeline" | "restore_pipeline_stage" | "set_pipeline_transitions" | "upsert_pipeline" | "upsert_pipeline_stage";
+    readonly functions: "archive_pipeline" | "archive_pipeline_stage" | "default_pipeline" | "get_pipeline" | "import_pipeline" | "import_pipeline_stage" | "list_pipelines" | "page_pipelines" | "pipeline_board" | "pipeline_health" | "pipeline_id" | "pipeline_stage_updated_at" | "pipeline_stats" | "pipeline_updated_at" | "rank_pipeline_stage" | "restore_pipeline" | "restore_pipeline_stage" | "set_pipeline_transitions" | "upsert_pipeline" | "upsert_pipeline_stage";
     readonly actions: "read" | "manage";
     readonly hooks: "before_pipeline_save" | "after_pipeline_save" | "before_pipeline_stage_save" | "after_pipeline_stage_save" | "before_pipeline_stage_change" | "after_pipeline_stage_change";
     readonly entities: {

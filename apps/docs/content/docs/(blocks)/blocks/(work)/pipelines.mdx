@@ -235,6 +235,48 @@ const stuck = (await pipelines.health(pipelineId).orThrow()).filter(
 
 With the [notifications](/docs/blocks/notifications) module installed, the owner column's user watches the record at the `participating` level when the record is created or reassigned, and a level the user already chose stays. Every stage change notifies the record's watchers with a `pipeline.stage_changed` notification. Anyone else watches a record with the notifications client's `subscribe({ subject: { type: "deal", id } })`.
 
+## Import pipelines and stages
+
+With the [imports](/docs/blocks/imports) block, pipelines and their stages
+load through two [import targets](/docs/blocks/imports#import-targets), by
+external key:
+
+| Entity           | `data`                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `pipeline`       | `name`, `key`, `subjectType`, `scopeId`, `isDefault`, `archived`, `fields`                                          |
+| `pipeline_stage` | `name`, `key`, `category`, `probability`, `rottingAfterDays`, `wipLimit`, `color`, `icon`, `archived`, `pipelineId` |
+
+`key` defaults to the name in lowercase words, with a short suffix when the
+type already has a pipeline or stage with that key. `subjectType` defaults to
+the deals type when the deals block is installed, else to the only bound type.
+A first import adopts an existing pipeline of the same type and key instead of
+adding a second one. A stage names its pipeline with the `pipeline` ref, and
+`category` defaults to the first open category of the type. A new open stage
+goes after the pipeline's open stages and before its won and lost stages. Both
+targets write through `upsert_pipeline` and `upsert_pipeline_stage`, so the
+pipeline events fire as they do for an edit.
+
+```ts
+await db.imports
+  .upsertBatch({
+    runId,
+    entity: "pipeline_stage",
+    items: [
+      {
+        key: "hs-stage-qualified",
+        data: { name: "Qualified", probability: 20 },
+        refs: { pipeline: "hs-pipeline-default" },
+      },
+      {
+        key: "hs-stage-won",
+        data: { name: "Closed won", category: "won" },
+        refs: { pipeline: "hs-pipeline-default" },
+      },
+    ],
+  })
+  .orThrow();
+```
+
 ## Events
 
 | Event                                                                         | When                            | Data                                                                                                          |

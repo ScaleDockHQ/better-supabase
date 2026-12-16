@@ -250,6 +250,29 @@ Once both are set, with the [jobs](/docs/blocks/queue) block installed it queues
 
 Recordings, transcripts and notes are readable by whoever can read the activity. Teammates see the filename and media type without access to the file itself. `testTranscriber` and `testNoteTaker` from `better-supabase/testing` check that your wrappers keep the contract.
 
+## Import activities
+
+With the [imports](/docs/blocks/imports) block, calls, emails, meetings and
+notes from another CRM load through the `activity`
+[import target](/docs/blocks/imports#import-targets), by external key. It runs
+after the `party` and `deal` entities.
+
+| Field                     | Meaning                                                               |
+| ------------------------- | --------------------------------------------------------------------- |
+| `type`                    | Required: one of the configured activity types.                       |
+| `title`                   | The type's name without it, with the warning `IMPORT_TITLE_FALLBACK`. |
+| `body`, `outcome`         | As on `log`.                                                          |
+| `dueAt`, `doneAt`, `done` | `done: true` without `doneAt` marks it done at `dueAt`, else now.     |
+| `durationSeconds`         | The length of a call or meeting.                                      |
+| `createdAt`               | The date from the old system, kept instead of the import time.        |
+| `ownerId` or `ownerEmail` | A member of the organization; an unknown owner is left empty.         |
+| `subjects`                | More `{ type, id }` records the activity is on.                       |
+
+The refs `deal`, `person` and `company` name imported records; the activity is
+logged on them in that order, then on `subjects`. A new activity goes through
+`log`, and one imported before through `update`, so the activity events fire
+as they do in the app.
+
 ## Events
 
 | Event                                                                                                                    | Data                                                                           |

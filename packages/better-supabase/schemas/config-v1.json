@@ -7087,6 +7087,7 @@
             "additionalProperties": false,
             "properties": {
               "handlers": {},
+              "leads": {},
               "publicLimit": {}
             }
           }

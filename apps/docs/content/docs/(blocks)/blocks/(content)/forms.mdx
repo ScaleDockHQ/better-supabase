@@ -305,7 +305,7 @@ const results = await forms.results({ formId: form.id }).orThrow();
 
 Choice fields (`option`, `bool`, `scale`, `nps`) count each value, `multi` counts each chosen value, `matrix` counts the chosen column per row, and the numeric fields add an average, a minimum and a maximum. Text fields report only `responses`.
 
-A customer satisfaction survey after a closed ticket is one such form: link each submission to the ticket with `subjectType` and `subjectId` on `submit`, or let a handler do it, and read the scale and `nps` answers through `results`. Public or token access is the [public form link](#public-forms), and a handler (above) is how a chosen answer creates a lead.
+A customer satisfaction survey after a closed ticket is one such form: link each submission to the ticket with `subjectType` and `subjectId` on `submit`, or let a handler do it, and read the scale and `nps` answers through `results`. Public or token access is the [public form link](#public-forms), and a [lead form](#website-lead-into-the-crm) turns a submission into a contact.
 
 ## Turn a submission into a record
 
@@ -331,6 +331,153 @@ end;
 $$;
 ```
 
+## Website lead into the CRM
+
+`options.leads` turns each submission of a form into a lead in the
+[contacts](/docs/blocks/contacts) block, with no SQL of your own. Map the form's
+answer keys to the person's fields, and a contact form on your website fills
+the CRM:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  "contacts",
+  "deals",
+  "activities",
+  "assignment",
+  "share-links",
+  {
+    block: "forms",
+    options: {
+      leads: {
+        contact: {
+          fields: { name: "name", email: "email", phone: "phone", company: "company", notes: "message" },
+          region: "NL",
+          deal: { pipeline: "sales", stage: "qualified", name: "{company}: website lead" },
+        },
+      },
+    },
+  },
+],
+```
+
+Each submission of the form with key `contact` runs these steps in the
+submission's transaction, as the service role:
+
+1. It reads `name` (or `givenName` and `lastName`), `email`, `phone`, `title`,
+   `company` and `notes` from the answers. The email is stored in lowercase and
+   the phone number is normalized, with `region` for a number without a
+   country code. A submission with no name, email or phone is left unlinked.
+2. It looks for an active person with that email, then with that phone
+   number. A match keeps its own values and only gets the fields it lacks. Turn
+   this off with `dedupe: false`. For fuzzy matches on names, run the
+   [duplicates](/docs/blocks/duplicates) block's scan afterwards.
+3. A new person gets the lifecycle stage `lifecycle` (default `lead`).
+4. The company is matched by name, then by the email's domain, and added when
+   neither matches. The person is linked to it, as its primary contact when the
+   company has none yet.
+5. With the [assignment](/docs/blocks/assignment) block, a person without an
+   owner gets one from the first queue for people whose conditions match. Turn
+   this off with `assign: false`.
+6. With the [deals](/docs/blocks/deals) block and a `deal` option, a deal opens
+   in that pipeline and stage (by key; the default pipeline and its first open
+   stage without them), with the person as its primary contact, the company,
+   the owner and a close date `closeInDays` (default 30) days out. A person who
+   already has an open deal in that pipeline keeps it instead. `name` replaces
+   `{name}`, `{company}` and `{form}`.
+7. With the [activities](/docs/blocks/activities) block, a done activity of
+   type `activity` (default `note`; `false` for none) lands on the person, the
+   deal and the company, with the notes, the answers and the source.
+
+The source is `{ formId, formKey, submissionId, at }` plus the submission's
+`attribution`. When the people table has a `metadata` column, the first source
+is kept as `metadata.leadSource` and the latest as `metadata.lastLeadSource`.
+The submission is linked to the person, and the module records
+`form_submission.converted` with `personId`, `companyId`, `dealId` and
+`matched` (whether the person existed). The contacts, deals and activities
+functions record their own events, such as `person.created`. Without the
+contacts block, `options.leads` fails at generation, and a form key can have a
+lead or a handler, not both. Each block other than contacts is optional, and
+its step is skipped without it.
+
+`before_form_submission_convert(submission_id uuid, lead jsonb)` receives the
+lead before anything is written, so raising in it refuses the submission.
+`after_form_submission_convert(submission_id uuid, person_id uuid)` runs after
+the conversion. Since the conversion runs in the submission's transaction, an
+error in it, such as a refused hook, refuses the submission too.
+
+### Embed the form on your website
+
+The page that shows the form reads the visit's UTM parameters and referrer
+with `attributionFrom` and sends them with the answers. When the visitor lands
+on another page first, read them there and keep them, because the parameters
+are gone after the first navigation. A form link is
+a [share link](#public-forms), so the website needs no account:
+
+```tsx title="app/contact/page.tsx"
+"use client";
+
+import { attributionFrom } from "better-supabase/blocks/forms";
+
+import { submitContact } from "./actions";
+
+export default function ContactPage() {
+  return (
+    <form
+      action={(data) =>
+        submitContact(
+          data,
+          attributionFrom(window.location.href, document.referrer),
+        )
+      }
+    >
+      <label>
+        Name <input name="name" required />
+      </label>
+      <label>
+        Email <input name="email" type="email" required />
+      </label>
+      <label>
+        Company <input name="company" />
+      </label>
+      <label>
+        Message <textarea name="message" />
+      </label>
+      <button type="submit">Send</button>
+    </form>
+  );
+}
+```
+
+```ts title="app/contact/actions.ts"
+"use server";
+
+import type { FormAttribution } from "better-supabase/blocks/forms";
+
+import { bsb } from "@/lib/supabase/server";
+
+// The token of a share link to the form with key `contact` and role `respond`.
+const TOKEN = process.env.CONTACT_FORM_TOKEN ?? "";
+
+export async function submitContact(
+  data: FormData,
+  attribution: FormAttribution,
+) {
+  const { db } = await bsb.context();
+
+  await db.forms
+    .submitPublic({
+      token: TOKEN,
+      answers: Object.fromEntries(data),
+      attribution,
+    })
+    .orThrow();
+}
+```
+
+`submitPublic` keeps the `attribution` keys `utmSource`, `utmMedium`,
+`utmCampaign`, `utmTerm`, `utmContent`, `gclid`, `fbclid`, `referrer` and
+`landingPage`, at most 500 characters each, on the submission's `attribution`.
+
 ## Public forms
 
 With the [share-links](/docs/blocks/share-links) module, a link with subject type `form` and role `respond` lets anyone who holds it read and submit the form, without an account:
@@ -342,7 +489,7 @@ const link = await shareLinks
 // On the public page:
 const publicForm = await forms.getPublic(token).orThrow();
 await forms
-  .submitPublic(token, answers, { botToken: turnstileToken })
+  .submitPublic({ token, answers, botToken: turnstileToken })
   .orThrow();
 ```
 
@@ -439,7 +586,7 @@ export function Component(props: { version: QuestionnaireForm }) {
 
 ## Events and hooks
 
-The module records `form.created`, `form_version.published`, `form_submission.submitted` (with `versionId` and `source`: `member`, `public` or `service`), `form_submission.reviewed` (with `status`), `form_submission.archived`, `form_submission.restored` and `form_submission.purged`. The submission events carry the linked `subjectType` and `subjectId`, so an [outbox](/docs/blocks/outbox) consumer can count submissions per record. Creating a form, publishing, reviewing, archiving, restoring and purging go to the [audit log](/docs/blocks/audit). It calls `before_form_publish`, `after_form_publish`, `before_form_submission`, `after_form_submission` and `before_public_form_submission`.
+The module records `form.created`, `form_version.published`, `form_submission.submitted` (with `versionId` and `source`: `member`, `public` or `service`), `form_submission.reviewed` (with `status`), `form_submission.archived`, `form_submission.restored`, `form_submission.purged` and, for a [lead form](#website-lead-into-the-crm), `form_submission.converted`. The submission events carry the linked `subjectType` and `subjectId`, so an [outbox](/docs/blocks/outbox) consumer can count submissions per record. Creating a form, publishing, reviewing, archiving, restoring and purging go to the [audit log](/docs/blocks/audit). It calls `before_form_publish`, `after_form_publish`, `before_form_submission`, `after_form_submission`, `before_public_form_submission`, `before_form_submission_convert` and `after_form_submission_convert`.
 
 ## With ReUI
 

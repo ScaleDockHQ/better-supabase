@@ -5,6 +5,7 @@ import type {
   BlockSqlEvents,
   BlockSqlNames,
 } from "../context.ts";
+import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import type { Names } from "./pipelines-bindings.ts";
 
@@ -14,6 +15,10 @@ import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { registryReadable } from "./attachments-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { pipelineBindings } from "./pipelines-bindings.ts";
+import {
+  pipelineImportFunctions,
+  pipelineImportTargets,
+} from "./pipelines-import.ts";
 import { pipelinePageFunctions } from "./pipelines-page.ts";
 import { pipelineSeeds } from "./pipelines-seeds.ts";
 import {
@@ -357,7 +362,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 -- a category that maps to a fixed outcome, a stage history and board totals.
 ${tables(ctx, names, layout)}${defaultPipeline(ctx, names, bindings)}
 ${bindings.map((binding) => stageTrigger(ctx, names, binding)).join("\n")}
-${manageFunctions(ctx, names, bindings)}${getFunctions(ctx.idType, names, bindings)}${pipelinePageFunctions(ctx.idType, names)}`;
+${manageFunctions(ctx, names, bindings)}${getFunctions(ctx.idType, names, bindings)}${pipelinePageFunctions(ctx.idType, names)}${pipelineImportFunctions(ctx, names, bindings)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -427,7 +432,12 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ];
 }
 
+const CONTRIBUTES: BlockContributes = {
+  imports: (own) => pipelineImportTargets(own),
+};
+
 export const PIPELINES: BlockSqlDefinition = {
+  contributes: CONTRIBUTES,
   name: "pipelines",
   scopes: ["tenant"],
   title: "Pipelines",

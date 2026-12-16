@@ -124,7 +124,7 @@ Tenant-editable pipelines for any registered subject: ordered stages whose categ
 - Client: `pipelinesBlock` from `better-supabase/blocks/pipelines`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `audit`, `state-machine`, `notifications`
+- Works with: `outbox`, `audit`, `state-machine`, `notifications`, `imports`
 - Entities: `pipeline`
 - Tables: `pipelines`
 - Permission keys: `pipelines.read`, `pipelines.manage`

@@ -129,7 +129,7 @@ export const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   "payroll-export": "check_payroll_run_input create_payroll_run delete_payroll_run get_payroll_run list_payroll_runs mark_payroll_run_exported page_payroll_runs refresh_payroll_run",
   "periods": "close_period create_period list_periods lock_period period_close_blockers period_for period_is_open reopen_period start_ended_periods_closing start_period_closing",
   "permissions": "can explain_permission list_roles my_permissions set_permission_override",
-  "pipelines": "archive_pipeline archive_pipeline_stage get_pipeline list_pipelines page_pipelines pipeline_board pipeline_health pipeline_stats rank_pipeline_stage restore_pipeline restore_pipeline_stage set_pipeline_transitions upsert_pipeline upsert_pipeline_stage",
+  "pipelines": "archive_pipeline archive_pipeline_stage get_pipeline list_pipelines page_pipelines pipeline_board pipeline_health pipeline_id pipeline_stats rank_pipeline_stage restore_pipeline restore_pipeline_stage set_pipeline_transitions upsert_pipeline upsert_pipeline_stage",
   "posts": "archive_post create_post get_post list_posts merge_posts page_post_boards page_posts purge_post restore_post set_post_state update_post upsert_post_board vote_on_post",
   "print-formats": "list_letterheads list_print_formats list_printed_documents record_printed_document resolve_print_format upsert_letterhead upsert_print_format",
   "profiles": "my_profile profile_emails update_my_profile",
