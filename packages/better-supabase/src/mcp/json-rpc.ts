@@ -15,6 +15,10 @@ export const PARSE_ERROR = -32_700;
 export const INVALID_REQUEST = -32_600;
 export const METHOD_NOT_FOUND = -32_601;
 export const INVALID_PARAMS = -32_602;
+
+/** An unknown resource up to 2025-11-25; later revisions use invalid params. */
+export const RESOURCE_NOT_FOUND = -32_002;
+
 export const HEADER_MISMATCH = -32_020;
 export const UNSUPPORTED_PROTOCOL_VERSION = -32_022;
 

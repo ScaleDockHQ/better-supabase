@@ -22,6 +22,7 @@ import type { RequiredRoles } from "./permissions.ts";
 import type { ToolAnnotations, ToolInfo, ToolResult } from "./protocol.ts";
 import type { ListBudget, ResultBudget } from "./result-budget.ts";
 import type { TableOperations } from "./table-tools.ts";
+import type { ToolUi, UiResources } from "./ui.ts";
 
 export interface ToolContext<
   M extends AnyModels,
@@ -125,6 +126,11 @@ export interface ToolDefinition<
    */
   readonly jsonSchemaTarget?: ToolSchemaTarget;
   readonly annotations?: ToolAnnotations;
+  /**
+   * The MCP Apps view that renders the tool's results, from
+   * `McpOptions.uiResources`. A host without MCP Apps shows the result text.
+   */
+  readonly ui?: ToolUi;
   /** Opaque data for the `authorize` and `visible` hooks. Never sent to clients. */
   readonly meta?: unknown;
   /**
@@ -235,6 +241,11 @@ export interface McpOptions<
    */
   readonly listBudget?: ListBudget;
   readonly tools?: readonly McpTool<M, F, E, C, P, B>[];
+  /**
+   * MCP Apps views by `ui://` URI, served through `resources/read` to hosts
+   * that render them. A tool links to one with `ui`.
+   */
+  readonly uiResources?: UiResources;
   /**
    * The authorization provider's operations (`authorization.operations` in the
    * config). A tool's `mcp.tool.<name>` entry replaces its `permission`, so the
