@@ -16,7 +16,7 @@ from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
 join better_supabase.roles r on r.key = m.role;
 insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
 values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
-select plan(31);
+select plan(41);
 
 select is(
   (select count(*) from pg_catalog.pg_tables
@@ -253,6 +253,64 @@ select is(
   'a done work order moves an rrule plan to its next occurrence'
 );
 
+-- A meter on an asset follows the asset's own readings, both ways.
+insert into ids values ('truck', (better_supabase.create_asset(
+  '00000000-0000-4000-8000-000000f10001', 'truck', 'Truck 7') ->> 'id')::uuid);
+insert into ids values ('odometer', (better_supabase.create_maintenance_meter(
+  '00000000-0000-4000-8000-000000f10001', 'Odometer', 'km', (select id from ids where name = 'truck')) ->> 'id')::uuid);
+reset role;
+insert into better_supabase.asset_meter_readings (tenant_id, asset_id, unit, value, read_at)
+values ('00000000-0000-4000-8000-000000f10001', (select id from ids where name = 'truck'), 'km', 120000, '2031-03-01 08:00:00+00');
+set local role authenticated;
+select is(
+  (select reading from better_supabase.maintenance_meters where id = (select id from ids where name = 'odometer')),
+  120000::numeric,
+  'a reading of the asset moves the meter that follows it'
+);
+select better_supabase.record_meter_reading((select id from ids where name = 'odometer'), 990000, '2031-03-02 08:00:00+00');
+reset role;
+select is(
+  (select max(value) from better_supabase.asset_meter_readings where asset_id = (select id from ids where name = 'truck')),
+  990000::numeric,
+  'a reading of the meter is a reading of the asset'
+);
+set local role authenticated;
+select throws_ok(
+  format($$select better_supabase.record_meter_reading(%L, 120500, '2031-03-03 08:00:00+00')$$, (select id from ids where name = 'odometer')),
+  '22023',
+  null,
+  'a wrong high reading blocks the next one'
+);
+insert into ids
+select 'wrong', id from better_supabase.maintenance_meter_readings
+where meter_id = (select id from ids where name = 'odometer') and value = 990000;
+select throws_ok(
+  format($$select better_supabase.correct_meter_reading(%L, 120400, ' ')$$, (select id from ids where name = 'wrong')),
+  '22023',
+  null,
+  'a correction needs a reason'
+);
+select is(
+  better_supabase.correct_meter_reading((select id from ids where name = 'wrong'), 120400, 'Typed one digit too many') ->> 'reading',
+  '120400',
+  'a corrected reading sets the meter back'
+);
+select lives_ok(
+  format($$select better_supabase.record_meter_reading(%L, 120500, '2031-03-03 08:00:00+00')$$, (select id from ids where name = 'odometer')),
+  'and no longer blocks the next one'
+);
+select is(
+  (select count(*) from better_supabase.maintenance_meter_readings
+   where id = (select id from ids where name = 'wrong') and voided_at is not null and voided_by = '00000000-0000-4000-8000-0000000000a1'),
+  1::bigint,
+  'the wrong reading stays in the history'
+);
+select is(
+  better_supabase.replace_maintenance_meter((select id from ids where name = 'odometer'), 'New instrument cluster', 0, replaced_at => '2031-03-04 08:00:00+00') ->> 'total',
+  '120500',
+  'a replaced meter keeps its lifetime total'
+);
+
 select set_config(
   'request.jwt.claims',
   '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
@@ -264,6 +322,12 @@ select throws_ok(
   null,
   'a member can''t manage plans'
 );
+select throws_ok(
+  format($$select better_supabase.replace_maintenance_meter(%L, 'Mine now', 0)$$, (select id from ids where name = 'odometer')),
+  'P0002',
+  null,
+  'a member who can''t read a meter can''t replace it'
+);
 
 select set_config(
   'request.jwt.claims',
@@ -274,6 +338,11 @@ select is(
   (select count(*) from better_supabase.maintenance_plans),
   0::bigint,
   'another organization sees no plans'
+);
+select is(
+  (select count(*) from better_supabase.maintenance_meter_readings),
+  0::bigint,
+  'another organization sees no readings'
 );
 
 select * from finish();

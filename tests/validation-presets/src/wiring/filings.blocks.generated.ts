@@ -206,6 +206,7 @@ export const blockEvents: Events<BlockEvents> = {
     "import.completed",
     "import.entity_completed",
     "import.failed",
+    "import.reverted",
     "import_mapping.created",
     "import_mapping.deleted",
     "import_mapping.updated",

@@ -71,6 +71,30 @@ await db.signatures
 
 Errors carry these hints: `SIGNATURE_SIGNERS_INVALID`, `SIGNATURE_VERSION_NOT_FOUND`, `SIGNATURE_OUT_OF_ORDER`, `SIGNATURE_ALREADY_SIGNED`, `SIGNATURE_METHOD_INVALID`, `SIGNATURE_CONTENT_CHANGED` (the version changed between the request and the signature), `SIGNATURE_REQUEST_CLOSED`, `SIGNATURE_REQUEST_MEANING_UNKNOWN` (a meaning outside `options.meanings`) and `SIGNATURE_FORBIDDEN`.
 
+## Qualified signers
+
+Some sign-offs count only when the signer is qualified, such as releasing equipment to service. Set `options.qualifications` to `true`, which needs the [qualifications](/docs/blocks/qualifications) block, and call `requireQualifications` on a pending request nobody has signed yet:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [
+    "qualifications",
+    { block: "signatures", options: { qualifications: true } },
+  ],
+});
+```
+
+```ts
+await db.signatures
+  .requireQualifications({
+    requestId: request.id,
+    qualifications: ["release_to_service"],
+  })
+  .orThrow();
+```
+
+Every signer must hold each qualification type on the day they sign. `sign` fails with `SIGNATURE_UNQUALIFIED` for a qualification that was never granted, has expired or was revoked. The requester, a holder of `signatures.manage` or the service role may set them. A key that is not a qualification type fails with `SIGNATURE_QUALIFICATION_INVALID`, and the request returns them as `requiredQualifications`.
+
 ## Proof of consent
 
 A simple electronic signature already stores the signer's IP address, browser and time. A request can also ask every signer for stronger proof of consent next to the signature. Call `requireProofs` on a pending request nobody has signed yet, with the kinds you need:

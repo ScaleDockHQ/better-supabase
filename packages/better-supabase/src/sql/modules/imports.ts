@@ -50,7 +50,9 @@ import {
 import { importLifecycleSql, rebaseImportSql } from "./imports-lifecycle.ts";
 import { mappingSql } from "./imports-mappings.ts";
 import { IMPORT_NAMES } from "./imports-names.ts";
+import { auditModeOf, clientHashOf } from "./imports-options.ts";
 import { pullSql } from "./imports-pulls.ts";
+import { revertHooks, revertSql } from "./imports-revert.ts";
 import { importSourcesSql } from "./imports-sources.ts";
 import {
   assignCase,
@@ -62,30 +64,6 @@ import {
 import { OPERATIONS } from "./permissions-model.ts";
 
 const DRY_RUN_STATE = "BSDRY";
-
-function auditModeOf(ctx: BlockSqlContext): "rows" | "summary" {
-  const raw: unknown = ctx.option("audit") ?? "rows";
-
-  if (raw !== "rows" && raw !== "summary") {
-    throw new TypeError(
-      "blocks['imports'].options.audit must be rows or summary",
-    );
-  }
-
-  return raw;
-}
-
-function clientHashOf(ctx: BlockSqlContext): boolean {
-  const raw: unknown = ctx.option("clientHash") ?? false;
-
-  if (typeof raw !== "boolean") {
-    throw new TypeError(
-      "blocks['imports'].options.clientHash must be a boolean",
-    );
-  }
-
-  return raw;
-}
 
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
@@ -123,8 +101,10 @@ function build(ctx: BlockSqlContext): string {
   const recordsName = ctx.tableName("records").name;
   const unique = `(${x("tenant")}, ${x("source")}, ${x("scope")}, ${x("entity")}, ${x("externalKey")}, ${x("role")})`;
 
+  const revert = revertHooks(ctx);
+
   const runJson = (alias: string): string =>
-    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'source', ${alias}.${r("source")}, 'status', ${alias}.${r("status")}, 'outcome', ${alias}.${r("outcome")}, 'plan', ${alias}.${r("plan")}, 'mapping', ${alias}.${r("mapping")}, 'counts', ${alias}.${r("counts")}, 'errors', ${alias}.${r("errors")}, 'dryRun', ${alias}.${r("dryRun")}, 'full', ${alias}.${r("full")}, 'inputChecksum', ${alias}.${r("inputChecksum")}, 'correlationId', ${alias}.${r("correlationId")}, 'mapperVersion', ${alias}.${r("mapperVersion")}, 'scopeAliases', ${alias}.${r("scopeAliases")}, 'leaseUntil', ${alias}.${r("leaseUntil")}, 'heartbeatAt', ${alias}.${r("heartbeatAt")}, 'stagingClosedAt', ${alias}.${r("stagingClosedAt")}, 'createdBy', ${alias}.${r("createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'startedAt', ${alias}.${r("startedAt")}, 'finishedAt', ${alias}.${r("finishedAt")}, 'issues', ${importIssueCounts(ctx, `${alias}.${r("id")}`)}, 'chunks', ${chunkSummary(ctx, `${alias}.${r("id")}`)})`;
+    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'source', ${alias}.${r("source")}, 'status', ${alias}.${r("status")}, 'outcome', ${alias}.${r("outcome")}, 'plan', ${alias}.${r("plan")}, 'mapping', ${alias}.${r("mapping")}, 'counts', ${alias}.${r("counts")}, 'errors', ${alias}.${r("errors")}, 'dryRun', ${alias}.${r("dryRun")}, 'full', ${alias}.${r("full")}, 'inputChecksum', ${alias}.${r("inputChecksum")}, 'correlationId', ${alias}.${r("correlationId")}, 'mapperVersion', ${alias}.${r("mapperVersion")}, 'scopeAliases', ${alias}.${r("scopeAliases")}, 'leaseUntil', ${alias}.${r("leaseUntil")}, 'heartbeatAt', ${alias}.${r("heartbeatAt")}, 'stagingClosedAt', ${alias}.${r("stagingClosedAt")}, 'createdBy', ${alias}.${r("createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'startedAt', ${alias}.${r("startedAt")}, 'finishedAt', ${alias}.${r("finishedAt")}, 'issues', ${importIssueCounts(ctx, `${alias}.${r("id")}`)}, 'chunks', ${chunkSummary(ctx, `${alias}.${r("id")}`)}${revert.json(alias)})`;
 
   const list = {
     name: "list_import_runs",
@@ -234,14 +214,23 @@ ${importIssuesTable(ctx)}${dryRunKeysTable(ctx)}`
           ? ""
           : `        v_call := coalesce(${quotedTable(target.before)}(v_run_id, v_call, v_subject_id), v_call);\n`;
 
+      const written = `${quotedTable(target.write)}(v_run_id, v_call, v_subject_id)`;
+
+      // With revert on, the answer of `after` is read in the write's own query,
+      // because only that query still sees the rows as they were.
+      const answer =
+        target.after === undefined || !revert.on
+          ? written
+          : `(select coalesce(${quotedTable(target.after)}(v_run_id, w.o, v_subject_id), w.o) from (select ${written} as o offset 0) w)`;
+
       const after =
-        target.after === undefined
+        target.after === undefined || revert.on
           ? ""
           : `\n        v_out := coalesce(${quotedTable(target.after)}(v_run_id, v_out, v_subject_id), v_out);`;
 
       return `      when ${sqlString(target.entity)} then
         v_subject_type := ${sqlString(target.subjectType)};
-${before}        v_out := ${quotedTable(target.write)}(v_run_id, v_call, v_subject_id);${after}`;
+${before}        ${revert.call("v_out", answer, "v_subject_type")}${after}`;
     })
     .join("\n");
 
@@ -283,6 +272,7 @@ ${writeArms}
     unique,
     x,
     r,
+    revert,
   });
 
   const naturalLookup = naturalLookupOf(
@@ -366,7 +356,7 @@ begin
   exception when unique_violation then
     ${fail("IMPORT_RUN_ACTIVE", "an import of this source is already pending or running", "55P03")}
   end;
-  return jsonb_build_object('id', v_id);
+${revert.start}  return jsonb_build_object('id', v_id);
 end;
 $$;
 ${userGrant(`${ctx.fn("start_import_run")}(${ctx.idType}, text, jsonb)`)}
@@ -564,7 +554,7 @@ declare
   v_issue text;
   v_message text;
   v_hint text;
-${prefetch.declare}${batched.length === 0 ? "" : "  v_pending jsonb[] := '{}';\n  v_calls jsonb[] := '{}';\n  v_pending_keys text[] := '{}';\n  v_raw jsonb;\n  v_results jsonb[];\n  v_p jsonb;\n  v_i integer;\n"}begin
+${revert.declare}${prefetch.declare}${batched.length === 0 ? "" : "  v_pending jsonb[] := '{}';\n  v_calls jsonb[] := '{}';\n  v_pending_keys text[] := '{}';\n  v_raw jsonb;\n  v_results jsonb[];\n  v_p jsonb;\n  v_i integer;\n"}begin
   select * into v_run from ${runs} r where r.${r("id")} = v_run_id;
   if v_entity <> all (${known}) then
     ${fail("IMPORT_TARGET_UNKNOWN", "no import target for this entity", "22023")}
@@ -1029,7 +1019,7 @@ ${rebaseImportSql(
   ),
 )}
 
-${chunkEnqueue(ctx, runs)}${chunkFunctions(ctx, runs)}${dryRunProcess(ctx, runs, mergeCounts)}${pullSql(ctx, runs, manage)}${mappingSql(ctx, manage)}${chunkMaintenance(ctx, runs)}${hashFunctions(ctx, runs)}`;
+${chunkEnqueue(ctx, runs)}${chunkFunctions(ctx, runs)}${dryRunProcess(ctx, runs, mergeCounts)}${pullSql(ctx, runs, manage)}${mappingSql(ctx, manage)}${chunkMaintenance(ctx, runs)}${hashFunctions(ctx, runs)}${revertSql(ctx, targets, manage)}`;
 }
 
 export const IMPORTS: BlockSqlDefinition = {

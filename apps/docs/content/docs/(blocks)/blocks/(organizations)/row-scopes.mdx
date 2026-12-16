@@ -129,6 +129,29 @@ The restriction follows `with check`, so a branch manager can't move a row out
 of their branch or insert one into another. Scopes are per tenant: an
 assignment in one organization does not restrict the user in another.
 
+## Reads that go through a function
+
+A policy does not run inside a `security definer` function, so a function has to
+apply the scopes itself. The reads of the [dispatch](/docs/blocks/dispatch) block
+do: the lists, the page and its counts, the board, a technician's day, a work
+order and what belongs to it. Declare the scopes on `work_order`:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  "dispatch",
+  {
+    block: "row-scopes",
+    on: { work_order: { scopes: { depot: { column: "location_id" } } } },
+  },
+],
+```
+
+A `via` scope in these reads checks that the linked record is in the same
+organization and inside its own row scopes. Other policies on the linked table
+do not apply there. Functions that change a work order, and route proposals,
+check permissions only. A function of your own that reads a scoped table as its
+owner has to compare the column itself.
+
 ## Events
 
 | Event               | Payload keys                                                |

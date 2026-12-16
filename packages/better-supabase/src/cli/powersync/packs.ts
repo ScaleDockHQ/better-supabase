@@ -36,6 +36,12 @@ export interface PackSource {
    * `undefined` when roles don't decide it (another access model).
    */
   readers(instance: string, block: string, key: string): string | undefined;
+  /**
+   * The query of the record ids `check` (a function such as `inspection_role`)
+   * returns a value for, or `undefined` when no table of the block declares it
+   * as its `membership` check.
+   */
+  members?(instance: string, block: string, check: string): string | undefined;
 }
 
 /** One table a compiled pack streams. */
@@ -56,7 +62,7 @@ export interface CompiledPackTable {
 export interface CompiledPack {
   readonly name: string;
   readonly parameters: readonly string[];
-  /** The stream's CTEs: one per permission key a policy grants reads by. */
+  /** The stream's CTEs: one per permission key or membership a policy reads by. */
   readonly with: Readonly<Record<string, string>>;
   readonly tables: readonly CompiledPackTable[];
 }
@@ -190,9 +196,22 @@ const USER_TERM = new RegExp(
   "i",
 );
 
-/** A policy term a stream can state: a tenant read check or the user's own row. */
+const MEMBERSHIP_TERM = new RegExp(
+  String.raw`^(?:[a-z_][a-z0-9_]*|"(?:[^"]|"")+")\.("(?:[^"]|"")+"|[a-z_][a-z0-9_]*)\(${COLUMN}\) is not null$`,
+  "i",
+);
+
+/**
+ * A policy term a stream can state: a tenant read check, the user's own row, or
+ * a row of a record the user is a member of.
+ */
 export type AccessTerm =
   | { readonly kind: "readers"; readonly column: string; readonly key: string }
+  | {
+      readonly kind: "members";
+      readonly column: string;
+      readonly check: string;
+    }
   | { readonly kind: "user"; readonly column: string };
 
 function strip(term: string): string {
@@ -227,6 +246,16 @@ function accessTerm(branch: string): AccessTerm | undefined {
       kind: "readers",
       column: unquote(reader[1]!),
       key: reader[2]!.replaceAll("''", "'"),
+    };
+  }
+
+  const member = MEMBERSHIP_TERM.exec(branch);
+
+  if (member !== null) {
+    return {
+      kind: "members",
+      column: unquote(member[2]!),
+      check: unquote(member[1]!),
     };
   }
 
@@ -287,8 +316,8 @@ export function accessTerms(policies: TablePolicies): AccessTerm[] {
   });
 }
 
-const cteName = (key: string): string =>
-  `readers_${key.replaceAll(/[^a-z0-9]+/gi, "_").toLowerCase()}`;
+const cteName = (prefix: "readers" | "by", name: string): string =>
+  `${prefix}_${name.replaceAll(/[^a-z0-9]+/gi, "_").toLowerCase()}`;
 
 interface Resolved {
   readonly key: string;
@@ -302,7 +331,8 @@ interface Resolved {
  * Compiles a pack to one PowerSync sync stream (ADR 1332). Each table's rows
  * are the ones its select policy lets the user read, stated by the policy's own
  * terms: a tenant read check becomes membership in the organizations whose
- * roles grant the key, and a user column becomes `auth.user_id()`. The pack's
+ * roles grant the key, a user column becomes `auth.user_id()`, and a membership
+ * check becomes the records the user has a membership row for. The pack's
  * conditions and joins narrow those rows further. A table whose policy has no
  * term a stream can state, or a restrictive policy, fails the compile:
  * PowerSync replicates past row-level security.
@@ -425,14 +455,22 @@ export function compilePack(
             return [`${ident(term.column)} = auth.user_id()`];
           }
 
-          const readers = source.readers(entry.instance, entry.block, term.key);
+          const [cte, query] =
+            term.kind === "members"
+              ? [
+                  cteName("by", term.check),
+                  source.members?.(entry.instance, entry.block, term.check),
+                ]
+              : [
+                  cteName("readers", term.key),
+                  source.readers(entry.instance, entry.block, term.key),
+                ];
 
-          if (readers === undefined) {
+          if (query === undefined) {
             return [];
           }
 
-          const cte = cteName(term.key);
-          ctes[cte] = readers;
+          ctes[cte] = query;
 
           return [`${ident(term.column)} IN ${cte}`];
         },
@@ -441,7 +479,7 @@ export function compilePack(
 
     if (terms.size === 0) {
       throw failure(
-        `${entry.key}: no select policy on ${entry.table.qualified} grants reads by a tenant permission under the roles model or by the user's own column, so a sync stream can't keep to the rows the user may read`,
+        `${entry.key}: no select policy on ${entry.table.qualified} grants reads by a tenant permission under the roles model, by the user's own column or by a membership, so a sync stream can't keep to the rows the user may read`,
       );
     }
 

@@ -15,6 +15,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { recordGuard } from "../record-guard.ts";
+import { rowScopeCheck } from "../row-scope-checks.ts";
 import {
   fail,
   lockTable,
@@ -213,52 +214,6 @@ ${userGrant(`${fn("row_scope_default")}(text, text, ${ctx.idType})`)}
 `;
 }
 
-function scopeCheck(
-  ctx: BlockSqlContext,
-  binding: Binding,
-  scope: ResolvedRowScope,
-  registry: readonly RegisteredSubject[],
-): string {
-  const { subject } = binding;
-  const s = ctx.schema;
-  const column = sqlIdent(scope.column);
-  const tenant = subject.tenant ?? "";
-  const type = sqlString(subject.type);
-
-  const restricted = (kind: string): string =>
-    `${tenant} = any(array(select ${s}.row_scope_tenants(${kind}, ${type})))`;
-
-  const empty = scope.nullVisible ? `${column} is null or ` : "";
-
-  switch (scope.relation) {
-    case "link": {
-      return `(not (${restricted(sqlString(scope.kind))}) or ${empty}${column} = any(array(select ${s}.row_scope_values(${sqlString(scope.kind)}, ${type}))))`;
-    }
-
-    case "owner": {
-      return `(not (${restricted(sqlString(scope.kind))}) or ${empty}${column} = (select auth.uid()))`;
-    }
-
-    case "via": {
-      const target = registry.find((item) => item.type === scope.via);
-
-      if (target === undefined) {
-        throw new TypeError(
-          `row-scopes: unknown record type ${scope.via ?? ""}`,
-        );
-      }
-
-      return `(not (${restricted("null::text")}) or ${empty}exists (select 1 from ${target.qualified} v where v.${target.id} = ${subject.qualified}.${column}))`;
-    }
-
-    default: {
-      const never: never = scope.relation;
-
-      throw new TypeError(`Unknown row scope relation "${String(never)}"`);
-    }
-  }
-}
-
 function restriction(
   ctx: BlockSqlContext,
   binding: Binding,
@@ -267,7 +222,13 @@ function restriction(
   const { subject, scopes } = binding;
 
   const check = scopes
-    .map((scope) => scopeCheck(ctx, binding, scope, registry))
+    .map((scope) =>
+      rowScopeCheck(subject, scope, registry, {
+        fn: (name) => `${ctx.schema}.${name}`,
+        row: undefined,
+        outer: subject.qualified,
+      }),
+    )
     .join("\n  and ");
 
   const policy = renderPolicy(

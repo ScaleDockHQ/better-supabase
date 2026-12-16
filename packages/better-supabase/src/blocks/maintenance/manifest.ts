@@ -35,6 +35,7 @@ export const maintenanceBlock: BlockOf<
   entities: {
     maintenance_plan: {
       ...maintenancePlanListSurface,
+      offline: "pack",
       mutability: "editable",
       emits: {
         create: true,
@@ -44,18 +45,21 @@ export const maintenanceBlock: BlockOf<
         purge: true,
       },
     },
-    maintenance_plan_part: { mutability: "read-only" },
+    maintenance_plan_part: { offline: "pack", mutability: "read-only" },
     maintenance_meter: {
       ...maintenanceMeterListSurface,
+      offline: "pack",
       mutability: "append-only",
       emits: { create: false },
     },
     maintenance_meter_reading: {
+      offline: "pack",
       mutability: "append-only",
       emits: { create: true },
     },
     maintenance_calibration: {
       ...maintenanceCalibrationListSurface,
+      offline: "pack",
       mutability: "append-only",
       emits: { create: true },
     },

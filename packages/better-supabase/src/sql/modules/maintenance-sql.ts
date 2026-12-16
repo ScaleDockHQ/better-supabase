@@ -4,6 +4,17 @@ import { sqlString } from "../../core/template.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
+/** The reading columns a correction and a replacement need, all or none. */
+export const METER_READING_HISTORY = [
+  "replaced",
+  "reason",
+  "assetReading",
+  "corrects",
+  "voidedAt",
+  "voidedBy",
+  "createdAt",
+] as const;
+
 /** The SQL pieces the maintenance files share. */
 export interface MaintenanceSql {
   readonly fn: (name: string) => string;
@@ -36,6 +47,12 @@ export interface MaintenanceSql {
   readonly calibrationMissing: string;
   readonly planJson: (row: string) => string;
   readonly meterJson: (row: string) => string;
+  /** Whether the tables hold what a correction and a replacement need. */
+  readonly history: boolean;
+  /** Whether a meter can follow the asset's own readings. */
+  readonly follows: boolean;
+  /** Every unit a meter counted, over its replacements. */
+  readonly meterTotal: (row: string) => string;
   readonly calibrationJson: (row: string) => string;
   /** The statement that raises when a technician lacks a qualification. */
   readonly unqualified: string;
@@ -79,6 +96,22 @@ export function maintenanceSql(ctx: BlockSqlContext): MaintenanceSql {
   // The plan's open task column exists only when plans open tasks.
   const tasksOn = ctx.text("workItems", "dispatch") === "tasks";
 
+  const history =
+    ctx.has("meters", "carried") &&
+    METER_READING_HISTORY.every((column) => ctx.has("readings", column));
+
+  const follows =
+    history &&
+    ctx.has("meters", "assetUnit") &&
+    ctx.installed("assets") &&
+    ctx.of("assets").mode !== "custom" &&
+    ctx.of("assets").hasTable("meterReadings");
+
+  const meterTotal = (row: string): string =>
+    ctx.has("meters", "carried")
+      ? `(${row}.${m("reading")} + ${row}.${m("carried")})`
+      : `${row}.${m("reading")}`;
+
   const needsBlock = fail(
     "MAINTENANCE_INVALID",
     "required qualifications need the qualifications block",
@@ -100,6 +133,9 @@ export function maintenanceSql(ctx: BlockSqlContext): MaintenanceSql {
     meters: ctx.table("meters"),
     readings: ctx.table("readings"),
     calibrations: ctx.table("calibrations"),
+    history,
+    follows,
+    meterTotal,
     subject: sqlString(ctx.naming.rename("maintenance_plan")),
     read: ctx.permission("read", OPERATIONS["maintenance.read"]),
     record: ctx.permission("record", OPERATIONS["maintenance.record"]),
@@ -165,7 +201,7 @@ export function maintenanceSql(ctx: BlockSqlContext): MaintenanceSql {
     planJson: (row) =>
       `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'title', ${row}.${p("title")}, 'kind', ${row}.${p("kind")}, 'assetId', ${row}.${p("asset")}, 'everyDays', ${row}.${p("everyDays")}, 'meterId', ${row}.${p("meter")}, 'everyValue', ${row}.${p("everyValue")}::text, 'priority', ${row}.${p("priority")}, 'status', ${row}.${p("status")}, 'lastDoneAt', ${row}.${p("lastDoneAt")}, 'lastDoneValue', ${row}.${p("lastDoneValue")}::text, 'nextDueAt', ${row}.${p("nextDueAt")}, 'workOrderId', ${row}.${p("workOrder")}, ${tasksOn ? `'taskId', ${row}.${p("task")}, ` : ""}'rrule', ${row}.${p("rrule")}, 'dtstart', ${row}.${p("dtstart")}, 'tz', ${row}.${p("tz")}, 'requiredQualifications', to_jsonb(${row}.${p("requiredQualifications")}), 'leadDays', ${ctx.has("plans", "leadDays") ? `${row}.${p("leadDays")}` : "0"}, 'archivedAt', ${ctx.has("plans", "archivedAt") ? `${row}.${p("archivedAt")}` : "null"}, 'createdAt', ${row}.${p("createdAt")}, 'updatedAt', ${row}.${p("updatedAt")})`,
     meterJson: (row) =>
-      `jsonb_build_object('id', ${row}.${m("id")}, 'organizationId', ${row}.${m("tenant")}, 'name', ${row}.${m("name")}, 'unit', ${row}.${m("unit")}, 'assetId', ${row}.${m("asset")}, 'reading', ${row}.${m("reading")}::text, 'readAt', ${row}.${m("readAt")}, 'createdAt', ${row}.${m("createdAt")})`,
+      `jsonb_build_object('id', ${row}.${m("id")}, 'organizationId', ${row}.${m("tenant")}, 'name', ${row}.${m("name")}, 'unit', ${row}.${m("unit")}, 'assetId', ${row}.${m("asset")}, 'reading', ${row}.${m("reading")}::text, 'total', ${meterTotal(row)}::text, 'assetUnit', ${ctx.has("meters", "assetUnit") ? `${row}.${m("assetUnit")}` : "null"}, 'readAt', ${row}.${m("readAt")}, 'createdAt', ${row}.${m("createdAt")})`,
     calibrationJson: (row) =>
       `jsonb_build_object('id', ${row}.${c("id")}, 'organizationId', ${row}.${c("tenant")}, 'assetId', ${row}.${c("asset")}, 'instrument', ${row}.${c("instrument")}, 'performedAt', ${row}.${c("performedAt")}, 'dueAt', ${row}.${c("dueAt")}, 'result', ${row}.${c("result")}, 'reference', ${row}.${c("reference")}, 'performedBy', ${row}.${c("performedBy")}, 'qualifications', to_jsonb(${row}.${c("qualifications")}))`,
     recordPlan: (type, row, summary, extra = "") =>

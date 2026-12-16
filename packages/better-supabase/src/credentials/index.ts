@@ -23,11 +23,17 @@ export {
 
 export {
   vaultCredentials,
+  type ClientCertificate,
+  type ClientCertificateInput,
+  type ClientCertificateStore,
+  type StoredClientCertificate,
   type VaultCredentialRef,
   type VaultCredentials,
   type VaultCredentialsOptions,
   type VaultInboundScheme,
 } from "./vault.ts";
+
+export type { ClientCertificateDetails } from "./x509.ts";
 
 export {
   dbTransport,

@@ -771,12 +771,14 @@ function discountImportTargets(
     {
       entity: "discount_group",
       subjectType: "discount_group",
+      table: plain(own.table("discountGroups")),
       write: plain(own.fn("import_discount_group")),
       updatedAt: plain(own.fn("discount_group_updated_at")),
     },
     {
       entity: "discount_rule",
       subjectType: "discount_rule",
+      table: plain(own.table("discountRules")),
       write: plain(own.fn("import_discount_rule")),
       updatedAt: plain(own.fn("discount_rule_updated_at")),
     },
