@@ -308,8 +308,15 @@ The trigger holds for every writer, the service role and your own functions incl
 - A move that isn't in the table fails with `STATE_TRANSITION_INVALID`. An [import run](/docs/blocks/imports) may set any status.
 - An update by `authenticated`, on a table you granted it, needs the permission of the move, or it fails with `STATE_TRANSITION_FORBIDDEN`. The blocks' functions check their own permissions.
 - A move with an approval waits while its request is pending (`STATE_APPROVAL_REQUIRED`).
+- Undoing an audited change sets the old status with an update, so `revert_audit_entries` fails on a move that has no way back in the table, such as an issued invoice to a draft.
 
-To allow other moves, name a machine over the block's table in `options.machines`. Its edges replace the declared ones, it writes the history, and the moves marked † still need a person. A table of your own that a block works on (`ownership: "app"`) keeps its own order too; only those moves are guarded.
+To allow other moves, name a machine over the block's table in `options.machines`, with its `table` or with a record type of the same name that has it. Its edges replace the declared ones, it writes the history, and the moves marked † still need a person. Each change still gives one event:
+
+- A machine named after the block's record (`quote`) leaves the event to the block, so its subject is the block's (`quotes/<id>`) and `transition` is the block's name for the move, or null for a move only your machine has.
+- A machine with another name (`offer`) records `offer.status_changed`, and the block doesn't record `quote.status_changed`. Contracts, obligations, work orders, bookings and shipments are the exception: their functions record the block's event too.
+- A machine on a table of your own records its event under its name, also when an installed block has a record of that name.
+
+A table of your own that a block works on (`ownership: "app"`) keeps its own order too; only those moves are guarded.
 
 ## Transitions that need approval
 

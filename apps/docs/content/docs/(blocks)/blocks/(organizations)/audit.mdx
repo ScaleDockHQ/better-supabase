@@ -632,14 +632,15 @@ const { reverted, undo } = await audit.revert([entry.id]).orThrow();
 | `insert` | Deletes the row, if it still holds the inserted values              |
 | `delete` | Inserts the row again with its old values, generated columns aside  |
 
-| Hint                         | When                                                                 |
-| ---------------------------- | -------------------------------------------------------------------- |
-| `AUDIT_ENTRY_NOT_FOUND`      | An entry is missing or the caller lacks `audit.revert` in its tenant |
-| `AUDIT_ENTRY_NOT_REVERTIBLE` | The entry is an event, or its table no longer exists                 |
-| `AUDIT_ENTRY_REDACTED`       | A value the revert needs was redacted when it was logged             |
-| `ROW_CHANGED_SINCE`          | The row changed after the entry, or a deleted row exists again       |
-| `AUDIT_REVERT_FORBIDDEN`     | The table's policies hide the row from the caller                    |
-| `AUDIT_REVERT_TOO_MANY`      | More than 1000 entries in one call                                   |
+| Hint                         | When                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `AUDIT_ENTRY_NOT_FOUND`      | An entry is missing or the caller lacks `audit.revert` in its tenant                      |
+| `AUDIT_ENTRY_NOT_REVERTIBLE` | The entry is an event, or its table no longer exists                                      |
+| `AUDIT_ENTRY_REDACTED`       | A value the revert needs was redacted when it was logged                                  |
+| `ROW_CHANGED_SINCE`          | The row changed after the entry, or a deleted row exists again                            |
+| `AUDIT_REVERT_FORBIDDEN`     | The table's policies hide the row from the caller                                         |
+| `AUDIT_REVERT_TOO_MANY`      | More than 1000 entries in one call                                                        |
+| `STATE_TRANSITION_INVALID`   | A block's [status](/docs/blocks/state-machine#machines-a-block-declares) has no move back |
 
 Reverting needs the row snapshots (`old` and `new` on the log, or in the
 restricted table) and the access module. An adopted log without them gets no

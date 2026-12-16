@@ -46,7 +46,8 @@ triggers wrote. It is `security invoker`, so `current_user` tells a client
 role's own update from one a block function makes.
 
 An import run sets any state. An app's own machine over the table replaces the
-edges and the history, and the human-only moves stay. A table the app owns has
+edges and the history, and the human-only moves stay. One of the two records the
+event: the block when the machine has the name of its record, else the machine. A table the app owns has
 no edge check, because its other statements may use moves we don't know.
 
 An automation's trigger may name the transition,
@@ -84,6 +85,10 @@ for that statement.
 
 Leave requests, timesheets and expense reports have no status column: their
 status comes from dates and approval rows. They are not machines of this kind.
+
+A function can still make a move its machine lacks, as `send_quote` did with
+`workingCopy`. `tests/sql/machine-writers.test.ts` finds the options that change
+which states a writing function names, and runs those functions from every state.
 
 `tests/sql/machines-db.test.ts` tries every pair of states of every machine in
 Postgres, as the service role, a person, an agent and an OAuth client, through a

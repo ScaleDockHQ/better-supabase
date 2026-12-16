@@ -478,6 +478,11 @@ export interface StateMachineContribution {
    * `state-machine` block only reads its history.
    */
   readonly declared?: true;
+  /**
+   * The block's functions record the event of a declared machine, with fields
+   * of their own, instead of its trigger.
+   */
+  readonly inFunctions?: true;
   /** The name of each move, by `from>to`, for the event's `transition`. */
   readonly moves?: Readonly<Record<string, string>>;
 }
