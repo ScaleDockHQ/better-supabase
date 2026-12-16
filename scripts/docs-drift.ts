@@ -442,6 +442,7 @@ const TOPIC_PAGES: ReadonlyMap<string, string> = new Map([
   ["moneybird", "sync"],
   ["exact-online", "sync"],
   ["visma-eaccounting", "sync"],
+  ["pipedrive", "imports"],
 ]);
 
 /**

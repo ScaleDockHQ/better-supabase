@@ -69,6 +69,7 @@ const RULES: readonly {
       "packages/moneybird/",
       "packages/exact-online/",
       "packages/visma-eaccounting/",
+      "packages/pipedrive/",
       "apps/examples/",
       "tests/",
       ".github/workflows/",

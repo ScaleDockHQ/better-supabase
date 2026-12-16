@@ -185,6 +185,7 @@
   "blocks/periods",
   "blocks/permissions",
   "blocks/pgtap",
+  "blocks/pipedrive",
   "blocks/pipelines",
   "blocks/posts",
   "blocks/print-formats",

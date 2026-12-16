@@ -75,6 +75,7 @@ packages/mollie            @better-supabase/mollie, a private provider adapter (
 packages/moneybird         @better-supabase/moneybird, a private sync adapter for Moneybird
 packages/exact-online      @better-supabase/exact-online, a private sync adapter for Exact Online
 packages/visma-eaccounting @better-supabase/visma-eaccounting, a private sync adapter for Visma eAccounting
+packages/pipedrive         @better-supabase/pipedrive, a private import source for Pipedrive
 packages/typescript-config tsconfig presets
 apps/docs                  bettersupabase.com/docs (Fumadocs)
 apps/marketing             bettersupabase.com
