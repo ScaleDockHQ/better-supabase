@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SubjectsConfig } from "../../../src/config/types/subjects.ts";
 import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
+import type { LiteStack } from "../../../src/testing/lite.ts";
 
 import { recordedMachines } from "../../../src/sql/machine-events.ts";
 import { resolveBlocks } from "../../../src/sql/registry.ts";
@@ -103,14 +104,22 @@ begin
 end;
 $$;`;
 
-describe("an app's machine next to a block's own", { timeout: 120_000 }, () => {
-  it("records each change once, and its own moves count", async () => {
-    const names = resolveBlocks(
+const RUN = `create function public.run_sql(body text) returns void
+language plpgsql security definer as $$ begin execute body; end; $$;`;
+
+/** Lite migrates and seeds PGlite in process. */
+const BOOT = { timeout: 120_000 };
+
+describe("an app's machine next to a block's own", BOOT, () => {
+  let stack: LiteStack;
+
+  beforeAll(async () => {
+    const installed = resolveBlocks(
       ["quotes", "orders", "invoices", "state-machine", "outbox"],
       LAYOUT,
     ).map(({ name }) => name);
 
-    const files = renderBlocks(names, LAYOUT);
+    const files = renderBlocks(installed, LAYOUT);
 
     // A machine on a block's table needs that table, so it goes last.
     const late = (text: string): number =>
@@ -119,16 +128,22 @@ describe("an app's machine next to a block's own", { timeout: 120_000 }, () => {
     const sql = (kind: string): string[] =>
       files.filter((file) => file.kind === kind).map((file) => file.contents);
 
-    await using stack = await liteStack({
+    stack = await liteStack({
       driver: "pglite",
       migrations: [
         ROLES,
-        ...sql("schema").toSorted((a, b) => late(a) - late(b)),
+        ...sql("schema").toSorted((x, y) => late(x) - late(y)),
       ],
-      seed: [...sql("data"), CHECK],
+      seed: [...sql("data"), RUN],
     });
+  }, BOOT.timeout);
 
-    expect(stack.url).not.toBe("");
+  afterAll(() => stack.close());
+
+  it("records each change once, and its own moves count", async () => {
+    const { error } = await stack.admin.rpc("run_sql", { body: CHECK });
+
+    expect(error).toBeNull();
   });
 
   const names = (layout: BlockSqlLayout): readonly string[] =>
