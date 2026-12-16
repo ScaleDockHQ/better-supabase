@@ -36,8 +36,7 @@ export interface ConfigLocation {
 
 /**
  * The Supabase project config, parsed from `config.toml`, `config.json` or
- * `config.jsonc` (the name `SupabaseToml` had before CLI 3.2.0 read all
- * three).
+ * `config.jsonc`.
  */
 export interface SupabaseConfig {
   /**
@@ -200,7 +199,7 @@ interface SupabaseConfigIo {
  * `@supabase/config` is an optional peer (it needs `effect` and
  * `@effect/platform-node`), so it is imported lazily through a variable:
  * projects without it get smol-toml instead of a load error. supabase/cli#7767
- * is closed, but `@supabase/config/io` 1.13.0 still needs `effect`; update this
+ * is closed, but `@supabase/config/io` 2.0.0 still needs `effect`; update this
  * note when a release drops it.
  */
 async function getSupabaseConfig(): Promise<SupabaseConfigIo | undefined> {
@@ -824,33 +823,19 @@ function booleanText(value: string | undefined): boolean | undefined {
 }
 
 /**
- * Whether the Supabase CLI runs this project on the stack engine. CLI 3.6.0
- * (supabase/cli#7847) moves the opt-in from `[experimental] stack = true` and
- * `$SUPABASE_EXPERIMENTAL_STACK` to `[experimental.stack] enabled = true` and
- * `$SUPABASE_EXPERIMENTAL_STACK_ENABLED`; both forms are read, the new variable
- * first, then the old one, then the file. `@supabase/config` 1.14 decodes the
- * table form as `{ enabled }`. `undefined` when nothing says.
+ * Whether the Supabase CLI runs this project on the stack engine:
+ * `$SUPABASE_EXPERIMENTAL_STACK_ENABLED` first, then `[experimental.stack]
+ * enabled`. `undefined` when neither says. The names from before CLI 3.6.0
+ * (`oldStackOptIn`) are not read here; BS717 reports them.
  */
 export function stackEngine(
   toml: SupabaseConfig | undefined,
   variables: Readonly<Record<string, string | undefined>> = {},
 ): boolean | undefined {
-  const fromEnv =
-    booleanText(variables["SUPABASE_EXPERIMENTAL_STACK_ENABLED"]) ??
-    booleanText(variables["SUPABASE_EXPERIMENTAL_STACK"]);
+  const fromEnv = booleanText(variables["SUPABASE_EXPERIMENTAL_STACK_ENABLED"]);
 
   if (fromEnv !== undefined) {
     return fromEnv;
-  }
-
-  const value = tomlGet(toml?.document ?? {}, ["experimental", "stack"]);
-
-  if (typeof value === "boolean") {
-    return value;
-  }
-
-  if (typeof value === "string") {
-    return booleanText(value);
   }
 
   const enabled = tomlGet(toml?.document ?? {}, [
@@ -864,6 +849,31 @@ export function stackEngine(
     : typeof enabled === "string"
       ? booleanText(enabled)
       : undefined;
+}
+
+/** The variable that chose the stack engine before CLI 3.6.0. */
+const OLD_STACK_VARIABLE = "SUPABASE_EXPERIMENTAL_STACK";
+
+/**
+ * Where the project still opts into (or out of) the stack engine with the names
+ * from before CLI 3.6.0 (supabase/cli#7847): a boolean `stack` under
+ * `[experimental]`, or `$SUPABASE_EXPERIMENTAL_STACK`. The CLI reads both with
+ * a warning until v4. The file is read as written, because `@supabase/config`
+ * decodes the boolean to the table form.
+ */
+export function oldStackOptIn(
+  toml: SupabaseConfig | undefined,
+  variables: Readonly<Record<string, string | undefined>> = {},
+): { readonly config?: boolean | string; readonly variable?: string } {
+  const value = toml?.raw(["experimental", "stack"]);
+  const variable = variables[OLD_STACK_VARIABLE]?.trim();
+
+  return {
+    ...(typeof value === "boolean" || typeof value === "string"
+      ? { config: value }
+      : {}),
+    ...(variable === undefined || variable === "" ? {} : { variable }),
+  };
 }
 
 /** Whether `dir` (or a folder below it) holds a `.sql` file. */

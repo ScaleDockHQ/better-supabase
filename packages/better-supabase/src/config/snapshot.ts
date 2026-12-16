@@ -79,10 +79,10 @@ export interface SnapshotExtras {
     Record<string, Readonly<Record<string, string>>>
   >;
   /**
-   * Domains that the read schemas' functions and columns use, with their base
-   * type. Typegen leaves a function domain `unknown`; `gen` types it by the
-   * base type, and a NOT NULL domain is never null. Absent when nothing uses a
-   * domain.
+   * Domains that the read schemas' functions and columns use, with what typegen
+   * does not report: a NOT NULL domain is never null, and its checks bound the
+   * value. The base type is `base_type_id` in `generator.types`. Absent when
+   * nothing uses a domain.
    */
   readonly domains?: readonly ExtrasDomain[];
   /**
@@ -97,9 +97,6 @@ export interface SnapshotExtras {
 export interface ExtrasDomain {
   readonly schema: string;
   readonly name: string;
-  /** The base type's name (`uuid`, `_text`). */
-  readonly baseType: string;
-  readonly baseSchema: string;
   /** Declared `not null`. */
   readonly notNull: boolean;
   /**
@@ -372,7 +369,16 @@ export interface CatalogColumn {
   readonly typeSchema: string;
   readonly isArray: boolean;
   readonly isEnum: boolean;
+  /**
+   * The domain the column is typed as, or an array column's element; `udt`,
+   * `format` and `typeSchema` name the base type. Absent without a domain.
+   */
+  readonly domain?: { readonly schema: string; readonly name: string };
   readonly nullable: boolean;
+  /**
+   * The database fills the column when an insert leaves it out: a default, an
+   * identity, a generated column or an `@hasDefault` line in its comment.
+   */
   readonly hasDefault: boolean;
   readonly default: string | null;
   readonly identity: "always" | "by default" | null;

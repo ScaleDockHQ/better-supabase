@@ -883,10 +883,20 @@ before the token is read. It resolves `credentialRef` through the
 Supabase MCP server for the request and closes it when the response ends.
 The server is read-only unless you pass `readOnly: false`.
 
+With `readOnly: false`, `execute_sql` and `apply_migration` run every
+statement the client sends, a `DROP` included. Supabase's server can ask the
+user before it runs destructive SQL, but that confirmation is off unless the
+app that builds the server turns it on, and `supabaseMcpHandler` does not.
+Where it is on, it covers quoted identifiers such as `truncate"notes"` since
+0.22.0, and it still misses `MERGE ... WHEN MATCHED THEN DELETE`
+([supabase/mcp#532](https://github.com/supabase/mcp/issues/532)). Keep the
+server read-only, and write through migrations you review.
+
 `features` defaults to `DEFAULT_SUPABASE_MCP_FEATURES`, which is `database`,
 `debugging` and `docs`, not Supabase's own larger default; `supabaseMcp()` in
 `better-supabase/ai-sdk/mcp` uses the same default. Every `tools/list` costs
-the client these tokens, measured on `@supabase/mcp-server-supabase` 0.21.0:
+the client these tokens, measured on `@supabase/mcp-server-supabase` 0.21.0
+(0.22.0 lists the same tools in slightly fewer bytes):
 
 | Configuration                                             | Tools |  Bytes | Tokens |
 | --------------------------------------------------------- | ----: | -----: | -----: |

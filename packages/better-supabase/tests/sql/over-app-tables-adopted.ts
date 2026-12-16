@@ -13,28 +13,42 @@ const OVER_APP_OPTIONS: AnyBlocksConfig = {
   webhooks: { options: { defaultFormat: "standard" } },
 };
 
-function rendersAlone(module: string): boolean {
+/** The module's own files without options, or undefined when it can't render. */
+function renderAlone(module: string): readonly string[] | undefined {
   try {
-    renderBlocks([module]);
-
-    return true;
+    return renderBlocks([module])
+      .filter((file) => file.module === module)
+      .map((file) => file.contents);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-export const ALONE: readonly string[] = Object.keys(SQL_MODULES).filter(
-  (name) => name !== "pgtap" && rendersAlone(name),
+/** Each module that renders on its own, with the SQL of its own files. */
+export const ALONE_SQL: ReadonlyMap<string, readonly string[]> = new Map(
+  Object.keys(SQL_MODULES).flatMap((name) => {
+    const sql = name === "pgtap" ? undefined : renderAlone(name);
+
+    return sql === undefined ? [] : [[name, sql] as const];
+  }),
+);
+
+const ALONE: readonly string[] = [...ALONE_SQL.keys()];
+
+/**
+ * The tables each module creates on its own. Every adoption case compares with
+ * them, and rendering the module again for each case took half of the time.
+ */
+const CREATED_ALONE: ReadonlyMap<string, readonly string[]> = new Map(
+  await Promise.all(
+    ALONE.map(async (name) => [name, await createdAlone(name)] as const),
+  ),
 );
 
 /** `[module, table]` for each table a module creates on its own. */
-const TABLES = (
-  await Promise.all(
-    ALONE.map(async (name) =>
-      (await createdAlone(name)).map((table) => [name, table] as const),
-    ),
-  )
-).flat();
+const TABLES = [...CREATED_ALONE].flatMap(([name, tables]) =>
+  tables.map((table) => [name, table] as const),
+);
 
 function specOf(module: string, table: string) {
   const ctx = moduleContext(module, {}, [module]);
@@ -128,7 +142,7 @@ export function registerAdoptedTables(part: 0 | 1): void {
         expect(
           tablesOf(module).filter((other) => made.includes(other)),
         ).toEqual(
-          (await createdAlone(module)).filter((other) => other !== table),
+          CREATED_ALONE.get(module)?.filter((other) => other !== table),
         );
       },
     );

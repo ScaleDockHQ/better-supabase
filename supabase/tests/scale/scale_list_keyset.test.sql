@@ -1,8 +1,7 @@
--- Keyset and offset pages of a block list on the scale fixture (ADR 0637): a
--- deep page by offset reads and discards every skipped row, a keyset page
--- starts at the cursor. Set bsb.scale_rows to resize (default 60,000).
+-- Keyset pages of a block list on the scale fixture (ADR 0637): each page starts
+-- at the cursor of the one before, however deep it is. Set bsb.scale_rows to resize (default 60,000).
 begin;
-select plan(8);
+select plan(7);
 
 select set_config('bsb.n', coalesce(nullif(current_setting('bsb.scale_rows', true), ''), '60000'), true);
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -25,16 +24,10 @@ select diag('SCALE_MS list_risks_first=' || round(extract(epoch from clock_times
 
 update t0 set t = clock_timestamp();
 select better_supabase.list_risks('00000000-0000-4000-8000-000000000001',
-  jsonb_build_object('limit', 20, 'offset', current_setting('bsb.n')::int - 40)) as deep_offset \gset
-select diag('SCALE_MS list_risks_offset_deep=' || round(extract(epoch from clock_timestamp() - (select t from t0)) * 1000));
-
-update t0 set t = clock_timestamp();
-select better_supabase.list_risks('00000000-0000-4000-8000-000000000001',
   '{"limit":20,"paged":true,"total":true}') as paged \gset
 select diag('SCALE_MS list_risks_paged_total=' || round(extract(epoch from clock_timestamp() - (select t from t0)) * 1000));
 
 select is(jsonb_array_length(:'first_page'::jsonb), 20, 'a plain page is the array it always was');
-select is(jsonb_array_length(:'deep_offset'::jsonb), 20, 'a deep offset page still reads');
 select is((:'paged'::jsonb ->> 'hasMore')::boolean, true, 'a paged read reports hasMore');
 select is((:'paged'::jsonb ->> 'totalCapped')::boolean, current_setting('bsb.n')::int > 10000, 'the total is capped at its default');
 
@@ -65,8 +58,8 @@ select diag('SCALE_MS list_risks_keyset_deep=' || round(extract(epoch from clock
 select ok(jsonb_array_length(:'deep_keyset'::jsonb) >= 0, 'a keyset page deep in the list reads');
 
 select throws_ok(
-  $q$select better_supabase.list_risks('00000000-0000-4000-8000-000000000001', '{"after":["1","2","3"],"offset":5}')$q$,
-  '22023', 'after and offset are two ways to page; pass one', 'after and offset do not combine');
+  $q$select better_supabase.list_risks('00000000-0000-4000-8000-000000000001', '{"offset":5}')$q$,
+  '22023', 'offset paging was removed; pass after, the nextCursor of the previous page', 'an offset is refused');
 select throws_ok(
   $q$select better_supabase.list_risks('00000000-0000-4000-8000-000000000001', '{"after":["1"]}')$q$,
   '22023', 'after is the nextCursor of the previous page', 'a cursor of the wrong length is refused');

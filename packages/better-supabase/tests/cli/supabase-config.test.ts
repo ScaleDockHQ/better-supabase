@@ -17,6 +17,7 @@ import {
   readSupabaseConfig,
   schemaPaths,
   sqlWorkflow,
+  oldStackOptIn,
   stackEngine,
   supabaseDir,
   tomlGet,
@@ -387,35 +388,39 @@ describe("declarativeSchemasDir", () => {
 });
 
 describe("stackEngine", () => {
-  const legacy = supabaseConfigFromText("[experimental]\nstack = true\n");
-
-  const table = supabaseConfigFromText(
-    "[experimental.stack]\nenabled = true\n",
-  );
-
+  const old = supabaseConfigFromText("[experimental]\nstack = true\n");
+  const on = supabaseConfigFromText("[experimental.stack]\nenabled = true\n");
   const off = supabaseConfigFromText("[experimental.stack]\nenabled = false\n");
   const none = supabaseConfigFromText('project_id = "app"\n');
 
-  it("reads the 3.5.0 boolean and the 3.6.0 table", () => {
-    expect(stackEngine(legacy)).toBe(true);
-    expect(stackEngine(table)).toBe(true);
+  it("reads the stack table", () => {
+    expect(stackEngine(on)).toBe(true);
     expect(stackEngine(off)).toBe(false);
     expect(stackEngine(none)).toBeUndefined();
     expect(stackEngine(undefined)).toBeUndefined();
   });
 
-  it("lets the new variable win over the old one and both over the file", () => {
-    expect(
-      stackEngine(table, {
-        SUPABASE_EXPERIMENTAL_STACK_ENABLED: "0",
-        SUPABASE_EXPERIMENTAL_STACK: "1",
-      }),
-    ).toBe(false);
-    expect(stackEngine(off, { SUPABASE_EXPERIMENTAL_STACK: "true" })).toBe(
+  it("lets the variable win over the file", () => {
+    expect(stackEngine(on, { SUPABASE_EXPERIMENTAL_STACK_ENABLED: "0" })).toBe(
+      false,
+    );
+    expect(stackEngine(on, { SUPABASE_EXPERIMENTAL_STACK_ENABLED: "" })).toBe(
       true,
     );
+  });
+
+  it("leaves the names from before CLI 3.6.0 to oldStackOptIn", () => {
+    expect(stackEngine(old)).toBeUndefined();
+    expect(stackEngine(off, { SUPABASE_EXPERIMENTAL_STACK: "1" })).toBe(false);
+    expect(oldStackOptIn(old)).toEqual({ config: true });
+    expect(oldStackOptIn(on, { SUPABASE_EXPERIMENTAL_STACK: "1" })).toEqual({
+      variable: "1",
+    });
     expect(
-      stackEngine(legacy, { SUPABASE_EXPERIMENTAL_STACK_ENABLED: "" }),
-    ).toBe(true);
+      oldStackOptIn(undefined, {
+        SUPABASE_EXPERIMENTAL_STACK: " ",
+        SUPABASE_EXPERIMENTAL_STACK_ENABLED: "1",
+      }),
+    ).toEqual({});
   });
 });

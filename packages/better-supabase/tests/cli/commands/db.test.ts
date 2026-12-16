@@ -307,6 +307,58 @@ describe("db diff", () => {
     expect(harness.inStack).toHaveLength(0);
   });
 
+  it("prints the sync of a remote pg-delta project with --exit-code", async () => {
+    // The sync exits 2 when it printed a diff.
+    const harness = deps({ code: 2, stdout: "create table a ();\n" });
+    const result = await diff([], harness, "pg-delta", remote);
+
+    expect(harness.calls).toEqual([
+      [
+        "db",
+        "schema",
+        "declarative",
+        "sync",
+        "--no-apply",
+        "--strict-coverage",
+        "--exit-code",
+      ],
+    ]);
+    expect(result).toMatchObject({ code: 0, output: "create table a ();" });
+    expect(await diff([], deps({ code: 0 }), "pg-delta", remote)).toMatchObject(
+      { code: 0, output: "No schema changes." },
+    );
+  });
+
+  it("names the version when the CLI is too old for --exit-code", async () => {
+    const failing = (version: string): ReturnType<typeof deps> => {
+      const harness = deps({ code: 1 });
+
+      return {
+        ...harness,
+        deps: {
+          ...harness.deps,
+          supabase: (args) =>
+            Promise.resolve(
+              args[0] === "--version"
+                ? { code: 0, stdout: version, stderr: "" }
+                : { code: 1, stdout: "", stderr: "unknown flag: --exit-code" },
+            ),
+        },
+      };
+    };
+
+    await expect(
+      diff([], failing("3.5.0"), "pg-delta", remote),
+    ).rejects.toMatchObject({
+      code: "supabase_cli_too_old",
+      message: expect.stringContaining("3.6.0"),
+    });
+    expect(await diff([], failing("3.6.0"), "pg-delta", remote)).toMatchObject({
+      code: 1,
+      errorCode: "supabase_cli_failed",
+    });
+  });
+
   it("plans a local pg-delta project with the library, not the Supabase CLI", async () => {
     const harness = deps({ code: 0 });
     const result = await diff([], harness);
