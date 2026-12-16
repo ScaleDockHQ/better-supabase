@@ -3103,7 +3103,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:87ae513fb6069f08ec39ec14650c3e65f113acb081ae97fc94dbe5fe808ef986
+-- @bsb-hash sha256:8a7bbef27c406713defc83ec620b7d379fdf4b9704413c96bf7ebfa05300eda1
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3128,6 +3128,8 @@ alter table "better_supabase"."guests" add column if not exists "accepted_at" ti
 alter table "better_supabase"."guests" add column if not exists "revoked_at" timestamptz;
 alter table "better_supabase"."guests" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."guests" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "guests_id_idx" on "better_supabase"."guests" ("id");
+create index if not exists "guests_token_hash_idx" on "better_supabase"."guests" ("token_hash");
 create unique index if not exists "guests_email_idx" on "better_supabase"."guests" ("tenant_id", lower("email"));
 create unique index if not exists "guests_user_idx" on "better_supabase"."guests" ("tenant_id", "user_id") where "user_id" is not null;
 create index if not exists "guests_user_id_idx" on "better_supabase"."guests" ("user_id");
@@ -3150,6 +3152,7 @@ alter table "better_supabase"."guest_grants" add column if not exists "granted_b
 alter table "better_supabase"."guest_grants" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."guest_grants" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."guest_grants" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "guest_grants_id_idx" on "better_supabase"."guest_grants" ("id");
 create unique index if not exists "bsb_guest_grants_subject_key" on "better_supabase"."guest_grants" ("guest_id", "subject_type", "subject_id");
 create index if not exists "guest_grants_subject_idx" on "better_supabase"."guest_grants" ("tenant_id", "subject_type", "subject_id");
 alter table "better_supabase"."guest_grants" enable row level security;

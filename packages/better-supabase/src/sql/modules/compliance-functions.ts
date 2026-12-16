@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -353,11 +354,7 @@ declare
   v_row ${controls}%rowtype;
   v_new boolean;
 begin
-  select * into v_framework from ${frameworks} x where x.${f("id")} = upsert_control.framework_id;
-  if not found then
-    ${fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002")}
-  end if;
-  ${hideRecord(ctx, `v_framework.${f("tenant")}`, fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002"))}
+  ${loadRecord(`select * into v_framework from ${frameworks} x where x.${f("id")} = upsert_control.framework_id;`, fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002"), hideRecord(ctx, `v_framework.${f("tenant")}`, fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002")))}
   if not ${allowed(`v_framework.${f("tenant")}`, manage)} then
     ${forbidden("not allowed to manage controls")}
   end if;
@@ -472,11 +469,7 @@ declare
   v_task ${tasks}%rowtype;
   v_row ${evidence}%rowtype;
 begin
-  select * into v_control from ${controls} x where x.${k("id")} = create_control_evidence.control_id;
-  if not found then
-    ${controlNotFound}
-  end if;
-  ${hideRecord(ctx, `v_control.${k("tenant")}`, controlNotFound, assignee ? `exists (select 1 from ${tasks} y where y.${t("id")} = create_control_evidence.task_id and y.${t("control")} = v_control.${k("id")} and y.${t("assignee")} = auth.uid())` : undefined)}
+  ${loadRecord(`select * into v_control from ${controls} x where x.${k("id")} = create_control_evidence.control_id;`, controlNotFound, hideRecord(ctx, `v_control.${k("tenant")}`, controlNotFound, assignee ? `exists (select 1 from ${tasks} y where y.${t("id")} = create_control_evidence.task_id and y.${t("control")} = v_control.${k("id")} and y.${t("assignee")} = auth.uid())` : undefined))}
   if create_control_evidence.task_id is not null then
     select * into v_task from ${tasks} x
       where x.${t("id")} = create_control_evidence.task_id and x.${t("control")} = v_control.${k("id")}
@@ -534,11 +527,7 @@ as $$
 declare
   v_row ${evidence}%rowtype;
 begin
-  select * into v_row from ${evidence} x where x.${e("id")} = delete_control_evidence.evidence_id;
-  if not found then
-    ${fail("CONTROL_EVIDENCE_NOT_FOUND", "evidence not found", "P0002")}
-  end if;
-  ${hideRecord(ctx, `v_row.${e("tenant")}`, fail("CONTROL_EVIDENCE_NOT_FOUND", "evidence not found", "P0002"))}
+  ${loadRecord(`select * into v_row from ${evidence} x where x.${e("id")} = delete_control_evidence.evidence_id;`, fail("CONTROL_EVIDENCE_NOT_FOUND", "evidence not found", "P0002"), hideRecord(ctx, `v_row.${e("tenant")}`, fail("CONTROL_EVIDENCE_NOT_FOUND", "evidence not found", "P0002")))}
   if not ${allowed(`v_row.${e("tenant")}`, manage)} then
     ${forbidden("not allowed to manage controls")}
   end if;
@@ -561,11 +550,7 @@ declare
   v_control ${controls}%rowtype;
   v_row ${tasks}%rowtype;
 begin
-  select * into v_control from ${controls} x where x.${k("id")} = upsert_evidence_task.control_id;
-  if not found then
-    ${controlNotFound}
-  end if;
-  ${hideRecord(ctx, `v_control.${k("tenant")}`, controlNotFound)}
+  ${loadRecord(`select * into v_control from ${controls} x where x.${k("id")} = upsert_evidence_task.control_id;`, controlNotFound, hideRecord(ctx, `v_control.${k("tenant")}`, controlNotFound))}
   if not ${allowed(`v_control.${k("tenant")}`, manage)} then
     ${forbidden("not allowed to manage controls")}
   end if;

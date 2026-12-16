@@ -27,6 +27,9 @@ export const RELATED_IMPORTER_CAP = 3;
 
 const SOURCE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
+const INTEGRATION_TEST = /\.integration\.test\.(?:ts|tsx)$/;
+const MIGRATION = /^supabase\/migrations\/[^/]+\.sql$/;
+
 const FORMATTED =
   /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|md|mdx|css|yml|yaml)$/;
 
@@ -350,6 +353,20 @@ export const planSteps = (files: string[]): Step[] => {
     });
   }
 
+  // The migrations the branch adds or edits, linted as the database workflow
+  // lints them (squawk with .squawk.toml), so a lint finding fails here first.
+  const migrations = files.filter((file) => MIGRATION.test(file));
+
+  if (migrations.length > 0) {
+    steps.push({
+      name: `squawk ${migrations.length} migrations`,
+      command: bin("squawk"),
+      args: migrations,
+      cwd: repoRoot,
+      hint: "Fix the migration, or regenerate it from supabase/schemas. .squawk.toml lists the rules the Supabase CLI makes moot; an ignore comment in the migration needs the reason.",
+    });
+  }
+
   const byWorkspace = new Map<string, string[]>();
 
   for (const file of files.filter(
@@ -412,7 +429,9 @@ export const planSteps = (files: string[]): Step[] => {
 
     const set = tests.get(workspace) ?? new Set<string>();
 
-    if (/\.test\.(?:ts|tsx)$/.test(file)) {
+    if (INTEGRATION_TEST.test(file)) {
+      // It needs the local stack; `pnpm test:integration` and CI run it.
+    } else if (/\.test\.(?:ts|tsx)$/.test(file)) {
       set.add(relative(workspace, file));
     } else if (SOURCE.test(file)) {
       const mirror = mirrorTest(file);

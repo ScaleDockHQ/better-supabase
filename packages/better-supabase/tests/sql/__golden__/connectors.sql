@@ -2306,7 +2306,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:ddef928c1746a99e73f5f9ace31190f06435499e159ae0b6667bc84b76aac3ff
+-- @bsb-hash sha256:65e9078c77ec707c563aaf01686d44b04d955cd0794767046c44c26c1c30dc39
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2328,6 +2328,7 @@ alter table "better_supabase"."connector_servers" add column if not exists "enab
 alter table "better_supabase"."connector_servers" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."connector_servers" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."connector_servers" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "connector_servers_id_idx" on "better_supabase"."connector_servers" ("id");
 create index if not exists connector_servers_tenant_idx on "better_supabase"."connector_servers" ("tenant_id");
 create index if not exists connector_servers_created_by_idx on "better_supabase"."connector_servers" ("created_by");
 alter table "better_supabase"."connector_servers" enable row level security;
@@ -2349,6 +2350,7 @@ alter table "better_supabase"."connector_grants" add column if not exists "scope
 alter table "better_supabase"."connector_grants" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."connector_grants" add column if not exists "granted_at" timestamptz not null default now();
 alter table "better_supabase"."connector_grants" add column if not exists "revoked_at" timestamptz;
+create index if not exists "connector_grants_id_idx" on "better_supabase"."connector_grants" ("id");
 create unique index if not exists connector_grants_active_idx on "better_supabase"."connector_grants" ("user_id", "server_id") where "revoked_at" is null;
 create index if not exists connector_grants_server_idx on "better_supabase"."connector_grants" ("server_id");
 create index if not exists connector_grants_user_idx on "better_supabase"."connector_grants" ("user_id");

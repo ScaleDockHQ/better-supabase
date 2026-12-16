@@ -5714,7 +5714,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:b0c59edd5f9104d5cbcbe9cdf5d2c10196c5a6f8c67107a05ef9ef56bdf9238e
+-- @bsb-hash sha256:67363f44985a463d421172098f70be4ebea78e0759209633e69bf33ac0447547
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5740,6 +5740,7 @@ alter table "better_supabase"."shift_templates" add column if not exists "weekda
 alter table "better_supabase"."shift_templates" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."shift_templates" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."shift_templates" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "shift_templates_id_idx" on "better_supabase"."shift_templates" ("id");
 create unique index if not exists "bsb_shift_templates_tenant_id_key" on "better_supabase"."shift_templates" ("tenant_id", "id");
 create index if not exists "shift_templates_tenant_idx" on "better_supabase"."shift_templates" ("tenant_id", "name");
 create index if not exists "shift_templates_team_idx" on "better_supabase"."shift_templates" ("team_id") where "team_id" is not null;
@@ -5769,6 +5770,7 @@ alter table "better_supabase"."shifts" add column if not exists "canceled_at" ti
 alter table "better_supabase"."shifts" add column if not exists "created_by" uuid;
 alter table "better_supabase"."shifts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."shifts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "shifts_id_idx" on "better_supabase"."shifts" ("id");
 create unique index if not exists "bsb_shifts_tenant_id_key" on "better_supabase"."shifts" ("tenant_id", "id");
 create index if not exists "shifts_tenant_idx" on "better_supabase"."shifts" ("tenant_id", "starts_at");
 create index if not exists "shifts_template_idx" on "better_supabase"."shifts" ("tenant_id", "template_id") where "template_id" is not null;
@@ -5792,6 +5794,7 @@ alter table "better_supabase"."shift_assignments" add column if not exists "ends
 alter table "better_supabase"."shift_assignments" add column if not exists "assigned_by" uuid;
 alter table "better_supabase"."shift_assignments" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."shift_assignments" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "shift_assignments_id_idx" on "better_supabase"."shift_assignments" ("id");
 create unique index if not exists "bsb_shift_assignments_shift_user_key_key" on "better_supabase"."shift_assignments" ("shift_id", "user_id");
 create unique index if not exists "bsb_shift_assignments_tenant_id_key" on "better_supabase"."shift_assignments" ("tenant_id", "id");
 create index if not exists "shift_assignments_tenant_idx" on "better_supabase"."shift_assignments" ("tenant_id", "shift_id");
@@ -5815,6 +5818,7 @@ alter table "better_supabase"."shift_swaps" add column if not exists "note" text
 alter table "better_supabase"."shift_swaps" add column if not exists "decided_by" uuid;
 alter table "better_supabase"."shift_swaps" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."shift_swaps" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "shift_swaps_id_idx" on "better_supabase"."shift_swaps" ("id");
 create index if not exists "shift_swaps_tenant_idx" on "better_supabase"."shift_swaps" ("tenant_id", "assignment_id");
 create unique index if not exists "shift_swaps_pending_idx" on "better_supabase"."shift_swaps" ("assignment_id") where "status" = 'pending';
 create index if not exists "shift_swaps_to_user_idx" on "better_supabase"."shift_swaps" ("to_id");
@@ -5835,6 +5839,7 @@ alter table "better_supabase"."shift_availability" add column if not exists "unt
 alter table "better_supabase"."shift_availability" add column if not exists "kind" text constraint bsb_shift_availability_kind_check check ("kind" in ('available', 'unavailable', 'preferred'));
 alter table "better_supabase"."shift_availability" add column if not exists "note" text constraint bsb_shift_availability_note_check check ("note" is null or length("note") <= 500);
 alter table "better_supabase"."shift_availability" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "shift_availability_id_idx" on "better_supabase"."shift_availability" ("id");
 create unique index if not exists "bsb_shift_availability_user_day_key_key" on "better_supabase"."shift_availability" ("tenant_id", "user_id", "on_date");
 create index if not exists "shift_availability_day_idx" on "better_supabase"."shift_availability" ("tenant_id", "on_date");
 alter table "better_supabase"."shift_availability" enable row level security;

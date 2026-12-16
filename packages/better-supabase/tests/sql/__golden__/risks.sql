@@ -5811,7 +5811,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_144_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:f43713482954ef102080664df24c86e7d075f115cab21f92337612c3e85ae26c
+-- @bsb-hash sha256:e1a7c6af59b656ba8010afcdf13e70b68756dcd6104bcb5abcf316175cc2cf41
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5831,6 +5831,7 @@ alter table "better_supabase"."risk_matrices" add column if not exists "scoring"
 alter table "better_supabase"."risk_matrices" add column if not exists "is_default" boolean not null default false;
 alter table "better_supabase"."risk_matrices" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."risk_matrices" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "risk_matrices_id_idx" on "better_supabase"."risk_matrices" ("id");
 create unique index if not exists "bsb_risk_matrices_tenant_key_key" on "better_supabase"."risk_matrices" ("tenant_id", "key");
 create unique index if not exists "bsb_risk_matrices_tenant_id_key" on "better_supabase"."risk_matrices" ("tenant_id", "id");
 create unique index if not exists "risk_matrices_default_key" on "better_supabase"."risk_matrices" ("tenant_id") where "is_default";
@@ -5873,6 +5874,7 @@ alter table "better_supabase"."risks" add column if not exists "archived_at" tim
 alter table "better_supabase"."risks" add column if not exists "created_by" uuid;
 alter table "better_supabase"."risks" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."risks" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "risks_id_idx" on "better_supabase"."risks" ("id");
 create unique index if not exists "bsb_risks_tenant_number_key" on "better_supabase"."risks" ("tenant_id", "number");
 create unique index if not exists "bsb_risks_tenant_id_key" on "better_supabase"."risks" ("tenant_id", "id");
 create index if not exists "risks_tenant_idx" on "better_supabase"."risks" ("tenant_id", "status", "residual_score" desc);
@@ -5903,6 +5905,7 @@ alter table "better_supabase"."risk_assessments" add column if not exists "ratio
 alter table "better_supabase"."risk_assessments" add column if not exists "version_id" uuid references "better_supabase"."versions" ("id") on delete set null;
 alter table "better_supabase"."risk_assessments" add column if not exists "assessed_by" uuid;
 alter table "better_supabase"."risk_assessments" add column if not exists "assessed_at" timestamptz not null default now();
+create index if not exists "risk_assessments_id_idx" on "better_supabase"."risk_assessments" ("id");
 create index if not exists "risk_assessments_history_idx" on "better_supabase"."risk_assessments" ("tenant_id", "risk_id", "assessed_at" desc);
 create index if not exists "risk_assessments_version_idx" on "better_supabase"."risk_assessments" ("version_id") where "version_id" is not null;
 alter table "better_supabase"."risk_assessments" enable row level security;

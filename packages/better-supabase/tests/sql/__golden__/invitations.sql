@@ -3328,7 +3328,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:87807e87f3c5697ffe0bf6a5d7fa0e223bea5951b78b0a388669643438fd8327
+-- @bsb-hash sha256:69c93835438c37a24aa76e080c359fe8e7a29c11ce54281cb1b82f88729f6d58
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3341,6 +3341,8 @@ alter table "better_supabase"."invitations" add column if not exists "role" text
 alter table "better_supabase"."invitations" add column if not exists "token_hash" text;
 alter table "better_supabase"."invitations" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."invitations" add column if not exists "accepted_at" timestamptz;
+create index if not exists "invitations_id_idx" on "better_supabase"."invitations" ("id");
+create index if not exists "invitations_token_hash_idx" on "better_supabase"."invitations" ("token_hash");
 alter table "better_supabase"."invitations" add column if not exists "invited_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."invitations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."invitations" add column if not exists "accepted_by" uuid references auth.users (id) on delete set null;

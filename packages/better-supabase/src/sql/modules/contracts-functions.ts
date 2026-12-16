@@ -9,7 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   extraFieldsArg,
@@ -547,11 +547,7 @@ declare
   v_row ${contracts}%rowtype;
   v_owner uuid;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = update_contract.contract_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${contractHidden("v_row")}
+  ${loadRecord(`select * into v_row from ${contracts} x where x.${c("id")} = update_contract.contract_id for update;`, notFound, contractHidden("v_row"))}
   if not ${allowed(`v_row.${c("tenant")}`, write)} then
     ${forbidden("not allowed to change contracts")}
   end if;
@@ -621,11 +617,7 @@ declare
   v_from text[];
   v_to text;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = transition_contract.contract_id;
-  if not found then
-    ${notFound}
-  end if;
-  ${contractHidden("v_row")}
+  ${loadRecord(`select * into v_row from ${contracts} x where x.${c("id")} = transition_contract.contract_id;`, notFound, contractHidden("v_row"))}
   case transition_contract.action
     when 'submit' then v_from := array['draft']; v_to := 'in_review';
     when 'return' then v_from := array['in_review']; v_to := 'draft';
@@ -672,11 +664,7 @@ declare
   v_version uuid;
   v_request uuid;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = send_contract_for_signature.contract_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${contractHidden("v_row")}
+  ${loadRecord(`select * into v_row from ${contracts} x where x.${c("id")} = send_contract_for_signature.contract_id for update;`, notFound, contractHidden("v_row"))}
   if not ${allowed(`v_row.${c("tenant")}`, manage)} then
     ${forbidden("not allowed to send contracts for signature")}
   end if;
@@ -863,11 +851,7 @@ declare
   v_contract ${contracts}%rowtype;
   v_row ${obligations}%rowtype;
 begin
-  select * into v_contract from ${contracts} x where x.${c("id")} = upsert_contract_obligation.contract_id;
-  if not found then
-    ${notFound}
-  end if;
-  ${contractHidden("v_contract")}
+  ${loadRecord(`select * into v_contract from ${contracts} x where x.${c("id")} = upsert_contract_obligation.contract_id;`, notFound, contractHidden("v_contract"))}
   if not ${allowed(`v_contract.${c("tenant")}`, write)} then
     ${forbidden("not allowed to change contract obligations")}
   end if;
@@ -927,11 +911,7 @@ as $$
 declare
   v_row ${obligations}%rowtype;
 begin
-  select * into v_row from ${obligations} x where x.${o("id")} = set_contract_obligation_status.obligation_id for update;
-  if not found then
-    ${obligationMissing}
-  end if;
-  ${obligationHidden("v_row")}
+  ${loadRecord(`select * into v_row from ${obligations} x where x.${o("id")} = set_contract_obligation_status.obligation_id for update;`, obligationMissing, obligationHidden("v_row"))}
   if not (${allowed(`v_row.${o("tenant")}`, write)} or coalesce(v_row.${o("owner")} = auth.uid(), false)) then
     ${forbidden("not allowed to change this obligation")}
   end if;
@@ -973,11 +953,7 @@ as $$
 declare
   v_row ${obligations}%rowtype;
 begin
-  select * into v_row from ${obligations} x where x.${o("id")} = delete_contract_obligation.obligation_id;
-  if not found then
-    ${obligationMissing}
-  end if;
-  ${obligationHidden("v_row")}
+  ${loadRecord(`select * into v_row from ${obligations} x where x.${o("id")} = delete_contract_obligation.obligation_id;`, obligationMissing, obligationHidden("v_row"))}
   if not ${allowed(`v_row.${o("tenant")}`, write)} then
     ${forbidden("not allowed to change contract obligations")}
   end if;

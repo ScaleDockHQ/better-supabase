@@ -2641,7 +2641,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
--- @bsb-hash sha256:1627340a95150ae39b14978b0715b2e00a6e2bc702e9512d43092d1fe02a22db
+-- @bsb-hash sha256:b0e9da5dee3adc5669c2bf3197e1de7ece53dc66471edb4914a9b87308b532e6
 -- In-app announcements for everyone, tenants, roles or plans within a time window, with per-user dismissals and a Realtime broadcast when they change. Staff manage them with announcements.manage on the platform.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2664,6 +2664,7 @@ alter table "better_supabase"."announcements" add column if not exists "archived
 alter table "better_supabase"."announcements" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."announcements" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."announcements" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "announcements_id_idx" on "better_supabase"."announcements" ("id");
 -- The plan audience depends on the entitlements module, so a re-run replaces
 -- the check.
 create index if not exists announcements_window_idx on "better_supabase"."announcements" ("starts_at", "ends_at");

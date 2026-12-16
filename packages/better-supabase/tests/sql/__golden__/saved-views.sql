@@ -4708,7 +4708,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:8ed2c2587d5769adbfb35d31bc3434f8619d1db6bc8e56cf7580fe9c318a64ee
+-- @bsb-hash sha256:d8eccd1f5a2880d069e7aa5995af561520cd546ce854787cf710d8b4182790de
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4734,6 +4734,7 @@ alter table "better_supabase"."saved_views" add column if not exists "published_
 alter table "better_supabase"."saved_views" add column if not exists "published_row_cap" integer constraint bsb_saved_views_published_row_cap_check check ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000);
 alter table "better_supabase"."saved_views" add column if not exists "published_description" text constraint bsb_saved_views_published_description_check check ("published_description" is null or length("published_description") >= 1 and length("published_description") <= 500);
 alter table "better_supabase"."saved_views" add column if not exists "published_at" timestamptz;
+create index if not exists "saved_views_id_idx" on "better_supabase"."saved_views" ("id");
 create index if not exists "saved_views_list_idx" on "better_supabase"."saved_views" ("tenant_id", "list");
 create index if not exists "saved_views_owner_idx" on "better_supabase"."saved_views" ("owner_id") where "owner_id" is not null;
 create unique index if not exists "saved_views_default_idx" on "better_supabase"."saved_views" ("tenant_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when 'team' then "team_id" end, ''))) where "is_default";
@@ -4758,6 +4759,7 @@ alter table "better_supabase"."saved_view_preferences" add column if not exists 
 alter table "better_supabase"."saved_view_preferences" add column if not exists "hidden" boolean not null default false;
 alter table "better_supabase"."saved_view_preferences" add column if not exists "pinned" boolean not null default false;
 alter table "better_supabase"."saved_view_preferences" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "saved_view_preferences_view_id_idx" on "better_supabase"."saved_view_preferences" ("view_id");
 create index if not exists "saved_view_preferences_user_idx" on "better_supabase"."saved_view_preferences" ("user_id", "tenant_id");
 alter table "better_supabase"."saved_view_preferences" enable row level security;
 grant select on "better_supabase"."saved_view_preferences" to authenticated;

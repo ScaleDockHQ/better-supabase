@@ -86,7 +86,7 @@
       "packages/better-supabase/tests/auth/index.test.ts": 187,
       "packages/better-supabase/tests/auth/issuer.test.ts": 121,
       "packages/better-supabase/tests/auth/mfa.test.ts": 168,
-      "packages/better-supabase/tests/auth/permission-bitset.property.test.ts": 362,
+      "packages/better-supabase/tests/auth/permission-bitset.property.test.ts": 10309,
       "packages/better-supabase/tests/auth/permission-bitset.test.ts": 127,
       "packages/better-supabase/tests/auth/permissions.test.ts": 156,
       "packages/better-supabase/tests/auth/resolve.test.ts": 547,
@@ -2388,6 +2388,7 @@
       "packages/better-supabase/tests/sql/render-golden-1.test.ts": 115842,
       "packages/better-supabase/tests/sql/render-golden-2.test.ts": 161189,
       "packages/better-supabase/tests/sql/render-golden.test.ts": 58562,
+      "packages/better-supabase/tests/sql/render.property.test.ts": 28838,
       "packages/better-supabase/tests/sql/resolved-names.test.ts": 1864,
       "packages/better-supabase/tests/sql/row-audit.test.ts": 5053,
       "packages/better-supabase/tests/sql/row-realtime.test.ts": 3532,
@@ -2966,6 +2967,7 @@
       "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > security-events renders the golden SQL": 20477,
       "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > tasks renders the golden SQL": 27235,
       "packages/better-supabase/tests/sql/render-golden.test.ts > SQL module output > renders the same files whatever order the modules come in": 45619,
+      "packages/better-supabase/tests/sql/render.property.test.ts > renderBlocks properties > keeps every table locked and indexed and every definer pinned, for any options": 12325,
       "packages/better-supabase/tests/sql/search-path.test.ts > function search paths > fixes the search_path of every module and pgTAP kit function": 36886,
       "packages/better-supabase/tests/sql/subject-foreign-keys.test.ts > typed subject columns in the database > holds the id, rejects ids of no row and cascades deletes": 9050,
       "packages/better-supabase/tests/sql/tenant-column.test.ts > sql.tenantColumn > names the tenant column of every table a block creates": 23616,
@@ -3041,11 +3043,14 @@
       "tests/eve-world/tests/encryption.test.ts > run data on the Supabase World > keeps the canary out of every workflow table when a key is set": 12707,
       "tests/eve-world/tests/lifecycle.test.ts > a parked hook survives a restart > answers an approval on a second server process": 10704,
       "tests/eve-world/tests/lifecycle.test.ts > session idle timeout > ends the session after the configured idle time": 8777,
+      "tests/validation-declarative/src/base-first.test.ts > a block table under block names > is created by the block and extended by the app without a rewrite": 10177,
       "tests/validation-declarative/src/doctor.test.ts > doctor on the declarative fixture > has no ownership or coverage finding on the committed app": 10379,
+      "tests/validation-declarative/src/upgrade.test.ts > upgrade on an app that owns its tables > finds the committed module files current": 9738,
       "tests/validation-large-app/src/sync-check.test.ts > doctor on the installed fixture > reports only findings about the fixture's own schema and config": 30008,
       "tests/validation-large-app/src/sync-check.test.ts > the committed module files > are what upgrade writes for the config and the provider snapshot": 11709,
       "tests/validation-lienlink/src/doctor.test.ts > doctor on the lienlink fixture > reports nothing above info on the committed app": 8449,
-      "tests/validation-presets/src/presets.test.ts > installing a named preset > everything applies as one migration": 11366
+      "tests/validation-presets/src/presets.test.ts > installing a named preset > everything applies as one migration": 11366,
+      "tests/validation-presets/src/presets.test.ts > named presets > everything renders every block it lists": 8179
     }
   }
 }

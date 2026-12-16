@@ -3112,7 +3112,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:14997ec23c208cfd6a7aa9209f70afeb532a7e571224440a68a93e4297100c74
+-- @bsb-hash sha256:b38c9c007676845a51c8e2f88f25ede55145f89161fde6298a66a87766c12bff
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3140,6 +3140,7 @@ alter table "better_supabase"."care_rules" add column if not exists "active" boo
 alter table "better_supabase"."care_rules" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."care_rules" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."care_rules" add column if not exists "archived_at" timestamptz;
+create index if not exists "care_rules_id_idx" on "better_supabase"."care_rules" ("id");
 create unique index if not exists "bsb_care_rules_tenant_id_key" on "better_supabase"."care_rules" ("tenant_id", "id");
 create index if not exists "care_rules_tenant_idx" on "better_supabase"."care_rules" ("tenant_id", "kind");
 alter table "better_supabase"."care_rules" add column if not exists "archived_at" timestamptz;
@@ -3173,6 +3174,7 @@ alter table "better_supabase"."care_alerts" add column if not exists "decided_at
 alter table "better_supabase"."care_alerts" add column if not exists "decision_reason" text constraint bsb_care_alerts_decision_reason_check check ("decision_reason" is null or length("decision_reason") <= 1000);
 alter table "better_supabase"."care_alerts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."care_alerts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "care_alerts_id_idx" on "better_supabase"."care_alerts" ("id");
 create unique index if not exists "bsb_care_alerts_tenant_id_key" on "better_supabase"."care_alerts" ("tenant_id", "id");
 create unique index if not exists "care_alerts_live_key" on "better_supabase"."care_alerts" ("tenant_id", "subject_type", "subject_id", "fingerprint") where "status" <> 'resolved';
 create index if not exists "care_alerts_subject_idx" on "better_supabase"."care_alerts" ("tenant_id", "subject_type", "subject_id", "status");

@@ -3614,7 +3614,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:78017d7234908c021f322d0846658c1505ea48b38a9219f868e71c82650a73de
+-- @bsb-hash sha256:64e56aeffca003bd559d45c3e981e3d50a2c33663ec1c7f8859d0ad1c2a5252e
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3644,6 +3644,7 @@ alter table "better_supabase"."leases" add column if not exists "metadata" jsonb
 alter table "better_supabase"."leases" add column if not exists "created_by" uuid;
 alter table "better_supabase"."leases" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."leases" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "leases_id_idx" on "better_supabase"."leases" ("id");
 create index if not exists "leases_tenant_idx" on "better_supabase"."leases" ("tenant_id", "status", "starts_on" desc);
 create index if not exists "leases_unit_idx" on "better_supabase"."leases" ("unit_id");
 create index if not exists "leases_party_idx" on "better_supabase"."leases" ("tenant_id", "party_type", "party_id");
@@ -3666,6 +3667,7 @@ alter table "better_supabase"."lease_charges" add column if not exists "amount" 
 alter table "better_supabase"."lease_charges" add column if not exists "currency" char(3);
 alter table "better_supabase"."lease_charges" add column if not exists "transaction_id" uuid;
 alter table "better_supabase"."lease_charges" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "lease_charges_id_idx" on "better_supabase"."lease_charges" ("id");
 create unique index if not exists "lease_charges_lease_id_period_start_key" on "better_supabase"."lease_charges" ("lease_id", "period_start");
 create index if not exists "lease_charges_tenant_idx" on "better_supabase"."lease_charges" ("tenant_id", "period_start" desc);
 create index if not exists "lease_charges_transaction_idx" on "better_supabase"."lease_charges" ("transaction_id");

@@ -5969,7 +5969,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:4b710f9590511277ac7779d7aa231dc4aa28b260331a5e67944417d8b3b4bfb4
+-- @bsb-hash sha256:d4e9eadb8c3c444613c5bbf9257d4b368e4dd7e43cf681311a0d8abe413bd78e
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5994,6 +5994,7 @@ alter table "better_supabase"."appraisal_cycles" add column if not exists "opene
 alter table "better_supabase"."appraisal_cycles" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."appraisal_cycles" add column if not exists "created_by" uuid;
 alter table "better_supabase"."appraisal_cycles" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "appraisal_cycles_id_idx" on "better_supabase"."appraisal_cycles" ("id");
 create unique index if not exists "bsb_appraisal_cycles_tenant_id_key" on "better_supabase"."appraisal_cycles" ("tenant_id", "id");
 create index if not exists "appraisal_cycles_tenant_idx" on "better_supabase"."appraisal_cycles" ("tenant_id", "starts_on" desc);
 alter table "better_supabase"."appraisal_cycles" enable row level security;
@@ -6018,6 +6019,7 @@ alter table "better_supabase"."appraisals" add column if not exists "signed_off_
 alter table "better_supabase"."appraisals" add column if not exists "signed_off_by" uuid;
 alter table "better_supabase"."appraisals" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."appraisals" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "appraisals_id_idx" on "better_supabase"."appraisals" ("id");
 create unique index if not exists "bsb_appraisals_tenant_id_key" on "better_supabase"."appraisals" ("tenant_id", "id");
 create index if not exists "appraisals_list_idx" on "better_supabase"."appraisals" ("tenant_id", "created_at" desc, "id");
 create index if not exists "appraisals_cycle_idx" on "better_supabase"."appraisals" ("tenant_id", "cycle_id", "status");
@@ -6040,6 +6042,7 @@ alter table "better_supabase"."appraisal_reviews" add column if not exists "rati
 alter table "better_supabase"."appraisal_reviews" add column if not exists "comments" text constraint bsb_appraisal_reviews_comments_check check ("comments" is null or length("comments") <= 10000);
 alter table "better_supabase"."appraisal_reviews" add column if not exists "submission_id" uuid;
 alter table "better_supabase"."appraisal_reviews" add column if not exists "submitted_at" timestamptz;
+create index if not exists "appraisal_reviews_id_idx" on "better_supabase"."appraisal_reviews" ("id");
 create index if not exists "appraisal_reviews_parent_idx" on "better_supabase"."appraisal_reviews" ("tenant_id", "appraisal_id");
 create index if not exists "appraisal_reviews_reviewer_idx" on "better_supabase"."appraisal_reviews" ("tenant_id", "reviewer_id") where "submitted_at" is null;
 alter table "better_supabase"."appraisal_reviews" enable row level security;
@@ -6095,6 +6098,7 @@ alter table "better_supabase"."appraisal_calibrations" add column if not exists 
 alter table "better_supabase"."appraisal_calibrations" add column if not exists "reason" text constraint bsb_appraisal_calibrations_reason_check check (length("reason") >= 1 and length("reason") <= 2000);
 alter table "better_supabase"."appraisal_calibrations" add column if not exists "calibrated_by" uuid;
 alter table "better_supabase"."appraisal_calibrations" add column if not exists "calibrated_at" timestamptz not null default now();
+create index if not exists "appraisal_calibrations_id_idx" on "better_supabase"."appraisal_calibrations" ("id");
 create index if not exists "appraisal_calibrations_parent_idx" on "better_supabase"."appraisal_calibrations" ("tenant_id", "appraisal_id", "calibrated_at");
 create index if not exists "appraisal_calibrations_parent_lookup_idx" on "better_supabase"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
 alter table "better_supabase"."appraisal_calibrations" enable row level security;
@@ -6115,6 +6119,7 @@ alter table "better_supabase"."appraisal_competencies" add column if not exists 
 alter table "better_supabase"."appraisal_competencies" add column if not exists "name" text constraint bsb_appraisal_competencies_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."appraisal_competencies" add column if not exists "weight" numeric(6, 2) not null default 1 constraint bsb_appraisal_competencies_weight_check check ("weight" > 0 and "weight" <= 1000);
 alter table "better_supabase"."appraisal_competencies" add column if not exists "position" integer not null default 0;
+create index if not exists "appraisal_competencies_id_idx" on "better_supabase"."appraisal_competencies" ("id");
 create index if not exists "appraisal_competencies_parent_idx" on "better_supabase"."appraisal_competencies" ("tenant_id", "cycle_id", "position");
 alter table "better_supabase"."appraisal_competencies" enable row level security;
 grant select on "better_supabase"."appraisal_competencies" to authenticated;
@@ -6131,6 +6136,7 @@ alter table "better_supabase"."appraisal_review_ratings" add column if not exist
 alter table "better_supabase"."appraisal_review_ratings" add column if not exists "competency_id" uuid;
 alter table "better_supabase"."appraisal_review_ratings" add column if not exists "rating" smallint constraint bsb_appraisal_review_ratings_rating_check check ("rating" >= 1 and "rating" <= 5);
 alter table "better_supabase"."appraisal_review_ratings" add column if not exists "comment" text constraint bsb_appraisal_review_ratings_comment_check check ("comment" is null or length("comment") <= 2000);
+create index if not exists "appraisal_review_ratings_id_idx" on "better_supabase"."appraisal_review_ratings" ("id");
 create index if not exists "appraisal_review_ratings_parent_idx" on "better_supabase"."appraisal_review_ratings" ("tenant_id", "review_id");
 create index if not exists "appraisal_review_ratings_competency_idx" on "better_supabase"."appraisal_review_ratings" ("tenant_id", "competency_id");
 alter table "better_supabase"."appraisal_review_ratings" enable row level security;
@@ -6147,6 +6153,7 @@ alter table "better_supabase"."appraisal_goals" add column if not exists "id" uu
 alter table "better_supabase"."appraisal_goals" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."appraisal_goals" add column if not exists "appraisal_id" uuid;
 alter table "better_supabase"."appraisal_goals" add column if not exists "goal_id" uuid;
+create index if not exists "appraisal_goals_id_idx" on "better_supabase"."appraisal_goals" ("id");
 create index if not exists "appraisal_goals_parent_idx" on "better_supabase"."appraisal_goals" ("tenant_id", "appraisal_id");
 alter table "better_supabase"."appraisal_goals" enable row level security;
 grant select on "better_supabase"."appraisal_goals" to authenticated;

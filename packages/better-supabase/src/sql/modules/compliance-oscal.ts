@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { SPEC_PINS } from "../../core/spec-pins.ts";
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { evidenceAttachments, hideRecord } from "./compliance-shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -217,11 +218,7 @@ declare
   v_applicable integer;
   v_other integer;
 begin
-  select * into v_framework from ${frameworks} x where x.${f("id")} = apply_oscal_profile.framework_id;
-  if not found then
-    ${frameworkMissing}
-  end if;
-  ${hideRecord(ctx, `v_framework.${f("tenant")}`, frameworkMissing)}
+  ${loadRecord(`select * into v_framework from ${frameworks} x where x.${f("id")} = apply_oscal_profile.framework_id;`, frameworkMissing, hideRecord(ctx, `v_framework.${f("tenant")}`, frameworkMissing))}
   if not ${allowed(`v_framework.${f("tenant")}`, manage)} then
     ${fail("CONTROL_FORBIDDEN", "not allowed to manage controls")}
   end if;
@@ -273,11 +270,7 @@ declare
   v_now text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
   v_title text;
 begin
-  select * into v_framework from ${frameworks} x where x.${f("id")} = export_oscal_assessment_results.framework_id;
-  if not found then
-    ${frameworkMissing}
-  end if;
-  ${hideRecord(ctx, `v_framework.${f("tenant")}`, frameworkMissing)}
+  ${loadRecord(`select * into v_framework from ${frameworks} x where x.${f("id")} = export_oscal_assessment_results.framework_id;`, frameworkMissing, hideRecord(ctx, `v_framework.${f("tenant")}`, frameworkMissing))}
   v_title := coalesce(nullif(trim(export_oscal_assessment_results.title), ''), v_framework.${f("name")} || ' assessment results');
   return jsonb_build_object('assessment-results', jsonb_build_object(
     'uuid', gen_random_uuid(),

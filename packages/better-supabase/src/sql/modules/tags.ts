@@ -22,6 +22,7 @@ import {
 } from "../list-template.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
 import { declareRead } from "../reads.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -385,6 +386,10 @@ function build(ctx: BlockSqlContext): string {
   } as const;
 
   const derivedSlug = tagSlugSql("create_tag.name");
+  // The read grant is for the app's own policies, which the restrictive tenant
+  // scope keeps to the caller's organizations (ADR 0099). Without a tenant
+  // scope nothing would bound them, and no policy of the block reads the tables.
+  const fenced = ctx.scope.kind === "tenant";
 
   const tables = ctx.manages
     ? `create table if not exists ${tags} (
@@ -399,7 +404,7 @@ ${ranked ? `  ${rank} text collate "C" not null default 'V',\n` : ""}  ${created
   ${updatedAt} timestamptz not null default now(),
   unique${shared ? " nulls not distinct" : ""} (${tenant}, ${kind}, ${slug})
 );
-${lockTable(tags, { read: true })}
+${lockTable(tags, { read: fenced })}
 ${
   taggings === ""
     ? ""
@@ -412,7 +417,7 @@ ${
   primary key (${ctx.col("taggings", "tag")}, ${ctx.col("taggings", "subjectType")}, ${ctx.col("taggings", "subjectId")})
 );
 create index if not exists ${sqlIdent(`${ctx.tableName("taggings").name}_subject_idx`)} on ${taggings} (${ctx.col("taggings", "tenant")}, ${ctx.col("taggings", "subjectType")}, ${ctx.col("taggings", "subjectId")});
-${lockTable(taggings, { read: true })}
+${lockTable(taggings, { read: fenced })}
 `
 }`
     : "";
@@ -587,11 +592,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${tags} where ${id} = update_tag.tag_id;
-  if not found then
-    ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
-  end if;
-  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
+  ${loadRecord(`select ${tenant} into v_tenant from ${tags} where ${id} = update_tag.tag_id;`, fail("TAG_NOT_FOUND", "tag not found", "P0002"), hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;
@@ -632,11 +633,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${tags} where ${id} = delete_tag.tag_id;
-  if not found then
-    ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
-  end if;
-  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
+  ${loadRecord(`select ${tenant} into v_tenant from ${tags} where ${id} = delete_tag.tag_id;`, fail("TAG_NOT_FOUND", "tag not found", "P0002"), hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", remove)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;
@@ -737,11 +734,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select t.${tenant} into v_tenant from ${tags} t where t.${id} = get_tag.tag_id;
-  if not found then
-    return null;
-  end if;
-  ${hidden("return null;")}
+  ${loadRecord(`select t.${tenant} into v_tenant from ${tags} t where t.${id} = get_tag.tag_id;`, `return null;`, hidden("return null;"))}
   return (select ${tagJson(ctx, "t", extras)} from ${tags} t where t.${id} = get_tag.tag_id);
 end;
 $$;
@@ -918,11 +911,7 @@ begin
   if rank_tag.rank is null or rank_tag.rank !~ ${RANK_KEY_PATTERN} then
     ${fail("TAG_RANK_INVALID", "not a rank key", "22023")}
   end if;
-  select ${tenant} into v_tenant from ${tags} where ${id} = rank_tag.tag_id;
-  if not found then
-    ${fail("TAG_NOT_FOUND", "tag not found", "P0002")}
-  end if;
-  ${hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002"))}
+  ${loadRecord(`select ${tenant} into v_tenant from ${tags} where ${id} = rank_tag.tag_id;`, fail("TAG_NOT_FOUND", "tag not found", "P0002"), hidden(fail("TAG_NOT_FOUND", "tag not found", "P0002")))}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("TAG_FORBIDDEN", "not allowed to manage tags")}
   end if;

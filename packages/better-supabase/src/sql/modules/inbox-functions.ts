@@ -1,6 +1,7 @@
 import type { InboxCommand, InboxSql } from "./inbox-names.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import { serviceGrant, fail } from "../shared.ts";
 import { inboxColumns, inboxWrites } from "./inbox-columns.ts";
 import {
@@ -268,11 +269,7 @@ as $$
 declare
   v_row ${T("inboxes")}%rowtype;
 begin
-  select * into v_row from ${T("inboxes")} where ${ib("id")} = update_inbox.inbox for update;
-  if not found then
-    ${missing("inbox", "INBOX_NOT_FOUND")}
-  end if;
-  ${hidden(q, `v_row.${ib("tenant")}`, missing("inbox", "INBOX_NOT_FOUND"))}
+  ${loadRecord(`select * into v_row from ${T("inboxes")} where ${ib("id")} = update_inbox.inbox for update;`, missing("inbox", "INBOX_NOT_FOUND"), hidden(q, `v_row.${ib("tenant")}`, missing("inbox", "INBOX_NOT_FOUND")))}
   if not (${service} or ${q.can(`v_row.${ib("tenant")}`, "manage")}) then
     ${forbidden("not allowed to manage inboxes")}
   end if;
@@ -295,11 +292,7 @@ as $$
 declare
   v_tenant ${id};
 begin
-  select ${ib("tenant")} into v_tenant from ${T("inboxes")} where ${ib("id")} = set_inbox_member.inbox;
-  if not found then
-    ${missing("inbox", "INBOX_NOT_FOUND")}
-  end if;
-  ${hidden(q, "v_tenant", missing("inbox", "INBOX_NOT_FOUND"))}
+  ${loadRecord(`select ${ib("tenant")} into v_tenant from ${T("inboxes")} where ${ib("id")} = set_inbox_member.inbox;`, missing("inbox", "INBOX_NOT_FOUND"), hidden(q, "v_tenant", missing("inbox", "INBOX_NOT_FOUND")))}
   if not (${service} or ${q.can("v_tenant", "manage")}) then
     ${forbidden("not allowed to manage inboxes")}
   end if;

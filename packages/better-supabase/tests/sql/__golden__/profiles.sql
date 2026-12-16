@@ -1199,7 +1199,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:1b46c22be4c011276b379d9e6be169c09e10687d843d8c7c21cd436e256b8256
+-- @bsb-hash sha256:779bda20c9aa38b1889be62474fa3d63a01875eb13fbaddc3b5af5dfc824a1e1
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1216,6 +1216,7 @@ alter table "better_supabase"."profiles" add column if not exists "onboarding" j
 alter table "better_supabase"."profiles" add column if not exists "disabled_at" timestamptz;
 alter table "better_supabase"."profiles" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."profiles" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "profiles_id_idx" on "better_supabase"."profiles" ("id");
 
 create unique index if not exists profiles_username_idx on "better_supabase"."profiles" (lower("username"));
 alter table "better_supabase"."profiles" enable row level security;

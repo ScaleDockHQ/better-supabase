@@ -2697,7 +2697,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:c35126c353f086ee09e2e6b6066c76e4c5520fabd0da5adf0a055fc271a51a74
+-- @bsb-hash sha256:039b2e80425a0e0a6c608a003a99f8a85b190aadb785638b3b5fa61dee8eede1
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2713,6 +2713,7 @@ alter table "better_supabase"."trash_items" add column if not exists "depth" int
 alter table "better_supabase"."trash_items" add column if not exists "trashed_by" uuid;
 alter table "better_supabase"."trash_items" add column if not exists "trashed_at" timestamptz not null default now();
 alter table "better_supabase"."trash_items" add column if not exists "purge_at" timestamptz;
+create index if not exists "trash_items_id_idx" on "better_supabase"."trash_items" ("id");
 create index if not exists "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc, "id" desc);
 create index if not exists "trash_items_batch_idx" on "better_supabase"."trash_items" ("batch_id");
 alter table "better_supabase"."trash_items" enable row level security;

@@ -5902,7 +5902,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:c0094ffe7de587a20d9f86f71c2d2ce92d59592b823b429fd3e9b116e4b755fd
+-- @bsb-hash sha256:0d03c207db5298b1569ca9e55ab7b3cf7dce3c02341c9c6eaffae4d895e08856
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5924,6 +5924,7 @@ alter table "better_supabase"."donation_funds" add column if not exists "ends_on
 alter table "better_supabase"."donation_funds" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."donation_funds" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."donation_funds" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "donation_funds_id_idx" on "better_supabase"."donation_funds" ("id");
 create unique index if not exists "donation_funds_tenant_id_key_key" on "better_supabase"."donation_funds" ("tenant_id", "key");
 create unique index if not exists "donation_funds_tenant_id_id_key" on "better_supabase"."donation_funds" ("tenant_id", "id");
 alter table "better_supabase"."donation_funds" enable row level security;
@@ -5953,6 +5954,7 @@ alter table "better_supabase"."pledges" add column if not exists "note" text con
 alter table "better_supabase"."pledges" add column if not exists "created_by" uuid;
 alter table "better_supabase"."pledges" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."pledges" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "pledges_id_idx" on "better_supabase"."pledges" ("id");
 create index if not exists "pledges_tenant_idx" on "better_supabase"."pledges" ("tenant_id", "status");
 create index if not exists "pledges_donor_idx" on "better_supabase"."pledges" ("tenant_id", "donor_type", "donor_id");
 create index if not exists "pledges_fund_idx" on "better_supabase"."pledges" ("tenant_id", "fund_id") where "fund_id" is not null;
@@ -5978,6 +5980,7 @@ alter table "better_supabase"."donation_receipts" add column if not exists "curr
 alter table "better_supabase"."donation_receipts" add column if not exists "issued_at" timestamptz not null default now();
 alter table "better_supabase"."donation_receipts" add column if not exists "voided_at" timestamptz;
 alter table "better_supabase"."donation_receipts" add column if not exists "void_reason" text constraint bsb_donation_receipts_void_reason_check check ("void_reason" is null or length("void_reason") <= 2000);
+create index if not exists "donation_receipts_id_idx" on "better_supabase"."donation_receipts" ("id");
 create index if not exists "donation_receipts_donor_idx" on "better_supabase"."donation_receipts" ("tenant_id", "donor_type", "donor_id", "year");
 create unique index if not exists "donation_receipts_yearly_key" on "better_supabase"."donation_receipts" ("tenant_id", "donor_type", "donor_id", "year", "currency")
   where "kind" = 'yearly' and "voided_at" is null;
@@ -6010,6 +6013,7 @@ alter table "better_supabase"."donations" add column if not exists "note" text c
 alter table "better_supabase"."donations" add column if not exists "created_by" uuid;
 alter table "better_supabase"."donations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."donations" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "donations_id_idx" on "better_supabase"."donations" ("id");
 create unique index if not exists "donations_pledge_id_period_start_key" on "better_supabase"."donations" ("pledge_id", "period_start");
 create index if not exists "donations_tenant_idx" on "better_supabase"."donations" ("tenant_id", "received_on" desc);
 create index if not exists "donations_donor_idx" on "better_supabase"."donations" ("tenant_id", "donor_type", "donor_id", "received_on");

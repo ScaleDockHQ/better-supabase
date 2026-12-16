@@ -4400,7 +4400,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@4 managed
--- @bsb-hash sha256:eb05a0caa3eca90d1e97d5623070028625d1febdccc0317a85ee7adb497c9554
+-- @bsb-hash sha256:785b47424b420174cc62c8bce8f0f42ab2b439b60bfa850bf1a7554b9b1b2be1
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4429,6 +4429,7 @@ alter table "better_supabase"."ai_files" add column if not exists "c2pa_status" 
 alter table "better_supabase"."ai_files" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_files" add column if not exists "uploaded_at" timestamptz;
 alter table "better_supabase"."ai_files" add column if not exists "expires_at" timestamptz;
+create index if not exists "ai_files_id_idx" on "better_supabase"."ai_files" ("id");
 create unique index if not exists ai_files_object_idx on "better_supabase"."ai_files" ("bucket", "path");
 create index if not exists ai_files_owner_idx on "better_supabase"."ai_files" ("owner_id");
 create index if not exists ai_files_tenant_idx on "better_supabase"."ai_files" ("tenant_id");
@@ -4467,6 +4468,7 @@ alter table "better_supabase"."ai_documents" add column if not exists "title" te
 alter table "better_supabase"."ai_documents" add column if not exists "current_version" integer not null default 1 constraint bsb_ai_documents_current_version_check check ("current_version" >= 1);
 alter table "better_supabase"."ai_documents" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_documents" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ai_documents_id_idx" on "better_supabase"."ai_documents" ("id");
 create index if not exists ai_documents_owner_idx on "better_supabase"."ai_documents" ("owner_id");
 create index if not exists ai_documents_tenant_idx on "better_supabase"."ai_documents" ("tenant_id");
 create index if not exists ai_documents_chat_idx on "better_supabase"."ai_documents" ("chat_id") where "chat_id" is not null;
@@ -4506,6 +4508,7 @@ alter table "better_supabase"."ai_suggestions" add column if not exists "created
 alter table "better_supabase"."ai_suggestions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ai_suggestions" add column if not exists "resolved_at" timestamptz;
 alter table "better_supabase"."ai_suggestions" add column if not exists "accepted" boolean;
+create index if not exists "ai_suggestions_id_idx" on "better_supabase"."ai_suggestions" ("id");
 create index if not exists ai_suggestions_document_idx on "better_supabase"."ai_suggestions" ("document_id");
 create index if not exists ai_suggestions_created_by_idx on "better_supabase"."ai_suggestions" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."ai_suggestions" enable row level security;

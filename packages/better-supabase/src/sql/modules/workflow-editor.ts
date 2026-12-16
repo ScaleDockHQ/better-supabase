@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -706,11 +707,7 @@ declare
   v_tenant ${id};
   v_row ${v}%rowtype;
 begin
-  select x.${cd("tenant")} into v_tenant from ${d} x where x.${cd("id")} = definition for update;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
-  end if;
-  ${hidden("definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"))}
+  ${loadRecord(`select x.${cd("tenant")} into v_tenant from ${d} x where x.${cd("id")} = definition for update;`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"), hidden("definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")))}
   if not (${allowed("v_tenant", "write")} and ${granted("definition", "v_tenant", "edit")}) then
     ${forbidden("You may not edit this workflow")}
   end if;

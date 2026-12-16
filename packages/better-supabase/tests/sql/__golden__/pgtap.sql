@@ -444,11 +444,16 @@ select * from extensions.finish();
 -- ==== schema app_private: test supabase/tests/000_better_supabase_pgtap.test.sql
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:81c106231adf59b25bfaa04d31100cda7bc13fc8ff72ed131ce1d4610622dca5
+-- @bsb-hash sha256:175de0811800df4d5015adb54bfe373df5ef96e5605232346e7a0dbdd76ec621
 -- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 -- Runs first (000_) and commits, so later test files can use the helpers.
 create extension if not exists pgtap with schema extensions;
 create schema if not exists tests;

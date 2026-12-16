@@ -311,7 +311,7 @@ create table if not exists ${deliveries} (
   ${ctx.col("deliveries", "sentAt")} timestamptz,
   unique (${ctx.col("deliveries", "reminder")}, ${ctx.col("deliveries", "occurrenceAt")})
 );
-${lockTable(deliveries, { read: true })}
+${lockTable(deliveries)}
 `
     : "";
 

@@ -4,6 +4,18 @@
 -- qualifications a technician and a calibration need. The member …a2 reads but can't manage,
 -- and the Globex owner (…a3) sees none of it. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(31);
 
 select is(
@@ -21,14 +33,14 @@ select table_privs_are('better_supabase', 'maintenance_calibrations', 'anon', '{
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 insert into ids values ('meter', (better_supabase.create_maintenance_meter(
-  '00000000-0000-4000-8000-000000000001', 'Press hours', 'h') ->> 'id')::uuid);
+  '00000000-0000-4000-8000-000000f10001', 'Press hours', 'h') ->> 'id')::uuid);
 
 select is(
   better_supabase.record_meter_reading((select id from ids where name = 'meter'), 100) ->> 'reading',
@@ -43,7 +55,7 @@ select throws_ok(
 );
 
 insert into ids values ('meterPlan', (better_supabase.create_maintenance_plan(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   jsonb_build_object(
     'title', 'Grease the press',
     'kind', 'meter',
@@ -53,17 +65,17 @@ insert into ids values ('meterPlan', (better_supabase.create_maintenance_plan(
     'parts', jsonb_build_array(jsonb_build_object('name', 'Grease', 'quantity', '2'))
   )) ->> 'id')::uuid);
 insert into ids values ('timePlan', (better_supabase.create_maintenance_plan(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   jsonb_build_object('title', 'Fire extinguisher check', 'kind', 'time', 'everyDays', 30)) ->> 'id')::uuid);
 
 select throws_ok(
-  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000000001', '{"title": "Odd", "kind": "time"}'::jsonb)$$,
+  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000f10001', '{"title": "Odd", "kind": "time"}'::jsonb)$$,
   '22023',
   null,
   'a time plan needs everyDays'
 );
 select throws_ok(
-  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000000001', '{"title": "Odd", "kind": "yearly", "everyDays": 5}'::jsonb)$$,
+  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000f10001', '{"title": "Odd", "kind": "yearly", "everyDays": 5}'::jsonb)$$,
   '22023',
   null,
   'the kind is time or meter'
@@ -75,7 +87,7 @@ select is(
   'the plan keeps its spare parts'
 );
 select is(
-  jsonb_array_length(better_supabase.generate_maintenance_work_orders('00000000-0000-4000-8000-000000000001')),
+  jsonb_array_length(better_supabase.generate_maintenance_work_orders('00000000-0000-4000-8000-000000f10001')),
   0,
   'nothing is due yet'
 );
@@ -83,14 +95,14 @@ select is(
 select better_supabase.record_meter_reading((select id from ids where name = 'meter'), 650);
 select is(
   (select (p ->> 'due')::boolean
-   from jsonb_array_elements(better_supabase.list_maintenance_plans('00000000-0000-4000-8000-000000000001')) p
+   from jsonb_array_elements(better_supabase.list_maintenance_plans('00000000-0000-4000-8000-000000f10001')) p
    where p ->> 'title' = 'Grease the press'),
   true,
   '500 units later the meter plan is due'
 );
 
 create temporary table made (made jsonb) on commit drop;
-insert into made select better_supabase.generate_maintenance_work_orders('00000000-0000-4000-8000-000000000001');
+insert into made select better_supabase.generate_maintenance_work_orders('00000000-0000-4000-8000-000000f10001');
 select is(
   jsonb_array_length((select made from made)),
   1,
@@ -103,7 +115,7 @@ select is(
   'the plan''s spare part is on the work order'
 );
 select is(
-  jsonb_array_length(better_supabase.generate_maintenance_work_orders('00000000-0000-4000-8000-000000000001')),
+  jsonb_array_length(better_supabase.generate_maintenance_work_orders('00000000-0000-4000-8000-000000f10001')),
   0,
   'a plan with an open work order opens no second one'
 );
@@ -118,27 +130,27 @@ select better_supabase.set_work_order_status((((select made from made) -> 0 ->> 
 select better_supabase.set_work_order_status((((select made from made) -> 0 ->> 'workOrderId'))::uuid, 'done');
 select is(
   (select (p ->> 'due')::boolean
-   from jsonb_array_elements(better_supabase.list_maintenance_plans('00000000-0000-4000-8000-000000000001')) p
+   from jsonb_array_elements(better_supabase.list_maintenance_plans('00000000-0000-4000-8000-000000f10001')) p
    where p ->> 'title' = 'Grease the press'),
   false,
   'a done work order resets the meter plan'
 );
 
 select is(
-  better_supabase.record_calibration('00000000-0000-4000-8000-000000000001',
+  better_supabase.record_calibration('00000000-0000-4000-8000-000000f10001',
     '{"instrument": "Scale", "performedAt": "2026-10-01T09:00:00Z", "dueAt": "2027-10-01T09:00:00Z", "result": "pass"}'::jsonb) ->> 'result',
   'pass',
   'a calibration is recorded'
 );
 select throws_ok(
-  $$select better_supabase.record_calibration('00000000-0000-4000-8000-000000000001', '{"instrument": "Scale", "performedAt": "2026-10-01T09:00:00Z", "dueAt": "2026-09-01T09:00:00Z", "result": "pass"}'::jsonb)$$,
+  $$select better_supabase.record_calibration('00000000-0000-4000-8000-000000f10001', '{"instrument": "Scale", "performedAt": "2026-10-01T09:00:00Z", "dueAt": "2026-09-01T09:00:00Z", "result": "pass"}'::jsonb)$$,
   '22023',
   null,
   'a calibration is due on or after it was performed'
 );
 
 insert into ids values ('rrulePlan', (better_supabase.create_maintenance_plan(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   jsonb_build_object('title', 'First Monday inspection', 'kind', 'rrule',
     'rrule', 'FREQ=MONTHLY;BYDAY=1MO', 'dtstart', '2031-01-06T09:00:00Z', 'tz', 'UTC')) ->> 'id')::uuid);
 select is(
@@ -147,53 +159,53 @@ select is(
   'an rrule plan falls due on the first occurrence after now'
 );
 select throws_ok(
-  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000000001', '{"title": "Odd", "kind": "rrule", "rrule": "FREQ=HOURLY", "dtstart": "2031-01-06T09:00:00Z"}'::jsonb)$$,
+  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000f10001', '{"title": "Odd", "kind": "rrule", "rrule": "FREQ=HOURLY", "dtstart": "2031-01-06T09:00:00Z"}'::jsonb)$$,
   '22023',
   null,
   'an rrule needs FREQ of DAILY to YEARLY'
 );
 select throws_ok(
-  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000000001', '{"title": "Odd", "kind": "rrule", "rrule": "FREQ=DAILY"}'::jsonb)$$,
+  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000f10001', '{"title": "Odd", "kind": "rrule", "rrule": "FREQ=DAILY"}'::jsonb)$$,
   '22023',
   null,
   'an rrule plan needs a dtstart'
 );
 select throws_ok(
-  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000000001', '{"title": "Odd", "kind": "time", "everyDays": 5, "rrule": "FREQ=DAILY"}'::jsonb)$$,
+  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000f10001', '{"title": "Odd", "kind": "time", "everyDays": 5, "rrule": "FREQ=DAILY"}'::jsonb)$$,
   '22023',
   null,
   'a time plan takes no rrule'
 );
 select throws_ok(
-  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000000001', '{"title": "Odd", "kind": "rrule", "rrule": "FREQ=DAILY", "dtstart": "2031-01-06T09:00:00Z", "tz": "Mars/Base"}'::jsonb)$$,
+  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000f10001', '{"title": "Odd", "kind": "rrule", "rrule": "FREQ=DAILY", "dtstart": "2031-01-06T09:00:00Z", "tz": "Mars/Base"}'::jsonb)$$,
   '22023',
   null,
   'the time zone must be an IANA name'
 );
 
-select better_supabase.upsert_qualification_type('00000000-0000-4000-8000-000000000001',
+select better_supabase.upsert_qualification_type('00000000-0000-4000-8000-000000f10001',
   'welding', 'Welding', array['member']);
 select throws_ok(
-  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000000001', '{"title": "Odd", "kind": "time", "everyDays": 5, "requiredQualifications": ["unknown"]}'::jsonb)$$,
+  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000f10001', '{"title": "Odd", "kind": "time", "everyDays": 5, "requiredQualifications": ["unknown"]}'::jsonb)$$,
   '22023',
   null,
   'a required qualification must be a qualification type'
 );
 select throws_ok(
-  $$select better_supabase.record_calibration('00000000-0000-4000-8000-000000000001', '{"instrument": "Scale", "performedAt": "2026-10-01T09:00:00Z", "dueAt": "2027-10-01T09:00:00Z", "result": "pass", "qualifications": ["unknown"]}'::jsonb)$$,
+  $$select better_supabase.record_calibration('00000000-0000-4000-8000-000000f10001', '{"instrument": "Scale", "performedAt": "2026-10-01T09:00:00Z", "dueAt": "2027-10-01T09:00:00Z", "result": "pass", "qualifications": ["unknown"]}'::jsonb)$$,
   '22023',
   null,
   'a calibration names qualification types that exist'
 );
 select throws_ok(
-  $$select better_supabase.record_calibration('00000000-0000-4000-8000-000000000001', '{"instrument": "Scale", "performedAt": "2026-10-01T09:00:00Z", "dueAt": "2027-10-01T09:00:00Z", "result": "pass", "qualifications": ["welding"]}'::jsonb)$$,
+  $$select better_supabase.record_calibration('00000000-0000-4000-8000-000000f10001', '{"instrument": "Scale", "performedAt": "2026-10-01T09:00:00Z", "dueAt": "2027-10-01T09:00:00Z", "result": "pass", "qualifications": ["welding"]}'::jsonb)$$,
   '42501',
   null,
   'a calibration by someone without the qualification is refused'
 );
 
 insert into ids values ('weldPlan', (better_supabase.create_maintenance_plan(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   jsonb_build_object('title', 'Weld inspection', 'kind', 'rrule', 'rrule', 'FREQ=WEEKLY',
     'dtstart', '2026-01-05T09:00:00Z', 'requiredQualifications', jsonb_build_array('welding'))) ->> 'id')::uuid);
 reset role;
@@ -201,7 +213,7 @@ update better_supabase.maintenance_plans set next_due_at = now() - interval '1 h
   where id = (select id from ids where name = 'weldPlan');
 set local role authenticated;
 create temporary table weld (made jsonb) on commit drop;
-insert into weld select better_supabase.generate_maintenance_work_orders('00000000-0000-4000-8000-000000000001');
+insert into weld select better_supabase.generate_maintenance_work_orders('00000000-0000-4000-8000-000000f10001');
 select is(
   jsonb_array_length((select made from weld)),
   1,
@@ -215,8 +227,8 @@ select throws_ok(
   'a technician without the required qualification can''t be assigned'
 );
 
-select better_supabase.grant_qualification('00000000-0000-4000-8000-000000000001', 'welding', 'member', '00000000-0000-4000-8000-0000000000a2');
-select better_supabase.grant_qualification('00000000-0000-4000-8000-000000000001', 'welding', 'member', '00000000-0000-4000-8000-0000000000a1');
+select better_supabase.grant_qualification('00000000-0000-4000-8000-000000f10001', 'welding', 'member', '00000000-0000-4000-8000-0000000000a2');
+select better_supabase.grant_qualification('00000000-0000-4000-8000-000000f10001', 'welding', 'member', '00000000-0000-4000-8000-0000000000a1');
 select is(
   (better_supabase.schedule_work_order(
     ((select made -> 0 ->> 'workOrderId' from weld))::uuid,
@@ -225,7 +237,7 @@ select is(
   'a qualified technician is assigned'
 );
 select is(
-  better_supabase.record_calibration('00000000-0000-4000-8000-000000000001',
+  better_supabase.record_calibration('00000000-0000-4000-8000-000000f10001',
     jsonb_build_object('instrument', 'Scale', 'performedAt', now(), 'dueAt', now() + interval '1 year', 'result', 'pass', 'qualifications', jsonb_build_array('welding'))) -> 'qualifications',
   '["welding"]'::jsonb,
   'a qualified calibration keeps the qualifications it needed'
@@ -243,11 +255,11 @@ select is(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select throws_ok(
-  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000000001', '{"title": "Nope", "kind": "time", "everyDays": 5}'::jsonb)$$,
+  $$select better_supabase.create_maintenance_plan('00000000-0000-4000-8000-000000f10001', '{"title": "Nope", "kind": "time", "everyDays": 5}'::jsonb)$$,
   '42501',
   null,
   'a member can''t manage plans'

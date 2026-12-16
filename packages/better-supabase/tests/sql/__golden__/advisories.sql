@@ -7603,7 +7603,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:ee11ce3f9bce3771976debadb7070b46cc719e248cddcddb8ba6b41b8036207d
+-- @bsb-hash sha256:303decdcde8f4b27933834e70d3ff8cd25e48afd0816f4a59d117536d0b5d723
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7624,6 +7624,7 @@ alter table "better_supabase"."advisory_products" add column if not exists "arch
 alter table "better_supabase"."advisory_products" add column if not exists "created_by" uuid;
 alter table "better_supabase"."advisory_products" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."advisory_products" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "advisory_products_id_idx" on "better_supabase"."advisory_products" ("id");
 alter table "better_supabase"."advisory_products" add column if not exists "vex_version" integer not null default 0 constraint bsb_advisory_products_vex_version_check1 check ("vex_version" >= 0);
 create unique index if not exists "advisory_products_key_idx" on "better_supabase"."advisory_products" ("tenant_id", "key");
 alter table "better_supabase"."advisory_products" enable row level security;
@@ -7645,6 +7646,7 @@ alter table "better_supabase"."advisory_product_versions" add column if not exis
 alter table "better_supabase"."advisory_product_versions" add column if not exists "sbom_component_count" integer not null default 0;
 alter table "better_supabase"."advisory_product_versions" add column if not exists "sbom_imported_at" timestamptz;
 alter table "better_supabase"."advisory_product_versions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "advisory_product_versions_id_idx" on "better_supabase"."advisory_product_versions" ("id");
 create unique index if not exists "advisory_product_versions_product_idx" on "better_supabase"."advisory_product_versions" ("tenant_id", "product_id", "version");
 alter table "better_supabase"."advisory_product_versions" enable row level security;
 grant select on "better_supabase"."advisory_product_versions" to authenticated;
@@ -7667,6 +7669,7 @@ alter table "better_supabase"."sbom_components" add column if not exists "cpe" t
 alter table "better_supabase"."sbom_components" add column if not exists "supplier" text;
 alter table "better_supabase"."sbom_components" add column if not exists "licenses" text[] not null default '{}';
 alter table "better_supabase"."sbom_components" add column if not exists "hashes" jsonb not null default '[]';
+create index if not exists "sbom_components_id_idx" on "better_supabase"."sbom_components" ("id");
 create index if not exists "sbom_components_version_idx" on "better_supabase"."sbom_components" ("tenant_id", "version_id");
 create index if not exists "sbom_components_package_idx" on "better_supabase"."sbom_components" ("tenant_id", "package_purl") where "package_purl" is not null;
 alter table "better_supabase"."sbom_components" enable row level security;
@@ -7701,6 +7704,7 @@ alter table "better_supabase"."vulnerabilities" add column if not exists "modifi
 alter table "better_supabase"."vulnerabilities" add column if not exists "enriched_at" timestamptz;
 alter table "better_supabase"."vulnerabilities" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."vulnerabilities" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "vulnerabilities_id_idx" on "better_supabase"."vulnerabilities" ("id");
 create unique index if not exists "vulnerabilities_vuln_idx" on "better_supabase"."vulnerabilities" ("tenant_id", "vuln_id");
 create index if not exists "vulnerabilities_purls_idx" on "better_supabase"."vulnerabilities" using gin ("affected_purls");
 create index if not exists "vulnerabilities_due_idx" on "better_supabase"."vulnerabilities" ("enriched_at" nulls first);
@@ -7724,6 +7728,7 @@ alter table "better_supabase"."vex_statements" add column if not exists "action_
 alter table "better_supabase"."vex_statements" add column if not exists "created_by" uuid;
 alter table "better_supabase"."vex_statements" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."vex_statements" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "vex_statements_id_idx" on "better_supabase"."vex_statements" ("id");
 create unique index if not exists "vex_statements_scope_idx" on "better_supabase"."vex_statements" ("tenant_id", "product_id", "vulnerability_id", coalesce("version_id", '00000000-0000-0000-0000-000000000000'::uuid));
 alter table "better_supabase"."vex_statements" enable row level security;
 grant select on "better_supabase"."vex_statements" to authenticated;
@@ -7748,6 +7753,7 @@ alter table "better_supabase"."advisories" add column if not exists "revision_hi
 alter table "better_supabase"."advisories" add column if not exists "created_by" uuid;
 alter table "better_supabase"."advisories" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."advisories" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "advisories_id_idx" on "better_supabase"."advisories" ("id");
 create unique index if not exists "advisories_tracking_idx" on "better_supabase"."advisories" ("tenant_id", "tracking_id");
 create index if not exists "advisories_status_idx" on "better_supabase"."advisories" ("tenant_id", "status", "created_at" desc);
 alter table "better_supabase"."advisories" enable row level security;
@@ -7781,6 +7787,7 @@ alter table "better_supabase"."advisory_revisions" add column if not exists "rev
 alter table "better_supabase"."advisory_revisions" add column if not exists "document" jsonb constraint bsb_advisory_revisions_document_check check (jsonb_typeof("document") = 'object');
 alter table "better_supabase"."advisory_revisions" add column if not exists "published_by" uuid;
 alter table "better_supabase"."advisory_revisions" add column if not exists "published_at" timestamptz not null default now();
+create index if not exists "advisory_revisions_id_idx" on "better_supabase"."advisory_revisions" ("id");
 create index if not exists "advisory_revisions_tenant_idx" on "better_supabase"."advisory_revisions" ("tenant_id", "advisory_id", "revision" desc);
 alter table "better_supabase"."advisory_revisions" enable row level security;
 grant select on "better_supabase"."advisory_revisions" to authenticated;

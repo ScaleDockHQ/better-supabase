@@ -7525,7 +7525,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:099d6b4efd55b9ac8ce439800f25efd8eb4159e6373fb2d7a6a76d2282509794
+-- @bsb-hash sha256:7912c9033e224c5478d4a0ba1ad5a6250ef9bd5a623bd1f66e1a4c820eceb349
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7546,6 +7546,7 @@ alter table "better_supabase"."notification_events" add column if not exists "da
 alter table "better_supabase"."notification_events" add column if not exists "idempotency_key" text;
 alter table "better_supabase"."notification_events" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."notification_events" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "notification_events_id_idx" on "better_supabase"."notification_events" ("id");
 create unique index if not exists notification_events_key_idx on "better_supabase"."notification_events" ("idempotency_key", "tenant_id") nulls not distinct where "idempotency_key" is not null;
 create index if not exists notification_events_subject_idx on "better_supabase"."notification_events" ("subject_type", "subject_id");
 create index if not exists notification_events_actor_idx on "better_supabase"."notification_events" ("actor_id");
@@ -7567,6 +7568,8 @@ alter table "better_supabase"."notification_recipients" add column if not exists
 alter table "better_supabase"."notification_recipients" add column if not exists "resolution" jsonb;
 alter table "better_supabase"."notification_recipients" add column if not exists "delivered_at" timestamptz not null default now();
 alter table "better_supabase"."notification_recipients" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "notification_recipients_id_idx" on "better_supabase"."notification_recipients" ("id");
+create index if not exists "notification_recipients_event_id_idx" on "better_supabase"."notification_recipients" ("event_id");
 alter table "better_supabase"."notification_events" add column if not exists "actions" jsonb;
 alter table "better_supabase"."notification_recipients" add column if not exists "resolution" jsonb;
 create index if not exists notification_recipients_inbox_idx on "better_supabase"."notification_recipients" ("user_id", "created_at" desc, "id" desc) where "dismissed_at" is null;
@@ -7631,6 +7634,8 @@ alter table "better_supabase"."notification_deliveries" add column if not exists
 alter table "better_supabase"."notification_deliveries" add column if not exists "next_attempt_at" timestamptz not null default now();
 alter table "better_supabase"."notification_deliveries" add column if not exists "delivered_at" timestamptz;
 alter table "better_supabase"."notification_deliveries" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "notification_deliveries_id_idx" on "better_supabase"."notification_deliveries" ("id");
+create index if not exists "notification_deliveries_recipient_id_idx" on "better_supabase"."notification_deliveries" ("recipient_id");
 create index if not exists notification_deliveries_pending_idx on "better_supabase"."notification_deliveries" ("channel", "created_at") where "status" = 'pending';
 create index if not exists notification_deliveries_leased_idx on "better_supabase"."notification_deliveries" ("channel", "attempted_at") where "status" = 'pending' and "attempted_at" is not null;
 alter table "better_supabase"."notification_deliveries" enable row level security;
@@ -7654,6 +7659,7 @@ alter table "better_supabase"."notification_subscriptions" add column if not exi
 alter table "better_supabase"."notification_subscriptions" add column if not exists "subject_id" text;
 alter table "better_supabase"."notification_subscriptions" add column if not exists "level" text not null default 'participating' constraint bsb_notification_subscriptions_level_check check ("level" in ('participating', 'all', 'ignore'));
 alter table "better_supabase"."notification_subscriptions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "notification_subscriptions_id_idx" on "better_supabase"."notification_subscriptions" ("id");
 create index if not exists notification_subscriptions_user_idx on "better_supabase"."notification_subscriptions" ("user_id");
 create index if not exists notification_subscriptions_subject_idx on "better_supabase"."notification_subscriptions" ("tenant_id", "subject_type", "subject_id");
 alter table "better_supabase"."notification_subscriptions" add column if not exists "updated_at" timestamptz not null default now();
@@ -7686,6 +7692,8 @@ alter table "better_supabase"."notification_preferences" add column if not exist
 alter table "better_supabase"."notification_preferences" add column if not exists "enabled" boolean not null default true;
 alter table "better_supabase"."notification_preferences" add column if not exists "cadence" text not null default 'immediate' constraint bsb_notification_preferences_cadence_check check ("cadence" in ('immediate', 'daily', 'weekly', 'off'));
 alter table "better_supabase"."notification_preferences" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "notification_preferences_id_idx" on "better_supabase"."notification_preferences" ("id");
+create index if not exists "notification_preferences_user_id_idx" on "better_supabase"."notification_preferences" ("user_id");
 alter table "better_supabase"."notification_preferences" add column if not exists "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."notification_preferences"
   for each row

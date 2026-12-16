@@ -1483,7 +1483,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
--- @bsb-hash sha256:dd95954a4703cd1ad3f3d2fe516c60841a0275696e7b7e437eaff8944c5cc2b8
+-- @bsb-hash sha256:c329b9316043c848d107e3ce3bb279b619e11d1524dd0881db5475342ce07772
 -- Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1501,6 +1501,7 @@ alter table "better_supabase"."holiday_calendars" add column if not exists "coun
 alter table "better_supabase"."holiday_calendars" add column if not exists "region" text constraint bsb_holiday_calendars_region_check check ("region" is null or "region" ~ '^[A-Z0-9]{1,6}$');
 alter table "better_supabase"."holiday_calendars" add column if not exists "name" text constraint bsb_holiday_calendars_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."holiday_calendars" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "holiday_calendars_id_idx" on "better_supabase"."holiday_calendars" ("id");
 create unique index if not exists "holiday_calendars_place_key" on "better_supabase"."holiday_calendars" ("tenant_id", "country", coalesce("region", ''));
 alter table "better_supabase"."holiday_calendars" enable row level security;
 grant select on "better_supabase"."holiday_calendars" to authenticated;
@@ -1515,6 +1516,8 @@ alter table "better_supabase"."public_holidays" add column if not exists "tenant
 alter table "better_supabase"."public_holidays" add column if not exists "calendar_id" uuid references "better_supabase"."holiday_calendars" ("id") on delete cascade;
 alter table "better_supabase"."public_holidays" add column if not exists "on_date" date;
 alter table "better_supabase"."public_holidays" add column if not exists "name" text constraint bsb_public_holidays_name_check check (length("name") >= 1 and length("name") <= 200);
+create index if not exists "public_holidays_id_idx" on "better_supabase"."public_holidays" ("id");
+create index if not exists "public_holidays_calendar_id_idx" on "better_supabase"."public_holidays" ("calendar_id");
 create index if not exists "public_holidays_on_idx" on "better_supabase"."public_holidays" ("tenant_id", "on_date");
 alter table "better_supabase"."public_holidays" enable row level security;
 grant select on "better_supabase"."public_holidays" to authenticated;

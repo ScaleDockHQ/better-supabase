@@ -4347,7 +4347,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:446ee57fbeedb268d4887f5d89bc2bcf8487c55c49d8a0628c7783df8ac350f8
+-- @bsb-hash sha256:db4d1336082966b54c19559fdd98fda3f13b362f50171c4a3381b6a92b812396
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4373,6 +4373,7 @@ alter table "better_supabase"."api_keys" add column if not exists "revoked_at" t
 alter table "better_supabase"."api_keys" add column if not exists "rotated_from" uuid references "better_supabase"."api_keys" ("id") on delete set null;
 alter table "better_supabase"."api_keys" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."api_keys" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "api_keys_id_idx" on "better_supabase"."api_keys" ("id");
 create unique index if not exists "bsb_api_keys_public_id_key" on "better_supabase"."api_keys" ("public_id");
 create index if not exists api_keys_tenant_idx on "better_supabase"."api_keys" ("tenant_id");
 create index if not exists api_keys_user_idx on "better_supabase"."api_keys" ("user_id");

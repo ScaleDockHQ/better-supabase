@@ -12,7 +12,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -968,11 +968,7 @@ declare
   v_partial text := 'full';${parts ? "\n  v_start text;\n  v_end text;" : ""}
   v_amount numeric;${approvals === undefined ? "" : `\n  v_approval ${ar}%rowtype;`}
 begin
-  select * into v_old from ${requests} x where x.${q("id")} = split_leave_request.request_id for update;
-  if not found then
-    ${fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002")}
-  end if;
-  ${hideRequest("v_old")}
+  ${loadRecord(`select * into v_old from ${requests} x where x.${q("id")} = split_leave_request.request_id for update;`, fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002"), hideRequest("v_old"))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_old.${q("tenant")}`, manage)}${owner.employee ? ` or ${owner.manages(`v_old.${q("tenant")}`, `v_old.${q("employee")}`)}` : ""}) then
     ${forbidden("approved leave is split by a manager")}
   end if;
@@ -1315,11 +1311,7 @@ declare
   v_row ${requests}%rowtype;${approvalVar}
   v_manager boolean;
 begin
-  select * into v_row from ${requests} x where x.${q("id")} = cancel_leave_request.request_id for update;
-  if not found then
-    ${fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002")}
-  end if;
-  ${hideRequest("v_row")}
+  ${loadRecord(`select * into v_row from ${requests} x where x.${q("id")} = cancel_leave_request.request_id for update;`, fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002"), hideRequest("v_row"))}
   v_manager := ${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${q("tenant")}`, manage)}${owner.employee ? ` or ${owner.manages(`v_row.${q("tenant")}`, `v_row.${q("employee")}`)}` : ""};
   if not (v_manager or coalesce(${owner.requester("v_row")} = auth.uid(), false)) then
     ${forbidden("not allowed to cancel this leave request")}

@@ -1256,7 +1256,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_135_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:5a935320108265495fef2f3852ae5eed1263e8f6019ab77b9cbcd89db075920a
+-- @bsb-hash sha256:d3a72c98388496e9d3ac61855a0fe82b4948de9ed897d9206b311bea7e56e415
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1274,6 +1274,7 @@ alter table "better_supabase"."enrichments" add column if not exists "data" json
 alter table "better_supabase"."enrichments" add column if not exists "filled" text[] not null default '{}';
 alter table "better_supabase"."enrichments" add column if not exists "fetched_at" timestamptz not null default now();
 alter table "better_supabase"."enrichments" add column if not exists "requested_by" uuid references auth.users (id) on delete set null;
+create index if not exists "enrichments_id_idx" on "better_supabase"."enrichments" ("id");
 create index if not exists enrichments_tenant_idx on "better_supabase"."enrichments" ("tenant_id", "fetched_at");
 create index if not exists enrichments_requested_by_idx on "better_supabase"."enrichments" ("requested_by") where "requested_by" is not null;
 create unique index if not exists "bsb_enrichments_company_provider_key" on "better_supabase"."enrichments" ("company_id", "provider");

@@ -6,7 +6,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -269,11 +269,7 @@ declare
   v_row ${entities}%rowtype;
   v_old ${entities}%rowtype;
 begin
-  select * into v_old from ${entities} x where x.${e("id")} = update_legal_entity.legal_entity_id;
-  if not found then
-    ${missing}
-  end if;
-  ${guard(`v_old.${e("tenant")}`)}
+  ${loadRecord(`select * into v_old from ${entities} x where x.${e("id")} = update_legal_entity.legal_entity_id;`, missing, guard(`v_old.${e("tenant")}`))}
   if update_legal_entity.patch is null or jsonb_typeof(update_legal_entity.patch) <> 'object' then
     ${invalid("patch must be an object")}
   end if;
@@ -333,11 +329,7 @@ as $$
 declare
   v_row ${entities}%rowtype;
 begin
-  select * into v_row from ${entities} x where x.${e("id")} = set_default_legal_entity.legal_entity_id;
-  if not found then
-    ${missing}
-  end if;
-  ${guard(`v_row.${e("tenant")}`)}
+  ${loadRecord(`select * into v_row from ${entities} x where x.${e("id")} = set_default_legal_entity.legal_entity_id;`, missing, guard(`v_row.${e("tenant")}`))}
   ${lock(`v_row.${e("tenant")}`)}
   if v_row.${e("archivedAt")} is not null then
     ${fail("LEGAL_ENTITY_ARCHIVED", "an archived legal entity can't be the default", "22023")}
@@ -365,11 +357,7 @@ as $$
 declare
   v_row ${entities}%rowtype;
 begin
-  select * into v_row from ${entities} x where x.${e("id")} = set_legal_entity_archived.legal_entity_id;
-  if not found then
-    ${missing}
-  end if;
-  ${guard(`v_row.${e("tenant")}`)}
+  ${loadRecord(`select * into v_row from ${entities} x where x.${e("id")} = set_legal_entity_archived.legal_entity_id;`, missing, guard(`v_row.${e("tenant")}`))}
   ${lock(`v_row.${e("tenant")}`)}
   if coalesce(set_legal_entity_archived.archived, true) and v_row.${e("isDefault")} then
     ${fail("LEGAL_ENTITY_DEFAULT", "make another legal entity the default before archiving this one", "22023")}

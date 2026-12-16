@@ -3594,7 +3594,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:1bcb1d1df97ec38dc7f2dc4d0296474c20095f0e144a578ffa6526a66980af48
+-- @bsb-hash sha256:bd78c2b320c9216f8d2be971afff09b2afb193900e01419b0e8ac47181ee7e8b
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3613,6 +3613,7 @@ alter table "better_supabase"."webhook_endpoints" add column if not exists "crea
 alter table "better_supabase"."webhook_endpoints" add column if not exists "owner_changed_at" timestamptz;
 alter table "better_supabase"."webhook_endpoints" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."webhook_endpoints" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "webhook_endpoints_id_idx" on "better_supabase"."webhook_endpoints" ("id");
 create index if not exists webhook_endpoints_types_idx on "better_supabase"."webhook_endpoints" using gin ("event_types");
 create index if not exists webhook_endpoints_tenant_idx on "better_supabase"."webhook_endpoints" ("tenant_id");
 create index if not exists webhook_endpoints_created_by_idx on "better_supabase"."webhook_endpoints" ("created_by");
@@ -3630,6 +3631,7 @@ alter table "better_supabase"."webhook_endpoint_secrets" add column if not exist
 alter table "better_supabase"."webhook_endpoint_secrets" add column if not exists "vault_secret_id" uuid;
 alter table "better_supabase"."webhook_endpoint_secrets" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."webhook_endpoint_secrets" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "webhook_endpoint_secrets_id_idx" on "better_supabase"."webhook_endpoint_secrets" ("id");
 create index if not exists webhook_endpoint_secrets_endpoint_idx on "better_supabase"."webhook_endpoint_secrets" ("endpoint_id");
 alter table "better_supabase"."webhook_endpoint_secrets" enable row level security;
 grant all on "better_supabase"."webhook_endpoint_secrets" to service_role;
@@ -3654,6 +3656,7 @@ alter table "better_supabase"."webhook_deliveries" add column if not exists "las
 alter table "better_supabase"."webhook_deliveries" add column if not exists "processed_at" timestamptz;
 alter table "better_supabase"."webhook_deliveries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."webhook_deliveries" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "webhook_deliveries_id_idx" on "better_supabase"."webhook_deliveries" ("id");
 create index if not exists webhook_deliveries_due_idx on "better_supabase"."webhook_deliveries" ("available_at", "lease_expires_at") where "status" in ('pending', 'retrying', 'delivering');
 create index if not exists webhook_deliveries_endpoint_idx on "better_supabase"."webhook_deliveries" ("endpoint_id", "created_at" desc);
 create index if not exists webhook_deliveries_open_idx on "better_supabase"."webhook_deliveries" ("endpoint_id") where "status" in ('pending', 'retrying');

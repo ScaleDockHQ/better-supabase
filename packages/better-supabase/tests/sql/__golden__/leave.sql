@@ -7130,7 +7130,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:50430168d118824e18e7c37413b0e9e3e308538f846cd80f74c94b7da4af8bd5
+-- @bsb-hash sha256:8402f34c7910bd0831f06209754b7bddbb9b95a19f0cdc985297e3a3eea1962c
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7149,6 +7149,7 @@ alter table "better_supabase"."leave_types" add column if not exists "color" tex
 alter table "better_supabase"."leave_types" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."leave_types" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."leave_types" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "leave_types_id_idx" on "better_supabase"."leave_types" ("id");
 create unique index if not exists "leave_types_tenant_id_key_key" on "better_supabase"."leave_types" ("tenant_id", "key");
 create unique index if not exists "leave_types_tenant_id_id_key" on "better_supabase"."leave_types" ("tenant_id", "id");
 alter table "better_supabase"."leave_types" enable row level security;
@@ -7177,6 +7178,7 @@ alter table "better_supabase"."leave_requests" add column if not exists "cancell
 alter table "better_supabase"."leave_requests" add column if not exists "cancelled_by" uuid;
 alter table "better_supabase"."leave_requests" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."leave_requests" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "leave_requests_id_idx" on "better_supabase"."leave_requests" ("id");
 create index if not exists "leave_requests_user_idx" on "better_supabase"."leave_requests" ("tenant_id", "user_id", "starts_on" desc);
 create index if not exists "leave_requests_dates_idx" on "better_supabase"."leave_requests" ("tenant_id", "starts_on", "ends_on");
 create index if not exists "leave_requests_approval_idx" on "better_supabase"."leave_requests" ("approval_id") where "approval_id" is not null;

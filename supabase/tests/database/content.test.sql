@@ -4,6 +4,18 @@
 -- reads only published entries through public_content_entry and
 -- public_content_entries. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(21);
 
 select is(
@@ -30,13 +42,13 @@ grant all on ids to authenticated, anon, service_role;
 -- Acme member: writes drafts but can't publish.
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 insert into ids
-select 'about', (better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+select 'about', (better_supabase.create_content_entry('00000000-0000-4000-8000-000000f10001',
   '{"type":"page","slug":"about","title":"About us","body":{"type":"doc","content":[]}}') ->> 'id')::uuid;
 
 select is(
@@ -45,33 +57,33 @@ select is(
   'a new entry is a draft'
 );
 select throws_ok(
-  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000f10001',
     '{"type":"page","slug":"about","title":"Another about"}')$$,
   '23505',
   null,
   'a slug is unique per organization, type and locale'
 );
 select lives_ok(
-  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000f10001',
     '{"type":"post","slug":"about","title":"About this blog"}')$$,
   'another type may reuse the slug'
 );
 select throws_ok(
-  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000f10001',
     '{"type":"recipe","slug":"soup","title":"Soup"}')$$,
   '22023',
   null,
   'a type is one of options.types'
 );
 select throws_ok(
-  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000f10001',
     '{"type":"page","slug":"Not A Slug","title":"Bad"}')$$,
   '22023',
   null,
   'a slug is lowercase words joined by - or /'
 );
 select throws_ok(
-  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000f10001',
     '{"type":"page","locale":"fr","slug":"a-propos","title":"A propos"}')$$,
   '22023',
   null,
@@ -98,7 +110,7 @@ select throws_ok(
 -- Acme owner: publishes one entry and schedules another.
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 
@@ -109,7 +121,7 @@ select is(
 );
 
 insert into ids
-select 'launch', (better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+select 'launch', (better_supabase.create_content_entry('00000000-0000-4000-8000-000000f10001',
   '{"type":"post","slug":"launch","title":"We launched"}') ->> 'id')::uuid;
 
 select throws_ok(
@@ -163,18 +175,18 @@ select set_config('request.jwt.claims', '{"role":"anon"}', true);
 set local role anon;
 
 select is(
-  better_supabase.public_content_entry('00000000-0000-4000-8000-000000000001', 'page', 'about') ->> 'title',
+  better_supabase.public_content_entry('00000000-0000-4000-8000-000000f10001', 'page', 'about') ->> 'title',
   'About Acme',
   'anon reads a published entry by slug'
 );
 select is(
-  better_supabase.public_content_entry('00000000-0000-4000-8000-000000000001', 'post', 'about'),
+  better_supabase.public_content_entry('00000000-0000-4000-8000-000000f10001', 'post', 'about'),
   null,
   'anon can''t read a draft'
 );
 select is(
   (select jsonb_path_query_array(
-    better_supabase.public_content_entries('00000000-0000-4000-8000-000000000001', 'post'),
+    better_supabase.public_content_entries('00000000-0000-4000-8000-000000f10001', 'post'),
     '$[*].slug')),
   '["launch"]'::jsonb,
   'anon lists the published posts'

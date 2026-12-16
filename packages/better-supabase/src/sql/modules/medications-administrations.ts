@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -302,11 +303,7 @@ declare
   v_given numeric;
   v_today date := ${today};
 begin
-  select * into v_order from ${orders} x where x.${o("id")} = record_as_needed_administration.order_id for update;
-  if not found then
-    ${fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002")}
-  end if;
-  ${medicationGuard(ctx, `v_order.${o("tenant")}`, fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002"))}
+  ${loadRecord(`select * into v_order from ${orders} x where x.${o("id")} = record_as_needed_administration.order_id for update;`, fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002"), medicationGuard(ctx, `v_order.${o("tenant")}`, fail("MEDICATION_ORDER_NOT_FOUND", "medication order not found", "P0002")))}
   if not ${mayAdminister("v_order")} then
     ${forbidden("not allowed to administer medication")}
   end if;

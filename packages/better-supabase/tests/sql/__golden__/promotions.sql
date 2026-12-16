@@ -3580,7 +3580,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:db7d6fd6d9709ea8ad1458d327a64fed7b968b6ff4254a9d274647cdbd35f18c
+-- @bsb-hash sha256:ace1065b051c253e5ede92c21c1ed0a4768357556e071a581ed5a4b49e31d9e9
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3611,6 +3611,7 @@ alter table "better_supabase"."promotions" add column if not exists "automatic" 
 alter table "better_supabase"."promotions" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."promotions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."promotions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "promotions_id_idx" on "better_supabase"."promotions" ("id");
 create index if not exists promotions_tenant_idx on "better_supabase"."promotions" ("tenant_id", "active", "automatic");
 alter table "better_supabase"."promotions" enable row level security;
 grant select on "better_supabase"."promotions" to authenticated;
@@ -3627,6 +3628,7 @@ alter table "better_supabase"."promotion_codes" add column if not exists "code" 
 alter table "better_supabase"."promotion_codes" add column if not exists "usage_limit" integer constraint bsb_promotion_codes_usage_limit_check check ("usage_limit" > 0);
 alter table "better_supabase"."promotion_codes" add column if not exists "redemptions" integer not null default 0 constraint bsb_promotion_codes_redemptions_check check ("redemptions" >= 0);
 alter table "better_supabase"."promotion_codes" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "promotion_codes_id_idx" on "better_supabase"."promotion_codes" ("id");
 create unique index if not exists "promotion_codes_tenant_id_code_key" on "better_supabase"."promotion_codes" ("tenant_id", "code");
 create index if not exists promotion_codes_promotion_idx on "better_supabase"."promotion_codes" ("promotion_id");
 alter table "better_supabase"."promotion_codes" enable row level security;
@@ -3663,6 +3665,7 @@ alter table "better_supabase"."promotion_redemptions" add column if not exists "
 alter table "better_supabase"."promotion_redemptions" add column if not exists "status" text not null default 'redeemed' constraint bsb_promotion_redemptions_status_check check ("status" in ('redeemed', 'released'));
 alter table "better_supabase"."promotion_redemptions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."promotion_redemptions" add column if not exists "released_at" timestamptz;
+create index if not exists "promotion_redemptions_id_idx" on "better_supabase"."promotion_redemptions" ("id");
 create unique index if not exists "promotion_redemptions_order_id_promotion_id_key" on "better_supabase"."promotion_redemptions" ("order_id", "promotion_id");
 create index if not exists promotion_redemptions_promotion_idx on "better_supabase"."promotion_redemptions" ("promotion_id", "status");
 create index if not exists promotion_redemptions_customer_idx on "better_supabase"."promotion_redemptions" ("customer_id");

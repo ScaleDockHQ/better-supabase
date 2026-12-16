@@ -4595,7 +4595,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:ff1f05e4d058016ebf08ab2a4930ee090b9fc02ccbe69922b0832f82cf3eab46
+-- @bsb-hash sha256:563ea4996e7a7cc17f8098f8b48c5370b0217438936551d7d331f18400ff00d6
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4641,6 +4641,7 @@ alter table "better_supabase"."usage_quotas" add column if not exists "meter" te
 alter table "better_supabase"."usage_quotas" add column if not exists "limit" numeric constraint bsb_usage_quotas_limit_check check ("limit" >= 0);
 alter table "better_supabase"."usage_quotas" add column if not exists "period" text not null default 'month' constraint bsb_usage_quotas_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing'));
 alter table "better_supabase"."usage_quotas" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "usage_quotas_id_idx" on "better_supabase"."usage_quotas" ("id");
 alter table "better_supabase"."usage_quotas" enable row level security;
 grant select on "better_supabase"."usage_quotas" to authenticated;
 grant all on "better_supabase"."usage_quotas" to service_role;

@@ -6,31 +6,43 @@
 -- and matching the bank debit to it allocates the payments and closes the items.
 -- Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(32);
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
-select better_supabase.setup_accounting('00000000-0000-4000-8000-000000000001', 'EUR');
-select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000000001', 2026);
+select better_supabase.setup_accounting('00000000-0000-4000-8000-000000f10001', 'EUR');
+select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000f10001', 2026);
 
 create function pg_temp.bal(identifier text) returns text language sql stable as $$
   select coalesce((select i ->> 'balance' from jsonb_array_elements(better_supabase.open_items_for_party(
-    '00000000-0000-4000-8000-000000000001', null, '2026-12-31', null)) i where i ->> 'identifier' = $1), '0')
+    '00000000-0000-4000-8000-000000f10001', null, '2026-12-31', null)) i where i ->> 'identifier' = $1), '0')
 $$;
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, service_role;
 insert into ids values
-  ('supplier', (better_supabase.upsert_company('00000000-0000-4000-8000-000000000001', null, '{"name": "Open item supplier"}') ->> 'id')::uuid),
-  ('customer', (better_supabase.upsert_company('00000000-0000-4000-8000-000000000001', null, '{"name": "Open item customer"}') ->> 'id')::uuid);
+  ('supplier', (better_supabase.upsert_company('00000000-0000-4000-8000-000000f10001', null, '{"name": "Open item supplier"}') ->> 'id')::uuid),
+  ('customer', (better_supabase.upsert_company('00000000-0000-4000-8000-000000f10001', null, '{"name": "Open item customer"}') ->> 'id')::uuid);
 
 select set_config(
   'better_supabase.run',
-  (better_supabase.start_import_run('00000000-0000-4000-8000-000000000001', 'open_items', '{}'::jsonb) ->> 'id'),
+  (better_supabase.start_import_run('00000000-0000-4000-8000-000000f10001', 'open_items', '{}'::jsonb) ->> 'id'),
   true
 );
 
@@ -89,33 +101,33 @@ insert into ids select identifier, id from better_supabase.invoices where identi
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 
 select is(
   (select jsonb_agg(jsonb_build_array(i ->> 'identifier', i ->> 'balance', i ->> 'bucket', i ->> 'discountAmount') order by i ->> 'identifier')
-   from jsonb_array_elements(better_supabase.open_items_for_party('00000000-0000-4000-8000-000000000001',
+   from jsonb_array_elements(better_supabase.open_items_for_party('00000000-0000-4000-8000-000000f10001',
      (select id::text from ids where name = 'supplier'), '2026-10-25', 'supplier')) i),
   '[["BILL-1","100000","days1To30","2000"],["BILL-2","50000","days1To30","0"]]'::jsonb,
   'a supplier''s open items carry the balance, the ageing bucket and the discount on offer'
 );
 select is(
   (select jsonb_build_array(r ->> 'days1To30', r ->> 'outstanding')
-   from jsonb_array_elements(better_supabase.open_item_ageing('00000000-0000-4000-8000-000000000001', 'supplier', '2026-10-25')) r),
+   from jsonb_array_elements(better_supabase.open_item_ageing('00000000-0000-4000-8000-000000f10001', 'supplier', '2026-10-25')) r),
   '["150000", "150000"]'::jsonb,
   'the ageing sums the buckets per party'
 );
 select is(
-  (select jsonb_array_length(better_supabase.open_items_for_party('00000000-0000-4000-8000-000000000001', null, '2026-09-10', null))),
+  (select jsonb_array_length(better_supabase.open_items_for_party('00000000-0000-4000-8000-000000f10001', null, '2026-09-10', null))),
   1,
   'as of a date, documents issued later are not open yet'
 );
 
 -- A partial payment after the discount window takes no discount.
 select is(
-  (better_supabase.allocate_payment('00000000-0000-4000-8000-000000000001',
+  (better_supabase.allocate_payment('00000000-0000-4000-8000-000000f10001',
     jsonb_build_object('partyId', (select id from ids where name = 'supplier'), 'side', 'supplier', 'amount', '40000',
       'currency', 'EUR', 'receivedOn', '2026-10-20', 'reference', 'pay-1'),
     jsonb_build_array(jsonb_build_object('invoiceId', (select id from ids where name = 'BILL-1'), 'amount', '40000')))
@@ -135,7 +147,7 @@ select is(
 );
 
 select is(
-  (better_supabase.allocate_payment('00000000-0000-4000-8000-000000000001',
+  (better_supabase.allocate_payment('00000000-0000-4000-8000-000000f10001',
     jsonb_build_object('partyId', (select id from ids where name = 'supplier'), 'side', 'supplier', 'amount', '40000',
       'currency', 'EUR', 'receivedOn', '2026-10-20', 'reference', 'pay-1'),
     jsonb_build_array(jsonb_build_object('invoiceId', (select id from ids where name = 'BILL-1'), 'amount', '40000'))) ->> 'allocated'),
@@ -149,7 +161,7 @@ select is(
 );
 
 select is(
-  (better_supabase.unallocate_payment('00000000-0000-4000-8000-000000000001', 'pay-1') ->> 'unallocated'),
+  (better_supabase.unallocate_payment('00000000-0000-4000-8000-000000f10001', 'pay-1') ->> 'unallocated'),
   '1',
   'unallocating a reference reverses its allocation'
 );
@@ -161,7 +173,7 @@ select is(
 
 -- Inside the window the discount is taken and posted through accounting.
 select is(
-  (better_supabase.allocate_payment('00000000-0000-4000-8000-000000000001',
+  (better_supabase.allocate_payment('00000000-0000-4000-8000-000000f10001',
     jsonb_build_object('partyId', (select id from ids where name = 'supplier'), 'side', 'supplier', 'amount', '98000',
       'currency', 'EUR', 'receivedOn', '2026-09-28', 'reference', 'pay-2'),
     jsonb_build_array(jsonb_build_object('invoiceId', (select id from ids where name = 'BILL-1'), 'amount', '98000')))
@@ -180,12 +192,12 @@ select is(
   'the discount is booked on its own ledger account'
 );
 select is(
-  (better_supabase.list_invoice_allocations('00000000-0000-4000-8000-000000000001', 'pay-2') -> 0 ->> 'discount'),
+  (better_supabase.list_invoice_allocations('00000000-0000-4000-8000-000000f10001', 'pay-2') -> 0 ->> 'discount'),
   '2000',
   'the allocation list reports the discount'
 );
 
-select better_supabase.unallocate_payment('00000000-0000-4000-8000-000000000001', 'pay-2');
+select better_supabase.unallocate_payment('00000000-0000-4000-8000-000000f10001', 'pay-2');
 select is(
   pg_temp.bal('BILL-1'),
   '100000',
@@ -194,7 +206,7 @@ select is(
 
 -- Approval: bills from 60 000 up need the owner's approval.
 select is(
-  (select jsonb_array_length(better_supabase.set_invoice_approval_levels('00000000-0000-4000-8000-000000000001',
+  (select jsonb_array_length(better_supabase.set_invoice_approval_levels('00000000-0000-4000-8000-000000f10001',
     jsonb_build_array(jsonb_build_object('minAmount', '60000', 'approverId', '00000000-0000-4000-8000-0000000000a1')))) ),
   1,
   'the organization sets one approval level'
@@ -215,12 +227,12 @@ select is(
 );
 
 insert into ids values ('journal', (select id from better_supabase.accounting_journals
-  where tenant_id = '00000000-0000-4000-8000-000000000001' and code = 'BNK'));
-insert into ids values ('account', (better_supabase.upsert_bank_account('00000000-0000-4000-8000-000000000001',
+  where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = 'BNK'));
+insert into ids values ('account', (better_supabase.upsert_bank_account('00000000-0000-4000-8000-000000f10001',
   jsonb_build_object('name', 'Main', 'iban', 'NL91ABNA0417164300', 'currency', 'EUR', 'journalId', (select id from ids where name = 'journal'))) ->> 'id')::uuid);
 
 select throws_ok(
-  format($$select better_supabase.create_payment_batch('00000000-0000-4000-8000-000000000001', jsonb_build_object(
+  format($$select better_supabase.create_payment_batch('00000000-0000-4000-8000-000000f10001', jsonb_build_object(
     'accountId', %L, 'dueBy', '2026-10-31', 'invoiceIds', jsonb_build_array(%L),
     'creditors', jsonb_build_object(%L, jsonb_build_object('name', 'Open item supplier', 'iban', 'NL02ABNA0123456789'))))$$,
     (select id from ids where name = 'account'), (select id from ids where name = 'BILL-1'), (select id from ids where name = 'supplier')),
@@ -229,7 +241,7 @@ select throws_ok(
   'naming a pending bill refuses the batch'
 );
 
-insert into ids values ('batch1', (better_supabase.create_payment_batch('00000000-0000-4000-8000-000000000001', jsonb_build_object(
+insert into ids values ('batch1', (better_supabase.create_payment_batch('00000000-0000-4000-8000-000000f10001', jsonb_build_object(
   'accountId', (select id from ids where name = 'account'), 'dueBy', '2026-10-31', 'executionOn', '2026-10-26',
   'creditors', jsonb_build_object((select id::text from ids where name = 'supplier'), jsonb_build_object('name', 'Open item supplier', 'iban', 'NL02ABNA0123456789')))) ->> 'id')::uuid);
 select is(
@@ -249,10 +261,10 @@ select better_supabase.cancel_payment_batch((select id from ids where name = 'ba
 -- A supplier with a registered bank account is paid only to that account.
 reset role;
 insert into better_supabase.party_bank_accounts (tenant_id, party_id, iban, is_primary)
-values ('00000000-0000-4000-8000-000000000001', (select id from ids where name = 'supplier'), 'DE89370400440532013000', true);
+values ('00000000-0000-4000-8000-000000f10001', (select id from ids where name = 'supplier'), 'DE89370400440532013000', true);
 set local role authenticated;
 select throws_ok(
-  format($$select better_supabase.create_payment_batch('00000000-0000-4000-8000-000000000001', jsonb_build_object(
+  format($$select better_supabase.create_payment_batch('00000000-0000-4000-8000-000000f10001', jsonb_build_object(
     'accountId', %L, 'dueBy', '2026-10-31', 'executionOn', '2026-10-26',
     'creditors', jsonb_build_object(%L, jsonb_build_object('name', 'Open item supplier', 'iban', 'NL02ABNA0123456789'))))$$,
     (select id from ids where name = 'account'), (select id from ids where name = 'supplier')),
@@ -261,7 +273,7 @@ select throws_ok(
   'an IBAN the supplier has not registered is refused'
 );
 
-insert into ids values ('batch2', (better_supabase.create_payment_batch('00000000-0000-4000-8000-000000000001', jsonb_build_object(
+insert into ids values ('batch2', (better_supabase.create_payment_batch('00000000-0000-4000-8000-000000f10001', jsonb_build_object(
   'accountId', (select id from ids where name = 'account'), 'dueBy', '2026-10-31', 'executionOn', '2026-10-26',
   'creditors', jsonb_build_object((select id::text from ids where name = 'supplier'), jsonb_build_object('name', 'Open item supplier')))) ->> 'id')::uuid);
 select is(

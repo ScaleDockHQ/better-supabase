@@ -16,7 +16,7 @@ import {
   listDeclare,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -1496,11 +1496,7 @@ declare
 begin${
     delegation
       ? `${commentRefusal("delegate_approval.comment")}
-  select * into v_req from ${requests} r where r.${c("id")} = delegate_approval.request_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${hideRequest("v_req")}
+  ${loadRecord(`select * into v_req from ${requests} r where r.${c("id")} = delegate_approval.request_id for update;`, notFound, hideRequest("v_req"))}
   if v_req.${c("status")} <> 'pending' then
     ${fail("APPROVAL_CLOSED", "this request is no longer pending", "22023")}
   end if;
@@ -1545,11 +1541,7 @@ as $$
 declare
   v_req ${requests}%rowtype;
 begin
-  select * into v_req from ${requests} r where r.${c("id")} = cancel_approval.request_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${hideRequest("v_req")}
+  ${loadRecord(`select * into v_req from ${requests} r where r.${c("id")} = cancel_approval.request_id for update;`, notFound, hideRequest("v_req"))}
   if not (${SERVICE_CALLER} or coalesce(v_req.${c("requestedBy")} = auth.uid(), false) or ${ctx.can("tenant", `v_req.${c("tenant")}`, manage)}) then
     ${fail("APPROVAL_FORBIDDEN", "only the requester or a manager can cancel this request")}
   end if;

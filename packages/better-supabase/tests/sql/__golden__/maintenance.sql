@@ -7723,7 +7723,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:00035806a7f53cc1a7245782d19f3e942648da3bdaf597297f778492aea07b29
+-- @bsb-hash sha256:dfc4440c344a8adce9a345d34cf8d85fc8407ffce1f57be729556dccf0f5a30e
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7741,6 +7741,7 @@ alter table "better_supabase"."maintenance_meters" add column if not exists "ass
 alter table "better_supabase"."maintenance_meters" add column if not exists "reading" numeric not null default 0 constraint bsb_maintenance_meters_reading_check check ("reading" >= 0);
 alter table "better_supabase"."maintenance_meters" add column if not exists "read_at" timestamptz;
 alter table "better_supabase"."maintenance_meters" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "maintenance_meters_id_idx" on "better_supabase"."maintenance_meters" ("id");
 create unique index if not exists "bsb_maintenance_meters_tenant_id_key" on "better_supabase"."maintenance_meters" ("tenant_id", "id");
 create index if not exists "maintenance_meters_asset_idx" on "better_supabase"."maintenance_meters" ("tenant_id", "asset_id");
 alter table "better_supabase"."maintenance_meters" enable row level security;
@@ -7757,6 +7758,7 @@ alter table "better_supabase"."maintenance_meter_readings" add column if not exi
 alter table "better_supabase"."maintenance_meter_readings" add column if not exists "value" numeric constraint bsb_maintenance_meter_readings_value_check check ("value" >= 0);
 alter table "better_supabase"."maintenance_meter_readings" add column if not exists "read_at" timestamptz not null default now();
 alter table "better_supabase"."maintenance_meter_readings" add column if not exists "read_by" uuid;
+create index if not exists "maintenance_meter_readings_id_idx" on "better_supabase"."maintenance_meter_readings" ("id");
 create index if not exists "maintenance_meter_readings_meter_idx" on "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "read_at" desc);
 alter table "better_supabase"."maintenance_meter_readings" enable row level security;
 grant select on "better_supabase"."maintenance_meter_readings" to authenticated;
@@ -7789,6 +7791,7 @@ alter table "better_supabase"."maintenance_plans" add column if not exists "arch
 alter table "better_supabase"."maintenance_plans" add column if not exists "created_by" uuid;
 alter table "better_supabase"."maintenance_plans" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."maintenance_plans" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "maintenance_plans_id_idx" on "better_supabase"."maintenance_plans" ("id");
 create unique index if not exists "bsb_maintenance_plans_tenant_id_key" on "better_supabase"."maintenance_plans" ("tenant_id", "id");
 create index if not exists "maintenance_plans_tenant_idx" on "better_supabase"."maintenance_plans" ("tenant_id", "status", "next_due_at");
 create index if not exists "maintenance_plans_list_idx" on "better_supabase"."maintenance_plans" ("tenant_id", (coalesce("next_due_at", 'infinity'::timestamptz)), "id");
@@ -7811,6 +7814,7 @@ alter table "better_supabase"."maintenance_plan_parts" add column if not exists 
 alter table "better_supabase"."maintenance_plan_parts" add column if not exists "name" text constraint bsb_maintenance_plan_parts_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."maintenance_plan_parts" add column if not exists "quantity" numeric not null default 1 constraint bsb_maintenance_plan_parts_quantity_check check ("quantity" > 0);
 alter table "better_supabase"."maintenance_plan_parts" add column if not exists "variant_id" uuid;
+create index if not exists "maintenance_plan_parts_id_idx" on "better_supabase"."maintenance_plan_parts" ("id");
 create index if not exists "maintenance_plan_parts_plan_idx" on "better_supabase"."maintenance_plan_parts" ("tenant_id", "plan_id");
 create index if not exists "maintenance_plan_parts_plan_lookup_idx" on "better_supabase"."maintenance_plan_parts" ("plan_id");
 alter table "better_supabase"."maintenance_plan_parts" enable row level security;
@@ -7831,6 +7835,7 @@ alter table "better_supabase"."maintenance_calibrations" add column if not exist
 alter table "better_supabase"."maintenance_calibrations" add column if not exists "reference" text constraint bsb_maintenance_calibrations_reference_check check ("reference" is null or length("reference") <= 200);
 alter table "better_supabase"."maintenance_calibrations" add column if not exists "performed_by" uuid;
 alter table "better_supabase"."maintenance_calibrations" add column if not exists "qualifications" text[] not null default '{}';
+create index if not exists "maintenance_calibrations_id_idx" on "better_supabase"."maintenance_calibrations" ("id");
 create index if not exists "maintenance_calibrations_asset_idx" on "better_supabase"."maintenance_calibrations" ("tenant_id", "asset_id", "performed_at" desc);
 create index if not exists "maintenance_calibrations_list_idx" on "better_supabase"."maintenance_calibrations" ("tenant_id", "performed_at" desc, "id");
 create index if not exists "maintenance_calibrations_due_idx" on "better_supabase"."maintenance_calibrations" ("tenant_id", "due_at");

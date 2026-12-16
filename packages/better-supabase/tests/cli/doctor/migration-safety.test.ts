@@ -93,6 +93,48 @@ describe("migration safety", () => {
     ]);
   });
 
+  it("BS229 asks for concurrently in a transaction the CLI opens, and for a move out of one the file opens", async () => {
+    const index =
+      "create index rules_dimension_idx on better_supabase.rules (dimension_id);";
+
+    const files = [
+      // A migration pg-delta wrote: the Supabase CLI runs a concurrent build
+      // in it on its own, so `concurrently` is the fix there too.
+      migration(
+        "20260101000000",
+        [
+          "SET local check_function_bodies = off;",
+          "set lock_timeout = '5s';",
+          "alter table better_supabase.rules add column dimension_id uuid;",
+          index,
+        ].join("\n"),
+      ),
+      migration(
+        "20260102000000",
+        ["begin;", index, "commit;", index, "rollback to savepoint s;"].join(
+          "\n",
+        ),
+      ),
+      migration(
+        "20260103000000",
+        [
+          "set lock_timeout = '5s';",
+          "create index concurrently rules_tenant_idx on better_supabase.rules (tenant_id);",
+        ].join("\n"),
+      ),
+    ];
+
+    expect(await run("BS229", files, { since: "0" })).toEqual([
+      expect.stringMatching(
+        /_change\.sql:4: .* Write `create index concurrently`: the Supabase CLI runs it on its own/u,
+      ),
+      expect.stringMatching(
+        /:2: .* inside the file's begin and commit, .* Move the statement after the commit/u,
+      ),
+      expect.stringMatching(/:4: .* Write `create index concurrently`/u),
+    ]);
+  });
+
   it("BS240 flags a renamed or removed enum value", async () => {
     const files = [
       migration(

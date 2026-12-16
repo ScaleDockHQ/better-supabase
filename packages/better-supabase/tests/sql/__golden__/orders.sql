@@ -12936,7 +12936,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@6 managed
--- @bsb-hash sha256:7545eb776327337d425c61bf7d647f6df7e8aa14d2d2d9a15dbf5e2b53c13a02
+-- @bsb-hash sha256:eec6b97a872e672bedeca9d8c327798271a5f075ccfc4d1bf3b45a727f8cf7c7
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12957,6 +12957,7 @@ alter table "better_supabase"."order_shipping_rates" add column if not exists "f
 alter table "better_supabase"."order_shipping_rates" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."order_shipping_rates" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."order_shipping_rates" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "order_shipping_rates_id_idx" on "better_supabase"."order_shipping_rates" ("id");
 create index if not exists "order_shipping_rates_tenant_idx" on "better_supabase"."order_shipping_rates" ("tenant_id", "currency");
 alter table "better_supabase"."order_shipping_rates" enable row level security;
 grant select on "better_supabase"."order_shipping_rates" to authenticated;
@@ -12979,6 +12980,7 @@ alter table "better_supabase"."carts" add column if not exists "shipping_rate_id
 alter table "better_supabase"."carts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."carts" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."carts" add column if not exists "converted_at" timestamptz;
+create index if not exists "carts_id_idx" on "better_supabase"."carts" ("id");
 create unique index if not exists carts_open_idx on "better_supabase"."carts" ("tenant_id", "user_id", "currency") where "status" = 'open';
 create index if not exists carts_user_idx on "better_supabase"."carts" ("user_id");
 create index if not exists carts_rate_idx on "better_supabase"."carts" ("shipping_rate_id");
@@ -12999,6 +13001,7 @@ alter table "better_supabase"."cart_lines" add column if not exists "quantity" i
 alter table "better_supabase"."cart_lines" add column if not exists "unit_amount" bigint constraint bsb_cart_lines_unit_amount_check check ("unit_amount" >= 0);
 alter table "better_supabase"."cart_lines" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."cart_lines" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "cart_lines_id_idx" on "better_supabase"."cart_lines" ("id");
 create unique index if not exists "cart_lines_cart_id_variant_id_key" on "better_supabase"."cart_lines" ("cart_id", "variant_id");
 create index if not exists cart_lines_variant_idx on "better_supabase"."cart_lines" ("variant_id");
 alter table "better_supabase"."cart_lines" enable row level security;
@@ -13063,6 +13066,8 @@ alter table "better_supabase"."orders" add column if not exists "deposit_amount"
 alter table "better_supabase"."orders" add column if not exists "party_type" text constraint bsb_orders_party_type_check check ("party_type" ~ '^[a-z][a-z0-9_]{0,62}$');
 alter table "better_supabase"."orders" add column if not exists "party_id" text constraint bsb_orders_party_id_check check (length("party_id") >= 1 and length("party_id") <= 200);
 alter table "better_supabase"."orders" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "orders_id_idx" on "better_supabase"."orders" ("id");
+create index if not exists "orders_cart_id_idx" on "better_supabase"."orders" ("cart_id");
 create index if not exists orders_status_idx on "better_supabase"."orders" ("tenant_id", "status", "placed_at");
 create index if not exists orders_customer_idx on "better_supabase"."orders" ("customer_id");
 create index if not exists orders_sequence_idx on "better_supabase"."orders" ("tenant_id", "sequence");
@@ -13110,6 +13115,7 @@ alter table "better_supabase"."order_lines" add column if not exists "billing_ac
 alter table "better_supabase"."order_lines" add column if not exists "quantity_fulfilled" numeric(18, 0) not null default 0 constraint bsb_order_lines_check check ("quantity_fulfilled" >= 0 and "quantity_fulfilled" <= "quantity");
 alter table "better_supabase"."order_lines" add column if not exists "quantity_returned" numeric(18, 0) not null default 0 constraint bsb_order_lines_check1 check ("quantity_returned" >= 0 and "quantity_returned" <= "quantity");
 alter table "better_supabase"."order_lines" add column if not exists "backordered" boolean not null default false;
+create index if not exists "order_lines_id_idx" on "better_supabase"."order_lines" ("id");
 create index if not exists order_lines_order_idx on "better_supabase"."order_lines" ("order_id");
 create index if not exists order_lines_variant_idx on "better_supabase"."order_lines" ("variant_id");
 alter table "better_supabase"."order_lines" enable row level security;
@@ -13132,6 +13138,7 @@ alter table "better_supabase"."order_payments" add column if not exists "capture
 alter table "better_supabase"."order_payments" add column if not exists "refunded" bigint not null default 0 constraint bsb_order_payments_refunded_check check ("refunded" >= 0);
 alter table "better_supabase"."order_payments" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."order_payments" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "order_payments_id_idx" on "better_supabase"."order_payments" ("id");
 create unique index if not exists "order_payments_provider_reference_key" on "better_supabase"."order_payments" ("provider", "reference");
 create index if not exists order_payments_order_idx on "better_supabase"."order_payments" ("order_id");
 alter table "better_supabase"."order_payments" enable row level security;
@@ -13153,6 +13160,7 @@ alter table "better_supabase"."order_fulfillments" add column if not exists "tra
 alter table "better_supabase"."order_fulfillments" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."order_fulfillments" add column if not exists "shipped_at" timestamptz;
 alter table "better_supabase"."order_fulfillments" add column if not exists "delivered_at" timestamptz;
+create index if not exists "order_fulfillments_id_idx" on "better_supabase"."order_fulfillments" ("id");
 create index if not exists "order_fulfillments_order_idx" on "better_supabase"."order_fulfillments" ("order_id");
 alter table "better_supabase"."order_fulfillments" enable row level security;
 grant select on "better_supabase"."order_fulfillments" to authenticated;
@@ -13185,6 +13193,7 @@ alter table "better_supabase"."order_returns" add column if not exists "reason" 
 alter table "better_supabase"."order_returns" add column if not exists "requested_by" uuid default auth.uid();
 alter table "better_supabase"."order_returns" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."order_returns" add column if not exists "received_at" timestamptz;
+create index if not exists "order_returns_id_idx" on "better_supabase"."order_returns" ("id");
 create index if not exists order_returns_order_idx on "better_supabase"."order_returns" ("order_id");
 alter table "better_supabase"."order_returns" enable row level security;
 grant select on "better_supabase"."order_returns" to authenticated;
@@ -13220,6 +13229,7 @@ alter table "better_supabase"."order_refunds" add column if not exists "reason" 
 alter table "better_supabase"."order_refunds" add column if not exists "provider_reference" text;
 alter table "better_supabase"."order_refunds" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."order_refunds" add column if not exists "completed_at" timestamptz;
+create index if not exists "order_refunds_id_idx" on "better_supabase"."order_refunds" ("id");
 create index if not exists order_refunds_order_idx on "better_supabase"."order_refunds" ("order_id");
 create index if not exists order_refunds_payment_idx on "better_supabase"."order_refunds" ("payment_id");
 create index if not exists order_refunds_return_idx on "better_supabase"."order_refunds" ("return_id");

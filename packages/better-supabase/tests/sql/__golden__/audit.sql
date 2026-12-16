@@ -4105,11 +4105,16 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:4ed6f75847aeb02423c185d095c509bcab088ddf4e0cd599d6cd0fa5fc6f1293
+-- @bsb-hash sha256:0dcfbce4e615183e85870a3ba44be508bb77954833060265bf175f8543f4ba3e
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 create table "app_private"."audited_tables" (
   "target" regclass primary key,
   "ignore" text[] not null default '{}'
@@ -8164,7 +8169,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_003_audit.sql
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:7a088721cfe117af093cd0ec71670c23595caf70efd87cdadde9e60b7889911f
+-- @bsb-hash sha256:c3aabae52a28619eb5aac7347923e5316978e9d52e0bda0a881c8a5d1fc82bd7
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8172,6 +8177,7 @@ on conflict (name) do update
 -- better_supabase.audited_tables is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."audited_tables" add column if not exists "target" regclass;
 alter table "better_supabase"."audited_tables" add column if not exists "ignore" text[] not null default '{}';
+create index if not exists "audited_tables_target_idx" on "better_supabase"."audited_tables" ("target");
 -- The primary key columns, read when the table is registered; composite keys are joined with ','.
 alter table "better_supabase"."audited_tables" add column if not exists "key_columns" text[] not null default '{id}';
 -- Per-table event naming and redaction.
@@ -8247,6 +8253,7 @@ alter table "better_supabase"."audit_events" add column if not exists "actor_id"
 alter table "better_supabase"."audit_events" add column if not exists "actor_role" text;
 alter table "better_supabase"."audit_events" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."audit_events" add column if not exists "occurred_at" timestamptz not null default now();
+create index if not exists "audit_events_id_idx" on "better_supabase"."audit_events" ("id");
 -- Set when an admin acted as the user (the act claim).
 alter table "better_supabase"."audit_events" add column if not exists "impersonated_by" uuid;
 alter table "better_supabase"."audit_events" add column if not exists "impersonation_reason" text;

@@ -13,7 +13,7 @@ import { archiveRestoreContract } from "../archive-sql.ts";
 import { inferredColumn } from "../inferred-bindings.ts";
 import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -820,11 +820,7 @@ declare
   v_patch jsonb := coalesce(update_time_entry.patch, '{}'::jsonb);
   v_previous_started_at timestamptz;${durationMode ? "\n  v_ended timestamptz;" : ""}
 begin
-  select * into v_row from ${entries} x where x.${e("id")} = update_time_entry.entry_id for update;
-  if not found then
-    ${entryNotFound}
-  end if;
-  ${hideEntry("v_row", entryNotFound)}
+  ${loadRecord(`select * into v_row from ${entries} x where x.${e("id")} = update_time_entry.entry_id for update;`, entryNotFound, hideEntry("v_row", entryNotFound))}
   v_previous_started_at := v_row.${e("startedAt")};${durationMode ? `\n  v_ended := ${ended("v_row")};` : ""}
   if not (${SERVICE_CALLER} or (${ownedByMe("v_row")} and ${ctx.can("tenant", `v_row.${e("tenant")}`, track)}) or ${ctx.can("tenant", `v_row.${e("tenant")}`, manage)}${writer(`v_row.${e("tenant")}`, `v_row.${employeeMode ? e("employee") : e("user")}`)}) then
     ${forbidden("not allowed to change this entry")}

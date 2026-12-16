@@ -12310,7 +12310,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:c29da99de93a482bcec2d9a4bdf381593f52b3844eedc96ab2a09387e7f31cef
+-- @bsb-hash sha256:89c3d183b1ccf752f06e231bbfad9c86b14af28dfabd34a778d7a6b8d256aae0
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12332,6 +12332,7 @@ alter table "better_supabase"."pick_waves" add column if not exists "released_at
 alter table "better_supabase"."pick_waves" add column if not exists "completed_at" timestamptz;
 alter table "better_supabase"."pick_waves" add column if not exists "created_by" uuid;
 alter table "better_supabase"."pick_waves" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "pick_waves_id_idx" on "better_supabase"."pick_waves" ("id");
 create unique index if not exists "bsb_pick_waves_tenant_id_key" on "better_supabase"."pick_waves" ("tenant_id", "id");
 create index if not exists "pick_waves_tenant_idx" on "better_supabase"."pick_waves" ("tenant_id", "status", "created_at" desc);
 create index if not exists "pick_waves_location_idx" on "better_supabase"."pick_waves" ("location_id");
@@ -12356,6 +12357,7 @@ alter table "better_supabase"."pick_lists" add column if not exists "task_id" uu
 alter table "better_supabase"."pick_lists" add column if not exists "picked_at" timestamptz;
 alter table "better_supabase"."pick_lists" add column if not exists "created_by" uuid;
 alter table "better_supabase"."pick_lists" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "pick_lists_id_idx" on "better_supabase"."pick_lists" ("id");
 create unique index if not exists "bsb_pick_lists_tenant_id_key" on "better_supabase"."pick_lists" ("tenant_id", "id");
 create index if not exists "pick_lists_list_idx" on "better_supabase"."pick_lists" ("tenant_id", "created_at" desc, "id");
 create index if not exists "pick_lists_wave_idx" on "better_supabase"."pick_lists" ("tenant_id", "wave_id");
@@ -12387,6 +12389,7 @@ alter table "better_supabase"."pick_lines" add column if not exists "picked" num
 alter table "better_supabase"."pick_lines" add column if not exists "status" text not null default 'open' constraint bsb_pick_lines_status_check check ("status" in ('open', 'picked', 'short', 'cancelled'));
 alter table "better_supabase"."pick_lines" add column if not exists "picked_at" timestamptz;
 alter table "better_supabase"."pick_lines" add column if not exists "picked_by" uuid;
+create index if not exists "pick_lines_id_idx" on "better_supabase"."pick_lines" ("id");
 create index if not exists "pick_lines_parent_idx" on "better_supabase"."pick_lines" ("tenant_id", "pick_list_id");
 create index if not exists "pick_lines_list_idx" on "better_supabase"."pick_lines" ("pick_list_id", "status");
 create index if not exists "pick_lines_allocation_idx" on "better_supabase"."pick_lines" ("allocation_id");
@@ -12417,6 +12420,7 @@ alter table "better_supabase"."count_plans" add column if not exists "last_run_a
 alter table "better_supabase"."count_plans" add column if not exists "last_count_id" uuid;
 alter table "better_supabase"."count_plans" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."count_plans" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "count_plans_id_idx" on "better_supabase"."count_plans" ("id");
 create unique index if not exists "bsb_count_plans_tenant_id_key" on "better_supabase"."count_plans" ("tenant_id", "id");
 create index if not exists "count_plans_due_idx" on "better_supabase"."count_plans" ("tenant_id", "next_run_on") where "active";
 create index if not exists "count_plans_location_idx" on "better_supabase"."count_plans" ("location_id");
@@ -12439,6 +12443,7 @@ alter table "better_supabase"."putaway_rules" add column if not exists "priority
 alter table "better_supabase"."putaway_rules" add column if not exists "max_quantity" numeric(20, 6) constraint bsb_putaway_rules_max_quantity_check check ("max_quantity" > 0);
 alter table "better_supabase"."putaway_rules" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."putaway_rules" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "putaway_rules_id_idx" on "better_supabase"."putaway_rules" ("id");
 create unique index if not exists "bsb_putaway_rules_tenant_id_key" on "better_supabase"."putaway_rules" ("tenant_id", "id");
 create index if not exists "putaway_rules_lookup_idx" on "better_supabase"."putaway_rules" ("tenant_id", "location_id", "variant_id", "priority") where "active";
 create index if not exists "putaway_rules_bin_idx" on "better_supabase"."putaway_rules" ("bin_id");
@@ -12460,6 +12465,7 @@ alter table "better_supabase"."bin_slots" add column if not exists "bin_id" uuid
 alter table "better_supabase"."bin_slots" add column if not exists "walk_rank" integer not null default 0 constraint bsb_bin_slots_walk_rank_check check ("walk_rank" >= 0 and "walk_rank" <= 100000);
 alter table "better_supabase"."bin_slots" add column if not exists "capacity" numeric(20, 6) constraint bsb_bin_slots_capacity_check check ("capacity" > 0);
 alter table "better_supabase"."bin_slots" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "bin_slots_id_idx" on "better_supabase"."bin_slots" ("id");
 create unique index if not exists "bsb_bin_slots_tenant_id_key" on "better_supabase"."bin_slots" ("tenant_id", "id");
 create unique index if not exists "bsb_bin_slots_bin_key" on "better_supabase"."bin_slots" ("bin_id");
 alter table "better_supabase"."bin_slots" enable row level security;
@@ -12477,6 +12483,7 @@ alter table "better_supabase"."variant_sizes" add column if not exists "tenant_i
 alter table "better_supabase"."variant_sizes" add column if not exists "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete cascade;
 alter table "better_supabase"."variant_sizes" add column if not exists "size" numeric(20, 6) constraint bsb_variant_sizes_size_check check ("size" > 0);
 alter table "better_supabase"."variant_sizes" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "variant_sizes_id_idx" on "better_supabase"."variant_sizes" ("id");
 create unique index if not exists "bsb_variant_sizes_tenant_id_key" on "better_supabase"."variant_sizes" ("tenant_id", "id");
 create unique index if not exists "bsb_variant_sizes_variant_key" on "better_supabase"."variant_sizes" ("variant_id");
 alter table "better_supabase"."variant_sizes" enable row level security;
@@ -14877,6 +14884,7 @@ alter table "better_supabase"."tyre_sets" add column if not exists "note" text c
 alter table "better_supabase"."tyre_sets" add column if not exists "created_by" uuid;
 alter table "better_supabase"."tyre_sets" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."tyre_sets" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "tyre_sets_id_idx" on "better_supabase"."tyre_sets" ("id");
 create index if not exists "bsb_tyre_sets_swap_idx" on "better_supabase"."tyre_sets" ("tenant_id", "swap_due_on") where "swap_due_on" is not null;
 create index if not exists "bsb_tyre_sets_storage_idx" on "better_supabase"."tyre_sets" ("tenant_id", "storage_label") where "stored";
 alter table "better_supabase"."tyre_sets" enable row level security;

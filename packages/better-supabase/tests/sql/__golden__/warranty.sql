@@ -5114,7 +5114,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:0b4f7a01d85c5655f12ef15bb9e8bae6fd76078a916fd5c4ecb254e59025e1f5
+-- @bsb-hash sha256:3a937d34a0eeffcf50160c88acecbc561f3ebc4d04d79463e1f7726f5a7b888f
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5143,6 +5143,7 @@ alter table "better_supabase"."warranty_claims" add column if not exists "receiv
 alter table "better_supabase"."warranty_claims" add column if not exists "created_by" uuid;
 alter table "better_supabase"."warranty_claims" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."warranty_claims" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "warranty_claims_id_idx" on "better_supabase"."warranty_claims" ("id");
 create index if not exists "bsb_warranty_claims_asset_idx" on "better_supabase"."warranty_claims" ("tenant_id", "asset_id") where "asset_id" is not null;
 create index if not exists "bsb_warranty_claims_status_idx" on "better_supabase"."warranty_claims" ("tenant_id", "status");
 create index if not exists "bsb_warranty_claims_source_idx" on "better_supabase"."warranty_claims" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
@@ -5167,6 +5168,7 @@ alter table "better_supabase"."warranty_claim_lines" add column if not exists "a
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "serial" text constraint bsb_warranty_claim_lines_serial_check check ("serial" is null or char_length("serial") >= 1 and char_length("serial") <= 120);
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40);
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check check ("labour_minutes" is null or "labour_minutes" >= 0);
+create index if not exists "warranty_claim_lines_id_idx" on "better_supabase"."warranty_claim_lines" ("id");
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "labour_code" text constraint bsb_warranty_claim_lines_labour_code_check1 check ("labour_code" is null or char_length("labour_code") >= 1 and char_length("labour_code") <= 40);
 alter table "better_supabase"."warranty_claim_lines" add column if not exists "labour_minutes" integer constraint bsb_warranty_claim_lines_labour_minutes_check1 check ("labour_minutes" is null or "labour_minutes" >= 0);
 create index if not exists "bsb_warranty_claims_lines_claim_idx" on "better_supabase"."warranty_claim_lines" ("tenant_id", "claim_id", "position");
@@ -5188,6 +5190,7 @@ alter table "better_supabase"."warranty_claim_feedback" add column if not exists
 alter table "better_supabase"."warranty_claim_feedback" add column if not exists "reference" text constraint bsb_warranty_claim_feedback_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120);
 alter table "better_supabase"."warranty_claim_feedback" add column if not exists "recorded_by" uuid;
 alter table "better_supabase"."warranty_claim_feedback" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "warranty_claim_feedback_id_idx" on "better_supabase"."warranty_claim_feedback" ("id");
 create index if not exists "bsb_warranty_claims_feedback_claim_idx" on "better_supabase"."warranty_claim_feedback" ("tenant_id", "claim_id", "created_at");
 alter table "better_supabase"."warranty_claim_feedback" enable row level security;
 grant select on "better_supabase"."warranty_claim_feedback" to authenticated;
@@ -5209,6 +5212,7 @@ alter table "better_supabase"."warranty_claim_credits" add column if not exists 
 alter table "better_supabase"."warranty_claim_credits" add column if not exists "note" text constraint bsb_warranty_claim_credits_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 500);
 alter table "better_supabase"."warranty_claim_credits" add column if not exists "created_by" uuid;
 alter table "better_supabase"."warranty_claim_credits" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "warranty_claim_credits_id_idx" on "better_supabase"."warranty_claim_credits" ("id");
 create index if not exists "bsb_warranty_claims_credits_claim_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "claim_id");
 create index if not exists "bsb_warranty_claims_credits_source_idx" on "better_supabase"."warranty_claim_credits" ("tenant_id", "source_type", "source_id");
 alter table "better_supabase"."warranty_claim_credits" enable row level security;

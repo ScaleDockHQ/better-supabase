@@ -131,10 +131,16 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_001_updated_at.sql
 -- better-supabase module: updated-at
 -- @bsb-block updated-at@1 managed
--- @bsb-hash sha256:bcd28016d049f206a4ddfcace4943748f72faa36f8dc1a31ee4cf2a1eadf91ce
+-- @bsb-hash sha256:b06d13ddea2ed39a093347c0391a09e851e1add40117eec02dca6b99354bb90e
 -- Keeps an updated_at column current on every update.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 
 create or replace function better_supabase.set_updated_at()
 returns trigger

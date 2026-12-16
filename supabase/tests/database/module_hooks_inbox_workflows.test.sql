@@ -26,7 +26,10 @@ select set_config(
 );
 create temporary table ids (name text primary key, id uuid) on commit drop;
 insert into ids
-select 'conversation', id from better_supabase.conversations where kind = 'inbox';
+-- The library seed's Help conversation, the first one: seeds/*.sql run after
+-- seed.sql and add others.
+select 'conversation', id from better_supabase.conversations
+where kind = 'inbox' order by created_at, id limit 1;
 
 -- inbox
 select pg_temp.set_hook('before_inbox_conversation_start', 'uuid, jsonb');

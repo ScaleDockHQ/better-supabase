@@ -5562,7 +5562,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:10a79d3af1dcd5649c4805a42ff59694f5d97ddc06fedde84c3525515ece5f58
+-- @bsb-hash sha256:06161702df5fd3a430b6a791366d5e481aabbcd93f93ee94e8b2ee21be03a9af
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5584,6 +5584,7 @@ alter table "better_supabase"."sequences" add column if not exists "version" int
 alter table "better_supabase"."sequences" add column if not exists "created_by" uuid;
 alter table "better_supabase"."sequences" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sequences" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "sequences_id_idx" on "better_supabase"."sequences" ("id");
 create index if not exists "sequences_account_idx" on "better_supabase"."sequences" ("mail_account_id") where "mail_account_id" is not null;
 
 -- A recipient's run is their enrollment in the program sequence:<id>: these

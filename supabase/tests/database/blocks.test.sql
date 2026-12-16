@@ -16,8 +16,9 @@ insert into better_supabase.timeline_entries (tenant_id, event_id, type) values
   ('00000000-0000-4000-8000-000000000002', 'globex-event', 'customer.created');
 insert into better_supabase.organization_settings (tenant_id, key, value) values
   ('00000000-0000-4000-8000-000000000002', 'theme', '"light"');
+-- Its own event type, since the example seed records audit events in Acme too.
 insert into better_supabase.audit_events (op, tenant_id, event_type) values
-  ('event', '00000000-0000-4000-8000-000000000001', 'customer.created');
+  ('event', '00000000-0000-4000-8000-000000000001', 'pgtap.blocks');
 
 select set_config(
   'request.jwt.claims',
@@ -31,7 +32,7 @@ select ok(
   'the admin updates Acme''s settings'
 );
 select is(
-  jsonb_array_length(better_supabase.list_audit_events()),
+  jsonb_array_length(better_supabase.list_audit_events(for_event_types => array['pgtap.blocks'])),
   1,
   'the admin reads Acme''s audit events'
 );
@@ -110,7 +111,7 @@ select throws_ok(
   'the member cannot delete the admin''s comment'
 );
 select is(
-  jsonb_array_length(better_supabase.list_audit_events()),
+  jsonb_array_length(better_supabase.list_audit_events(for_event_types => array['pgtap.blocks'])),
   0,
   'the member reads no Acme audit events'
 );

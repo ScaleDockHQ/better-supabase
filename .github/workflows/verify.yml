@@ -205,6 +205,25 @@ jobs:
           path: tests/*/unit-times.json
           retention-days: 14
 
+      # CI owns the next build baselines: a build here differs from a local one by a few hundred raw
+      # bytes, so an agent never types them. This step measures them in the mode that also raises the
+      # numbers that grew past their slack, passing or failing, and `pnpm regen next-build` downloads
+      # the artifact into the working tree (scripts/fetch-ci-baselines.ts, ADR 1290).
+      - name: Measure the next build baselines
+        if: ${{ !cancelled() && matrix.task == 'next build' && hashFiles('apps/examples/nextjs/.next/build-manifest.json') != '' }}
+        env:
+          NEXT_BUILD_OUT: ${{ runner.temp }}/next-build-baselines
+        run: pnpm --filter @better-supabase/next-build run update:ci
+
+      - name: Upload the next build baselines
+        if: ${{ !cancelled() && matrix.task == 'next build' && hashFiles('apps/examples/nextjs/.next/build-manifest.json') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: next-build-baselines
+          path: ${{ runner.temp }}/next-build-baselines/*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Upload the Turbo logs
         if: failure()
         uses: actions/upload-artifact@v7
