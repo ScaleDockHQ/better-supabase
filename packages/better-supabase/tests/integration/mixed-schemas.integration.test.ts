@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { DoctorValues } from "../../src/cli/commands/doctor.ts";
 import type { CommandResult } from "../../src/cli/core/io.ts";
+import type { ScratchDatabase } from "./scratch-database.ts";
 
 import {
   dbBackfillCommand,
@@ -18,7 +19,7 @@ import { runUpgrade, upgradeCommand } from "../../src/cli/commands/upgrade.ts";
 import { parseCommandArgs } from "../../src/cli/core/command.ts";
 import { resolveConfig } from "../../src/config/index.ts";
 import { MIXED_SCHEMAS_CONFIG } from "../fixtures/mixed-schemas/config.ts";
-import { stackDbUrl } from "./stack-env.ts";
+import { createScratchDatabase } from "./scratch-database.ts";
 
 const FIXTURE = join(import.meta.dirname, "../fixtures/mixed-schemas");
 const SCHEMAS = "supabase/schemas";
@@ -46,28 +47,6 @@ const BLOCK_FILES = [
   "900_better_supabase_app_tables.sql",
 ];
 
-/** What the Supabase platform gives every database and a scratch one lacks. */
-const PLATFORM = `
-create schema if not exists auth;
-create schema if not exists extensions;
-create table if not exists auth.users (id uuid primary key, email text);
-create or replace function auth.jwt() returns jsonb language sql stable as $$
-  select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
-$$;
-create or replace function auth.uid() returns uuid language sql stable as $$
-  select nullif(auth.jwt() ->> 'sub', '')::uuid
-$$;
-create or replace function auth.role() returns text language sql stable as $$
-  select auth.jwt() ->> 'role'
-$$;
-create schema if not exists realtime;
-create schema if not exists storage;
-create table if not exists realtime.messages (id uuid primary key default gen_random_uuid(), extension text);
-create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
-create or replace function realtime.topic() returns text language sql stable as $$ select '' $$;
-grant usage on schema auth, extensions, realtime, storage to anon, authenticated, service_role;
-`;
-
 const ORG_A = "0a000000-0000-4000-8000-00000000000a";
 const ORG_B = "0b000000-0000-4000-8000-00000000000b";
 const USER_A = "1a000000-0000-4000-8000-00000000000a";
@@ -89,15 +68,8 @@ insert into better_supabase.memberships (organization_id, user_id, role) values
   ('${ORG_A}', '${USER_A}', 'owner'), ('${ORG_B}', '${USER_B}', 'owner');
 `;
 
-const withDatabase = (url: string, name: string): string => {
-  const parsed = new URL(url);
-  parsed.pathname = `/${name}`;
-
-  return parsed.toString();
-};
-
 describe("blocks over an app's own declarative schema, on the local stack", () => {
-  const name = `bsb_mixed_${String(process.pid)}_${Date.now().toString(36)}`;
+  let database: ScratchDatabase;
   let root: string;
   let url: string;
   let db: Client;
@@ -175,16 +147,10 @@ describe("blocks over an app's own declarative schema, on the local stack", () =
       throw new Error(`upgrade failed: ${installed.error ?? ""}`);
     }
 
-    const admin = new Client({ connectionString: stackDbUrl() });
-    await admin.connect();
-    await admin.query(`create database ${name}`);
-    await admin.end();
-
-    url = withDatabase(stackDbUrl(), name);
+    database = await createScratchDatabase("mixed");
+    url = database.url;
     db = new Client({ connectionString: url });
     await db.connect();
-
-    await db.query(PLATFORM);
 
     for (const file of APP_FILES) {
       await apply(file);
@@ -202,11 +168,7 @@ describe("blocks over an app's own declarative schema, on the local stack", () =
   afterAll(async () => {
     await db.end();
 
-    const admin = new Client({ connectionString: stackDbUrl() });
-    await admin.connect();
-    await admin.query(`drop database if exists ${name} with (force)`);
-    await admin.end();
-
+    await database.drop();
     await rm(root, { recursive: true, force: true });
   });
 

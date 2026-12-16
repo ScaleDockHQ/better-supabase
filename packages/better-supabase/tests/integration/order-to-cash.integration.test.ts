@@ -1,10 +1,13 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type {
   Payment as ProviderPayment,
   PaymentProvider,
 } from "../../src/commerce/payments.ts";
+import type { ResolveInput } from "../../src/config/index.ts";
+import type { BetterPostgres } from "../../src/postgres/pool.ts";
 import type { FlowConnection } from "../../src/testing/flow.ts";
+import type { ScratchDatabase } from "./scratch-database.ts";
 
 import {
   blockActions,
@@ -23,27 +26,48 @@ import { createPayments } from "../../src/blocks/payments/index.ts";
 import { createQuotes, quotesBlock } from "../../src/blocks/quotes/index.ts";
 import { createRelations } from "../../src/blocks/relations/index.ts";
 import { money } from "../../src/commerce/money.ts";
+import { resolveConfig } from "../../src/config/index.ts";
 import { AsyncResult } from "../../src/core/result.ts";
 import { createPostgres } from "../../src/postgres/pool.ts";
+import { moduleLayout } from "../../src/sql/layout.ts";
+import { resolveBlocks } from "../../src/sql/registry.ts";
+import { renderBlocks } from "../../src/sql/render.ts";
 import { testFlow } from "../../src/testing/flow.ts";
-import { dbUrl, reachable } from "./block-session.ts";
+import { createScratchDatabase } from "./scratch-database.ts";
 
-const live = await reachable();
 const eur = (amount: bigint) => money(amount, "EUR");
 
-// The fixture's Acme and its people.
-const ACME = "00000000-0000-4000-8000-000000000001";
-
-const person = (id: string, tenant: string) => ({
-  sub: `00000000-0000-4000-8000-0000000000${id}`,
-  role: "authenticated",
-  app_metadata: { tenant_id: tenant },
-});
+const ACME = "0a000000-0000-4000-8000-00000000000a";
+const GLOBEX = "0b000000-0000-4000-8000-00000000000b";
 
 const USERS = {
-  seller: person("a1", ACME),
-  member: person("a2", ACME),
-  stranger: person("a3", "00000000-0000-4000-8000-000000000002"),
+  seller: { sub: "1a000000-0000-4000-8000-00000000000a" },
+  stranger: { sub: "1b000000-0000-4000-8000-00000000000b" },
+};
+
+const PEOPLE = `
+insert into auth.users (id, email) values ('${USERS.seller.sub}', 'a@a.test'), ('${USERS.stranger.sub}', 'b@b.test');
+insert into better_supabase.organizations (id, name, slug) values ('${ACME}', 'Acme', 'acme'), ('${GLOBEX}', 'Globex', 'globex');
+insert into better_supabase.memberships (organization_id, user_id, role) values
+  ('${ACME}', '${USERS.seller.sub}', 'owner'), ('${GLOBEX}', '${USERS.stranger.sub}', 'owner');
+`;
+
+/** An app's config: the blocks of the flow with their defaults. */
+const CONFIG: ResolveInput = {
+  blocks: {
+    organizations: {},
+    automations: {},
+    contacts: {},
+    deals: {},
+    "document-links": {},
+    invoices: {},
+    orders: {},
+    outbox: {},
+    payments: {},
+    queue: { options: { backend: "table" } },
+    quotes: {},
+    relations: {},
+  },
 };
 
 /** A provider that waits for the payer and never uses the network. */
@@ -86,152 +110,183 @@ const blocks = ({ transport, tenant }: FlowConnection) => {
   };
 };
 
-describe.skipIf(!live)("order to cash", () => {
-  const postgres = createPostgres({ connectionString: dbUrl, max: 2 });
+describe("order to cash", () => {
+  let database: ScratchDatabase;
+  let postgres: BetterPostgres;
 
-  afterAll(() => postgres.end());
+  beforeAll(async () => {
+    database = await createScratchDatabase("flow");
+    postgres = createPostgres({ connectionString: database.url, max: 2 });
 
-  const flow = {
-    postgres,
-    tenant: ACME,
-    users: USERS,
-    blocks,
-    actions: (clients: Parameters<typeof blockActions>[1]["clients"]) =>
-      blockActions({ quotesBlock, ordersBlock, invoicesBlock }, { clients }),
-  };
+    const config = resolveConfig(CONFIG, import.meta.dirname);
+    const layout = moduleLayout(config);
+    const modules = resolveBlocks(Object.keys(config.blocks), layout);
+
+    const files = renderBlocks(
+      modules.map((module) => module.name),
+      layout,
+    );
+
+    const contents = (kind: "data" | "schema"): string[] =>
+      files.filter((file) => file.kind === kind).map((file) => file.contents);
+
+    await database.run(contents("schema"));
+    await database.run([...contents("data"), PEOPLE]);
+  }, 120_000);
+
+  afterAll(async () => {
+    await postgres.end();
+    await database.drop();
+  });
 
   it("takes a deal to a paid invoice and traces the payment back to it", async () => {
-    await testFlow(flow, async (t) => {
-      const seller = t.as("seller");
+    await testFlow(
+      {
+        postgres,
+        tenant: ACME,
+        users: USERS,
+        blocks,
+        actions: (clients) =>
+          blockActions(
+            { quotesBlock, ordersBlock, invoicesBlock },
+            { clients },
+          ),
+      },
+      async (t) => {
+        const seller = t.as("seller");
 
-      for (const rule of await seller.automations
-        .list({ organizationId: t.tenant })
-        .orThrow()) {
-        if (
-          [
-            "quotes.deal_to_quote",
-            "quotes.quote_to_order",
-            "invoices.order_to_invoice",
-          ].includes(rule.defaultKey ?? "")
-        ) {
-          await seller.automations
-            .setEnabled({ id: rule.id, enabled: true })
-            .orThrow();
+        for (const rule of await seller.automations
+          .list({ organizationId: t.tenant })
+          .orThrow()) {
+          if (
+            [
+              "quotes.deal_to_quote",
+              "quotes.quote_to_order",
+              "invoices.order_to_invoice",
+            ].includes(rule.defaultKey ?? "")
+          ) {
+            await seller.automations
+              .setEnabled({ id: rule.id, enabled: true })
+              .orThrow();
+          }
         }
-      }
 
-      const company = await seller.contacts
-        .saveCompany({ organizationId: t.tenant, input: { name: "Flow BV" } })
-        .orThrow();
+        const company = await seller.contacts
+          .saveCompany({ organizationId: t.tenant, input: { name: "Flow BV" } })
+          .orThrow();
 
-      const deal = await seller.deals
-        .create({
-          organizationId: t.tenant,
-          input: {
-            name: "Chairs",
-            closeOn: Temporal.PlainDate.from("2099-01-01"),
-            amount: eur(40_000n),
-            company: { type: "company", id: company.id },
-          },
-        })
-        .orThrow();
+        const deal = await seller.deals
+          .create({
+            organizationId: t.tenant,
+            input: {
+              name: "Chairs",
+              closeOn: Temporal.PlainDate.from("2099-01-01"),
+              amount: eur(40_000n),
+              company: { type: "company", id: company.id },
+            },
+          })
+          .orThrow();
 
-      await seller.deals.win({ dealId: deal.id }).orThrow();
-      await t.drain();
+        await seller.deals.win({ dealId: deal.id }).orThrow();
+        await t.drain();
 
-      const [quoted] = (await t.trace({ type: "deal", id: deal.id }, "targets"))
-        .documents;
+        const [quoted] = (
+          await t.trace({ type: "deal", id: deal.id }, "targets")
+        ).documents;
 
-      expect(quoted).toMatchObject({ type: "quote" });
+        expect(quoted).toMatchObject({ type: "quote" });
 
-      const quoteId = quoted?.id ?? "";
+        const quoteId = quoted?.id ?? "";
 
-      await seller.quotes.send({ quoteId }).orThrow();
-      await seller.quotes.decide({ quoteId, decision: "accepted" }).orThrow();
-      await t.drain();
+        await seller.quotes.send({ quoteId }).orThrow();
+        await seller.quotes.decide({ quoteId, decision: "accepted" }).orThrow();
+        await t.drain();
 
-      const order = (
-        await t.trace({ type: "deal", id: deal.id }, "targets")
-      ).documents.find((document) => document.type === "order");
+        const order = (
+          await t.trace({ type: "deal", id: deal.id }, "targets")
+        ).documents.find((document) => document.type === "order");
 
-      const parcel = await seller.orders
-        .createFulfillment({ orderId: order?.id ?? "" })
-        .orThrow();
+        const parcel = await seller.orders
+          .createFulfillment({ orderId: order?.id ?? "" })
+          .orThrow();
 
-      await seller.orders
-        .shipFulfillment({ fulfillmentId: parcel.id })
-        .orThrow();
-      await seller.orders.deliverFulfillment(parcel.id).orThrow();
-      await t.drain();
+        await seller.orders
+          .shipFulfillment({ fulfillmentId: parcel.id })
+          .orThrow();
+        await seller.orders.deliverFulfillment(parcel.id).orThrow();
+        await t.drain();
 
-      const drafted = (
-        await t.trace({ type: "deal", id: deal.id }, "targets")
-      ).documents.find((document) => document.type === "invoice");
+        const drafted = (
+          await t.trace({ type: "deal", id: deal.id }, "targets")
+        ).documents.find((document) => document.type === "invoice");
 
-      const invoice = await seller.invoices
-        .issue({ invoiceId: drafted?.id ?? "" })
-        .orThrow();
+        const invoice = await seller.invoices
+          .issue({ invoiceId: drafted?.id ?? "" })
+          .orThrow();
 
-      expect(invoice.totals.total).toEqual(eur(40_000n));
+        expect(invoice.totals.total).toEqual(eur(40_000n));
 
-      const { payment } = await seller.payments
-        .pay({
-          payable: { type: "invoice", id: invoice.id },
-          amount: invoice.totals.total,
-          idempotencyKey: "flow-1",
-        })
-        .orThrow();
-
-      // The provider's webhook, as the app's route applies it.
-      await t.service.payments
-        .applyEvent({
-          kind: "payment",
-          event: {
-            id: "evt_flow",
-            type: "payment.succeeded",
-            paymentId: "pi_flow",
-            occurredAt: Temporal.Now.instant(),
+        const { payment } = await seller.payments
+          .pay({
+            payable: { type: "invoice", id: invoice.id },
             amount: invoice.totals.total,
-          },
-        })
-        .orThrow();
+            idempotencyKey: "flow-1",
+          })
+          .orThrow();
 
-      expect((await seller.invoices.get(invoice.id).orThrow()).balance).toEqual(
-        eur(0n),
-      );
-      await t.expectTrace({ type: "payment", id: payment.id }, [
-        "invoice",
-        "order",
-        "quote",
-        "deal",
-      ]);
-      await t.expectEvents([
-        "deal.closed",
-        "quote.created",
-        "quote.accepted",
-        "order.placed",
-        "order.fulfilled",
-        "invoice.created",
-        "invoice.issued",
-        "payment.created",
-        "payment.succeeded",
-        "invoice.paid",
-      ]);
+        // The provider's webhook, as the app's route applies it.
+        await t.service.payments
+          .applyEvent({
+            kind: "payment",
+            event: {
+              id: "evt_flow",
+              type: "payment.succeeded",
+              paymentId: "pi_flow",
+              occurredAt: Temporal.Now.instant(),
+              amount: invoice.totals.total,
+            },
+          })
+          .orThrow();
 
-      // Each document names the event that made it.
-      const events = await t.events();
-      const closed = events.find((event) => event.type === "deal.closed");
+        expect(
+          (await seller.invoices.get(invoice.id).orThrow()).balance,
+        ).toEqual(eur(0n));
+        await t.expectTrace({ type: "payment", id: payment.id }, [
+          "invoice",
+          "order",
+          "quote",
+          "deal",
+        ]);
+        await t.expectEvents([
+          "deal.closed",
+          "quote.created",
+          "quote.accepted",
+          "order.placed",
+          "order.fulfilled",
+          "invoice.created",
+          "invoice.issued",
+          "payment.created",
+          "payment.succeeded",
+          "invoice.paid",
+        ]);
 
-      expect(
-        events.find((event) => event.type === "quote.created")?.causationId,
-      ).toBe(closed?.id);
+        // Each document names the event that made it.
+        const events = await t.events();
+        const closed = events.find((event) => event.type === "deal.closed");
 
-      // The trace under another organization's row level security.
-      const foreign = await t
-        .as("stranger")
-        .documentLinks.trace({ document: { type: "payment", id: payment.id } });
+        expect(
+          events.find((event) => event.type === "quote.created")?.causationId,
+        ).toBe(closed?.id);
 
-      expect(foreign.ok).toBe(false);
-    });
+        // The trace under another organization's row level security.
+        const foreign = await t
+          .as("stranger")
+          .documentLinks.trace({
+            document: { type: "payment", id: payment.id },
+          });
+
+        expect(foreign.ok).toBe(false);
+      },
+    );
   });
 });
