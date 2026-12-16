@@ -1,3 +1,4 @@
+import { analyzeAndSort } from "@supabase/pg-topo";
 import { describe, expect, it } from "vitest";
 
 import type { DoctorContext } from "../../../src/cli/doctor/rules.ts";
@@ -214,11 +215,52 @@ create view app.v as select app.f('x') as n;`,
     expect(found.length).toBeGreaterThan(0);
   });
 
-  it("leaves repeated idempotent schema statements alone", async () => {
+  it("leaves repeated idempotent schema and extension statements to pg-topo", async () => {
+    const files = {
+      "a.sql": `create schema if not exists app;
+create extension if not exists pgcrypto with schema extensions;`,
+      "b.sql": `-- The same objects, written differently.
+CREATE SCHEMA IF NOT EXISTS app;
+create extension if not exists "pgcrypto" schema extensions;`,
+    };
+
+    expect(await run("BS722", files)).toEqual([]);
+
+    // pg-topo itself reports none (supabase/pg-toolbelt#598), so no filter of
+    // the rule hides them.
+    const { diagnostics } = await analyzeAndSort(Object.values(files));
+
+    expect(
+      diagnostics.filter(({ code }) => code === "DUPLICATE_PRODUCER"),
+    ).toEqual([]);
+  });
+
+  it("reports schema statements that repeat without being the same", async () => {
+    const found = await run("BS722", {
+      "a.sql": "create schema if not exists app;",
+      "b.sql": "-- The app's own schema.\ncreate schema app;",
+    });
+
+    expect(found.map((finding) => finding.location)).toEqual([
+      { file: "supabase/schemas/a.sql", line: 1 },
+      { file: "supabase/schemas/b.sql", line: 2 },
+    ]);
+  });
+
+  it("leaves a unique index on the primary key's columns alone", async () => {
     expect(
       await run("BS722", {
-        "a.sql": "create schema if not exists app;",
-        "b.sql": "create schema if not exists app;",
+        "a.sql": `create table public.t (id int primary key);
+create unique index t_id on public.t (id);`,
+      }),
+    ).toEqual([]);
+  });
+
+  it("reads PostgreSQL 18 syntax", async () => {
+    expect(
+      await run("BS720", {
+        "a.sql":
+          "create table public.t (a int, b int generated always as (a * 2) virtual);",
       }),
     ).toEqual([]);
   });

@@ -62,14 +62,14 @@ catalog:
   "@solidjs/start": 2.2.4
   "@streamdown/code": 2.0.1
   "@supabase-labs/middleware-openfeature": 0.2.0
-  "@supabase/config": 1.14.1
+  "@supabase/config": 2.0.0
   "@supabase/lite": 0.11.0
   "@supabase/mcp-server-supabase": 0.21.0
   "@supabase/middleware": 1.0.0
   "@supabase/postgrest-typegen": 0.9.0
   "@supabase/server": 1.10.0
   "@supabase/ssr": 0.12.7
-  "@supabase/supabase-js": 2.120.0
+  "@supabase/supabase-js": 2.120.1
   "@sveltejs/kit": 3.5.0
   "@t3-oss/env-core": 0.13.11
   "@t3-oss/env-nextjs": 0.13.11
@@ -232,8 +232,8 @@ catalog:
   # debug's optional peer. Pinned to the copy the examples resolve, so
   # better-supabase and the Next.js examples share one next instance.
   supports-color: 11.0.0
-  # CI runs this copy (`pnpm exec supabase`). 3.3.0 is the Supabase CLI floor
-  # (docs/decisions/1177 and the ADR that raised the floor to 3.3.0).
+  # CI runs this copy (`pnpm exec supabase`). It is also the Supabase CLI floor
+  # (docs/decisions/1291).
   supabase: 3.6.0
   svelte: 5.60.2
   tailwind-merge: 3.7.3
@@ -280,9 +280,9 @@ catalogs:
     # Exact pins: the output of `gen`, `doctor` and `db diff` depends on each
     # version, so a bump is a better-supabase release (docs/decisions/1171).
     # The two pg packages are pre-releases.
-    "@supabase/pg-delta": 1.0.0-alpha.62
+    "@supabase/pg-delta": 1.0.0-alpha.66
     "@supabase/pg-parser": 0.1.7
-    "@supabase/pg-topo": 1.0.0-alpha.9
+    "@supabase/pg-topo": 1.0.0-alpha.10
     # The floor of the @supabase/supabase-js peer, which pins postgrest-js exactly.
     "@supabase/postgrest-js": "^2.120.0"
     "@supabase/server": "^1.10.0"
@@ -318,7 +318,9 @@ catalogs:
     "@opentelemetry/api": ">=1.9.1 <2"
     # A pre-release line (AGENTS.md "Pre-release pins"); <3 admits 2.0 stable.
     "@orpc/server": ">=2.0.0-beta.54 <3"
-    "@supabase/config": "^1.14.1"
+    # Two majors: 2.0.0 adds config keys to 1.14 and breaks no call, so a
+    # project on either reads its config the same way.
+    "@supabase/config": ">=1.14.1 <3"
     "@supabase/lite": ">=0.11.0 <0.12"
     # A floor with no upper bound: the MCP server runs as its own process.
     "@supabase/mcp-server-supabase": ">=0.21.0"
@@ -570,9 +572,6 @@ allowBuilds:
   # cbor-x (through @workflow/world-postgres) falls back to its JavaScript
   # decoder without the native extension.
   cbor-extract: false
-  # pg-topo (through pg-delta) parses SQL with it; the script only builds the
-  # native fallback.
-  "@launchql/protobufjs": false
   # Installs the git hooks from lefthook.yml.
   lefthook: true
   # next/image in docs and marketing needs the sharp native binary.

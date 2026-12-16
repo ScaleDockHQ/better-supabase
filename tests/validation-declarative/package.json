@@ -18,7 +18,7 @@
     "better-supabase": "workspace:*",
     "oxlint": "catalog:",
     "pg": "catalog:",
-    "pg-delta-previous": "npm:@supabase/pg-delta@1.0.0-alpha.60",
+    "pg-delta-previous": "npm:@supabase/pg-delta@1.0.0-alpha.61",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
