@@ -2,7 +2,7 @@
 -- of the AI notice in a chat. The Acme owner (…a1) publishes, the Acme member
 -- (…a2) writes, and Globex (…a3) sees nothing of it.
 begin;
-select plan(22);
+select plan(26);
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, anon, service_role;
@@ -147,6 +147,25 @@ select throws_ok(
   '42501',
   'Only the user may do this, not an agent or client acting for them',
   'an agent acting for a user records no review'
+);
+select throws_ok(
+  $$select better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+    '{"type":"post","slug":"agent","title":"Agent","aiOrigin":{"model":"acme/writer-1","generatedAt":"2026-12-01T09:00:00Z","reviewed":true}}')$$,
+  '42501', 'Only the user may do this, not an agent or client acting for them', 'nor on an entry it writes'
+);
+select throws_ok(
+  format($$select better_supabase.create_post(%L, '{"title":"Agent","body":"Text","aiOrigin":{"model":"acme/writer-1","generatedAt":"2026-12-01T09:00:00Z","reviewed":true}}')$$, (select id from ids where name = 'board')),
+  '42501', 'Only the user may do this, not an agent or client acting for them', 'nor on a post it writes'
+);
+select throws_ok(
+  format($$select better_supabase.update_post(%L, '{"aiOrigin":{"model":"acme/writer-1","generatedAt":"2026-12-01T09:00:00Z","reviewed":true}}')$$, (select id from ids where name = 'post')),
+  '42501', 'Only the user may do this, not an agent or client acting for them', 'nor on a post it changes'
+);
+select is(
+  better_supabase.create_content_entry('00000000-0000-4000-8000-000000000001',
+    '{"type":"post","slug":"agent","title":"Agent","aiOrigin":{"model":"acme/writer-1","generatedAt":"2026-12-01T09:00:00Z"}}') -> 'aiOrigin' ->> 'model',
+  'acme/writer-1',
+  'an agent marks what it wrote'
 );
 
 -- The service role.
