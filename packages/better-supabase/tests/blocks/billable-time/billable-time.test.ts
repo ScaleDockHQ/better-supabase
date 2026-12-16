@@ -89,6 +89,55 @@ const validate = (
 ) => schema["~standard"].validate(value) as { issues?: unknown[] };
 
 describe("createBillableTime", () => {
+  it("logs a work order's time and bills it with its parts", async () => {
+    const fake = fakeTransport({
+      time_from_work_order: {
+        workOrderId: "w1",
+        entryIds: ["e1", "e2"],
+        created: true,
+      },
+      invoice_from_work_order: { id: "i1", total: "37000", currency: "EUR" },
+    });
+
+    const time = createBillableTime({ transport: fake.transport });
+
+    expect(await time.logWorkOrder("w1").orThrow()).toEqual({
+      workOrderId: "w1",
+      entryIds: ["e1", "e2"],
+      created: true,
+    });
+    expect(
+      await time
+        .invoiceWorkOrder({
+          workOrderId: "w1",
+          partAmounts: { p1: money(25_000n, "EUR") },
+          company: CUSTOMER,
+          termsDays: 14,
+        })
+        .orThrow(),
+    ).toEqual({ invoiceId: "i1", total: money(37_000n, "EUR") });
+    await time.invoiceWorkOrder({ workOrderId: "w1" }).orThrow();
+
+    expect(fake.calls).toEqual([
+      ["time_from_work_order", { work_order_id: "w1" }],
+      [
+        "invoice_from_work_order",
+        {
+          work_order_id: "w1",
+          attrs: {
+            company: CUSTOMER,
+            termsDays: 14,
+            partAmounts: { p1: "25000" },
+          },
+        },
+      ],
+      [
+        "invoice_from_work_order",
+        { work_order_id: "w1", attrs: { partAmounts: {} } },
+      ],
+    ]);
+  });
+
   it("sets a member's rate on a record in minor units", async () => {
     const fake = fakeTransport({ set_time_rate: RATE });
 

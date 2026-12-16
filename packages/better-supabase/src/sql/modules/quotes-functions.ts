@@ -2,6 +2,7 @@ import type { ExtraColumn, BlockSqlContext } from "../context.ts";
 import type { QuoteKit } from "./quotes-kit.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { documentType, isDocumentType, storedType } from "../document-type.ts";
 import { catalogLineFallback } from "../line-items-pricing-sql.ts";
 import {
   declared,
@@ -9,7 +10,7 @@ import {
   lineItemsSql,
   TOTAL_COLUMNS,
 } from "../line-items-sql.ts";
-import { createdFromLink } from "../links.ts";
+import { flowLink } from "../links.ts";
 import {
   filterAny,
   listBody,
@@ -282,6 +283,7 @@ export function quoteFunctions(ctx: BlockSqlContext, n: QuoteNames): string {
       : (() => {
           const d = (column: string): string => deals.col("deals", column);
           const dk = (column: string): string => deals.col("contacts", column);
+          const deal = storedType(deals, "deals", "deal");
           const dl = (column: string): string => deals.col("lines", column);
 
           const fromDealBody = `select x.${dk("contactType")} as type, x.${dk("contactId")} as id into v_contact
@@ -298,7 +300,7 @@ export function quoteFunctions(ctx: BlockSqlContext, n: QuoteNames): string {
     'title', v_deal.${d("name")}, 'currency', v_deal.${d("currency")}, 'ownerId', v_deal.${d("owner")},
     'company', ${company ? `case when v_deal.${d("companyId")} is null then null else jsonb_build_object('type', v_deal.${d("companyType")}, 'id', v_deal.${d("companyId")}) end` : "null"},
     'contact', ${contact ? "case when v_contact.id is null then null else jsonb_build_object('type', v_contact.type, 'id', v_contact.id) end" : "null"},
-    'origin', jsonb_build_object('type', 'deal', 'id', v_deal.${d("id")}::text)), v_lines);`;
+    'origin', jsonb_build_object('type', ${sqlString(deal.type)}, 'id', v_deal.${d("id")}::text)), v_lines);`;
 
           return `
 -- A draft quote from a deal: its name, company, primary contact, currency,
@@ -323,7 +325,7 @@ begin
     origin
       ? `
   select * into v_row from ${t("quotes")} x
-  where x.${q("originType")} = 'deal' and x.${q("originId")} = v_deal.${d("id")}::text
+  where ${isDocumentType(`x.${q("originType")}`, deal)} and x.${q("originId")} = v_deal.${d("id")}::text
   order by x.${q("createdAt")} limit 1;
   if v_row.${q("id")} is not null then
     return ${row("v_row")};
@@ -581,7 +583,7 @@ begin
     origin
       ? `
   if v_row.${q("originId")} is not null then
-    ${createdFromLink(ctx, { tenant: `v_row.${q("tenant")}`, sourceType: "'quote'", sourceId: `v_row.${q("id")}::text`, originType: `v_row.${q("originType")}`, originId: `v_row.${q("originId")}` })}
+    ${flowLink(ctx, { tenant: `v_row.${q("tenant")}`, from: { type: `v_row.${q("originType")}`, id: `v_row.${q("originId")}` }, to: { type: sqlString(documentType(ctx, "quotes", "quote")), id: `v_row.${q("id")}::text` }, relation: true })}
   end if;`
       : ""
   }

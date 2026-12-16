@@ -2023,6 +2023,8 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "STATE_ACTOR_INVALID": "Actor must be an object of id, name, email, ip and userAgent.",
   "STATE_MACHINE_UNKNOWN": "Unknown subject.",
   "STATE_SUBJECT_NOT_FOUND": "No such record, or the caller can't see it.",
+  "STATE_TRANSITION_FORBIDDEN": "The caller may not make that status change.",
+  "STATE_TRANSITION_INVALID": "State transition invalid.",
   "STATUS_COMPONENT_NOT_FOUND": "Status component not found.",
   "STATUS_PAGE_SLUG_TAKEN": "Another organization uses this slug.",
   "STORED_VALUE_FORBIDDEN": "Not allowed to manage stored value.",

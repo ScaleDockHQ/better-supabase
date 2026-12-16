@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:4f2d7f5e271c0e44c506427d30b5f360580ab2d4749ad80bb82510df2571e1d7
+-- @bsb-hash sha256:ff288f47b19b4e41ed152381428a4e0831b03c3c5b9a360116e422e8389a9faa
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3614,7 +3614,7 @@ begin
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
     x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
-    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
+    coalesce(x."origin_type" = 'order', false) and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = place_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -3686,7 +3686,7 @@ begin
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
     x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
-    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
+    coalesce(x."origin_type" = 'order', false) and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = receive_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -3798,7 +3798,7 @@ begin
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
     x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
-    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
+    coalesce(x."origin_type" = 'order', false) and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = cancel_purchase_order_quantity.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -3866,7 +3866,7 @@ begin
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
     x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
-    x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
+    coalesce(x."origin_type" = 'order', false) and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = cancel_purchase_order.purchase_order for update;
   if not found then
     raise exception 'purchase order not found' using errcode = 'P0002', hint = 'INVENTORY_PURCHASE_ORDER_NOT_FOUND';
@@ -4058,6 +4058,7 @@ declare
   v_currency text := upper(purchase_order_from_requisitions.currency);
   v_lines jsonb;
   v_order jsonb;
+  v_requisition uuid;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -4110,6 +4111,9 @@ begin
   v_order := "better_supabase"."upsert_purchase_order"(v_tenant, null, v_location, v_supplier_type, v_supplier_id, v_currency, null, v_lines, null);
   update "better_supabase"."purchase_requisitions" x set "status" = 'ordered', "purchase_order_id" = (v_order ->> 'id')::uuid, "updated_at" = now()
   where x."id" = any (purchase_order_from_requisitions.requisitions);
+  foreach v_requisition in array purchase_order_from_requisitions.requisitions loop
+    perform "better_supabase"."record_document_flow"(v_tenant, 'purchase_requisition', v_requisition::text, 'purchase_order', v_order ->> 'id', null, 'lineage', null);
+  end loop;
   return v_order;
 end;
 $$;
@@ -6171,6 +6175,301 @@ as $$
   limit 1
 $$;
 revoke execute on function "better_supabase"."accounting_stock_movement_lines"(text) from public, anon, authenticated;
+
+-- The purchase_order status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_purchase_order_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>ordered' then 'place' when 'ordered>partially_received' then 'part_receive' when 'ordered>received' then 'receive' when 'partially_received>received' then 'receive' when 'draft>cancelled' then 'cancel' when 'ordered>cancelled' then 'cancel' when 'partially_received>cancelled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('place') or (v_move is null and v_to in ('ordered')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the purchase order can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('place', 'close', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'inventory.purchase'), false) when v_move in ('part_receive', 'receive') then coalesce(better_supabase.can('tenant', new."tenant_id", 'inventory.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_purchase_order_status"() from public, anon, authenticated;
+create trigger "bsb_purchase_order_status_guard" after update on "better_supabase"."purchase_orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_purchase_order_status"();
+create trigger "bsb_purchase_order_status_insert_guard" after insert on "better_supabase"."purchase_orders"
+for each row when (new."status"::text in ('ordered'))
+execute function "better_supabase"."guard_purchase_order_status"();
+-- Records each purchase_order status change. An import records none.
+create or replace function "better_supabase"."record_purchase_order_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('purchase_order.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'purchase_order', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>ordered' then 'place' when 'ordered>partially_received' then 'part_receive' when 'ordered>received' then 'receive' when 'partially_received>received' then 'receive' when 'draft>cancelled' then 'cancel' when 'ordered>cancelled' then 'cancel' when 'partially_received>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'purchase-orders/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/inventory');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'purchase_order', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_purchase_order_status"() from public, anon, authenticated;
+create trigger "bsb_purchase_order_status_record" after update on "better_supabase"."purchase_orders"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_purchase_order_status"();
+
+-- The purchase_requisition status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_purchase_requisition_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'approved>ordered' then 'order' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('approve', 'reject') or (v_move is null and v_to in ('approved', 'rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the purchase requisition can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('order') then coalesce(better_supabase.can('tenant', new."tenant_id", 'inventory.purchase'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  if v_move = 'approve' and exists (
+    select 1 from "better_supabase"."approval_requests" a
+    where a."subject_type" = 'purchase_requisition'
+      and a."subject_id" = new."id"::text
+      and a."action" = 'approve'
+      and a."status" = 'pending'
+  ) then
+    raise exception 'that status change waits for its approval request' using errcode = '42501', hint = 'STATE_APPROVAL_REQUIRED';
+  end if;
+  if v_move = 'reject' and exists (
+    select 1 from "better_supabase"."approval_requests" a
+    where a."subject_type" = 'purchase_requisition'
+      and a."subject_id" = new."id"::text
+      and a."action" = 'approve'
+      and a."status" = 'pending'
+  ) then
+    raise exception 'that status change waits for its approval request' using errcode = '42501', hint = 'STATE_APPROVAL_REQUIRED';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_purchase_requisition_status"() from public, anon, authenticated;
+create trigger "bsb_purchase_requisition_status_guard" after update on "better_supabase"."purchase_requisitions"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_purchase_requisition_status"();
+create trigger "bsb_purchase_requisition_status_insert_guard" after insert on "better_supabase"."purchase_requisitions"
+for each row when (new."status"::text in ('approved', 'rejected'))
+execute function "better_supabase"."guard_purchase_requisition_status"();
+-- Records each purchase_requisition status change. An import records none.
+create or replace function "better_supabase"."record_purchase_requisition_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('purchase_requisition.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'purchase_requisition', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'approved>ordered' then 'order' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'purchase-requisitions/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/inventory');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'purchase_requisition', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_purchase_requisition_status"() from public, anon, authenticated;
+create trigger "bsb_purchase_requisition_status_record" after update on "better_supabase"."purchase_requisitions"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_purchase_requisition_status"();
+
+-- The transfer status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_transfer_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>in_transit' then 'ship' when 'in_transit>received' then 'receive' when 'draft>cancelled' then 'cancel' when 'in_transit>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the transfer can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('ship', 'receive', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'inventory.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_transfer_status"() from public, anon, authenticated;
+create trigger "bsb_transfer_status_guard" after update on "better_supabase"."stock_transfers"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_transfer_status"();
+-- Records each transfer status change. An import records none.
+create or replace function "better_supabase"."record_transfer_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('transfer.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'transfer', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>in_transit' then 'ship' when 'in_transit>received' then 'receive' when 'draft>cancelled' then 'cancel' when 'in_transit>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'stock-transfers/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/inventory');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'transfer', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_transfer_status"() from public, anon, authenticated;
+create trigger "bsb_transfer_status_record" after update on "better_supabase"."stock_transfers"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_transfer_status"();
+
+-- The stock_count status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_stock_count_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>posted' then 'post' when 'open>cancelled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('post') or (v_move is null and v_to in ('posted')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the stock count can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('post', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'inventory.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_stock_count_status"() from public, anon, authenticated;
+create trigger "bsb_stock_count_status_guard" after update on "better_supabase"."stock_counts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_stock_count_status"();
+create trigger "bsb_stock_count_status_insert_guard" after insert on "better_supabase"."stock_counts"
+for each row when (new."status"::text in ('posted'))
+execute function "better_supabase"."guard_stock_count_status"();
+-- Records each stock_count status change. An import records none.
+create or replace function "better_supabase"."record_stock_count_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('stock_count.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'stock_count', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'open>posted' then 'post' when 'open>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'stock-counts/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/inventory');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'stock_count', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_stock_count_status"() from public, anon, authenticated;
+create trigger "bsb_stock_count_status_record" after update on "better_supabase"."stock_counts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_stock_count_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

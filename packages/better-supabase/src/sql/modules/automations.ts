@@ -142,6 +142,11 @@ function build(ctx: BlockSqlContext): string {
     ["activatedAt", "v_activated"],
   ]);
 
+  // A rule's trigger is the one that fired, or every status change when a
+  // named one did.
+  const triggered = (trigger: string): string =>
+    `x.${r("trigger")} in (${trigger}, regexp_replace(${trigger}, '(\\.status_changed):.*$', '\\1'))`;
+
   const timedOn = ctx.has("rules", "timing") && ctx.has("rules", "activatedAt");
   const fromOn = ctx.has("rules", "fromConditions");
   const notTimed = timedOn ? ` and x.${r("timing")} is null` : "";
@@ -778,6 +783,8 @@ $$;
 -- with from_conditions also needs old_subject (the record as it was) to match
 -- them: a record that was not there before matches none. Timed rules never
 -- match an event.
+-- The trigger <record>.status_changed:<transition> matches the rules for that
+-- move and the ones for every status change.
 drop function if exists ${fn("matching_rules")}(${id}, text, text, jsonb, text);
 create or replace function ${fn("matching_rules")}(tenant ${id}, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -800,7 +807,7 @@ begin
   for v_rule in
     select * from ${t} x
     where x.${r("tenant")} = matching_rules.tenant and x.${r("subjectType")} = matching_rules.subject_type
-      and x.${r("trigger")} = matching_rules.trigger and x.${r("enabled")}${notTimed}
+      and ${triggered("matching_rules.trigger")} and x.${r("enabled")}${notTimed}
     order by x.${r("rank")} collate "C"
   loop
     v_result := ${fn("rule_evaluate")}(v_rule.${r("conditions")}, matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
@@ -856,7 +863,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
--- old_subject is the record as it was, for rules with from_conditions.
+-- old_subject is the record as it was, for rules with from_conditions. The
+-- trigger <record>.status_changed:<transition> also runs the rules for every
+-- status change.
 drop function if exists ${fn("run_rules")}(${id}, text, text, text, jsonb, text);
 create or replace function ${fn("run_rules")}(tenant ${id}, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -880,7 +889,7 @@ begin
     select * from ${t} x
     where x.${r("tenant")} = run_rules.tenant
       and (run_rules.subject_type is null or x.${r("subjectType")} = run_rules.subject_type)
-      and x.${r("trigger")} = run_rules.trigger and x.${r("enabled")}${notTimed}
+      and ${triggered("run_rules.trigger")} and x.${r("enabled")}${notTimed}
     order by x.${r("rank")} collate "C"
   loop
     if run_rules.subject_type is null then

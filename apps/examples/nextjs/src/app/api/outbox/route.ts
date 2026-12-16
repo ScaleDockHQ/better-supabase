@@ -84,6 +84,10 @@ export async function GET(request: Request): Promise<Response> {
           tasks: scoped.$blocks.tasks,
           quotes: scoped.$blocks.quotes,
           orders: scoped.$blocks.orders,
+          invoices: scoped.$blocks.invoices,
+          contracts: scoped.$blocks.contracts,
+          // A conversion is on `documentLinks.trace` of both its documents.
+          documentLinks: scoped.$blocks.documentLinks,
           employees: scoped.$blocks.employees,
         };
       },

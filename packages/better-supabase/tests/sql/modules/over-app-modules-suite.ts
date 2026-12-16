@@ -421,7 +421,14 @@ export function registerNeighborCases(): void {
       );
 
       expect(sql).toContain("default_pipeline(new.org_id, 'application'");
-      expect(sql).not.toContain("new.tenant_id");
+
+      // The openings are the block's own table, with its own tenant column.
+      const others = sql.replaceAll(
+        /create or replace function \S*_job_opening_status\(\)[\s\S]*?\n\$\$;/g,
+        "",
+      );
+
+      expect(others).not.toContain("new.tenant_id");
     });
 
     it("binds pipelines to the tenant column the app's work items table names", async () => {

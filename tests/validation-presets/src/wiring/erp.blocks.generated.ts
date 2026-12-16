@@ -24,6 +24,7 @@ import type { LegalEntitiesEvents } from "better-supabase/blocks/legal-entities"
 import type { PayrollExportEvents } from "better-supabase/blocks/payroll-export";
 import type { TaxEvents } from "better-supabase/blocks/tax";
 import type { DocumentTemplatesEvents } from "better-supabase/blocks/document-templates";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { EmployeesEvents } from "better-supabase/blocks/employees";
 import type { ImportsEvents } from "better-supabase/blocks/imports";
 import type { InventoryEvents } from "better-supabase/blocks/inventory";
@@ -65,6 +66,7 @@ import { legalEntitiesBlock as legalEntitiesBlockInstance } from "better-supabas
 import { payrollExportBlock as payrollExportBlockInstance } from "better-supabase/blocks/payroll-export";
 import { taxBlock as taxBlockInstance } from "better-supabase/blocks/tax";
 import { documentTemplatesBlock as documentTemplatesBlockInstance } from "better-supabase/blocks/document-templates";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { employeesBlock as employeesBlockInstance } from "better-supabase/blocks/employees";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { importsBlock as importsBlockInstance } from "better-supabase/blocks/imports";
@@ -124,6 +126,7 @@ export const blocks = {
   "payroll-export": payrollExportBlockInstance,
   tax: taxBlockInstance,
   "document-templates": documentTemplatesBlockInstance,
+  "document-links": documentLinksBlockInstance,
   employees: employeesBlockInstance,
   entitlements: entitlementsBlockInstance,
   imports: importsBlockInstance,
@@ -152,7 +155,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AccountingEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & CatalogEvents & CustomFieldsEvents & LeaveEvents & LedgerEvents & AssetsEvents & EnrollmentsEvents & ExpensesEvents & RfqsEvents & PeriodsEvents & BankingEvents & LegalEntitiesEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & EmployeesEvents & ImportsEvents & InventoryEvents & InvoicesEvents & NotificationsEvents & NumberingEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & QuotesEvents & RelationsEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TeamsEvents & TimeEntriesEvents;
+export type BlockEvents = AccountingEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & CatalogEvents & CustomFieldsEvents & LeaveEvents & LedgerEvents & AssetsEvents & EnrollmentsEvents & ExpensesEvents & RfqsEvents & PeriodsEvents & BankingEvents & LegalEntitiesEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLinksEvents & EmployeesEvents & ImportsEvents & InventoryEvents & InvoicesEvents & NotificationsEvents & NumberingEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & QuotesEvents & RelationsEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TeamsEvents & TimeEntriesEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -167,6 +170,7 @@ export const blockEvents: Events<BlockEvents> = {
     "accounting_budget.updated",
     "accounting_entry.posted",
     "accounting_entry.reversed",
+    "accounting_entry.status_changed",
     "accounting_interentity.posted",
     "accounting_period.closed",
     "accounting_period.locked",
@@ -217,6 +221,7 @@ export const blockEvents: Events<BlockEvents> = {
     "bank_connection.renewal_requested",
     "bank_statement.imported",
     "bank_transaction.matched",
+    "bank_transaction.status_changed",
     "bank_transaction.unmatched",
     "billing.account_linked",
     "billing.checkout_completed",
@@ -225,6 +230,7 @@ export const blockEvents: Events<BlockEvents> = {
     "billing.subscription_created",
     "billing.subscription_deleted",
     "billing.subscription_updated",
+    "cart.status_changed",
     "catalog.price_changed",
     "company.archived",
     "company.created",
@@ -234,6 +240,10 @@ export const blockEvents: Events<BlockEvents> = {
     "company.restored",
     "company.supplier_status_changed",
     "company.updated",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "document_snapshot.created",
     "document_template.created",
     "document_template.updated",
@@ -243,6 +253,7 @@ export const blockEvents: Events<BlockEvents> = {
     "employee.manager_changed",
     "employee.offboarded",
     "employee.purged",
+    "employee.status_changed",
     "employee.updated",
     "enrollment.cancelled",
     "enrollment.completed",
@@ -283,6 +294,7 @@ export const blockEvents: Events<BlockEvents> = {
     "fiscal_year.closed",
     "fulfillment.delivered",
     "fulfillment.shipped",
+    "fulfillment.status_changed",
     "import.completed",
     "import.entity_completed",
     "import.failed",
@@ -325,6 +337,7 @@ export const blockEvents: Events<BlockEvents> = {
     "invoice.payment_reversed",
     "invoice.reminder_sent",
     "invoice.restored",
+    "invoice.status_changed",
     "invoice.totals_corrected",
     "invoice.unallocated",
     "invoice.uncollected",
@@ -369,6 +382,9 @@ export const blockEvents: Events<BlockEvents> = {
     "order.prepared",
     "order.refunded",
     "order.served",
+    "order.status_changed",
+    "order_payment.status_changed",
+    "order_refund.status_changed",
     "organization.created",
     "organization.deleted",
     "organization.member_added",
@@ -387,8 +403,11 @@ export const blockEvents: Events<BlockEvents> = {
     "payment_batch.cancelled",
     "payment_batch.created",
     "payment_batch.posted",
+    "payment_batch.status_changed",
+    "payment_batch_item.status_changed",
     "payroll_run.created",
     "payroll_run.exported",
+    "payroll_run.status_changed",
     "period.close_started",
     "period.closed",
     "period.created",
@@ -419,9 +438,11 @@ export const blockEvents: Events<BlockEvents> = {
     "purchase_order.line_cancelled",
     "purchase_order.placed",
     "purchase_order.received",
+    "purchase_order.status_changed",
     "purchase_order.updated",
     "purchase_requisition.approved",
     "purchase_requisition.created",
+    "purchase_requisition.status_changed",
     "quote.accepted",
     "quote.changes_requested",
     "quote.created",
@@ -429,6 +450,7 @@ export const blockEvents: Events<BlockEvents> = {
     "quote.rejected",
     "quote.revised",
     "quote.sent",
+    "quote.status_changed",
     "quote.updated",
     "quote.viewed",
     "quote.withdrawn",
@@ -437,14 +459,18 @@ export const blockEvents: Events<BlockEvents> = {
     "reservation.released",
     "return.received",
     "return.requested",
+    "return.status_changed",
     "rfq.awarded",
     "rfq.cancelled",
     "rfq.closed",
     "rfq.created",
     "rfq.opened",
+    "rfq.status_changed",
     "rfq.updated",
+    "rfq_quote.status_changed",
     "rfq_quote.submitted",
     "rfq_quote.withdrawn",
+    "rfq_supplier.status_changed",
     "saved_view.created",
     "saved_view.deleted",
     "saved_view.published",
@@ -453,6 +479,7 @@ export const blockEvents: Events<BlockEvents> = {
     "saved_view.updated",
     "stock.adjusted",
     "stock.reorder_point_reached",
+    "stock_count.status_changed",
     "storefront.published",
     "storefront.unpublished",
     "subject.accessed",
@@ -484,6 +511,7 @@ export const blockEvents: Events<BlockEvents> = {
     "transfer.cancelled",
     "transfer.received",
     "transfer.shipped",
+    "transfer.status_changed",
   ],
 };
 

@@ -42,8 +42,26 @@ const ADDED: Readonly<Record<string, readonly string[]>> = {
   "customer-success": ["recurrence"],
   // Bookings expand a series with `rrule_occurrences` (ADR 0719).
   events: ["recurrence"],
-  pos: ["recurrence"],
+  pos: ["recurrence", "relations"],
+  // A purchase order can come from an order, and the conversion is recorded.
+  commerce: ["relations"],
 };
+
+/** The presets with a conversion between their blocks (ADR 1422). */
+const CONVERTS: ReadonlySet<string> = new Set([
+  "crm",
+  "helpdesk",
+  "commerce",
+  "erp",
+  "manufacturing",
+  "marketplace",
+  "people",
+  "psa",
+  "ats",
+  "invoicing",
+  "field-service",
+  "pos",
+]);
 
 const closureOf = (name: keyof typeof PRESETS): string[] =>
   resolvePreset(presetOf(name), PRESET_CATALOG)
@@ -65,6 +83,7 @@ describe("named presets that list composites", () => {
       [
         ...((closures as Record<string, string[]>)[name] ?? []),
         ...(ADDED[name] ?? []),
+        ...(CONVERTS.has(name) ? ["document-links"] : []),
       ].toSorted(),
     );
   });

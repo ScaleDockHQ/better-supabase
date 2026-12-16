@@ -871,6 +871,9 @@ entry has no tax split: a rule posts the whole amount to its account.
 
 ## Events
 
+`accounting_entry.status_changed` names each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 `accounting_entry.posted`, `accounting_entry.reversed`,
 `accounting_period.closed`, `accounting_period.reopened`,
 `accounting_period.locked`, `accounting_period.unlocked`, `fiscal_year.closed`, `accounting_budget.created` and

@@ -142,6 +142,30 @@ start time), and `entryIds`. `groupBy` decides the lines:
 | `member`            | record, member and rate      |
 | `entry`             | entry, described by its note |
 
+## Bill a work order
+
+With the [dispatch](/docs/blocks/dispatch) and
+[document links](/docs/blocks/document-links) blocks, a posted work order becomes
+time and an invoice:
+
+```ts
+await billing.logWorkOrder(workOrderId).orThrow(); // time entries per technician
+
+const { invoiceId, total } = await billing
+  .invoiceWorkOrder({
+    workOrderId,
+    company: { type: "companies", id: companyId },
+    partAmounts: { [partId]: money(2_500n, "EUR") },
+  })
+  .orThrow();
+```
+
+`logWorkOrder` turns the billable journal lines into time entries of the technicians
+who worked them, once. `invoiceWorkOrder` logs them when that hasn't happened, bills
+the time at the rate card and each part at its amount in `partAmounts`, and needs
+`dispatch.read` next to the invoicing permissions. A work order is billed once: a
+second call returns the same invoice, until that is voided or deleted.
+
 ## Billed time is locked
 
 A billed entry can't be deleted, and its start, end (or duration and running
@@ -187,29 +211,32 @@ time on its page, with `setRate` and `invoice` writes.
 
 ## Errors
 
-| Hint                             | Cause                                                                                                              |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `BILLABLE_TIME_FORBIDDEN`        | the caller lacks `billable_time.read`, `.manage` or `.invoice`                                                     |
-| `TIME_RATE_INVALID`              | the rate or cost is negative, the currency isn't a currency code, or only one of the record type and id was passed |
-| `TIME_RATE_COST_UNSUPPORTED`     | the rate table has no cost column                                                                                  |
-| `TIME_RATE_SUBJECT_INVALID`      | the record is unknown or not in the organization                                                                   |
-| `TIME_RATE_MEMBER_INVALID`       | `userId` isn't a member of the organization                                                                        |
-| `TIME_RATE_NOT_FOUND`            | no rate with this id in the organization                                                                           |
-| `BILLABLE_TIME_GROUPING_INVALID` | `groupBy` isn't `subject`, `member` or `entry`                                                                     |
-| `TIME_RATE_MISSING`              | a billable entry has no rate                                                                                       |
-| `BILLABLE_TIME_CURRENCIES`       | the entries bill in more than one currency and none was picked                                                     |
-| `BILLABLE_TIME_EMPTY`            | the scope selects no unbilled time                                                                                 |
-| `INVOICE_NOT_FOUND`              | `invoicedEntries` named an invoice outside the organization                                                        |
-| `TIME_ENTRY_INVOICED`            | the entry is on an invoice; void the invoice to change it                                                          |
-| `TASK_PROJECT_NOT_FOUND`         | `projectCosts` named a project the caller can't read                                                               |
-| `CHARGE_INVALID`                 | `fireCharges` or `approveCharges` got a missing or invalid trigger, record, threshold, cost or id list             |
-| `CHARGE_RULE_INVALID`            | the rule lacks what its kind and trigger need                                                                      |
-| `CHARGE_SUBJECT_INVALID`         | the rule's record is unknown or not in the organization                                                            |
-| `CHARGE_RULE_NOT_FOUND`          | no such rule you can change                                                                                        |
-| `CHARGE_RULE_IN_USE`             | the rule has made charges; turn it off instead                                                                     |
-| `CHARGE_STATE`                   | a charge is unknown or not in the state the call needs                                                             |
-| `CHARGE_SELF_APPROVAL`           | the approver logged the cost the charge passes through                                                             |
-| `CHARGE_EMPTY`                   | no approved charge matches `invoiceCharges`                                                                        |
+| Hint                                  | Cause                                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `BILLABLE_TIME_FORBIDDEN`             | the caller lacks `billable_time.read`, `.manage` or `.invoice`                                                     |
+| `TIME_RATE_INVALID`                   | the rate or cost is negative, the currency isn't a currency code, or only one of the record type and id was passed |
+| `TIME_RATE_COST_UNSUPPORTED`          | the rate table has no cost column                                                                                  |
+| `TIME_RATE_SUBJECT_INVALID`           | the record is unknown or not in the organization                                                                   |
+| `TIME_RATE_MEMBER_INVALID`            | `userId` isn't a member of the organization                                                                        |
+| `TIME_RATE_NOT_FOUND`                 | no rate with this id in the organization                                                                           |
+| `BILLABLE_TIME_GROUPING_INVALID`      | `groupBy` isn't `subject`, `member` or `entry`                                                                     |
+| `TIME_RATE_MISSING`                   | a billable entry has no rate                                                                                       |
+| `BILLABLE_TIME_CURRENCIES`            | the entries bill in more than one currency and none was picked                                                     |
+| `BILLABLE_TIME_EMPTY`                 | the scope selects no unbilled time                                                                                 |
+| `BILLABLE_TIME_WORK_ORDER_NOT_FOUND`  | no work order the caller can bill                                                                                  |
+| `BILLABLE_TIME_WORK_ORDER_NOT_POSTED` | the work order isn't posted yet                                                                                    |
+| `BILLABLE_TIME_PART_AMOUNT`           | a part of the work order has no amount, or `partAmounts` is malformed                                              |
+| `INVOICE_NOT_FOUND`                   | `invoicedEntries` named an invoice outside the organization                                                        |
+| `TIME_ENTRY_INVOICED`                 | the entry is on an invoice; void the invoice to change it                                                          |
+| `TASK_PROJECT_NOT_FOUND`              | `projectCosts` named a project the caller can't read                                                               |
+| `CHARGE_INVALID`                      | `fireCharges` or `approveCharges` got a missing or invalid trigger, record, threshold, cost or id list             |
+| `CHARGE_RULE_INVALID`                 | the rule lacks what its kind and trigger need                                                                      |
+| `CHARGE_SUBJECT_INVALID`              | the rule's record is unknown or not in the organization                                                            |
+| `CHARGE_RULE_NOT_FOUND`               | no such rule you can change                                                                                        |
+| `CHARGE_RULE_IN_USE`                  | the rule has made charges; turn it off instead                                                                     |
+| `CHARGE_STATE`                        | a charge is unknown or not in the state the call needs                                                             |
+| `CHARGE_SELF_APPROVAL`                | the approver logged the cost the charge passes through                                                             |
+| `CHARGE_EMPTY`                        | no approved charge matches `invoiceCharges`                                                                        |
 
 ## Charge rules and the pending-charge queue
 
@@ -343,6 +370,9 @@ for the signed-in guest and calls `decideHoursApproval`.
 | `TIME_HOURS_APPROVAL_DECIDED`     | the approval was already answered                                       |
 
 ## Events
+
+`billing_charge.status_changed` and `hours_approval.status_changed` name each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
 
 `time_entry.invoiced` when time is billed, `hours_card.debited` and
 `hours_card.credited` as entries move on a card, `hours_approval.requested`,

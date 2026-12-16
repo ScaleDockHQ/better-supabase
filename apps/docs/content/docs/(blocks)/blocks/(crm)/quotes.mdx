@@ -368,7 +368,7 @@ await db.quotes.portalRespond(quoteId, "accepted", { selected: [2] }).orThrow();
 
 ## From a deal
 
-`fromDeal(dealId)` makes a draft from the deal's name, company, primary contact, currency, owner and lines, or one line for its amount when it has none. It returns the same quote when called again, and with the [relations](/docs/blocks/relations) module installed, it links the quote to the deal with `created_from`, so `lineage` shows deal, quote, invoice.
+`fromDeal(dealId)` makes a draft from the deal's name, company, primary contact, currency, owner and lines, or one line for its amount when it has none. It returns the same quote when called again, and with the [relations](/docs/blocks/relations) module installed, it links the quote to the deal with `created_from`. With [document links](/docs/blocks/document-links#trace-a-document), `trace` follows the quote back to its deal and on to its order, contract, invoice and payment.
 
 ## Retry a create
 
@@ -392,6 +392,9 @@ const copy = await db.$blocks.quotes
 `quotesBinding` loads the quotes that name a record as their company or contact, newest first, through `quotes.list({ subject, limit })`. The organization comes from `options.tenant`: without it the call fails with `TENANT_REQUIRED`. The read needs the quotes read key, shows at most `limit` quotes (default 50, up to 200) and goes stale on `quote.*` events. It has no writes, because a quote carries lines, money and dates, which a Server Action can't carry.
 
 ## Events
+
+`quote.status_changed` names each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
 
 | Event                                                             | Data                                                                      |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |

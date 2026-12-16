@@ -1,3 +1,4 @@
+import type { StatusChangedEventData } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -53,6 +54,8 @@ export type BillableTimeEvents = {
   readonly "hours_approval.rejected": HoursApprovalEventData;
   readonly "billing_charge.approved": BillingChargeEventData;
   readonly "billing_charge.invoiced": BillingChargeEventData;
+  readonly "billing_charge.status_changed": StatusChangedEventData;
+  readonly "hours_approval.status_changed": StatusChangedEventData;
 };
 
 /** The `billable-time` block's event types, for its manifest and `onBlockEvent`. */
@@ -65,4 +68,6 @@ export const billableTimeEvents: Events<BillableTimeEvents> = defineEvents({
   "hours_approval.rejected": event<HoursApprovalEventData>(),
   "billing_charge.approved": event<BillingChargeEventData>(),
   "billing_charge.invoiced": event<BillingChargeEventData>(),
+  "billing_charge.status_changed": event<StatusChangedEventData>(),
+  "hours_approval.status_changed": event<StatusChangedEventData>(),
 });

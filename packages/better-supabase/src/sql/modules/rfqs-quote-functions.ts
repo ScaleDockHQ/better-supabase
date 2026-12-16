@@ -1,5 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { sqlString } from "../../core/template.ts";
+import { documentType } from "../document-type.ts";
+import { flowLink, flowStore } from "../links.ts";
 import { userGrant } from "../shared.ts";
 import { purchaseOrderWrites } from "./inventory-purchase-lines.ts";
 import { rfqsSql } from "./rfqs-sql.ts";
@@ -7,6 +10,26 @@ import { rfqsSql } from "./rfqs-sql.ts";
 export function rfqsQuoteFunctions(ctx: BlockSqlContext): string {
   const sql = rfqsSql(ctx);
   const { fn, q, l, s, k, u, rfqs, lines, suppliers, quotes, quoteLines } = sql;
+
+  const awardedLink =
+    sql.inventory === undefined || flowStore(ctx) === undefined
+      ? ""
+      : `
+  if v_order is not null then
+    ${flowLink(ctx, {
+      tenant: `v_row.${q("tenant")}`,
+      from: {
+        type: sqlString(documentType(ctx, "rfqs", "rfq")),
+        id: `v_row.${q("id")}::text`,
+      },
+      to: {
+        type: sqlString(
+          documentType(sql.inventory, "purchaseOrders", "purchase_order"),
+        ),
+        id: "v_order::text",
+      },
+    })}
+  end if;`;
 
   // The award creates a draft purchase order when a location is given.
   const purchaseOrder =
@@ -277,6 +300,7 @@ begin
   update ${rfqs} x set ${q("status")} = 'awarded', ${q("awardedQuote")} = v_quote.${k("id")}, ${q("purchaseOrder")} = v_order,
     ${q("awardedAt")} = now(), ${q("closedAt")} = coalesce(x.${q("closedAt")}, now()), ${q("updatedAt")} = now()
   where x.${q("id")} = v_row.${q("id")} returning * into v_row;
+${awardedLink}
   ${sql.recordRfq("rfq.awarded", "v_row", "request for quotation awarded")}
   ${ctx.hook("after_rfq_award", [["uuid", `v_row.${q("id")}`]])}
   return ${sql.rfqJson("v_row")};

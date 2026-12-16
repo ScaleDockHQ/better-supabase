@@ -104,8 +104,65 @@ export async function primeAdoption(
   ownTables?: Readonly<Record<string, string>>,
   subjects?: BlockSqlLayout["subjects"],
 ): Promise<void> {
-  await primeModuleDefaults(Object.keys(modules));
-  await primeSchemaTexts(configuredTexts(modules, ownTables, subjects));
+  const names = adoptingModules(modules, ownTables, subjects);
+
+  if (names.length === 0) {
+    return;
+  }
+
+  await primeModuleDefaults(names);
+
+  if (
+    !isMemoized(
+      "configured-writes",
+      [modules, ownTables, subjects],
+      isWriteEntries,
+    )
+  ) {
+    await primeSchemaTexts(configuredTexts(modules, ownTables, subjects));
+  }
+}
+
+/** Whether the module runs over a table of the app's. */
+const adopts = (name: string, ctx: BlockSqlContext): boolean =>
+  ctx.appOwned.length > 0 ||
+  (SQL_MODULES[name]?.appSubjectTables?.(ctx).length ?? 0) > 0;
+
+/** Whether the module has tables that can be the app's. */
+const canAdopt = (name: string, modules: AnyBlocksConfig): boolean =>
+  SQL_MODULES[name]?.names?.tables !== undefined &&
+  (modules[name]?.mode ?? "managed") !== "custom";
+
+/**
+ * The modules whose SQL `adoptedTables` reads. Rendering and parsing every
+ * module takes seconds, so an app whose blocks own all their tables skips it. A
+ * module that refuses this partial layout counts, because the full one may
+ * not.
+ */
+function adoptingModules(
+  modules: AnyBlocksConfig,
+  ownTables: Readonly<Record<string, string>> | undefined,
+  subjects: BlockSqlLayout["subjects"],
+): readonly string[] {
+  const layout = {
+    modules,
+    ...(ownTables === undefined ? {} : { ownTables }),
+    ...(subjects === undefined ? {} : { subjects }),
+  };
+
+  return Object.keys(modules).filter((name) => {
+    if (!canAdopt(name, modules)) {
+      return false;
+    }
+
+    const ctx = contextOf(name, layout);
+
+    try {
+      return ctx === undefined || adopts(name, ctx);
+    } catch {
+      return true;
+    }
+  });
 }
 
 /**
@@ -321,19 +378,13 @@ export function adoptedTables(
   };
 
   const contexts = Object.keys(modules).flatMap((name) => {
-    const mode = modules[name]?.mode ?? "managed";
-
-    if (SQL_MODULES[name]?.names?.tables === undefined || mode === "custom") {
+    if (!canAdopt(name, modules)) {
       return [];
     }
 
     const ctx = contextOf(name, layout);
 
-    return ctx !== undefined &&
-      (ctx.appOwned.length > 0 ||
-        (SQL_MODULES[name].appSubjectTables?.(ctx).length ?? 0) > 0)
-      ? [[name, ctx] as const]
-      : [];
+    return ctx !== undefined && adopts(name, ctx) ? [[name, ctx] as const] : [];
   });
 
   const written =

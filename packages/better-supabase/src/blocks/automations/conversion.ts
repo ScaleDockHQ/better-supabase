@@ -32,12 +32,23 @@ export interface ConversionRelations {
   }): PromiseLike<Result<string | undefined>>;
 }
 
+/** The part of the document-links block a conversion uses. */
+export interface ConversionDocumentLinks {
+  link(input: {
+    source: ConversionRef;
+    target: ConversionRef;
+    kind: "lineage";
+  }): PromiseLike<Result<unknown>>;
+}
+
 /**
  * The clients every conversion gets; a conversion names the other blocks it
  * needs.
  */
 export interface ConversionClients {
   readonly relations: ConversionRelations;
+  /** With it, the new record is on `documentLinks.trace` of its source. */
+  readonly documentLinks?: ConversionDocumentLinks | undefined;
 }
 
 /** What a conversion's hooks receive for one action call. */
@@ -84,8 +95,8 @@ export interface ConversionSpec<C extends ConversionClients, S, T> {
     context: ConversionContext<C>,
   ) => PromiseLike<Result<{ readonly id: string }>>;
   /**
-   * The target block records the `created_from` link itself, as
-   * `employees.fromApplication` does.
+   * The target block records the links itself, as `employees.fromApplication`
+   * does.
    */
   readonly linksItself?: boolean;
 }
@@ -221,6 +232,16 @@ export function defineConversionAction<
 
         if (!linked.ok) {
           return linked;
+        }
+
+        const traced = await clients.documentLinks?.link({
+          source,
+          target,
+          kind: "lineage",
+        });
+
+        if (traced?.ok === false) {
+          return traced;
         }
       }
 

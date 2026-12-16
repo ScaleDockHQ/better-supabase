@@ -236,6 +236,10 @@ the whole total moves the order to `refunded`.
 | `fulfilled`       | `paid` (a cancelled fulfillment), `completed`, `refunded` |
 | `completed`       | `refunded`                                                |
 
+A payment of an order is `requires_action`, `processing`, `authorized`,
+`succeeded`, `failed` or `cancelled`. `recordPayment` also takes the provider's
+`canceled` and stores `cancelled`.
+
 To change these rules, register a [state machine](/docs/blocks/state-machine)
 on the orders `status` column; the module then leaves the check to it.
 
@@ -285,6 +289,13 @@ An order from a quote takes the quote's totals, so the quote's
 are in its `discountTotal`; a code redeemed on the quote isn't redeemed
 again. Orders themselves take promotions through the cart, and staff orders
 take `orderDiscount`.
+
+With [document links](/docs/blocks/document-links) installed, `fromQuote` links
+each order line to the quote line it took, and the quote can't be withdrawn while
+the order is live. `fromLines` links the order to its `origin`. Cancelling the order
+gives the quantities back to the quote. Bill the order with
+[`invoices.fromOrder`](/docs/blocks/invoices#from-an-order). An order with a live
+invoice can't be cancelled (`DOCUMENT_LINKS_LIVE`): void the invoice first.
 
 `orderFromQuoteAction` from `better-supabase/blocks/orders` is the quotes
 conversion action: without a `create`, it calls `orders.fromQuote` on the
@@ -518,6 +529,9 @@ The [kitchen display](/docs/registry/ui-recipes/kitchen-display) and
 build both screens from this API.
 
 ## Events
+
+`order.status_changed`, `fulfillment.status_changed`, `order_payment.status_changed`, `order_refund.status_changed`, `return.status_changed` and `cart.status_changed` name each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
 
 | Event                                          | When                                                 |
 | ---------------------------------------------- | ---------------------------------------------------- |

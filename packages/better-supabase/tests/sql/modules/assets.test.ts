@@ -111,4 +111,93 @@ describe("assets module", () => {
     expect(sql).toContain("ASSETS_LOCATION_CYCLE");
     expect(sql).toContain("asset_location_check_parent");
   });
+
+  it("uses the app's own link column or leaves a link target out", () => {
+    const sql = sqlOf(["bookings", "tasks", "invoices", "quotes", "assets"], {
+      modules: {
+        assets: {
+          options: {
+            links: {
+              tasks: "customer_asset_id",
+              invoiceLines: "customer_asset_id",
+              quoteLines: null,
+              bookingResources: null,
+            },
+          },
+        },
+      },
+    });
+
+    expect(sql).not.toContain('"tasks" add column');
+    expect(sql).not.toContain('"invoice_lines" add column');
+    expect(sql).not.toContain('"quote_lines" add column');
+    expect(sql).not.toContain('"booking_resources" add column');
+    expect(sql).toContain('where y."customer_asset_id" = ');
+    expect(sql).toContain('set "customer_asset_id" = set_asset_link.asset_id');
+    expect(sql).toContain("when 'task' then");
+    expect(sql).toContain("when 'invoice_line' then");
+    expect(sql).not.toContain("when 'quote_line' then");
+    expect(sql).not.toContain("when 'booking_resource' then");
+    expect(sql).toContain("'quoteLines', '[]'::jsonb");
+  });
+
+  it.each([
+    ["an unknown target", { lines: null }, 'unknown key "lines"'],
+    [
+      "a column that is not a name",
+      { tasks: "asset id" },
+      "a column name or null",
+    ],
+    ["a value that is not text", { tasks: 1 }, "a column name or null"],
+  ])("refuses links with %s", (_name, links, message) => {
+    expect(() =>
+      sqlOf(["tasks", "assets"], {
+        modules: { assets: { options: { links } } },
+      }),
+    ).toThrow(message);
+  });
+
+  it("leaves out the optional tables an app maps to null", () => {
+    const sql = sqlOf(["assets"], {
+      modules: {
+        assets: {
+          tables: {
+            meterReadings: null,
+            dueChecks: null,
+            vehicles: null,
+            identifiers: null,
+            depreciations: null,
+          },
+        },
+      },
+    });
+
+    for (const table of [
+      "asset_meter_readings",
+      "asset_due_checks",
+      "asset_vehicles",
+      "asset_vehicle_reports",
+      "asset_identifiers",
+      "asset_depreciations",
+    ]) {
+      expect(sql).not.toContain(`"${table}"`);
+    }
+
+    expect(sql).not.toContain("save_asset_vehicle");
+    expect(sql).not.toContain("import_meter_reading");
+    expect(sql).not.toContain("import_due_check");
+    expect(sql).not.toContain("import_asset_identifier");
+    expect(sql).toContain("import_asset");
+    expect(sql).toContain("asset_assignments");
+  });
+
+  it("refuses vehicle reports without vehicles mapped off too", () => {
+    expect(() =>
+      sqlOf(["assets"], {
+        modules: { assets: { tables: { vehicleReports: null } } },
+      }),
+    ).toThrow(
+      "tables.vehicleReports can be null only with tables.vehicles null",
+    );
+  });
 });

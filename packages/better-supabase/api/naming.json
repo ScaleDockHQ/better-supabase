@@ -4016,6 +4016,7 @@
       "CREDENTIAL_",
       "IMPORT_ITEM_",
       "NUMBER_",
+      "STATE_TRANSITION_",
       "BULK_TOO_MANY",
       "ORGANIZATION_ROLE_UNKNOWN",
       "STALE_WRITE",
@@ -4194,6 +4195,7 @@
   "verbs": {
     "apps/examples/nextjs/src/lib/highlighter.tsx:loadHighlighter": "Example query or action kept until the generated queries replace it (PR 5).",
     "packages/better-supabase/src/sql/policy.ts:readPolicy": "A SQL builder for the read policy of a table; the word is the access kind, not a source read.",
+    "packages/better-supabase/src/sql/modules/state-machine-visible.ts:readPolicy": "A SQL builder for the read policy of a history table; the word is the access kind, not a source read.",
     "packages/better-supabase/src/sql/value-maps.ts:readValue": "Parses one value out of a value map it is given; it computes from its argument.",
     "packages/better-supabase/src/sql/shared.ts:readLine": "Parses one line of generated SQL it is given; it computes from its argument.",
     "packages/better-supabase/src/sql/record-guard.ts:loadRecord": "A SQL builder that emits a lookup and its record guard together; the word names the emitted statement, not a source read.",

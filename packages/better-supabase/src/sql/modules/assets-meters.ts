@@ -11,6 +11,10 @@ const plain = (qualified: string): string => qualified.replaceAll('"', "");
  * `IMPORT_SERIES_DECREASE`, instead of failing the batch.
  */
 export function meterReadingsSql(ctx: BlockSqlContext): string {
+  if (!ctx.hasTable("meterReadings")) {
+    return "";
+  }
+
   const assets = ctx.table("assets");
   const id = ctx.col("assets", "id");
   const tenant = ctx.col("assets", "tenant");
@@ -128,7 +132,7 @@ ${serviceGrant(`${fn("import_meter_reading")}(uuid, jsonb, text)`)}
 export function meterImportTargets(
   own: BlockSqlContext,
 ): readonly ImportTargetContribution[] {
-  return own.mode === "custom"
+  return own.mode === "custom" || !own.hasTable("meterReadings")
     ? []
     : [
         {

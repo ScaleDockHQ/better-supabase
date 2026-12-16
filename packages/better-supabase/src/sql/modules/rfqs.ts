@@ -8,16 +8,14 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
+import { rfqDocuments } from "./document-contributions.ts";
 import { rfqsFunctions } from "./rfqs-functions.ts";
+import { RFQ_MACHINES } from "./rfqs-machines.ts";
 import { rfqsQuoteFunctions } from "./rfqs-quote-functions.ts";
 import { rfqsSql } from "./rfqs-sql.ts";
-import {
-  RFQ_QUOTE_STATUSES,
-  RFQ_STATUSES,
-  RFQ_SUPPLIER_STATUSES,
-} from "./rfqs-values.ts";
 
 const rfq = {
   subject: "rfqs",
@@ -45,6 +43,9 @@ const EVENTS: BlockSqlEvents<RfqsEvents> = {
   "rfq.cancelled": rfq,
   "rfq_quote.submitted": quote,
   "rfq_quote.withdrawn": quote,
+  "rfq.status_changed": statusEvent("rfqs"),
+  "rfq_quote.status_changed": statusEvent("rfq-quotes"),
+  "rfq_supplier.status_changed": statusEvent("rfq-suppliers"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -166,9 +167,6 @@ const NAMES: BlockSqlNames = {
   },
 };
 
-const list = (values: readonly string[]): string =>
-  values.map((value) => `'${value}'`).join(", ");
-
 function tables(ctx: BlockSqlContext): string {
   const sql = rfqsSql(ctx);
   const { q, l, s, k, u } = sql;
@@ -211,7 +209,7 @@ create table if not exists ${sql.rfqs} (
   ${q("number")} text not null,
   ${q("sequence")} bigint not null,
   ${q("title")} text not null check (length(${q("title")}) between 1 and 200),
-  ${q("status")} text not null default 'draft' check (${q("status")} in (${list(RFQ_STATUSES)})),
+  ${q("status")} text not null default 'draft' check (${statesCheck(ctx, RFQ_MACHINES, "rfqs")}),
   ${q("currency")} text not null check (${q("currency")} ~ '^[A-Z]{3}$'),
   ${q("dueAt")} timestamptz,
   ${q("notes")} text check (${q("notes")} is null or length(${q("notes")}) <= 4000),
@@ -255,7 +253,7 @@ create table if not exists ${sql.suppliers} (
   ${s("rfq")} uuid not null${ref("rfqs", q("id"))},
   ${s("supplierType")} text not null check (length(${s("supplierType")}) between 1 and 100),
   ${s("supplierId")} text not null check (length(${s("supplierId")}) between 1 and 200),
-  ${s("status")} text not null default 'invited' check (${s("status")} in (${list(RFQ_SUPPLIER_STATUSES)})),
+  ${s("status")} text not null default 'invited' check (${statesCheck(ctx, RFQ_MACHINES, "suppliers")}),
   ${s("invitedAt")} timestamptz not null default now(),
   ${s("respondedAt")} timestamptz,
   unique (${s("rfq")}, ${s("supplierType")}, ${s("supplierId")})
@@ -271,7 +269,7 @@ create table if not exists ${sql.quotes} (
   ${k("tenant")} ${ctx.idType} not null,
   ${k("rfq")} uuid not null${ref("rfqs", q("id"))},
   ${k("invitation")} uuid not null${ref("suppliers", s("id"))},
-  ${k("status")} text not null default 'submitted' check (${k("status")} in (${list(RFQ_QUOTE_STATUSES)})),
+  ${k("status")} text not null default 'submitted' check (${statesCheck(ctx, RFQ_MACHINES, "quotes")}),
   ${k("total")} bigint not null check (${k("total")} >= 0),
   ${k("leadTimeDays")} integer check (${k("leadTimeDays")} is null or ${k("leadTimeDays")} >= 0),
   ${k("validUntil")} date,
@@ -343,16 +341,25 @@ function contract(): readonly BlockSqlContractFunction[] {
 }
 
 export const RFQS: BlockSqlDefinition = {
+  contributes: { "document-links": rfqDocuments },
   name: "rfqs",
   scopes: ["tenant"],
   title: "Requests for quotation",
   description:
     "Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.",
   requires: ["memberships", "permissions", "subjects"],
-  integrates: ["contacts", "inventory", "numbering", "outbox", "audit"],
+  integrates: [
+    "document-links",
+    "contacts",
+    "inventory",
+    "numbering",
+    "outbox",
+    "audit",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,
   contract,
+  machines: RFQ_MACHINES,
   build,
 };

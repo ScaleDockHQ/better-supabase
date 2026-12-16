@@ -1,6 +1,6 @@
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:6d74eea541607b30dbab6783dc6715877978b2011061e4c559f18e61c24dd7a5
+-- @bsb-hash sha256:5910ea3f14a4ac1efec9e57a28bf86f937a6770b7f0e963ea09cd57bf62e7b44
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -508,6 +508,7 @@ begin
     raise exception 'linking an employee to an account needs the sensitive read permission' using errcode = '42501', hint = 'EMPLOYEE_LINK_FORBIDDEN';
   end if;
   if v_row."origin_id" is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", v_row."origin_type", v_row."origin_id", 'employee', v_row."id"::text, null, 'lineage', null);
     insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
     select v_row."tenant_id", 'created_from', 'employee', v_row."id"::text, v_row."origin_type", v_row."origin_id", auth.uid()
     where not exists (
@@ -1298,6 +1299,64 @@ $$;
 revoke execute on function better_supabase.bsb_employee_team_members() from public, anon, authenticated;
 create trigger bsb_employee_team_members after insert or update of "user_id", "team_id" on "better_supabase"."employees"
 for each row execute function better_supabase.bsb_employee_team_members();
+
+-- The employee status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_employee_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'preboarding>active' then 'activate' when 'on_leave>active' then 'activate' when 'offboarded>active' then 'activate' when 'preboarding>on_leave' then 'start_leave' when 'active>on_leave' then 'start_leave' when 'offboarded>on_leave' then 'start_leave' when 'active>preboarding' then 'preboard' when 'on_leave>preboarding' then 'preboard' when 'offboarded>preboarding' then 'preboard' when 'preboarding>offboarded' then 'offboard' when 'active>offboarded' then 'offboard' when 'on_leave>offboarded' then 'offboard' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the employee can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('activate', 'start_leave', 'preboard', 'offboard') then coalesce(better_supabase.can('tenant', new."tenant_id", 'employees.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_employee_status"() from public, anon, authenticated;
+create trigger "bsb_employee_status_guard" after update on "better_supabase"."employees"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_employee_status"();
+-- Records each employee status change. An import records none.
+create or replace function "better_supabase"."record_employee_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('employee.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'employee', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'preboarding>active' then 'activate' when 'on_leave>active' then 'activate' when 'offboarded>active' then 'activate' when 'preboarding>on_leave' then 'start_leave' when 'active>on_leave' then 'start_leave' when 'offboarded>on_leave' then 'start_leave' when 'active>preboarding' then 'preboard' when 'on_leave>preboarding' then 'preboard' when 'offboarded>preboarding' then 'preboard' when 'preboarding>offboarded' then 'offboard' when 'active>offboarded' then 'offboard' when 'on_leave>offboarded' then 'offboard' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), ''), 'userId', new."user_id"), 'employees/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/employees');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'employee', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_employee_status"() from public, anon, authenticated;
+create trigger "bsb_employee_status_record" after update on "better_supabase"."employees"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_employee_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

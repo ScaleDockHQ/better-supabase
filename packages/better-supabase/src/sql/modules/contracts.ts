@@ -8,20 +8,24 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { link } from "../links.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import {
+  contractConversions,
+  contractConversionsSql,
+} from "./contracts-conversions.ts";
+import {
   coverageTablesSql,
   entitlementFunctionsSql,
 } from "./contracts-entitlements.ts";
 import { contractsFunctions } from "./contracts-functions.ts";
-import {
-  CONTRACT_RESERVED,
-  CONTRACT_STATUSES,
-  keepsContract,
-} from "./contracts-shared.ts";
+import { CONTRACT_MACHINES } from "./contracts-machines.ts";
+import { CONTRACT_RESERVED, keepsContract } from "./contracts-shared.ts";
+import { contractDocuments } from "./document-contributions.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -53,7 +57,15 @@ const EVENTS: BlockSqlEvents<ContractsEvents> = {
   "contract.updated": { subject: "contracts", payload: CONTRACT_PAYLOAD },
   "contract.status_changed": {
     subject: "contracts",
-    payload: ["organizationId", "contractId", "status", "previousStatus"],
+    payload: [
+      "organizationId",
+      "contractId",
+      "status",
+      "previousStatus",
+      "from",
+      "to",
+      "transition",
+    ],
   },
   "contract.renewed": {
     subject: "contracts",
@@ -69,7 +81,7 @@ const EVENTS: BlockSqlEvents<ContractsEvents> = {
   },
   "contract_obligation.status_changed": {
     subject: "obligations",
-    payload: OBLIGATION_PAYLOAD,
+    payload: [...OBLIGATION_PAYLOAD, "from", "to", "transition"],
   },
   "contract_coverage.activated": {
     subject: "coverages",
@@ -82,6 +94,16 @@ const EVENTS: BlockSqlEvents<ContractsEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
+  links: [
+    link(
+      "fromQuote",
+      "conversion",
+      "contract",
+      "quotes",
+      "quote",
+      "contract_from_quote",
+    ),
+  ],
   entities: {
     contract: {
       table: "contracts",
@@ -220,8 +242,6 @@ function tables(ctx: BlockSqlContext): string {
   const name = (logical: string, suffix: string): string =>
     sqlIdent(`${ctx.tableName(logical).name}_${suffix}`);
 
-  const statuses = CONTRACT_STATUSES.map((status) => `'${status}'`).join(", ");
-
   // Column lines, left out when the app's table doesn't keep the column.
   const kept = (
     keeps: (column: string) => boolean,
@@ -258,7 +278,7 @@ create table if not exists ${contracts} (
     ],
   )}
   ${c("owner")} uuid,
-  ${c("status")} text not null default 'draft' check (${c("status")} in (${statuses})),${kept(
+  ${c("status")} text not null default 'draft' check (${statesCheck(ctx, CONTRACT_MACHINES, "contracts")}),${kept(
     contract,
     [
       [
@@ -339,7 +359,7 @@ create table if not exists ${obligations} (
   )}
   ${o("dueOn")} date,
   ${o("owner")} uuid,
-  ${o("status")} text not null default 'open' check (${o("status")} in ('open', 'done', 'waived')),${kept(
+  ${o("status")} text not null default 'open' check (${statesCheck(ctx, CONTRACT_MACHINES, "obligations")}),${kept(
     obligation,
     [
       ["completedAt", () => `${o("completedAt")} timestamptz,`],
@@ -407,7 +427,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Contracts: a lifecycle from draft to signed, renewal terms with reminders
 -- before the notice deadline, and obligations with due dates and owners.
-${tables(ctx)}${coverageTablesSql(ctx)}${contractsFunctions(ctx)}${entitlementFunctionsSql(ctx)}${counterpartyMerges(ctx)}`;
+${tables(ctx)}${coverageTablesSql(ctx)}${contractsFunctions(ctx)}${entitlementFunctionsSql(ctx)}${contractConversionsSql(ctx)}${counterpartyMerges(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -436,6 +456,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "uuid[]", "text", "text"],
       returns: "jsonb",
     },
+    ...contractConversions(ctx),
     { name: "get_contract", args: ["uuid"], returns: "jsonb" },
     {
       name: "list_contracts",
@@ -517,6 +538,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const CONTRACTS: BlockSqlDefinition = {
+  contributes: { "document-links": contractDocuments },
   internal: [
     "contract_apply_status",
     "contract_schedule_renewal",
@@ -535,10 +557,11 @@ export const CONTRACTS: BlockSqlDefinition = {
     "signatures",
     "reminders",
   ],
-  integrates: ["outbox", "audit"],
+  integrates: ["document-links", "quotes", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,
   contract,
+  machines: CONTRACT_MACHINES,
   build,
 };

@@ -469,6 +469,22 @@ number index covers the direction, so a sales invoice and a bill can share a
 number. `aging(organizationId, currency, asOf, "purchase")` sums what the
 organization owes its suppliers.
 
+### From a purchase order
+
+`fromPurchaseOrder({ purchaseOrderId })` drafts the bill for what the purchase
+order received and no live bill has yet, at the order's unit costs. `lines` bills a
+part of it. Billing more than was received fails with `INVOICE_SOURCE_QUANTITY`,
+and voiding or deleting the bill gives the quantity back.
+
+```ts
+const bill = await db.invoices
+  .fromPurchaseOrder({
+    purchaseOrderId: order.id,
+    supplierReference: "ACME-2026-1187",
+  })
+  .orThrow();
+```
+
 ### The three-way match
 
 `match(billId)` (`purchase_bill_match` in SQL) compares each product line of
@@ -1246,6 +1262,9 @@ Aging has no separate read to add: `aging` already returns the buckets for sales
 
 ## Events
 
+`invoice.status_changed` names each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                                                                                                                              | Data                                                                                                                                          |
 | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `invoice.created`, `invoice.updated`, `invoice.deleted`, `invoice.issued`, `invoice.paid`, `invoice.voided`, `invoice.uncollected` | `organizationId`, `invoiceId`, `subjectType`, `subjectId`, `identifier`, and `total`, `currency`, `dueOn`, `reason` or `balance`              |
@@ -1299,7 +1318,7 @@ The module calls `before_invoice_issue(invoice uuid)`, `after_invoice_issue(invo
 | `INVOICE_DEPOSIT_EXCEEDS_RATE`       | the deposits deducted exceed what the quote charges at a tax rate                                     |
 | `INVOICE_DEPOSIT_UNSUPPORTED`        | the invoices table has no column for that deposit                                                     |
 | `INVOICE_DISCOUNT_UNSUPPORTED`       | the invoices table has no column for a header discount                                                |
-| `INVOICE_ORIGIN_NOT_FOUND`           | no quote the caller can invoice                                                                       |
+| `INVOICE_ORIGIN_NOT_FOUND`           | no quote or contract the caller can invoice                                                           |
 | `INVOICE_NOT_CHARGEABLE`             | only an issued invoice takes charges                                                                  |
 | `INVOICE_CHARGE_INVALID`             | a charge has a positive amount                                                                        |
 | `INVOICE_COMPANY_UNSUPPORTED`        | the invoices table takes only the fixed company type                                                  |
@@ -1395,15 +1414,59 @@ result.skipped; // sources that were already invoiced
 
 `sourcesReadyToInvoice(orgId, party?)` lists what can be invoiced now: orders and shipments with a quantity left, and unbilled time. Time sources use the rate card of billable time, and an entry without a rate is left out. The SQL functions are `invoice_from_sources` and `sources_ready_to_invoice`.
 
-| Hint                         | Cause                                                                                           |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| `INVOICE_SOURCE_INVALID`     | a malformed party, source list or option                                                        |
-| `INVOICE_SOURCE_UNSUPPORTED` | the layout has no shipments to invoice, or billable-time isn't installed                        |
-| `INVOICE_SOURCE_NOT_FOUND`   | no such order or shipment in the organization                                                   |
-| `INVOICE_SOURCE_NOT_READY`   | the order isn't confirmed or paid, or was invoiced at checkout, or the shipment isn't delivered |
-| `INVOICE_SOURCE_QUANTITY`    | a line is invoiced for more than is delivered and not yet invoiced                              |
-| `INVOICE_SOURCE_PARTY`       | an order was placed by another buyer than the party                                             |
-| `INVOICE_SOURCES_IMPORTING`  | the call ran in import mode                                                                     |
+| Hint                          | Cause                                                                                           |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- |
+| `INVOICE_SOURCE_INVALID`      | a malformed party, source list or option                                                        |
+| `INVOICE_SOURCE_UNSUPPORTED`  | the layout has no shipments to invoice, or billable-time isn't installed                        |
+| `INVOICE_SOURCE_NOT_FOUND`    | no such order or shipment in the organization                                                   |
+| `INVOICE_SOURCE_NOT_READY`    | the order isn't confirmed or paid, or was invoiced at checkout, or the shipment isn't delivered |
+| `INVOICE_SOURCE_QUANTITY`     | a line is invoiced for more than is delivered and not yet invoiced                              |
+| `INVOICE_SOURCE_PARTY`        | an order was placed by another buyer than the party                                             |
+| `INVOICE_SOURCE_BILLED`       | the order's quote has its own live invoice                                                      |
+| `INVOICE_CONTRACT_NOT_ACTIVE` | only an active contract is invoiced                                                             |
+| `INVOICE_CONTRACT_AMOUNT`     | the amount is missing, in another currency, or more than the contract has left to bill          |
+| `INVOICE_SOURCES_IMPORTING`   | the call ran in import mode                                                                     |
+
+### From an order
+
+`fromOrder({ orderId })` bills one order, without naming a party: the order's buyer
+is billed, else the customer of the quote it came from, else the `party` you pass.
+It takes what was delivered and not yet invoiced, or the `lines` you name, and
+returns one draft per billing party and currency.
+
+```ts
+const { invoices } = await db.invoices.fromOrder({ orderId }).orThrow();
+```
+
+An order whose quote has its own live invoice answers `INVOICE_SOURCE_BILLED`, so
+one sale isn't billed through both. `invoiceFromOrderAction` is the action
+`invoices.from_order`. The default automation "Invoice each fulfilled order" runs it
+on `order.fulfilled` once an organization turns it on.
+
+### From a contract
+
+`fromContract({ contractId, amount })` bills a part of an active
+[contract](/docs/blocks/contracts)'s value, or all that is left of it without an
+`amount`. The live invoices of a contract never add up to more than its value, times
+the terms it has run when it renews. A voided invoice gives its amount back. A
+contract without a value needs an `amount`.
+
+```ts
+const invoice = await db.invoices
+  .fromContract({
+    contractId,
+    amount: money(200_000n, "EUR"),
+    description: "Hosting, January",
+    taxRateBps: 2100,
+  })
+  .orThrow();
+```
+
+Time and parts of a work order are billed with
+[`billableTime.invoiceWorkOrder`](/docs/blocks/billable-time#bill-a-work-order). With
+[document links](/docs/blocks/document-links) installed, every invoice is on the trace
+of what it bills. `fromContract` and `fromPurchaseOrder` need that block, because it
+keeps what is left to bill.
 
 ## Bill work item materials
 

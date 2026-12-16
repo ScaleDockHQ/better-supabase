@@ -12,6 +12,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { APPLICATION_TO_EMPLOYEE } from "../../blocks/hiring/automations.ts";
 import { sqlString } from "../../core/template.ts";
 import { asColumnType } from "../column-type.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   extraFieldsArg,
@@ -25,6 +26,7 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { shippedAutomation } from "./automation-defaults.ts";
+import { hiringDocuments } from "./document-contributions.ts";
 import {
   candidateSubjectIdType,
   choice,
@@ -37,6 +39,8 @@ import {
   scoresWrite,
 } from "./hiring-adoption.ts";
 import { applicationList } from "./hiring-lists.ts";
+import { HIRING_MACHINES } from "./hiring-machines.ts";
+import { applicationPipeline } from "./hiring-pipeline.ts";
 import {
   SCREENING_CONTRACT,
   SCREENING_TABLES,
@@ -83,6 +87,8 @@ const EVENTS: BlockSqlEvents<HiringEvents> = {
     subject: "applications",
     payload: [...APPLICATION, "interviewId", "startsAt"],
   },
+  "application.status_changed": statusEvent("applications"),
+  "job_opening.status_changed": statusEvent("jobs"),
 };
 
 /** The optional job columns `upsert_job` writes: logical, attrs key, and name. */
@@ -472,7 +478,7 @@ create table if not exists ${t("jobs")} (
   ${j("id")} uuid primary key default gen_random_uuid(),
   ${j("tenant")} ${ctx.idType} not null,
   ${j("title")} text not null check (length(${j("title")}) between 1 and 200),${column("jobs", "team", "uuid")}${column("jobs", "location", "text")}${column("jobs", "employmentType", "text")}${column("jobs", "description", "text")}${column("jobs", "hiringManager", "uuid")}
-  ${j("status")} text not null default 'draft' check (${j("status")} in ('draft', 'open', 'closed')),${column("jobs", "openedAt", "timestamptz")}${column("jobs", "closedAt", "timestamptz")}
+  ${j("status")} text not null default 'draft' check (${statesCheck(ctx, HIRING_MACHINES, "jobs")}),${column("jobs", "openedAt", "timestamptz")}${column("jobs", "closedAt", "timestamptz")}
   ${j("createdAt")} timestamptz not null default now(),
   ${j("updatedAt")} timestamptz not null default now()
 );
@@ -486,7 +492,7 @@ create table if not exists ${t("applications")} (
   ${a("job")} uuid not null references ${t("jobs")} (${j("id")}) on delete cascade,${fixedCandidate ? "" : `\n  ${a("candidateType")} text not null,`}
   ${a("candidateId")} ${candidateIdType} not null,${column("applications", "source", "text")}${column("applications", "owner", "uuid")}${column("applications", "pipeline", "uuid")}
   ${a("stage")} uuid,${column("applications", "stageEnteredAt", "timestamptz")}
-  ${a("state")} text not null default 'active' check (${a("state")} in ('active', 'hired', 'rejected', 'withdrawn')),${column("applications", "rejectionReason", "text")}${column("applications", "hiredAt", "timestamptz")}
+  ${a("state")} text not null default 'active' check (${statesCheck(ctx, HIRING_MACHINES, "applications", "state")}),${column("applications", "rejectionReason", "text")}${column("applications", "hiredAt", "timestamptz")}
   ${a("rank")} text collate "C" not null default 'V',
   ${a("createdAt")} timestamptz not null default now(),
   ${a("updatedAt")} timestamptz not null default now(),
@@ -973,61 +979,8 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ];
 }
 
-/** The application state each stage category writes. */
-const APPLICATION_STATES: Readonly<Record<string, string>> = Object.fromEntries(
-  ["active", "hired", "rejected", "withdrawn"].map((state) => [state, state]),
-);
-
-/** The stage categories and stages of an application's first pipeline. */
-const APPLICATION_PIPELINE: Readonly<Record<string, unknown>> = {
-  variant: "recruiting",
-  categories: {
-    active: "open",
-    hired: "success",
-    rejected: "failure",
-    withdrawn: "failure",
-  },
-  stages: [
-    { key: "applied", name: "Applied", category: "active" },
-    { key: "screening", name: "Screening", category: "active" },
-    { key: "interview", name: "Interview", category: "active" },
-    { key: "offer", name: "Offer", category: "active" },
-    { key: "hired", name: "Hired", category: "hired" },
-    { key: "rejected", name: "Rejected", category: "rejected" },
-    { key: "withdrawn", name: "Withdrawn", category: "withdrawn" },
-  ],
-};
-
-/** How applications run on pipelines, in the columns of `own`'s table. */
-function applicationPipeline(
-  own: BlockSqlContext,
-): Readonly<Record<string, unknown>> {
-  const column = (logical: string): string | undefined =>
-    own.has("applications", logical)
-      ? own.colName("applications", logical)
-      : undefined;
-
-  return {
-    stage: column("stage"),
-    pipeline: column("pipeline"),
-    enteredAt: column("stageEnteredAt"),
-    owner: column("owner"),
-    scope: column("job"),
-    ...APPLICATION_PIPELINE,
-    status: {
-      column: column("state"),
-      values: Object.fromEntries(
-        Object.entries(APPLICATION_STATES).flatMap(([category, label]) => {
-          const [value] = own.appValues("applications", "state", label);
-
-          return value === undefined ? [] : [[category, value]];
-        }),
-      ),
-    },
-  };
-}
-
 const CONTRIBUTES: BlockContributes = {
+  "document-links": hiringDocuments,
   pipelines: (own) => {
     if (jobStages(own) !== undefined || !own.has("applications", "pipeline")) {
       return [];
@@ -1062,6 +1015,7 @@ export const HIRING: BlockSqlDefinition = {
   version: 2,
   names: NAMES,
   contract,
+  machines: HIRING_MACHINES,
   build,
   data: (ctx) =>
     shippedAutomation(ctx, APPLICATION_TO_EMPLOYEE, {

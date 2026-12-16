@@ -7,9 +7,13 @@ import type { ApprovalContribution } from "../contributions.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { documentType } from "../document-type.ts";
+import { flowLink, flowStore } from "../links.ts";
+import { statesCheck } from "../machines.ts";
 import { fail, userGrant } from "../shared.ts";
 import { policyOf, policySnapshot } from "./approvals-policies.ts";
 import { DEFAULT_INSPECTION_KINDS } from "./inspections-values.ts";
+import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import {
   linesCheck,
   linesVariantCheck,
@@ -186,7 +190,7 @@ create table if not exists ${t("requisitions")} (
   ${rq("supplierType")} text,
   ${rq("supplierId")} text,
   ${rq("currency")} char(3) check (${rq("currency")} ~ '^[A-Z]{3}$'),
-  ${rq("status")} text not null default 'pending' check (${rq("status")} in ('pending', 'approved', 'rejected', 'ordered', 'cancelled')),
+  ${rq("status")} text not null default 'pending' check (${statesCheck(ctx, INVENTORY_MACHINES, "requisitions")}),
   ${rq("reason")} text check (length(${rq("reason")}) <= 2000),
   ${rq("requestedBy")} uuid default auth.uid(),
   ${rq("decidedBy")} uuid,
@@ -517,7 +521,7 @@ declare
   v_supplier_id text := purchase_order_from_requisitions.supplier_id;
   v_currency text := upper(purchase_order_from_requisitions.currency);
   v_lines jsonb;
-  v_order jsonb;
+  v_order jsonb;${flowStore(ctx) === undefined ? "" : "\n  v_requisition uuid;"}
 begin
   if coalesce(cardinality(purchase_order_from_requisitions.requisitions), 0) = 0 then
     ${fail("INVENTORY_REQUISITION_NOT_FOUND", "name at least one requisition", "22023")}
@@ -561,7 +565,26 @@ begin
   ) y;
   v_order := ${fn("upsert_purchase_order")}(v_tenant, null, v_location, v_supplier_type, v_supplier_id, v_currency, null, v_lines, null);
   update ${t("requisitions")} x set ${rq("status")} = 'ordered', ${rq("purchaseOrder")} = (v_order ->> 'id')::uuid, ${rq("updatedAt")} = now()
-  where x.${rq("id")} = any (purchase_order_from_requisitions.requisitions);
+  where x.${rq("id")} = any (purchase_order_from_requisitions.requisitions);${
+    flowStore(ctx) === undefined
+      ? ""
+      : `
+  foreach v_requisition in array purchase_order_from_requisitions.requisitions loop
+    ${flowLink(ctx, {
+      tenant: "v_tenant",
+      from: {
+        type: sqlString(
+          documentType(ctx, "requisitions", "purchase_requisition"),
+        ),
+        id: "v_requisition::text",
+      },
+      to: {
+        type: sqlString(documentType(ctx, "purchaseOrders", "purchase_order")),
+        id: "v_order ->> 'id'",
+      },
+    })}
+  end loop;`
+  }
   return v_order;
 end;
 $$;

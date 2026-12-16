@@ -1661,7 +1661,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:4009be0b9e2c85fd0a8d6b0c4a805f8edb393cbc6def0e827f5daa79c4cd8c95
+-- @bsb-hash sha256:d14eebbedbd3dc5a48a878995d52b3b22bc59b5848243dd08f320b0557da88a4
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2108,6 +2108,7 @@ begin
     v_kind."pipeline_id", v_rank, nullif(trim(v_input ->> 'description'), ''), nullif(v_input -> 'reporterContact', 'null'::jsonb), auth.uid())
   returning * into v_row;
   if v_input ->> 'originType' is not null and v_input ->> 'originId' is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", v_input ->> 'originType', v_input ->> 'originId', 'case', v_row."id"::text, null, 'lineage', null);
     insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
     select v_row."tenant_id", 'created_from', 'case', v_row."id"::text, v_input ->> 'originType', v_input ->> 'originId', auth.uid()
     where not exists (
@@ -2546,7 +2547,8 @@ begin
   insert into "better_supabase"."case_actions" ("tenant_id", "case_id", "task_id", "type", "required")
   values (v_row."tenant_id", v_row."id", v_task, create_case_action.type, coalesce(create_case_action.required, true))
   returning * into v_action;
-  insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
+  perform "better_supabase"."record_document_flow"(v_row."tenant_id", 'case', v_row."id"::text, 'task', v_task::text, null, 'lineage', null);
+    insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
     select v_row."tenant_id", 'created_from', 'task', v_task::text, 'case', v_row."id"::text, auth.uid()
     where not exists (
       select 1 from "better_supabase"."relations" x

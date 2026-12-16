@@ -1,4 +1,7 @@
-import type { QuoteEventData } from "../../core/block-events.ts";
+import type {
+  QuoteEventData,
+  StatusChangedEventData,
+} from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -15,6 +18,7 @@ export type QuotesEvents = {
   readonly "quote.expired": QuoteEventData;
   readonly "quote.revised": QuoteEventData;
   readonly "quote.withdrawn": QuoteEventData;
+  readonly "quote.status_changed": StatusChangedEventData;
 };
 
 /** The `quotes` block's event types, for its manifest and `onBlockEvent`. */
@@ -29,4 +33,5 @@ export const quotesEvents: Events<QuotesEvents> = defineEvents({
   "quote.expired": event<QuoteEventData>(),
   "quote.revised": event<QuoteEventData>(),
   "quote.withdrawn": event<QuoteEventData>(),
+  "quote.status_changed": event<StatusChangedEventData>(),
 });

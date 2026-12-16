@@ -38,11 +38,14 @@ export async function primeDoctorFacts(
 
   // BS330 asks about the blocks with the app's mapping tags applied, so the
   // module SQL it reads is rendered from those, not from `config.blocks`.
-  await primeAdoption(
-    taggedBlocks(context),
-    appTablesOf(context),
-    adoptionContext(context).subjects,
-  );
+  // The other adoption rules ask about `config.blocks` itself.
+  for (const blocks of [taggedBlocks(context), context.config.blocks]) {
+    await primeAdoption(
+      blocks,
+      appTablesOf(context),
+      adoptionContext(context).subjects,
+    );
+  }
 
   // The seed and data rules split these files too, but read no facts from them.
   await primeStatements(

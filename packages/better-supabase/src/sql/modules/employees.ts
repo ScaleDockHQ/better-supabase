@@ -11,6 +11,7 @@ import type { EmployeeNames } from "./employees-functions.ts";
 import { sqlString } from "../../core/template.ts";
 import { employeeKeySql } from "../employee-key-sql.ts";
 import { link } from "../links.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   addForeignKey,
@@ -19,12 +20,14 @@ import {
   schemaPreamble,
   triggerGrant,
 } from "../shared.ts";
+import { employeeDocuments } from "./document-contributions.ts";
 import {
   employeeCodeChecks,
   employeeCodesUpgrade,
   employeeIbanUpgrade,
 } from "./employees-codes.ts";
 import { employeeFunctions } from "./employees-functions.ts";
+import { EMPLOYEE_MACHINES } from "./employees-machines.ts";
 import {
   editableContracts,
   FLAT_DETAILS,
@@ -62,15 +65,8 @@ const EVENTS: BlockSqlEvents<EmployeesEvents> = {
     payload: [...EMPLOYEE, "fromManagerId", "toManagerId"],
   },
   "employee.purged": { subject: "employees", payload: EMPLOYEE },
+  "employee.status_changed": statusEvent("employees", "userId"),
 };
-
-/** The statuses, in the order an employee usually moves through them. */
-const EMPLOYEE_STATUSES = [
-  "preboarding",
-  "active",
-  "on_leave",
-  "offboarded",
-] as const;
 
 const EMPLOYMENT_TYPES = ["employee", "contractor", "intern", "temporary"];
 
@@ -282,7 +278,6 @@ function tablesSql(ctx: BlockSqlContext, n: EmployeeNames): string {
   const e = (column: string): string => n.c("employees", column);
   const p = (column: string): string => n.c("privateDetails", column);
   const k = (column: string): string => n.c("contracts", column);
-  const statuses = EMPLOYEE_STATUSES.map(sqlString).join(", ");
 
   return `
 create table if not exists ${t("employees")} (
@@ -295,7 +290,7 @@ ${nameColumns(ctx, e)}
   ${e("team")} uuid,
   ${e("manager")} uuid references ${t("employees")} (${e("id")}) on delete set null,
   ${e("employmentType")} text not null default 'employee',
-  ${e("status")} text not null default 'preboarding' check (${e("status")} in (${statuses})),
+  ${e("status")} text not null default 'preboarding' check (${statesCheck(ctx, EMPLOYEE_MACHINES, "employees")}),
   ${e("startDate")} date,
   ${e("endDate")} date,
   ${e("offboardReason")} text,
@@ -739,6 +734,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const EMPLOYEES: BlockSqlDefinition = {
+  contributes: { "document-links": employeeDocuments },
   name: "employees",
   scopes: ["tenant"],
   title: "Employees",
@@ -746,6 +742,7 @@ export const EMPLOYEES: BlockSqlDefinition = {
     "Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.",
   requires: ["memberships", "permissions"],
   integrates: [
+    "document-links",
     "outbox",
     "relations",
     "hiring",
@@ -761,5 +758,6 @@ export const EMPLOYEES: BlockSqlDefinition = {
   upgrades: [employeeCodesUpgrade, employeeIbanUpgrade],
   names: NAMES,
   contract,
+  machines: EMPLOYEE_MACHINES,
   build,
 };

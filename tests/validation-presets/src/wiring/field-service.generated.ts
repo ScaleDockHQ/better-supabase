@@ -17,6 +17,7 @@ import { enrollmentsBlock } from "better-supabase/blocks/enrollments";
 import { dispatchBlock } from "better-supabase/blocks/dispatch";
 import { casesBlock } from "better-supabase/blocks/cases";
 import { maintenanceBlock } from "better-supabase/blocks/maintenance";
+import { documentLinksBlock } from "better-supabase/blocks/document-links";
 import { entitlementsBlock } from "better-supabase/blocks/entitlements";
 import { formsBlock } from "better-supabase/blocks/forms";
 import { signaturesBlock } from "better-supabase/blocks/signatures";
@@ -56,6 +57,7 @@ export const blockSet = defineBlocks(blockConfig, {
   dispatch: dispatchBlock,
   cases: casesBlock,
   maintenance: maintenanceBlock,
+  documentLinks: documentLinksBlock,
   entitlements: entitlementsBlock,
   forms: formsBlock,
   signatures: signaturesBlock,

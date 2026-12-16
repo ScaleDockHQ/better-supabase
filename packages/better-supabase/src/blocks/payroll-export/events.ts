@@ -1,3 +1,4 @@
+import type { StatusChangedEventData } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -28,6 +29,7 @@ export interface PayrollRunExportedEventData extends PayrollRunEventData {
 export type PayrollExportEvents = {
   readonly "payroll_run.created": PayrollRunEventData;
   readonly "payroll_run.exported": PayrollRunExportedEventData;
+  readonly "payroll_run.status_changed": StatusChangedEventData;
 };
 
 /**
@@ -37,4 +39,5 @@ export type PayrollExportEvents = {
 export const payrollExportEvents: Events<PayrollExportEvents> = defineEvents({
   "payroll_run.created": event<PayrollRunEventData>(),
   "payroll_run.exported": event<PayrollRunExportedEventData>(),
+  "payroll_run.status_changed": event<StatusChangedEventData>(),
 });

@@ -78,6 +78,8 @@ export interface Machine {
    * block creates the table, because this module is installed first.
    */
   readonly contributed?: true;
+  /** The name of each move, by `from>to`, for the event's `transition`. */
+  readonly moves?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -151,7 +153,7 @@ export function machines(ctx: BlockSqlContext): readonly Machine[] {
 
   const contributed = ctx
     .contributions("state-machine")
-    .filter((each) => !names.has(each.name))
+    .filter((each) => each.declared !== true && !names.has(each.name))
     .map((each): Machine => {
       const item = machine(
         each.name,
@@ -161,8 +163,10 @@ export function machines(ctx: BlockSqlContext): readonly Machine[] {
         ctx.declaredColumns,
       );
 
+      const moves = each.moves === undefined ? {} : { moves: each.moves };
+
       if (each.optional !== true) {
-        return { ...item, contributed: true };
+        return { ...item, ...moves, contributed: true };
       }
 
       if (item.stages || item.lifecycle || item.workflow !== undefined) {
@@ -171,10 +175,27 @@ export function machines(ctx: BlockSqlContext): readonly Machine[] {
         );
       }
 
-      return { ...item, optional: true };
+      return { ...item, ...moves, optional: true };
     });
 
   return [...configured, ...contributed];
+}
+
+/**
+ * The machines other blocks declare and run themselves (`BlockMachine`). This
+ * block keeps their history and reads it; an app machine of the same name
+ * replaces one.
+ */
+export function declared(ctx: BlockSqlContext): readonly Machine[] {
+  const names = new Set(Object.keys(ctx.option("machines") ?? {}));
+
+  return ctx
+    .contributions("state-machine")
+    .filter((each) => each.declared === true && !names.has(each.name))
+    .map((each): Machine => ({
+      ...machine(each.name, each.entry, ctx.subjects, ctx.naming),
+      contributed: true,
+    }));
 }
 
 /**

@@ -15,6 +15,7 @@ import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
 import type { DispatchEvents } from "better-supabase/blocks/dispatch";
 import type { CasesEvents } from "better-supabase/blocks/cases";
 import type { MaintenanceEvents } from "better-supabase/blocks/maintenance";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { FormsEvents } from "better-supabase/blocks/forms";
 import type { SignaturesEvents } from "better-supabase/blocks/signatures";
 import type { InventoryEvents } from "better-supabase/blocks/inventory";
@@ -45,6 +46,7 @@ import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/bl
 import { dispatchBlock as dispatchBlockInstance } from "better-supabase/blocks/dispatch";
 import { casesBlock as casesBlockInstance } from "better-supabase/blocks/cases";
 import { maintenanceBlock as maintenanceBlockInstance } from "better-supabase/blocks/maintenance";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { formsBlock as formsBlockInstance } from "better-supabase/blocks/forms";
 import { signaturesBlock as signaturesBlockInstance } from "better-supabase/blocks/signatures";
@@ -92,6 +94,7 @@ export const blocks = {
   dispatch: dispatchBlockInstance,
   cases: casesBlockInstance,
   maintenance: maintenanceBlockInstance,
+  "document-links": documentLinksBlockInstance,
   entitlements: entitlementsBlockInstance,
   forms: formsBlockInstance,
   signatures: signaturesBlockInstance,
@@ -118,7 +121,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & AttachmentsEvents & AuditEvents & BillingEvents & CatalogEvents & LedgerEvents & AssetsEvents & EnrollmentsEvents & DispatchEvents & CasesEvents & MaintenanceEvents & FormsEvents & SignaturesEvents & InventoryEvents & InvoicesEvents & NotificationsEvents & OrganizationsEvents & ContactsEvents & PipelinesEvents & QuotesEvents & RelationsEvents & RemindersEvents & SettingsEvents & SlaEvents & SubjectsEvents & TeamsEvents & VersionsEvents;
+export type BlockEvents = ApiKeysEvents & AttachmentsEvents & AuditEvents & BillingEvents & CatalogEvents & LedgerEvents & AssetsEvents & EnrollmentsEvents & DispatchEvents & CasesEvents & MaintenanceEvents & DocumentLinksEvents & FormsEvents & SignaturesEvents & InventoryEvents & InvoicesEvents & NotificationsEvents & OrganizationsEvents & ContactsEvents & PipelinesEvents & QuotesEvents & RelationsEvents & RemindersEvents & SettingsEvents & SlaEvents & SubjectsEvents & TeamsEvents & VersionsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -185,6 +188,10 @@ export const blockEvents: Events<BlockEvents> = {
     "dispatch_booking.created",
     "dispatch_booking.status_changed",
     "dispatch_route.planned",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "enrollment.cancelled",
     "enrollment.completed",
     "enrollment.created",
@@ -236,6 +243,7 @@ export const blockEvents: Events<BlockEvents> = {
     "invoice.payment_reversed",
     "invoice.reminder_sent",
     "invoice.restored",
+    "invoice.status_changed",
     "invoice.totals_corrected",
     "invoice.unallocated",
     "invoice.uncollected",
@@ -317,9 +325,11 @@ export const blockEvents: Events<BlockEvents> = {
     "purchase_order.line_cancelled",
     "purchase_order.placed",
     "purchase_order.received",
+    "purchase_order.status_changed",
     "purchase_order.updated",
     "purchase_requisition.approved",
     "purchase_requisition.created",
+    "purchase_requisition.status_changed",
     "quote.accepted",
     "quote.changes_requested",
     "quote.created",
@@ -327,6 +337,7 @@ export const blockEvents: Events<BlockEvents> = {
     "quote.rejected",
     "quote.revised",
     "quote.sent",
+    "quote.status_changed",
     "quote.updated",
     "quote.viewed",
     "quote.withdrawn",
@@ -348,6 +359,7 @@ export const blockEvents: Events<BlockEvents> = {
     "sla.warned",
     "stock.adjusted",
     "stock.reorder_point_reached",
+    "stock_count.status_changed",
     "storefront.published",
     "storefront.unpublished",
     "subject.accessed",
@@ -365,6 +377,7 @@ export const blockEvents: Events<BlockEvents> = {
     "transfer.cancelled",
     "transfer.received",
     "transfer.shipped",
+    "transfer.status_changed",
     "version.created",
     "version.deleted",
     "version.restored",

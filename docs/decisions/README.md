@@ -774,6 +774,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1414](1414-state-vat-inclusive-invoices-net-and-bill-later-charges-as-debit-notes.md) | `toUbl` converts gross lines to net per line, puts a per-group rounding cent on a line instead of BT-114, and `toUblDebitNote` bills charges added after issue as a `383` debit note | accepted | 2026-12-15 |
 | [1420](1420-catalog-every-event-with-a-schema-and-a-version.md) | Event schemas are generated from the blocks' TypeScript event maps, and each outbox row carries its version and cause | accepted | 2026-12-15 |
 | [1421](1421-name-status-events-after-the-record.md) | A state machine records `<record>.status_changed` instead of `status.changed` | accepted | 2026-12-15 |
+| [1422](1422-record-every-conversion-in-document-links.md) | document-links is the one store of where a document came from; old lineage is copied into it | accepted | 2026-12-16 |
+| [1423](1423-trace-only-documents-the-caller-can-read.md) | Trace only documents the caller can read | accepted | 2026-12-16 |
+| [1424](1424-test-a-business-flow-in-one-transaction.md) | Test a business flow in one transaction | accepted | 2026-12-16 |
 | [1425](1425-write-xrechnung-as-a-profile-of-the-ubl-writer.md) | `toUbl` takes `profile: "xrechnung-3.0"`; one writer, two specification identifiers | accepted | 2026-12-15 |
 | [1426](1426-keep-the-last-invoice-response-on-the-delivery.md) | `e_invoice_deliveries.response_code` holds the last Peppol response; no separate table | accepted | 2026-12-15 |
 | [1427](1427-mark-generated-text-on-the-row-that-holds-it.md) | `ai_origin` columns on content entries and posts, and a receipt per shown AI notice in a chat | accepted | 2026-12-15 |
@@ -783,6 +786,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1431](1431-verify-signed-agents-in-the-agent-checkout-block.md) | `verifyAgentSignature` reads Web Bot Auth signatures, and `requireSignedAgent` refuses a checkout without one | accepted | 2026-12-15 |
 | [1432](1432-describe-exports-from-the-database-catalog.md) | The exporter reads the types and keys of an export from Postgres and writes DCAT, CSVW and JSON Schema files next to the data, without database comments | accepted | 2026-12-15 |
 | [1433](1433-say-when-the-budget-picks-a-cheaper-model.md) | A budget tier returns the cheaper model with a downgrade record, tags the call and drops the old fallbacks, so no answer changes model in silence | accepted | 2026-12-15 |
+| [1434](1434-declare-the-status-machines-of-a-block.md) | Declare the status machines of a block | accepted | 2026-12-16 |
 
 ## Archive
 

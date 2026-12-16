@@ -1,12 +1,11 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import {
-  WORK_ORDER_PRIORITIES,
-  WORK_ORDER_STATUSES,
-} from "../../blocks/dispatch/statuses.ts";
+import { WORK_ORDER_PRIORITIES } from "../../blocks/dispatch/statuses.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { addForeignKey } from "../shared.ts";
+import { DISPATCH_MACHINES } from "./dispatch-machines.ts";
 import { locationsOf } from "./inventory-stock.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -147,7 +146,7 @@ create table if not exists ${orders} (
   ${w("tenant")} ${ctx.idType} not null,
   ${w("title")} text not null check (length(${w("title")}) >= 1 and length(${w("title")}) <= 200),${column("workOrders", "description", (name) => `${name} text check (${name} is null or length(${name}) <= 10000)`)}
   ${w("priority")} text not null default 'normal' check (${w("priority")} in (${list(WORK_ORDER_PRIORITIES)})),
-  ${w("status")} text not null default 'unscheduled' check (${w("status")} in (${list(WORK_ORDER_STATUSES)})),
+  ${w("status")} text not null default 'unscheduled' check (${statesCheck(ctx, DISPATCH_MACHINES, "workOrders")}),
   ${w("technician")} uuid references auth.users (id) on delete set null,
   ${w("startsAt")} timestamptz,
   ${w("endsAt")} timestamptz,

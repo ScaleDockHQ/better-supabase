@@ -11,6 +11,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { transitionName } from "../machines.ts";
 import {
   extraFieldsArg,
   fail,
@@ -26,10 +27,12 @@ import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { bookingTables } from "./dispatch-bookings-tables.ts";
 import { bookingFunctions } from "./dispatch-bookings.ts";
+import { DISPATCH_MACHINES } from "./dispatch-machines.ts";
 import { DISPATCH_NAMES, dispatchContract } from "./dispatch-names.ts";
 import { planningFunctions, planningTables } from "./dispatch-planning.ts";
 import { proposalSql } from "./dispatch-proposals.ts";
 import { BUSY, dispatchTables, linked, list } from "./dispatch-tables.ts";
+import { workOrderDocuments } from "./document-contributions.ts";
 import { locationsOf } from "./inventory-stock.ts";
 import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
@@ -551,7 +554,7 @@ begin
   returning * into v_row;
   ${ctx.record({
     type: "work_order.status_changed",
-    payload: `jsonb_build_object(${base("v_row")}, 'from', v_from, 'to', ${status("v_row")}, 'technicianId', v_row.${w("technician")}, 'startsAt', v_row.${w("startsAt")})`,
+    payload: `jsonb_build_object(${base("v_row")}, 'from', v_from, 'to', ${status("v_row")}, 'transition', ${transitionName(ctx, DISPATCH_MACHINES, "workOrders", "v_from", "set_work_order_status.status")}, 'technicianId', v_row.${w("technician")}, 'startsAt', v_row.${w("startsAt")})`,
     subject: subject("v_row"),
     tenant: `v_row.${w("tenant")}`,
     audit: {
@@ -1039,6 +1042,7 @@ ${dispatchTables(ctx)}${bookingTables(ctx)}${planningTables(ctx)}${functions(ctx
 }
 
 export const DISPATCH: BlockSqlDefinition = {
+  contributes: { "document-links": workOrderDocuments },
   name: "dispatch",
   scopes: ["tenant"],
   title: "Dispatch",
@@ -1058,5 +1062,6 @@ export const DISPATCH: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   names: DISPATCH_NAMES,
   contract: dispatchContract,
+  machines: DISPATCH_MACHINES,
   build,
 };

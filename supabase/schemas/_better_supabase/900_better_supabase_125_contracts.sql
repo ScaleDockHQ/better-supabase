@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:22976f58a6aac8b7358b36f20c08abd8154d48b9ec496e4ded6ca8c56d3bd008
+-- @bsb-hash sha256:1edc915d1b65e8413daf38da03946e8a494cf8c805a815f71697806d1554dd3d
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -204,7 +204,7 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   perform "better_supabase"."contract_schedule_renewal"(v_row."id");
-  perform "better_supabase".emit_event('contract.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event('contract.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (case v_from || '>' || contract_apply_status.status when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end)), 'contracts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
   perform better_supabase.audit_event(
     event_type => 'contract.status_changed',
     category => 'data',
@@ -212,7 +212,7 @@ begin
     record_id => v_row."id"::text,
     summary => 'moved contract ' || v_row."title" || ' from ' || v_from || ' to ' || v_row."status",
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from)
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'contractId', v_row."id", 'status', v_row."status", 'previousStatus', v_from, 'from', v_from, 'to', contract_apply_status.status, 'transition', (case v_from || '>' || contract_apply_status.status when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end))
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'counterpartyType', v_row."counterparty_type", 'counterpartyId', v_row."counterparty_id", 'ownerId', v_row."owner_id", 'status', v_row."status", 'value', v_row."value"::text, 'currency', v_row."currency", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'autoRenew', v_row."auto_renew", 'renewalMonths', v_row."renewal_months", 'noticeDays', v_row."notice_days", 'noticeDeadline', case when v_row."ends_on" is null then null else v_row."ends_on" - v_row."notice_days" end, 'renewedCount', v_row."renewed_count", 'signatureRequestId', v_row."signature_request_id", 'signedAt', v_row."signed_at", 'terminatedAt', v_row."terminated_at", 'terminationReason', v_row."termination_reason", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
@@ -1182,6 +1182,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."contract_obligations"%rowtype;
+  v_from text;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1199,13 +1200,14 @@ begin
   if set_contract_obligation_status.status is null or set_contract_obligation_status.status not in ('open', 'done', 'waived') then
     raise exception 'status must be open, done or waived' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
+  v_from := v_row."status"::text;
   update "better_supabase"."contract_obligations" x set "status" = set_contract_obligation_status.status,
     "completed_at" = case when set_contract_obligation_status.status = 'open' then null else now() end,
     "completed_by" = case when set_contract_obligation_status.status = 'open' then null else auth.uid() end,
     "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event('contract_obligation.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status"), 'obligations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
+  perform "better_supabase".emit_event('contract_obligation.status_changed', jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (case v_from || '>' || set_contract_obligation_status.status when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end)), 'obligations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/contracts');
   perform better_supabase.audit_event(
     event_type => 'contract_obligation.status_changed',
     category => 'data',
@@ -1213,7 +1215,7 @@ begin
     record_id => v_row."id"::text,
     summary => 'marked obligation' || ' ' || v_row."title",
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status")
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'obligationId', v_row."id", 'contractId', v_row."contract_id", 'status', v_row."status", 'from', v_from, 'to', set_contract_obligation_status.status, 'transition', (case v_from || '>' || set_contract_obligation_status.status when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end))
   );
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'contractId', v_row."contract_id", 'title', v_row."title", 'description', v_row."description", 'dueOn', v_row."due_on", 'ownerId', v_row."owner_id", 'status', v_row."status", 'overdue', (v_row."status" = 'open' and v_row."due_on" < current_date), 'completedAt', v_row."completed_at", 'completedBy', v_row."completed_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
@@ -1975,6 +1977,45 @@ $$;
 revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
 grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
 
+-- The draft contract of an accepted quote: its title, counterparty and total.
+-- attrs overrides any of them and takes the rest of create_contract's keys.
+-- Calling it again returns the contract that exists, unless it was
+-- terminated. Needs the contracts write and the quotes read permission.
+create or replace function "better_supabase"."contract_from_quote"(quote uuid, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_quote "better_supabase"."quotes";
+  v_contract jsonb;
+  v_id text;
+begin
+  select * into v_quote from "better_supabase"."quotes" x where x."id" = contract_from_quote.quote for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_quote."tenant_id", 'quotes.read'), false)) or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_quote."tenant_id", 'contracts.write'), false)) then
+    raise exception 'no such quote you can make a contract from' using errcode = 'P0002', hint = 'CONTRACT_ORIGIN_NOT_FOUND';
+  end if;
+  if v_quote."status" <> 'accepted' then
+    raise exception 'only an accepted quote becomes a contract' using errcode = '55000', hint = 'CONTRACT_QUOTE_NOT_ACCEPTED';
+  end if;
+  select y."target_id" into v_id
+  from "better_supabase"."document_links" y
+  join "better_supabase"."contracts" x on x."id" = better_supabase.try_column_type(y."target_id", (null::"better_supabase"."contracts")."id")
+  where y."tenant_id" = v_quote."tenant_id" and y."source_type" = 'quote' and y."source_id" = v_quote."id"::text
+    and y."target_type" = 'contract' and y."released_at" is null and x."status" <> 'terminated'
+  limit 1;
+  if v_id is not null then
+    return "better_supabase"."get_contract"(v_id::uuid);
+  end if;
+  v_contract := "better_supabase"."create_contract"(v_quote."tenant_id", jsonb_strip_nulls(jsonb_build_object('title', v_quote."title", 'counterpartyType', coalesce(v_quote."company_type", v_quote."contact_type"), 'counterpartyId', coalesce(v_quote."company_id"::text, v_quote."contact_id"::text), 'value', v_quote."total"::text, 'currency', v_quote."currency")) || coalesce(contract_from_quote.attrs, '{}'::jsonb));
+  perform "better_supabase"."record_document_flow"(v_quote."tenant_id", 'quote', v_quote."id"::text, 'contract', v_contract ->> 'id', null, 'copy', v_quote."total");
+  return v_contract;
+end;
+$$;
+revoke execute on function "better_supabase"."contract_from_quote"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."contract_from_quote"(uuid, jsonb) to authenticated, service_role;
+
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
 create or replace function "better_supabase"."contracts_subject_merge"(subject_table text, keep text, drop text)
@@ -1995,6 +2036,135 @@ end;
 $$;
 revoke execute on function "better_supabase"."contracts_subject_merge"(text, text, text) from public, anon, authenticated;
 comment on function "better_supabase"."contracts_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+-- The contract status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_contract_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>in_review' then 'submit' when 'in_review>draft' then 'return' when 'in_review>out_for_signature' then 'send_for_signature' when 'out_for_signature>in_review' then 'recall' when 'in_review>active' then 'activate' when 'out_for_signature>active' then 'sign' when 'active>expired' then 'expire' when 'draft>terminated' then 'terminate' when 'in_review>terminated' then 'terminate' when 'out_for_signature>terminated' then 'terminate' when 'active>terminated' then 'terminate' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('activate', 'sign') or (v_move is null and v_to in ('active')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the contract can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('submit', 'return') then coalesce(better_supabase.can('tenant', new."tenant_id", 'contracts.write'), false) when v_move in ('send_for_signature', 'recall', 'activate', 'terminate') then coalesce(better_supabase.can('tenant', new."tenant_id", 'contracts.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_contract_status"() from public, anon, authenticated;
+create trigger "bsb_contract_status_guard" after update on "better_supabase"."contracts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_contract_status"();
+create trigger "bsb_contract_status_insert_guard" after insert on "better_supabase"."contracts"
+for each row when (new."status"::text in ('active'))
+execute function "better_supabase"."guard_contract_status"();
+-- Records each contract status change. An import records none.
+create or replace function "better_supabase"."record_contract_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'contract', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_contract_status"() from public, anon, authenticated;
+create trigger "bsb_contract_status_record" after update on "better_supabase"."contracts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_contract_status"();
+
+-- The contract_obligation status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_contract_obligation_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>done' then 'complete' when 'waived>done' then 'complete' when 'open>waived' then 'waive' when 'done>waived' then 'waive' when 'done>open' then 'reopen' when 'waived>open' then 'reopen' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the contract obligation can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('complete', 'waive', 'reopen') then coalesce(better_supabase.can('tenant', new."tenant_id", 'contracts.write'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_contract_obligation_status"() from public, anon, authenticated;
+create trigger "bsb_contract_obligation_status_guard" after update on "better_supabase"."contract_obligations"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_contract_obligation_status"();
+-- Records each contract_obligation status change. An import records none.
+create or replace function "better_supabase"."record_contract_obligation_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'contract_obligation', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_contract_obligation_status"() from public, anon, authenticated;
+create trigger "bsb_contract_obligation_status_record" after update on "better_supabase"."contract_obligations"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_contract_obligation_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -2279,3 +2449,12 @@ set search_path = ''
 as $$ select "better_supabase"."list_contract_coverages"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
 grant execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
+create or replace function "api"."contract_from_quote"(quote uuid, attrs jsonb default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."contract_from_quote"($1, $2) $$;
+revoke execute on function "api"."contract_from_quote"(uuid, jsonb) from public, anon;
+grant execute on function "api"."contract_from_quote"(uuid, jsonb) to authenticated, service_role;

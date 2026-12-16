@@ -8,11 +8,14 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import { paymentDocuments } from "./document-contributions.ts";
 import { PAYMENT_RESERVED, paymentsFunctions } from "./payments-functions.ts";
+import { PAYMENT_MACHINES } from "./payments-machines.ts";
 import {
   MANDATE_PAYLOAD,
   mandateFunctions,
@@ -150,6 +153,10 @@ const EVENTS: BlockSqlEvents<PaymentsEvents> = {
     subject: "payment-mandates",
     payload: MANDATE_PAYLOAD,
   },
+  "payment.status_changed": statusEvent("payments"),
+  "payment_refund.status_changed": statusEvent("payment-refunds"),
+  "payment_dispute.status_changed": statusEvent("payment-disputes"),
+  "payment_mandate.status_changed": statusEvent("payment-mandates"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -328,19 +335,6 @@ const NAMES: BlockSqlNames = {
   },
 };
 
-/** The status values of a payment, in the order a payment moves through them. */
-const PAYMENT_STATUSES = [
-  "requires_action",
-  "processing",
-  "authorized",
-  "succeeded",
-  "failed",
-  "cancelled",
-] as const;
-
-const list = (values: readonly string[]): string =>
-  values.map((value) => `'${value}'`).join(", ");
-
 function tables(ctx: BlockSqlContext): string {
   const accounts = ctx.table("accounts");
   const payments = ctx.table("payments");
@@ -408,7 +402,7 @@ create table if not exists ${payments} (
   ${currency(p("currency"))},
   ${p("captured")} bigint not null default 0 check (${p("captured")} >= 0),
   ${p("refunded")} bigint not null default 0 check (${p("refunded")} >= 0),
-  ${p("status")} text not null default 'requires_action' check (${p("status")} in (${list(PAYMENT_STATUSES)})),
+  ${p("status")} text not null default 'requires_action' check (${statesCheck(ctx, PAYMENT_MACHINES, "payments")}),
   ${p("captureMethod")} text not null default 'automatic' check (${p("captureMethod")} in ('automatic', 'manual')),
   ${p("customer")} text check (${p("customer")} is null or length(${p("customer")}) <= 255),
   ${p("failureCode")} text check (${p("failureCode")} is null or length(${p("failureCode")}) <= 100),
@@ -440,7 +434,7 @@ create table if not exists ${refunds} (
   ${r("idempotencyKey")} text not null check (length(${r("idempotencyKey")}) between 1 and 255),
   ${r("amount")} bigint not null check (${r("amount")} > 0),
   ${currency(r("currency"))},
-  ${r("status")} text not null default 'pending' check (${r("status")} in ('pending', 'succeeded', 'failed', 'cancelled')),
+  ${r("status")} text not null default 'pending' check (${statesCheck(ctx, PAYMENT_MACHINES, "refunds")}),
   ${r("reason")} text check (${r("reason")} is null or length(${r("reason")}) <= 1000),
   ${r("settledAt")} timestamptz,
   ${r("createdBy")} uuid,
@@ -462,7 +456,7 @@ create table if not exists ${disputes} (
   ${d("reference")} text not null check (length(${d("reference")}) between 1 and 255),
   ${d("amount")} bigint not null check (${d("amount")} >= 0),
   ${currency(d("currency"))},
-  ${d("status")} text not null default 'needs_response' check (${d("status")} in ('needs_response', 'under_review', 'won', 'lost')),
+  ${d("status")} text not null default 'needs_response' check (${statesCheck(ctx, PAYMENT_MACHINES, "disputes")}),
   ${d("reason")} text check (${d("reason")} is null or length(${d("reason")}) <= 100),
   ${d("evidenceDueAt")} timestamptz,
   ${d("closedAt")} timestamptz,
@@ -667,18 +661,22 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const PAYMENTS: BlockSqlDefinition = {
+  contributes: { "document-links": paymentDocuments },
   name: "payments",
   scopes: ["tenant"],
   title: "Payments",
   description:
     "Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.",
   requires: ["memberships", "permissions", "subjects"],
-  integrates: ["outbox", "audit", "invoices", "orders"],
+  integrates: ["document-links", "outbox", "audit", "invoices", "orders"],
+  // document-links puts its cancel triggers on the payments table.
+  before: "document-links",
   target: "schema",
   modes: ["managed", "custom"],
   version: 1,
   names: NAMES,
   contract,
   internal: ["payment_apply", "payment_refund_apply"],
+  machines: PAYMENT_MACHINES,
   build,
 };

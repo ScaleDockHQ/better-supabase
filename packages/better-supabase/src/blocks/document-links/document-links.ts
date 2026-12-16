@@ -71,6 +71,41 @@ export interface DocumentLine {
   readonly status: LineStatus;
 }
 
+/**
+ * `copy`: the target took the source, or a part of its lines, so the source
+ * can't be cancelled while the link is live. `lineage`: where the target came
+ * from, and nothing else.
+ */
+export type DocumentLinkKind = "copy" | "lineage";
+
+/** Which way `trace` walks from a document. */
+export type TraceDirection = "sources" | "targets" | "both";
+
+/** One document of a trace. */
+export interface TracedDocument extends DocumentRef {
+  /** How the link it was found through was made. */
+  readonly kind: DocumentLinkKind;
+  /** Links between it and the document the trace starts at. */
+  readonly depth: number;
+  /** `sources`: it came before. `targets`: it was made from it. */
+  readonly direction: Exclude<TraceDirection, "both">;
+  /** The document it was found from. */
+  readonly via: DocumentRef;
+  /** Set when that link was released: the target was cancelled or deleted. */
+  readonly releasedAt?: Temporal.Instant;
+}
+
+/** The documents one document came from and became. */
+export interface DocumentTrace {
+  /** Nearest first. Only documents the caller can read. */
+  readonly documents: readonly TracedDocument[];
+  /**
+   * There are more documents the caller can read, past `maxDepth` or past the
+   * 500 a trace returns.
+   */
+  readonly truncated: boolean;
+}
+
 /** A link from a source document, or one of its lines, to a target. */
 export interface DocumentLink {
   readonly id: string;
@@ -79,6 +114,7 @@ export interface DocumentLink {
   readonly sourceLineId?: string;
   readonly target: DocumentRef;
   readonly targetLineId?: string;
+  readonly kind: DocumentLinkKind;
   /** What the link takes from the source line; absent for a header link. */
   readonly quantity?: number;
   /** In minor units. */
@@ -116,6 +152,7 @@ export interface DocumentLinkListOptions {
   readonly target?: DocumentRef;
   /** `true`: links that still take quantity. `false`: released ones. */
   readonly live?: boolean;
+  readonly kind?: DocumentLinkKind;
   readonly pageSize?: number;
 }
 
@@ -145,12 +182,15 @@ export interface DocumentLinks {
   }): AsyncResult<CopiedDocument>;
   /**
    * Links documents that already exist: the lines given, or the two headers.
+   * `kind: "lineage"` records where the target came from and takes no lines.
    * Needs `document_links.link`.
    */
   link(input: {
     readonly source: DocumentRef;
     readonly target: DocumentRef;
     readonly lines?: readonly LinkLineInput[];
+    /** Default `copy`. */
+    readonly kind?: DocumentLinkKind;
     /** Makes a retry return the first result (`idempotency` option). */
     readonly idempotencyKey?: string | undefined;
   }): AsyncResult<readonly DocumentLink[]>;
@@ -162,8 +202,28 @@ export interface DocumentLinks {
     readonly target: DocumentRef;
     readonly reason?: string;
   }): AsyncResult<number>;
-  /** A document's lines with what was copied and what is open. */
-  lines(document: DocumentRef): AsyncResult<readonly DocumentLine[]>;
+  /**
+   * A document's lines with what was copied and what is open. Each target type
+   * takes from its own share of a line: an order line is shipped once and
+   * invoiced once. `targetType` names the share; without it a line reports the
+   * type that took most.
+   */
+  lines(
+    document: DocumentRef & { readonly targetType?: string | undefined },
+  ): AsyncResult<readonly DocumentLine[]>;
+  /**
+   * Where a document came from and what became of it, over every link: a
+   * payment back to its invoice, order, quote and deal. It stops at a document
+   * the caller can't read, so a trace never names one. Fails with
+   * `DOCUMENT_LINKS_NOT_FOUND` when the caller can't read the document itself.
+   */
+  trace(input: {
+    readonly document: DocumentRef;
+    /** Default `sources`. */
+    readonly direction?: TraceDirection;
+    /** Links to follow, at most 50. Default 20. */
+    readonly maxDepth?: number;
+  }): AsyncResult<DocumentTrace>;
   /** Closes a document: no more copies, no ledger or stock effect. */
   close(input: {
     readonly document: DocumentRef;
@@ -195,6 +255,34 @@ function quantityOf(value: unknown): number {
   return found;
 }
 
+const kindOf = (value: unknown): DocumentLinkKind =>
+  textOf(value) === "lineage" ? "lineage" : "copy";
+
+function traceOf(value: unknown): DocumentTrace {
+  const row = recordOf(value, "trace_document");
+
+  return {
+    documents: recordsOf(row["documents"], "trace_document").map((each) => {
+      const via = recordOf(each["via"], "trace_document");
+      const releasedAt = optionalText(each["releasedAt"]);
+
+      return {
+        type: textOf(each["type"]),
+        id: textOf(each["id"]),
+        kind: kindOf(each["kind"]),
+        depth: quantityOf(each["depth"]),
+        direction:
+          textOf(each["direction"]) === "targets" ? "targets" : "sources",
+        via: { type: textOf(via["type"]), id: textOf(via["id"]) },
+        ...(releasedAt === undefined
+          ? {}
+          : { releasedAt: requiredInstant(releasedAt, "releasedAt") }),
+      };
+    }),
+    truncated: row["truncated"] === true,
+  };
+}
+
 function linkOf(value: unknown, fn: string): DocumentLink {
   const row = recordOf(value, fn);
   const sourceLineId = optionalText(row["sourceLineId"]);
@@ -214,6 +302,7 @@ function linkOf(value: unknown, fn: string): DocumentLink {
     organizationId: textOf(row["organizationId"]),
     source: { type: textOf(row["sourceType"]), id: textOf(row["sourceId"]) },
     target: { type: textOf(row["targetType"]), id: textOf(row["targetId"]) },
+    kind: kindOf(row["kind"]),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     ...(sourceLineId === undefined ? {} : { sourceLineId }),
     ...(targetLineId === undefined ? {} : { targetLineId }),
@@ -343,6 +432,7 @@ export function createDocumentLinks(
           target_type: input.target.type,
           target_id: input.target.id,
           lines: linesArg(input.lines),
+          ...(input.kind === undefined ? {} : { kind: input.kind }),
         };
 
         return idempotentCall({
@@ -377,11 +467,26 @@ export function createDocumentLinks(
             tenant: organizationId,
             doc_type: document.type,
             doc_id: document.id,
+            target_type: document.targetType ?? null,
           },
           (value) =>
             recordsOf(value, "get_document_lines").map((row) =>
               lineOf(row, "get_document_lines"),
             ),
+        ),
+      ),
+    trace: ({ document, direction, maxDepth }) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "trace_document",
+          {
+            tenant: organizationId,
+            doc_type: document.type,
+            doc_id: document.id,
+            direction: direction ?? "sources",
+            max_depth: maxDepth ?? 20,
+          },
+          traceOf,
         ),
       ),
     close: ({ document, reason, idempotencyKey }) =>
@@ -441,6 +546,7 @@ export function createDocumentLinks(
                 ? {}
                 : { targetType: list.target.type, targetId: list.target.id }),
               ...(list.live === undefined ? {} : { live: list.live }),
+              ...(list.kind === undefined ? {} : { kind: list.kind }),
               ...(list.pageSize === undefined ? {} : { limit: list.pageSize }),
             },
           },

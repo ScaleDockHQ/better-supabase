@@ -1,6 +1,7 @@
 import type { BlockOf } from "../define-block.ts";
 import type { InventoryEvents } from "./events.ts";
 
+import { blockLink } from "../composition.ts";
 import { defineBlock } from "../define-block.ts";
 import { inventoryEvents } from "./events.ts";
 import { createInventory } from "./inventory.ts";
@@ -26,6 +27,16 @@ export const inventoryBlock: BlockOf<
   create: createInventory,
   category: "commerce",
   importTarget: ["stock_count", "stock_allocation", "stock_serial"],
+  links: [
+    blockLink(
+      "fromOrder",
+      "conversion",
+      "purchase_order",
+      "orders",
+      "order",
+      "purchase_order_from_order",
+    ),
+  ],
   entities: {
     inventory_location: {
       ...stockLocationListSurface,

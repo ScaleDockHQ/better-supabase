@@ -1,6 +1,6 @@
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:4fdffe123171adab92a4ec617d88ab22c8bc5b2feefd64bb2d61053d0aa93eb8
+-- @bsb-hash sha256:57795ec848e2c11028e2fbba76418a656289ceb93672e2361ecc29c61f8b0b7a
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1088,6 +1088,10 @@ begin
   update "better_supabase"."rfqs" x set "status" = 'awarded', "awarded_quote_id" = v_quote."id", "purchase_order_id" = v_order,
     "awarded_at" = now(), "closed_at" = coalesce(x."closed_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
+
+  if v_order is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", 'rfq', v_row."id"::text, 'purchase_order', v_order::text, null, 'lineage', null);
+  end if;
   perform "better_supabase".emit_event('rfq.awarded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status", 'quoteId', v_row."awarded_quote_id", 'purchaseOrderId', v_row."purchase_order_id"), 'rfqs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rfqs');
   perform better_supabase.audit_event(
     event_type => 'rfq.awarded',
@@ -1112,6 +1116,210 @@ end;
 $$;
 revoke execute on function "better_supabase"."award_rfq"(uuid, uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."award_rfq"(uuid, uuid, uuid) to authenticated, service_role;
+
+-- The rfq status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_rfq_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>open' then 'open' when 'open>closed' then 'close' when 'open>awarded' then 'award' when 'closed>awarded' then 'award' when 'draft>cancelled' then 'cancel' when 'open>cancelled' then 'cancel' when 'closed>cancelled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('award') or (v_move is null and v_to in ('awarded')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the rfq can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('open', 'close', 'award', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'rfqs.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_rfq_status"() from public, anon, authenticated;
+create trigger "bsb_rfq_status_guard" after update on "better_supabase"."rfqs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_rfq_status"();
+create trigger "bsb_rfq_status_insert_guard" after insert on "better_supabase"."rfqs"
+for each row when (new."status"::text in ('awarded'))
+execute function "better_supabase"."guard_rfq_status"();
+-- Records each rfq status change. An import records none.
+create or replace function "better_supabase"."record_rfq_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('rfq.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'rfq', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>open' then 'open' when 'open>closed' then 'close' when 'open>awarded' then 'award' when 'closed>awarded' then 'award' when 'draft>cancelled' then 'cancel' when 'open>cancelled' then 'cancel' when 'closed>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'rfqs/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/rfqs');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'rfq', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_rfq_status"() from public, anon, authenticated;
+create trigger "bsb_rfq_status_record" after update on "better_supabase"."rfqs"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_rfq_status"();
+
+-- The rfq_quote status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_rfq_quote_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  if tg_op = 'INSERT' then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+    return null;
+  end if;
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'withdrawn>submitted' then 'resubmit' when 'submitted>withdrawn' then 'withdraw' when 'submitted>awarded' then 'award' when 'submitted>rejected' then 'reject' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('award', 'reject') or (v_move is null and v_to in ('awarded', 'rejected')) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the rfq quote can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('award', 'reject') then coalesce(better_supabase.can('tenant', new."tenant_id", 'rfqs.manage'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_rfq_quote_status"() from public, anon, authenticated;
+create trigger "bsb_rfq_quote_status_guard" after update on "better_supabase"."rfq_quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_rfq_quote_status"();
+create trigger "bsb_rfq_quote_status_insert_guard" after insert on "better_supabase"."rfq_quotes"
+for each row when (new."status"::text in ('awarded', 'rejected'))
+execute function "better_supabase"."guard_rfq_quote_status"();
+-- Records each rfq_quote status change. An import records none.
+create or replace function "better_supabase"."record_rfq_quote_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('rfq_quote.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'rfq_quote', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'withdrawn>submitted' then 'resubmit' when 'submitted>withdrawn' then 'withdraw' when 'submitted>awarded' then 'award' when 'submitted>rejected' then 'reject' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'rfq-quotes/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/rfqs');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'rfq_quote', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_rfq_quote_status"() from public, anon, authenticated;
+create trigger "bsb_rfq_quote_status_record" after update on "better_supabase"."rfq_quotes"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_rfq_quote_status"();
+
+-- The rfq_supplier status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_rfq_supplier_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'invited>quoted' then 'quote' when 'invited>declined' then 'decline' when 'quoted>invited' then 'withdraw' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the rfq supplier can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_rfq_supplier_status"() from public, anon, authenticated;
+create trigger "bsb_rfq_supplier_status_guard" after update on "better_supabase"."rfq_suppliers"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_rfq_supplier_status"();
+-- Records each rfq_supplier status change. An import records none.
+create or replace function "better_supabase"."record_rfq_supplier_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('rfq_supplier.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'rfq_supplier', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'invited>quoted' then 'quote' when 'invited>declined' then 'decline' when 'quoted>invited' then 'withdraw' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'rfq-suppliers/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/rfqs');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'rfq_supplier', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_rfq_supplier_status"() from public, anon, authenticated;
+create trigger "bsb_rfq_supplier_status_record" after update on "better_supabase"."rfq_suppliers"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_rfq_supplier_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

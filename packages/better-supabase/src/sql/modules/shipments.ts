@@ -10,7 +10,6 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import {
   LABEL_FORMATS,
-  SHIPMENT_STATUSES,
   TRACKING_STATUSES,
 } from "../../blocks/shipments/statuses.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
@@ -21,6 +20,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { statesCheck, transitionName } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   addForeignKey,
@@ -36,6 +36,7 @@ import {
 import { subjectTenant } from "../subject-check-sql.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import { shipmentDocuments } from "./document-contributions.ts";
 import { appUniqueIndex, asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
@@ -58,6 +59,7 @@ import {
   restoreLines,
   shipLines,
 } from "./shipments-lines.ts";
+import { SHIPMENT_MACHINES } from "./shipments-machines.ts";
 import {
   eventsAppendOnlySql,
   PROOF_COLUMNS,
@@ -84,7 +86,14 @@ const EVENTS: BlockSqlEvents<ShipmentsEvents> = {
   },
   "shipment.status_changed": {
     subject: "shipments",
-    payload: ["organizationId", "id", "from", "to", "trackingNumber"],
+    payload: [
+      "organizationId",
+      "id",
+      "from",
+      "to",
+      "transition",
+      "trackingNumber",
+    ],
   },
   "shipment.cancelled": {
     subject: "shipments",
@@ -284,7 +293,7 @@ create table if not exists ${shipments} (
   ${h("id")} uuid primary key default gen_random_uuid(),
   ${h("tenant")} ${ctx.idType} not null,
   ${h("reference")} text not null check (length(${h("reference")}) >= 1 and length(${h("reference")}) <= 100),
-  ${h("status")} text not null default 'draft' check (${h("status")} in (${list(SHIPMENT_STATUSES)})),
+  ${h("status")} text not null default 'draft' check (${statesCheck(ctx, SHIPMENT_MACHINES, "shipments")}),
   ${h("fromAddress")} jsonb not null check ${addressValid(h("fromAddress"))},
   ${h("toAddress")} jsonb not null check ${addressValid(h("toAddress"))},${column("shipments", "direction", (name) => `${name} text not null default 'outbound' constraint bsb_shipments_direction check (${name} in ('outbound', 'inbound'))`)}${column("shipments", "fromLocation", (name) => `${name} uuid`)}${column("shipments", "subjectType", (name) => `${name} text check (${name} is null or ${name} ~ '^[a-z][a-z0-9_-]{0,62}$')`)}${column("shipments", "subjectId", (name) => `${name} text check (${name} is null or length(${name}) >= 1 and length(${name}) <= 200)`)}
   ${h("carrier")} text check (${h("carrier")} is null or length(${h("carrier")}) >= 1 and length(${h("carrier")}) <= 100),
@@ -474,7 +483,7 @@ function functions(
 
   const statusRecord = ctx.record({
     type: "shipment.status_changed",
-    payload: `jsonb_build_object(${base("v_ship")}, 'from', v_from, 'to', ${ctx.label("shipments", "status", `v_ship.${h("status")}`)}, 'trackingNumber', v_ship.${h("trackingNumber")})`,
+    payload: `jsonb_build_object(${base("v_ship")}, 'from', v_from, 'to', ${ctx.label("shipments", "status", `v_ship.${h("status")}`)}, 'transition', ${transitionName(ctx, SHIPMENT_MACHINES, "shipments", "v_from", ctx.label("shipments", "status", `v_ship.${h("status")}::text`))}, 'trackingNumber', v_ship.${h("trackingNumber")})`,
     subject: subject("v_ship"),
     tenant: `v_ship.${h("tenant")}`,
     audit: false,
@@ -1042,6 +1051,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const SHIPMENTS: BlockSqlDefinition = {
+  contributes: { "document-links": shipmentDocuments },
   name: "shipments",
   scopes: ["tenant"],
   title: "Shipments",
@@ -1054,5 +1064,6 @@ export const SHIPMENTS: BlockSqlDefinition = {
   version: 4,
   names: NAMES,
   contract,
+  machines: SHIPMENT_MACHINES,
   build,
 };

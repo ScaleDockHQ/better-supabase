@@ -12,6 +12,7 @@ import type { BillingEvents } from "better-supabase/blocks/billing";
 import type { BookingsEvents } from "better-supabase/blocks/bookings";
 import type { CalendarEvents } from "better-supabase/blocks/calendar";
 import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { EmployeesEvents } from "better-supabase/blocks/employees";
 import type { FormsEvents } from "better-supabase/blocks/forms";
 import type { SignaturesEvents } from "better-supabase/blocks/signatures";
@@ -43,6 +44,7 @@ import { bookingsBlock as bookingsBlockInstance } from "better-supabase/blocks/b
 import { calendarBlock as calendarBlockInstance } from "better-supabase/blocks/calendar";
 import { commentsBlock as commentsBlockInstance } from "better-supabase/blocks/comments";
 import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/blocks/enrollments";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { employeesBlock as employeesBlockInstance } from "better-supabase/blocks/employees";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { formsBlock as formsBlockInstance } from "better-supabase/blocks/forms";
@@ -94,6 +96,7 @@ export const blocks = {
   calendar: calendarBlockInstance,
   comments: commentsBlockInstance,
   enrollments: enrollmentsBlockInstance,
+  "document-links": documentLinksBlockInstance,
   employees: employeesBlockInstance,
   entitlements: entitlementsBlockInstance,
   forms: formsBlockInstance,
@@ -125,7 +128,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & CalendarEvents & EnrollmentsEvents & EmployeesEvents & FormsEvents & SignaturesEvents & HiringEvents & MessagingEvents & NotificationsEvents & OrganizationsEvents & PipelinesEvents & RelationsEvents & RemindersEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TagsEvents & TeamsEvents & TemplatesEvents & VersionsEvents;
+export type BlockEvents = ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & CalendarEvents & EnrollmentsEvents & DocumentLinksEvents & EmployeesEvents & FormsEvents & SignaturesEvents & HiringEvents & MessagingEvents & NotificationsEvents & OrganizationsEvents & PipelinesEvents & RelationsEvents & RemindersEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TagsEvents & TeamsEvents & TemplatesEvents & VersionsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -141,6 +144,7 @@ export const blockEvents: Events<BlockEvents> = {
     "application.hired",
     "application.rejected",
     "application.retracted",
+    "application.status_changed",
     "approval.approved",
     "approval.cancelled",
     "approval.consumed",
@@ -201,10 +205,15 @@ export const blockEvents: Events<BlockEvents> = {
     "conversation.member_added",
     "conversation.member_removed",
     "conversation.restored",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "employee.created",
     "employee.manager_changed",
     "employee.offboarded",
     "employee.purged",
+    "employee.status_changed",
     "employee.updated",
     "enrollment.cancelled",
     "enrollment.completed",
@@ -233,6 +242,7 @@ export const blockEvents: Events<BlockEvents> = {
     "invitation.updated",
     "job_opening.closed",
     "job_opening.opened",
+    "job_opening.status_changed",
     "message.deleted",
     "message.pinned",
     "message.resolved",

@@ -32,6 +32,7 @@ import type {
   DeclaredForeignKey,
   OwnIndex,
 } from "./layout-types.ts";
+import type { BlockMachine } from "./machines.ts";
 import type { EntitlementsSource } from "./modules/entitlements-source.ts";
 import type { FunctionGrant, TableGrant } from "./modules/grants.ts";
 import type { VectorSearchTable } from "./modules/vector-search.ts";
@@ -98,8 +99,8 @@ export interface BlockSql {
   /**
    * A module this one renders and is numbered ahead of, for a module that owns
    * a subject table the `case` checks of `comments` or `attachments` name, or
-   * that `search` puts its index trigger on. The file takes the number before
-   * it, so later files keep theirs.
+   * that `search` or `document-links` puts a trigger on. The file takes the
+   * number before it, so later files keep theirs.
    */
   readonly before?: string;
   /** What it needs instead when an authorization provider supplies memberships. */
@@ -154,6 +155,12 @@ export interface BlockSql {
   readonly contract?: (
     ctx: BlockSqlContext,
   ) => readonly BlockSqlContractFunction[];
+  /**
+   * The status columns of the module's tables, declared as machines (ADR 1434).
+   * Each gets a trigger that refuses a move the machine doesn't have, and one
+   * that records `<entity>.status_changed` and the history.
+   */
+  readonly machines?: readonly BlockMachine[];
   /** Renders the module for a layout. */
   readonly build: (ctx: BlockSqlContext, layout: BlockSqlLayout) => string;
   /**

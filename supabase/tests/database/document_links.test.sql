@@ -1,9 +1,8 @@
 -- The document-links module on the fixture's access contract: Acme (…0001)
--- with a1 as its owner. The fixture names no document types in
--- blocks.document-links.on, so these checks cover the tables, their row
--- level security and the entry points; the open quantity, release and cancel
--- guards are exercised by tests/sql/modules/document-links-run.test.ts on
--- PGlite.
+-- with a1 as its owner. These checks cover the tables, their row level security
+-- and the entry points. document_flow.test.sql traces a flow through the blocks,
+-- and tests/sql/modules/document-links-run.test.ts exercises the open quantity,
+-- release and cancel guards on PGlite.
 begin;
 select plan(11);
 
@@ -40,9 +39,9 @@ select throws_ok(
   'an authenticated caller can''t delete links'
 );
 select is(
-  (select count(*) from better_supabase.document_links),
+  (select count(*) from better_supabase.document_links where tenant_id <> '00000000-0000-4000-8000-000000000001'),
   0::bigint,
-  'a new organization has no links'
+  'an owner reads no link of another organization'
 );
 select is(
   better_supabase.get_document_closure('00000000-0000-4000-8000-000000000001', 'ghost', 'x') ->> 'closed',
