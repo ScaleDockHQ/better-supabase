@@ -1,6 +1,6 @@
 -- better-supabase module: activities
 -- @bsb-block activities@6 managed
--- @bsb-hash sha256:8e4af2dc73adfaa62b694de15c5949f6bb932218a30f16b17ffdae64f9d83e42
+-- @bsb-hash sha256:d86f595a40a2cace347080c83303431052996d630f23242016ac7c4e163fab2f
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1344,6 +1344,97 @@ $$;
 revoke execute on function "better_supabase"."mark_activity_error"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."mark_activity_error"(uuid, text) to authenticated, service_role;
 
+-- item.data is { type, title?, body?, outcome?, dueAt?, doneAt?, done?,
+-- durationSeconds?, createdAt?, ownerId? or ownerEmail?, subjects? }, and the
+-- deal, person and company refs name imported records. title defaults to the
+-- type with the warning IMPORT_TITLE_FALLBACK; done true without doneAt marks it
+-- done at dueAt, else now.
+create or replace function "better_supabase"."import_activity"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_activity.item ->> 'tenant')::uuid;
+  v_data jsonb := import_activity.item -> 'data';
+  v_resolved jsonb := coalesce(import_activity.item -> 'resolved', '{}'::jsonb);
+  v_type text := nullif(lower(btrim(v_data ->> 'type')), '');
+  v_title text := nullif(btrim(v_data ->> 'title'), '');
+  v_done timestamptz := case when pg_input_is_valid(coalesce(v_data ->> 'doneAt', ''), 'timestamptz') then (v_data ->> 'doneAt')::timestamptz end;
+  v_owner uuid;
+  v_warnings jsonb := '[]'::jsonb;
+  v_subjects jsonb;
+  v_id uuid;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_type is null then
+    raise exception 'an activity needs a type' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_title is null then
+    v_title := initcap(replace(v_type, '_', ' '));
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_TITLE_FALLBACK', 'message', 'the activity has no title; it is named after its type'));
+  end if;
+  if v_done is null and coalesce((v_data ->> 'done')::boolean, false) then
+    v_done := coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'dueAt', ''), 'timestamptz') then (v_data ->> 'dueAt')::timestamptz end, now());
+  end if;
+  if nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null then
+    v_owner := case when pg_input_is_valid(coalesce(v_data ->> 'ownerId', ''), 'uuid') then (v_data ->> 'ownerId')::uuid end;
+    if v_owner is null then
+      select u.id into v_owner from auth.users u where lower(u.email) = lower(btrim(v_data ->> 'ownerEmail')) limit 1;
+    end if;
+    if v_owner is null or not exists (select 1 from "public"."memberships" om where om."organization_id" = v_tenant and om."user_id" = v_owner) then
+      v_owner := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;
+  v_subjects := coalesce((
+    select jsonb_agg(x.subject order by x.n)
+    from (
+      select 1 as n, jsonb_build_object('type', 'deal', 'id', coalesce(v_resolved ->> 'deal', v_data ->> 'dealId')) as subject
+      where coalesce(v_resolved ->> 'deal', v_data ->> 'dealId') is not null
+      union all
+      select 2, jsonb_build_object('type', 'person', 'id', coalesce(v_resolved ->> 'person', v_data ->> 'personId'))
+      where coalesce(v_resolved ->> 'person', v_data ->> 'personId') is not null
+      union all
+      select 3, jsonb_build_object('type', 'company', 'id', coalesce(v_resolved ->> 'company', v_data ->> 'companyId'))
+      where coalesce(v_resolved ->> 'company', v_data ->> 'companyId') is not null
+      union all
+      select 3 + s.n::int, s.value
+      from jsonb_array_elements(case when jsonb_typeof(v_data -> 'subjects') = 'array' then v_data -> 'subjects' else '[]'::jsonb end) with ordinality s(value, n)
+    ) x
+  ), '[]'::jsonb);
+  if import_activity.subject_id is not null then
+    select x."id" into v_id from "better_supabase"."activities" x
+    where x."id" = better_supabase.try_column_type(import_activity.subject_id, (null::"better_supabase"."activities")."id") and x."tenant_id" = v_tenant;
+  end if;
+  if v_id is null then
+    v_id := ("better_supabase"."log_activity"(v_tenant, jsonb_strip_nulls(jsonb_build_object('type', v_type, 'title', v_title, 'body', v_data ->> 'body', 'outcome', nullif(v_data ->> 'outcome', ''), 'ownerId', v_owner, 'dueAt', case when pg_input_is_valid(coalesce(v_data ->> 'dueAt', ''), 'timestamptz') then (v_data ->> 'dueAt')::timestamptz end, 'doneAt', v_done, 'durationSeconds', case when pg_input_is_valid(coalesce(v_data ->> 'durationSeconds', ''), 'integer') then (v_data ->> 'durationSeconds')::integer end)), v_subjects) ->> 'id')::uuid;
+  else
+    perform "better_supabase"."update_activity"(v_id, jsonb_strip_nulls(jsonb_build_object('type', v_type, 'title', v_title, 'body', v_data ->> 'body', 'outcome', nullif(v_data ->> 'outcome', ''), 'ownerId', v_owner, 'dueAt', case when pg_input_is_valid(coalesce(v_data ->> 'dueAt', ''), 'timestamptz') then (v_data ->> 'dueAt')::timestamptz end, 'doneAt', v_done, 'durationSeconds', case when pg_input_is_valid(coalesce(v_data ->> 'durationSeconds', ''), 'integer') then (v_data ->> 'durationSeconds')::integer end)) || jsonb_build_object('doneAt', v_done, 'outcome', nullif(v_data ->> 'outcome', '')), v_subjects);
+  end if;
+  if case when pg_input_is_valid(coalesce(v_data ->> 'createdAt', ''), 'timestamptz') then (v_data ->> 'createdAt')::timestamptz end is not null then
+    update "better_supabase"."activities" x set "created_at" = (v_data ->> 'createdAt')::timestamptz
+    where x."id" = v_id and x."created_at" is distinct from (v_data ->> 'createdAt')::timestamptz;
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."activities" x where x."id" = v_id), 'warnings', v_warnings);
+end;
+$$;
+revoke execute on function "better_supabase"."import_activity"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_activity"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."activity_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."activities" x
+  where x."id" = better_supabase.try_column_type(activity_updated_at.subject_id, (null::"better_supabase"."activities")."id")
+$$;
+revoke execute on function "better_supabase"."activity_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."activity_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1623,3 +1714,22 @@ set search_path = ''
 as $$ select "better_supabase"."mark_activity_error"($1, $2) $$;
 revoke execute on function "api"."mark_activity_error"(uuid, text) from public, anon;
 grant execute on function "api"."mark_activity_error"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."import_activity"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_activity"($1, $2, $3) $$;
+revoke execute on function "api"."import_activity"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "api"."import_activity"(uuid, jsonb, text) to service_role;
+
+create or replace function "api"."activity_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."activity_updated_at"($1) $$;
+revoke execute on function "api"."activity_updated_at"(text) from public, anon, authenticated;
+grant execute on function "api"."activity_updated_at"(text) to service_role;

@@ -18,6 +18,7 @@ export const pipelinesBlock: BlockOf<
   options: { pipelines: pipelinesSqlOptions },
   events: pipelinesEvents,
   create: createPipelines,
+  importTarget: ["pipeline", "pipeline_stage"],
   category: "work",
   entities: {
     pipeline: {

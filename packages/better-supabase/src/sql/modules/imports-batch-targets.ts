@@ -4,6 +4,9 @@
  * to the entity's one-row `write`, so an update, a refused item or an edge the
  * statement doesn't cover answers exactly as the one-row path does.
  */
+import type { BlockSqlContext } from "../context.ts";
+
+import { activeMembership } from "../shared.ts";
 
 /** The declarations every batch function starts with. */
 export const BATCH_DECLARE: string = `  v_done jsonb[] := array_fill(null::jsonb, array[jsonb_array_length(items)]);
@@ -35,4 +38,56 @@ export function batchRest(write: string): string {
 /** Text that casts to `type`, or null; `pg_input_is_valid` never raises. */
 export function castOrNull(text: string, type: string): string {
   return `case when pg_input_is_valid(coalesce(${text}, ''), '${type}') then (${text})::${type} end`;
+}
+
+/**
+ * PL/pgSQL that sets `target` (a uuid variable) to the owner an import item
+ * names: `ownerId`, or the user whose email is `ownerEmail`. Either must be a
+ * member of `tenant`; otherwise `target` stays null and the item gets the
+ * warning `IMPORT_OWNER_UNKNOWN` on `v_warnings`.
+ */
+export function importOwnerSql(
+  memberships: {
+    readonly table: string;
+    readonly tenant: string;
+    readonly user: string;
+    readonly active: string;
+  },
+  data: string,
+  tenant: string,
+  target: string,
+): string {
+  const { table, tenant: tenantColumn, user, active } = memberships;
+
+  return `
+  if nullif(${data} ->> 'ownerId', '') is not null or nullif(${data} ->> 'ownerEmail', '') is not null then
+    ${target} := ${castOrNull(`${data} ->> 'ownerId'`, "uuid")};
+    if ${target} is null then
+      select u.id into ${target} from auth.users u where lower(u.email) = lower(btrim(${data} ->> 'ownerEmail')) limit 1;
+    end if;
+    if ${target} is null or not exists (select 1 from ${table} om where om.${tenantColumn} = ${tenant} and om.${user} = ${target}${active}) then
+      ${target} := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;`;
+}
+
+/**
+ * The memberships table an import owner must be a member of, for
+ * `importOwnerSql`.
+ */
+export function ownerMemberships(ctx: BlockSqlContext): {
+  readonly table: string;
+  readonly tenant: string;
+  readonly user: string;
+  readonly active: string;
+} {
+  const members = ctx.of("memberships");
+
+  return {
+    table: members.table("memberships"),
+    tenant: members.col("memberships", "tenant"),
+    user: members.col("memberships", "user"),
+    active: activeMembership(ctx, "om"),
+  };
 }

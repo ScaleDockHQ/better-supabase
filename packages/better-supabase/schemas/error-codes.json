@@ -3190,6 +3190,10 @@
     "message": "chunk "
   },
   {
+    "code": "IMPORT_CLOSE_DATE_DEFAULT",
+    "message": "the deal has no close date; it closes today"
+  },
+  {
     "code": "IMPORT_COUNT_LOCATION_DEFAULTED"
   },
   {
@@ -3241,6 +3245,10 @@
     "message": "number "
   },
   {
+    "code": "IMPORT_OWNER_UNKNOWN",
+    "message": "the owner is not a member of this organization"
+  },
+  {
     "code": "IMPORT_PULL_NOT_HELD",
     "message": "the pull is not claimed with this claim, or its lease ran out"
   },
@@ -3271,6 +3279,10 @@
     "message": "the reading is below the previous one and was stored with reason import"
   },
   {
+    "code": "IMPORT_STAGE_ADDED",
+    "message": "the pipeline had no "
+  },
+  {
     "code": "IMPORT_STAGING_CLOSED",
     "message": "the import"
   },
@@ -3293,6 +3305,10 @@
   {
     "code": "IMPORT_TAX_MISMATCH",
     "message": "the stored tax per code differs from the tax computed from the lines; the stored amounts were kept"
+  },
+  {
+    "code": "IMPORT_TITLE_FALLBACK",
+    "message": "the activity has no title; it is named after its type"
   },
   {
     "code": "IMPORT_TOTALS_MISMATCH",

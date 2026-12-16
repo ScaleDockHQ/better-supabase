@@ -189,6 +189,64 @@ const call = await deals
 
 `archive({ dealId })` hides a deal and `restore(dealId)` brings it back; a restore records `deal.restored`. `purge(dealId)` is the hard delete of a deal that has an archive (ADR 1293). It records `deal.purged` and needs the `purge` key, which falls back to `manage` until the app names one; the deal's owner may still purge it. `remove(dealId)` and the SQL function `delete_deal` are deprecated aliases for one minor release: they purge the same way and record `deal.deleted` next to `deal.purged`.
 
+## Import deals
+
+With the [imports](/docs/blocks/imports) block, deals load from another CRM
+through the `deal` [import target](/docs/blocks/imports#import-targets), by
+external key. It runs after the `party`, `pipeline` and `pipeline_stage`
+entities, so an item can name records imported earlier in the same run.
+
+| Field                                            | Meaning                                                          |
+| ------------------------------------------------ | ---------------------------------------------------------------- |
+| `name`                                           | Required.                                                        |
+| `closeOn`                                        | The expected close date; the close date or today without it.     |
+| `amount`, `currency`                             | The value in minor units, and its currency.                      |
+| `status`                                         | `open`, `won` or `lost`.                                         |
+| `lostReason`, `probability`, `valuePeriod`       | As on `create`.                                                  |
+| `source`, `nextStep`, `note`                     | As on `create`, when the table has the column.                   |
+| `openedOn`, `closedAt`                           | The dates from the old system, kept instead of the import time.  |
+| `ownerId` or `ownerEmail`                        | A member of the organization; an unknown owner is left empty.    |
+| `pipelineId`, `stageId`, `companyId`, `personId` | Ids of existing records, when the item doesn't name them by ref. |
+
+The refs `pipeline`, `stage`, `company` and `person` name the pipeline, stage,
+company and person by their external keys. A new deal goes through `create`,
+so it takes a number and records `deal.created`. A deal imported before is
+updated in place and records `deal.updated`. A won or lost deal moves to its
+pipeline's first won or lost stage, and when the pipeline has none the import
+adds one. The person becomes the deal's primary contact.
+
+```ts
+await db.imports
+  .upsertBatch({
+    runId,
+    entity: "deal",
+    items: [
+      {
+        key: "hs-deal-981",
+        data: {
+          name: "Fleet renewal",
+          amount: 1_250_000,
+          currency: "EUR",
+          status: "won",
+          closedAt: "2026-03-02T10:00:00Z",
+        },
+        refs: {
+          pipeline: "hs-pipeline-default",
+          company: "hs-company-12",
+          person: "hs-contact-44",
+        },
+      },
+    ],
+  })
+  .orThrow();
+```
+
+The item's warnings name what the import filled in:
+`IMPORT_CLOSE_DATE_DEFAULT` (no close date), `IMPORT_STAGE_ADDED` (a won or
+lost stage was added) and `IMPORT_OWNER_UNKNOWN` (the owner is not a member).
+A pipeline, stage, company or person of another organization fails the item
+with `IMPORT_ITEM_INVALID`.
+
 ## Events
 
 | Event                                                                                                                         | Data                                                                     |

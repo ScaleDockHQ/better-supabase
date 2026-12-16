@@ -5,6 +5,7 @@ import type {
   BlockSqlEvents,
   BlockSqlNames,
 } from "../context.ts";
+import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
@@ -27,6 +28,10 @@ import {
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { bookingActivitiesSql, logsBookings } from "./activities-bookings.ts";
 import {
+  activityImportFunctions,
+  activityImportTargets,
+} from "./activities-import.ts";
+import {
   NOTE_COLUMNS,
   NOTE_OPTIONS,
   noteColumnsSql,
@@ -48,7 +53,13 @@ import { keysetBefore } from "./keyset.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The activity types `options.types` falls back to. */
-const ACTIVITY_TYPES = ["call", "email", "meeting", "note", "task"] as const;
+export const ACTIVITY_TYPES: readonly string[] = [
+  "call",
+  "email",
+  "meeting",
+  "note",
+  "task",
+];
 
 const PAYLOAD = [
   "organizationId",
@@ -767,7 +778,7 @@ ${
       subjectsOf,
       write,
     },
-  )}`;
+  )}${activityImportFunctions(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -817,7 +828,12 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 
 const REQUIRES = ["memberships", "permissions", "subjects"] as const;
 
+const CONTRIBUTES: BlockContributes = {
+  imports: (own) => activityImportTargets(own),
+};
+
 export const ACTIVITIES: BlockSqlDefinition = {
+  contributes: CONTRIBUTES,
   name: "activities",
   scopes: ["tenant"],
   title: "Activities",
