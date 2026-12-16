@@ -6,26 +6,50 @@ import { isRecord } from "../core/block-helpers.ts";
 /**
  * What the GenAI spans keep of prompts, answers, tool calls and queries. `off`
  * keeps nothing, `redacted` replaces the personal data the ai-guardrails
- * scanner finds, and `full` keeps the text as it is.
+ * scanner finds in texts, numbers and keys, and `full` keeps the text as it is.
+ * File bytes are never kept.
  */
 export type ContentCapture = "off" | "redacted" | "full";
 
-/** Every string in `value` through `map`, keys left as they are. */
-function mapStrings(value: unknown, map: (text: string) => string): unknown {
+/** The properties that hold the bytes of a media part, in the AI SDK and MCP. */
+const BYTES = new Set(["data", "base64", "uint8Array", "bytes", "blob"]);
+
+const DATA_URL = /^data:[^,]{0,200},/iu;
+
+/**
+ * `value` with every text, number and key through `map`. File bytes are left
+ * out: those of a part with a media type, typed arrays and data URLs.
+ */
+function mapContent(value: unknown, map: (text: string) => string): unknown {
   if (typeof value === "string") {
-    return map(value);
+    return DATA_URL.test(value) ? "[file]" : map(value);
+  }
+
+  if (typeof value === "number") {
+    // A card or citizen number can be a number in the arguments of a tool.
+    const written = String(value);
+    const mapped = map(written);
+
+    return mapped === written ? value : mapped;
+  }
+
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    return "[file]";
   }
 
   if (Array.isArray(value)) {
-    return value.map((entry) => mapStrings(entry, map));
+    return value.map((entry) => mapContent(entry, map));
   }
 
   if (isRecord(value)) {
+    const media =
+      typeof value["mediaType"] === "string" ||
+      typeof value["mimeType"] === "string";
+
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [
-        key,
-        mapStrings(entry, map),
-      ]),
+      Object.entries(value)
+        .filter(([key]) => !(media && BYTES.has(key)))
+        .map(([key, entry]) => [map(key), mapContent(entry, map)]),
     );
   }
 
@@ -44,11 +68,11 @@ export function contentWriter(
 
     case "redacted": {
       return (value) =>
-        mapStrings(value, (text) => scanPii(text, kinds).redacted);
+        mapContent(value, (text) => scanPii(text, kinds).redacted);
     }
 
     case "full": {
-      return (value) => value;
+      return (value) => mapContent(value, (text) => text);
     }
 
     default: {

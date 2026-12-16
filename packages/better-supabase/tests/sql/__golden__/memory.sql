@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@6 managed
--- @bsb-hash sha256:f0e9638a2125ce44c199335927f6b8984a8464b715d70cc709e1b8d909381e8d
+-- @bsb-block memory@7 managed
+-- @bsb-hash sha256:e363330347a2ddc05f2a2e6f3fd5ca0c32f4d47c16b74bb7162307867b3d60b5
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1150,12 +1150,24 @@ begin
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
       and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
-  vector_hits as materialized (
+  index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
     where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      and (select count(*) from scoped) > 10000
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= v_candidates
+    union all
+    select * from (
+      select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
+      from "better_supabase"."memories" t
+      where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      order by (t."embedding" operator(extensions.<=>) memory_search.query_embedding) + 0
+      limit v_candidates
+    ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
@@ -1400,19 +1412,35 @@ begin
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
-  into v_rows
-  from (
-    select n.*, row_number() over (order by n.distance) as rank
-    from (
+  with index_hits as materialized (
+    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+    from "better_supabase"."memory_message_embeddings" x
+    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      and (select count(*) from (select 1 from "better_supabase"."memory_message_embeddings" x where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat limit 10001) s) > 10000
+    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+    limit least(greatest(recall_ai_messages.k, 1), 50)
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least(greatest(recall_ai_messages.k, 1), 50)
+    union all
+    select * from (
       select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
       from "better_supabase"."memory_message_embeddings" x
       where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-        and x."embedding_model" = recall_ai_messages.model
-        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by (x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding) + 0
       limit least(greatest(recall_ai_messages.k, 1), 50)
-    ) n
+    ) e where (select count(*) from index_hits) < least(greatest(recall_ai_messages.k, 1), 50)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
+  into v_rows
+  from (
+    select h.*, row_number() over (order by h.distance) as rank from vector_hits h
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
@@ -1568,21 +1596,21 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
+-- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 6, 'managed')
+values ('memory', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@6 managed
--- @bsb-hash sha256:9e6fa32768966bb1020e495348e473ee5d9afe665adb91da9bef5c91ccde7349
+-- @bsb-block memory@7 managed
+-- @bsb-hash sha256:554c7c22fd9602543c791456c2f06e2a81c8db3b766c8fa0c42f45ebe39517e5
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2731,12 +2759,24 @@ begin
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
       and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
-  vector_hits as materialized (
+  index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
     where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      and (select count(*) from scoped) > 10000
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= v_candidates
+    union all
+    select * from (
+      select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
+      from "better_supabase"."memories" t
+      where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      order by (t."embedding" operator(extensions.<=>) memory_search.query_embedding) + 0
+      limit v_candidates
+    ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
@@ -2984,19 +3024,35 @@ begin
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
-  into v_rows
-  from (
-    select n.*, row_number() over (order by n.distance) as rank
-    from (
+  with index_hits as materialized (
+    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+    from "better_supabase"."memory_message_embeddings" x
+    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      and (select count(*) from (select 1 from "better_supabase"."memory_message_embeddings" x where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat limit 10001) s) > 10000
+    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+    limit least(greatest(recall_ai_messages.k, 1), 50)
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least(greatest(recall_ai_messages.k, 1), 50)
+    union all
+    select * from (
       select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
       from "better_supabase"."memory_message_embeddings" x
       where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-        and x."embedding_model" = recall_ai_messages.model
-        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by (x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding) + 0
       limit least(greatest(recall_ai_messages.k, 1), 50)
-    ) n
+    ) e where (select count(*) from index_hits) < least(greatest(recall_ai_messages.k, 1), 50)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
+  into v_rows
+  from (
+    select h.*, row_number() over (order by h.distance) as rank from vector_hits h
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
@@ -3155,21 +3211,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
+-- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 6, 'managed')
+values ('memory', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@6 managed
--- @bsb-hash sha256:c1bf9712a24ccc4d380c9aa0826f0123fa189d72175dc559d037f624f64e6e21
+-- @bsb-block memory@7 managed
+-- @bsb-hash sha256:aaa011a0c7d43296b2da6b81868cd0d413eebfab29860afff0a07675a050b0d6
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4323,12 +4379,24 @@ begin
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
       and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
-  vector_hits as materialized (
+  index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "app_private"."memories" t
     where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      and (select count(*) from scoped) > 10000
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= v_candidates
+    union all
+    select * from (
+      select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
+      from "app_private"."memories" t
+      where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      order by (t."embedding" operator(extensions.<=>) memory_search.query_embedding) + 0
+      limit v_candidates
+    ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
@@ -4573,19 +4641,35 @@ begin
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
-  into v_rows
-  from (
-    select n.*, row_number() over (order by n.distance) as rank
-    from (
+  with index_hits as materialized (
+    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+    from "app_private"."memory_message_embeddings" x
+    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      and (select count(*) from (select 1 from "app_private"."memory_message_embeddings" x where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat limit 10001) s) > 10000
+    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+    limit least(greatest(recall_ai_messages.k, 1), 50)
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least(greatest(recall_ai_messages.k, 1), 50)
+    union all
+    select * from (
       select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
       from "app_private"."memory_message_embeddings" x
       where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-        and x."embedding_model" = recall_ai_messages.model
-        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by (x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding) + 0
       limit least(greatest(recall_ai_messages.k, 1), 50)
-    ) n
+    ) e where (select count(*) from index_hits) < least(greatest(recall_ai_messages.k, 1), 50)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
+  into v_rows
+  from (
+    select h.*, row_number() over (order by h.distance) as rank from vector_hits h
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
@@ -4741,21 +4825,21 @@ create trigger bsb_updated_at before update on "app_private"."memory_documents"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
+-- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 6, 'managed')
+values ('memory', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@6 managed
--- @bsb-hash sha256:e903dafef75c4512f0d2f5ef5fdada1ed74deecc1ff21cc0c3874bfcecee73ff
+-- @bsb-block memory@7 managed
+-- @bsb-hash sha256:8ecefb59cfd641074ecaecb19a94d57deba85bf5c86c3b218cbb7aee17b04500
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5904,12 +5988,24 @@ begin
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
       and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
-  vector_hits as materialized (
+  index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
     where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      and (select count(*) from scoped) > 10000
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= v_candidates
+    union all
+    select * from (
+      select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
+      from "better_supabase"."memories" t
+      where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      order by (t."embedding" operator(extensions.<=>) memory_search.query_embedding) + 0
+      limit v_candidates
+    ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
@@ -6154,19 +6250,35 @@ begin
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
-  into v_rows
-  from (
-    select n.*, row_number() over (order by n.distance) as rank
-    from (
+  with index_hits as materialized (
+    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+    from "better_supabase"."memory_message_embeddings" x
+    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      and (select count(*) from (select 1 from "better_supabase"."memory_message_embeddings" x where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat limit 10001) s) > 10000
+    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+    limit least(greatest(recall_ai_messages.k, 1), 50)
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least(greatest(recall_ai_messages.k, 1), 50)
+    union all
+    select * from (
       select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
       from "better_supabase"."memory_message_embeddings" x
       where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-        and x."embedding_model" = recall_ai_messages.model
-        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by (x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding) + 0
       limit least(greatest(recall_ai_messages.k, 1), 50)
-    ) n
+    ) e where (select count(*) from index_hits) < least(greatest(recall_ai_messages.k, 1), 50)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
+  into v_rows
+  from (
+    select h.*, row_number() over (order by h.distance) as rank from vector_hits h
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
@@ -6530,21 +6642,21 @@ grant execute on function "api"."purge_memory_documents"(integer) to service_rol
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
+-- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 6, 'managed')
+values ('memory', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@6 managed
--- @bsb-hash sha256:327a5a9dbd210a56c03a79696ab7675c4de8c0355f7f3ec920f64dfe716078cc
+-- @bsb-block memory@7 managed
+-- @bsb-hash sha256:2eaf9d99e5ddd4c40bdce0f34568790a62fe9b647a3cfde3cb77a48d135323c9
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7686,12 +7798,24 @@ begin
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
       and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
-  vector_hits as materialized (
+  index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
     where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      and (select count(*) from scoped) > 10000
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= v_candidates
+    union all
+    select * from (
+      select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
+      from "better_supabase"."memories" t
+      where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      order by (t."embedding" operator(extensions.<=>) memory_search.query_embedding) + 0
+      limit v_candidates
+    ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
@@ -7936,19 +8060,35 @@ begin
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
-  into v_rows
-  from (
-    select n.*, row_number() over (order by n.distance) as rank
-    from (
+  with index_hits as materialized (
+    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+    from "better_supabase"."memory_message_embeddings" x
+    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      and (select count(*) from (select 1 from "better_supabase"."memory_message_embeddings" x where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat limit 10001) s) > 10000
+    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+    limit least(greatest(recall_ai_messages.k, 1), 50)
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least(greatest(recall_ai_messages.k, 1), 50)
+    union all
+    select * from (
       select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
       from "better_supabase"."memory_message_embeddings" x
       where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-        and x."embedding_model" = recall_ai_messages.model
-        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by (x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding) + 0
       limit least(greatest(recall_ai_messages.k, 1), 50)
-    ) n
+    ) e where (select count(*) from index_hits) < least(greatest(recall_ai_messages.k, 1), 50)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
+  into v_rows
+  from (
+    select h.*, row_number() over (order by h.distance) as rank from vector_hits h
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
@@ -8102,21 +8242,21 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
+-- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 6, 'managed')
+values ('memory', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@6 managed
--- @bsb-hash sha256:e6f39d6d6146dcd0db3ad1a7fa2730546388a24b6812f22b1ca43338afb01313
+-- @bsb-block memory@7 managed
+-- @bsb-hash sha256:209c57a962735ce988582d219b0aeea395d8cd3d1f18915c8bb6144b9c38c476
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9265,12 +9405,24 @@ begin
     where x."org_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
       and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
-  vector_hits as materialized (
+  index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
     where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      and (select count(*) from scoped) > 10000
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= v_candidates
+    union all
+    select * from (
+      select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
+      from "better_supabase"."memories" t
+      where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
+      order by (t."embedding" operator(extensions.<=>) memory_search.query_embedding) + 0
+      limit v_candidates
+    ) e where (select count(*) from index_hits) < v_candidates
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
@@ -9515,19 +9667,35 @@ begin
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
-  into v_rows
-  from (
-    select n.*, row_number() over (order by n.distance) as rank
-    from (
+  with index_hits as materialized (
+    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+    from "better_supabase"."memory_message_embeddings" x
+    where x."user_id" = v_user and x."org_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      and (select count(*) from (select 1 from "better_supabase"."memory_message_embeddings" x where x."user_id" = v_user and x."org_id" = recall_ai_messages.tenant
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat limit 10001) s) > 10000
+    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+    limit least(greatest(recall_ai_messages.k, 1), 50)
+  ),
+  vector_hits as materialized (
+    select * from index_hits where (select count(*) from index_hits) >= least(greatest(recall_ai_messages.k, 1), 50)
+    union all
+    select * from (
       select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
       from "better_supabase"."memory_message_embeddings" x
       where x."user_id" = v_user and x."org_id" = recall_ai_messages.tenant
-        and x."embedding_model" = recall_ai_messages.model
-        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      and x."embedding_model" = recall_ai_messages.model
+      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by (x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding) + 0
       limit least(greatest(recall_ai_messages.k, 1), 50)
-    ) n
+    ) e where (select count(*) from index_hits) < least(greatest(recall_ai_messages.k, 1), 50)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
+  into v_rows
+  from (
+    select h.*, row_number() over (order by h.distance) as rank from vector_hits h
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
@@ -9683,13 +9851,13 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
+-- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 6, 'managed')
+values ('memory', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

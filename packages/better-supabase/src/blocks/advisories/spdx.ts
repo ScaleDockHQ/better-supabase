@@ -13,8 +13,13 @@ type Graph = ReadonlyMap<string, Element>;
 const CONTEXT = /^https:\/\/spdx\.org\/rdf\/3\.0\.\d+\/spdx-context\.jsonld$/u;
 const SPEC_VERSION = /^3\.0\.\d+$/u;
 
-/** Deeper license sets than this are not read. */
+/**
+ * License sets refer to each other, so a short document can spell out a huge
+ * expression. A license past one of these limits is not read.
+ */
 const MAX_LICENSE_DEPTH = 16;
+const MAX_LICENSE_MEMBERS = 200;
+const MAX_EXPRESSION_LENGTH = 4096;
 
 /** Package classes, with the CycloneDX type of one without a purpose. */
 const PACKAGES: ReadonlyMap<string, string> = new Map([
@@ -80,27 +85,87 @@ const listed = (url: string): string | undefined =>
 const grouped = (expression: string): string =>
   / (?:AND|OR) /u.test(expression) ? `(${expression})` : expression;
 
+/** The expressions of a document's licenses, each worked out once. */
+interface Licenses {
+  readonly graph: Graph;
+  readonly read: Map<Element, string | undefined>;
+}
+
 /**
  * The SPDX expression of a license, or `undefined` for one that makes no
  * statement (`NoneLicense`, `NoAssertionLicense`) or can't be read.
  */
 function expressionOf(
   value: unknown,
-  graph: Graph,
+  licenses: Licenses,
   depth = 0,
 ): string | undefined {
-  const element = resolve(value, graph);
+  const element = resolve(value, licenses.graph);
 
   if (element === undefined) {
     return typeof value === "string" ? listed(value) : undefined;
+  }
+
+  if (licenses.read.has(element)) {
+    return licenses.read.get(element);
   }
 
   if (depth > MAX_LICENSE_DEPTH) {
     return undefined;
   }
 
+  // A license that refers to itself finds this and stays unread.
+  licenses.read.set(element, undefined);
+
+  const expression = elementExpression(element, licenses, depth);
+
+  const bounded =
+    expression !== undefined && expression.length > MAX_EXPRESSION_LENGTH
+      ? undefined
+      : expression;
+
+  licenses.read.set(element, bounded);
+
+  return bounded;
+}
+
+/** The expression of a license set, which needs every member. */
+function setExpression(
+  members: readonly unknown[],
+  operator: "AND" | "OR",
+  licenses: Licenses,
+  depth: number,
+): string | undefined {
+  if (members.length === 0 || members.length > MAX_LICENSE_MEMBERS) {
+    return undefined;
+  }
+
+  const parts: string[] = [];
+  let length = 0;
+
+  for (const member of members) {
+    const expression = expressionOf(member, licenses, depth + 1);
+
+    length += expression?.length ?? 0;
+
+    // A set with a member that can't be read would say less than it means.
+    if (expression === undefined || length > MAX_EXPRESSION_LENGTH) {
+      return undefined;
+    }
+
+    parts.push(grouped(expression));
+  }
+
+  return parts.join(` ${operator} `);
+}
+
+function elementExpression(
+  element: Element,
+  licenses: Licenses,
+  depth: number,
+): string | undefined {
   const part = (name: string): string | undefined =>
-    expressionOf(element[`expandedlicensing_${name}`], graph, depth + 1);
+    expressionOf(element[`expandedlicensing_${name}`], licenses, depth + 1);
 
   switch (typeOf(element) ?? "") {
     case "simplelicensing_LicenseExpression": {
@@ -126,22 +191,22 @@ function expressionOf(
       return textOf(element["name"]);
     }
 
-    case "expandedlicensing_ConjunctiveLicenseSet":
-    case "expandedlicensing_DisjunctiveLicenseSet": {
-      const members = listOf(element["expandedlicensing_member"]).map(
-        (member) => expressionOf(member, graph, depth + 1),
+    case "expandedlicensing_ConjunctiveLicenseSet": {
+      return setExpression(
+        listOf(element["expandedlicensing_member"]),
+        "AND",
+        licenses,
+        depth,
       );
+    }
 
-      // A set with a member that can't be read would say less than it means.
-      return members.length === 0 || members.includes(undefined)
-        ? undefined
-        : members
-            .map((member) => grouped(member ?? ""))
-            .join(
-              typeOf(element) === "expandedlicensing_ConjunctiveLicenseSet"
-                ? " AND "
-                : " OR ",
-            );
+    case "expandedlicensing_DisjunctiveLicenseSet": {
+      return setExpression(
+        listOf(element["expandedlicensing_member"]),
+        "OR",
+        licenses,
+        depth,
+      );
     }
 
     case "expandedlicensing_OrLaterOperator": {
@@ -170,14 +235,18 @@ function licensesOf(
   elements: readonly Element[],
   graph: Graph,
 ): ReadonlyMap<string, readonly string[]> {
-  const found: Record<string, Map<string, Set<string>>> = {
-    hasConcludedLicense: new Map(),
-    hasDeclaredLicense: new Map(),
-  };
+  const licenses: Licenses = { graph, read: new Map() };
+  const declared = new Map<string, Set<string>>();
+  const concluded = new Map<string, Set<string>>();
+
+  const found = new Map([
+    ["hasConcludedLicense", concluded],
+    ["hasDeclaredLicense", declared],
+  ]);
 
   for (const element of elements) {
     const relation = textOf(element["relationshipType"]);
-    const into = relation === undefined ? undefined : found[relation];
+    const into = relation === undefined ? undefined : found.get(relation);
     const [from] = idsOf(element["from"]);
 
     if (into === undefined || from === undefined) {
@@ -185,7 +254,7 @@ function licensesOf(
     }
 
     for (const license of listOf(element["to"])) {
-      const expression = expressionOf(license, graph);
+      const expression = expressionOf(license, licenses);
 
       if (expression !== undefined) {
         into.set(from, (into.get(from) ?? new Set()).add(expression));
@@ -194,10 +263,10 @@ function licensesOf(
   }
 
   return new Map(
-    [
-      ...(found["hasDeclaredLicense"] ?? []),
-      ...(found["hasConcludedLicense"] ?? []),
-    ].map(([id, expressions]) => [id, [...expressions]]),
+    [...declared, ...concluded].map(([id, expressions]) => [
+      id,
+      [...expressions],
+    ]),
   );
 }
 

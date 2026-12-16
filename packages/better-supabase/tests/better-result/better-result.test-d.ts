@@ -85,4 +85,27 @@ describe("withBetterResult types", () => {
       Promise<Result<number, DbError["kind"]>>
     >();
   });
+
+  it("uses the factories' return types for factory targets", () => {
+    class DomainError extends Error {
+      readonly code: string | undefined;
+      constructor(message: string, code: string | undefined) {
+        super(message);
+        this.code = code;
+      }
+    }
+
+    const domain = withBetterResult(
+      plain,
+      defineBetterResultErrors(
+        ResultApi,
+        { not_found: NotFound },
+        ({ message, error }) => new DomainError(message, error.hint),
+      ),
+    );
+
+    expectTypeOf(domain.customers.count()).toEqualTypeOf<
+      Promise<Result<number, NotFound | DomainError>>
+    >();
+  });
 });

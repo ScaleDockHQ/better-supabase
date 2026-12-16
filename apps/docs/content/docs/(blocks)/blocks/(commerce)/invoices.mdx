@@ -1076,7 +1076,8 @@ only forward along the [delivery states](/docs/concepts/e-invoicing#delivery-sta
 `unmatched`). `receiveEInvoices` turns documents from the channel into
 purchase bills of the company that owns the sender's participant id.
 Documents it can't match stay in the log as `unmatched`, and
-`respondToEInvoice` answers the supplier of one it matched. Each step records an
+`respondToEInvoice` answers the supplier of one it matched. Only a person can
+approve or reject a received document. Each step records an
 `invoice.e_invoice_sent`, `invoice.e_invoice_delivered`,
 `invoice.e_invoice_rejected`, `invoice.e_invoice_approved`,
 `invoice.e_invoice_received` or `invoice.e_invoice_responded` event. `registerEInvoiceParticipant` registers

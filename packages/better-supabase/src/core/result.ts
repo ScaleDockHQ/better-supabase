@@ -299,50 +299,85 @@ export function toBetterResult(
   return build(result, mapError);
 }
 
+/** What an error class or factory gets for one `DbError` of kind `K`. */
+export interface DbErrorInput<K extends DbErrorKind = DbErrorKind> {
+  readonly message: string;
+  readonly error: DbErrorOf<K>;
+}
+
 /**
  * An error class for one `DbError` kind. better-result's `class NotFound
  * extends TaggedError("NotFound")<{ message: string; error: DbError }> {}`
  * fits, as does any class whose constructor takes `{ message, error }`.
  */
-export type DbErrorClass<K extends DbErrorKind = DbErrorKind> = new (props: {
-  readonly message: string;
-  readonly error: DbErrorOf<K>;
-}) => unknown;
+export type DbErrorClass<K extends DbErrorKind = DbErrorKind> = new (
+  props: DbErrorInput<K>,
+) => unknown;
 
-/** Error classes by `DbError` kind; kinds left out use the fallback class. */
-export type DbErrorClasses = { readonly [K in DbErrorKind]?: DbErrorClass<K> };
+/**
+ * A factory for one `DbError` kind, for an error class whose constructor takes
+ * another shape: `({ message, error }) => new NotFoundError(message,
+ * error.hint)`. Write it as an arrow function or a method; a value with a
+ * `prototype`, such as a class or a `function` declaration, is called with
+ * `new`.
+ */
+export type DbErrorFactory<K extends DbErrorKind = DbErrorKind> = (
+  input: DbErrorInput<K>,
+) => unknown;
+
+/** An error class or an error factory for one `DbError` kind. */
+export type DbErrorTarget<K extends DbErrorKind = DbErrorKind> =
+  | DbErrorClass<K>
+  | DbErrorFactory<K>;
+
+/**
+ * Error classes or factories by `DbError` kind; kinds left out use the
+ * fallback.
+ */
+export type DbErrorClasses = { readonly [K in DbErrorKind]?: DbErrorTarget<K> };
+
+/** The error a class or factory produces: its instance or its return type. */
+export type DbErrorTargetResult<C> = C extends abstract new (
+  ...args: never[]
+) => infer I
+  ? I
+  : C extends (...args: never[]) => infer R
+    ? R
+    : never;
 
 /** The error a `DbError` of kind `K` becomes. */
 export type MappedDbError<
   M extends DbErrorClasses,
-  F extends DbErrorClass,
+  F extends DbErrorTarget,
   K extends DbErrorKind = DbErrorKind,
 > = K extends keyof M
-  ? M[K] extends abstract new (...args: never[]) => infer I
-    ? I
-    : F extends abstract new (...args: never[]) => infer I
-      ? I
-      : never
-  : F extends abstract new (...args: never[]) => infer I
-    ? I
-    : never;
+  ? undefined extends M[K]
+    ? DbErrorTargetResult<F>
+    : DbErrorTargetResult<M[K]>
+  : DbErrorTargetResult<F>;
 
 /**
- * One error rule: an error `when` accepts becomes an instance of `to`, ahead of
- * the by-kind classes. Use it for what the kind alone does not tell, such as an
- * upper-case `hint` that names a business rule, or a SQLSTATE like `55000`.
+ * One error rule: an error `when` accepts becomes what `to` builds, ahead of
+ * the by-kind targets. `to` is an error class or a factory. Use it for what the
+ * kind alone does not tell, such as an upper-case `hint` that names a business
+ * rule, or a SQLSTATE like `55000`.
  */
-export interface DbErrorRule<C extends DbErrorClass = DbErrorClass> {
+export interface DbErrorRule<C extends DbErrorTarget = DbErrorTarget> {
   readonly when: (error: DbError) => boolean;
   readonly to: C;
 }
 
-/** The errors the rule classes in `C` produce. */
-export type RuleErrors<C extends DbErrorClass> = C extends abstract new (
-  ...args: never[]
-) => infer I
-  ? I
-  : never;
+/**
+ * A class or factory that builds `E` from a `DbError` of any kind, the shape of
+ * a rule's `to`. Its input does not depend on `E`, so `E` is inferred from a
+ * factory's return type as well as from a class.
+ */
+export type DbErrorTargetFor<E> =
+  | (new (props: DbErrorInput) => E)
+  | ((input: DbErrorInput) => E);
+
+/** The errors the rule targets in `C` produce. */
+export type RuleErrors<C extends DbErrorTarget> = DbErrorTargetResult<C>;
 
 /**
  * Converts results with a fixed `Result` namespace and error mapping. Like
@@ -352,8 +387,8 @@ export type RuleErrors<C extends DbErrorClass> = C extends abstract new (
  */
 export interface BetterResultErrors<
   M extends DbErrorClasses,
-  F extends DbErrorClass,
-  Rules extends DbErrorClass = never,
+  F extends DbErrorTarget,
+  Rules extends DbErrorTarget = never,
 > {
   <R extends BetterResultValue<unknown, unknown> = never>(
     result: Result<BetterResultOk<R>> &
@@ -380,10 +415,38 @@ export interface BetterResultErrors<
 }
 
 /**
+ * Builds one error: a target with a `prototype` (a class, or a `function`
+ * declaration, which `new` handles too when it returns an object) is called
+ * with `new`, an arrow function or a method is called.
+ */
+function buildError(target: DbErrorTarget, input: DbErrorInput): unknown {
+  if (Object.hasOwn(target, "prototype")) {
+    // SAFETY: a function with its own prototype is constructible.
+    return new (target as DbErrorClass)(input);
+  }
+
+  // SAFETY: an arrow function or a method has no prototype and is only callable.
+  return (target as DbErrorFactory)(input);
+}
+
+/**
  * A typed mapping from `DbError` kinds to error classes, usually better-result
  * `TaggedError` classes, bound to better-result's `Result` namespace. Kinds
  * without a class use `fallback`. Each instance gets the error's `message` and
- * the `DbError` itself as `error`.
+ * the `DbError` itself as `error`. Any class, the fallback or a rule's `to` can
+ * be a factory instead, for an error class with another constructor shape; the
+ * error union is then the factories' return types:
+ *
+ * ```ts
+ * const toResult = defineBetterResultErrors(
+ *   Result,
+ *   {
+ *     not_found: ({ message, error }) =>
+ *       new NotFoundError(message, error.hint),
+ *   },
+ *   ({ message, error }) => new UnexpectedError(message, error.code),
+ * );
+ * ```
  *
  * ```ts
  * import { Result, TaggedError } from "better-result";
@@ -421,27 +484,56 @@ export interface BetterResultErrors<
  */
 export function defineBetterResultErrors<
   const M extends DbErrorClasses,
-  F extends DbErrorClass,
-  Rules extends DbErrorClass = never,
+  F extends DbErrorTarget,
+  RuleError = never,
 >(
   api: BetterResultApi<unknown, unknown>,
   classes: M,
   fallback: F,
-  options?: { readonly rules?: readonly DbErrorRule<Rules>[] },
-): BetterResultErrors<M, F, Rules> {
+  options?: {
+    readonly rules?: readonly DbErrorRule<DbErrorTargetFor<RuleError>>[];
+  },
+): BetterResultErrors<M, F, DbErrorTargetFor<RuleError>>;
+/**
+ * The same with rules that build errors of different types: each rule adds its
+ * class's instance or its factory's return type to the error type. A rule whose
+ * `to` is a factory types its `when` parameter here, `(e: DbError) => ...`.
+ */
+export function defineBetterResultErrors<
+  const M extends DbErrorClasses,
+  F extends DbErrorTarget,
+  const RuleErrors extends readonly unknown[],
+>(
+  api: BetterResultApi<unknown, unknown>,
+  classes: M,
+  fallback: F,
+  options: {
+    readonly rules: {
+      readonly [I in keyof RuleErrors]: DbErrorRule<
+        DbErrorTargetFor<RuleErrors[I]>
+      >;
+    };
+  },
+): BetterResultErrors<M, F, DbErrorTargetFor<RuleErrors[number]>>;
+export function defineBetterResultErrors(
+  api: BetterResultApi<unknown, unknown>,
+  classes: DbErrorClasses,
+  fallback: DbErrorTarget,
+  options?: { readonly rules?: readonly DbErrorRule[] },
+): unknown {
+  // The implementation returns unknown: comparing a typed return with each
+  // overload's would expand MappedDbError over every DbError kind, which is too
+  // large for TypeScript on a big schema (TS2590).
   const rules: readonly DbErrorRule[] = options?.rules ?? [];
 
   const map = (error: DbError): unknown => {
     const rule = rules.find((candidate) => candidate.when(error));
 
-    if (rule) {
-      return new rule.to({ message: error.message, error });
-    }
+    // SAFETY: classes[kind] is the target for that kind, so it takes this error.
+    const target =
+      rule?.to ?? ((classes[error.kind] ?? fallback) as DbErrorTarget);
 
-    // SAFETY: classes[kind] is the class for that kind, so it takes this error.
-    const Class = (classes[error.kind] ?? fallback) as DbErrorClass;
-
-    return new Class({ message: error.message, error });
+    return buildError(target, { message: error.message, error });
   };
 
   const convert = (result: Result<unknown> | AsyncResult<unknown>): unknown =>
@@ -449,8 +541,7 @@ export function defineBetterResultErrors<
       ? toBetterResult(result, api, map)
       : toBetterResult(result, api, map);
 
-  // SAFETY: convert implements every call signature; map returns the class for the error's kind.
-  return Object.assign(convert, { map }) as BetterResultErrors<M, F, Rules>;
+  return Object.assign(convert, { map });
 }
 
 /**

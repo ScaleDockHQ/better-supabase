@@ -109,7 +109,9 @@ that for every place your traces go:
 
 `scanPii` finds card numbers, IBANs, US social security numbers, email addresses
 and phone numbers. It does not find names or addresses, so treat redacted
-content as personal data too. File contents are never kept. A call with
+content as personal data too. It also reads the numbers and the keys of tool
+arguments and results. File contents are never kept, also not the base64 media in
+a tool result. A call with
 `telemetry: { recordInputs: false }` or `recordOutputs: false` keeps its content
 out whatever the setting is.
 

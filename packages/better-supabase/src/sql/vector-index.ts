@@ -87,6 +87,18 @@ export function vectorIndexSql(
     : `${create}\ndrop index if exists ${input.dropFrom}.${binary ? input.fullName : input.binaryName};`;
 }
 
+/** One search for the rows of a table nearest to a vector. */
+export interface NearestInput {
+  /** The columns to return, as `expression as name`. */
+  readonly columns: readonly (readonly [expression: string, name: string])[];
+  readonly from: string;
+  /** The quoted column with its alias, such as `t."embedding"`. */
+  readonly column: string;
+  readonly query: string;
+  readonly where: string;
+  readonly limit: string;
+}
+
 /**
  * The rows of one table nearest to `query`, with their `distance`. With a
  * binary index it takes `limit * rescore` rows by Hamming distance and orders
@@ -94,16 +106,7 @@ export function vectorIndexSql(
  */
 export function nearestSql(
   target: VectorIndexTarget,
-  input: {
-    /** The columns to return, as `expression as name`. */
-    readonly columns: readonly (readonly [expression: string, name: string])[];
-    readonly from: string;
-    /** The quoted column with its alias, such as `t."embedding"`. */
-    readonly column: string;
-    readonly query: string;
-    readonly where: string;
-    readonly limit: string;
-  },
+  input: NearestInput,
 ): string {
   const operator = `operator(${target.vector}.${target.distance})`;
 
@@ -131,6 +134,69 @@ export function nearestSql(
     ) n
     order by n.stored_vector ${operator} ${input.query}
     limit ${input.limit}`;
+}
+
+/**
+ * Up to this many rows, a search compares every one of them. That took at most
+ * 36 ms on vectors of 1,536 dimensions, and it can't miss a row.
+ */
+export const EXACT_SET_SIZE = 10_000;
+
+/**
+ * Two CTEs, `index_hits` and `vector_hits`, that find the rows of `nearestSql`
+ * without losing any. An hnsw scan stops after `hnsw.max_scan_tuples` rows of
+ * the whole table, so a caller with few rows far from the query would get too
+ * few of them, or none. So the index is used only when `where` keeps more than
+ * `EXACT_SET_SIZE` rows, and `vector_hits` compares every row when the index
+ * finds fewer than `limit`.
+ */
+export function nearestHitsSql(
+  target: VectorIndexTarget,
+  input: NearestInput & {
+    /**
+     * How many rows `where` keeps, as a scalar SQL expression. By default they
+     * are counted up to `EXACT_SET_SIZE`, so a large set costs no more.
+     */
+    readonly setSize?: string;
+    /** A cheaper form of `where` for the exact search and the count. */
+    readonly exactWhere?: string;
+  },
+): string {
+  const { exactWhere = input.where, ...rest } = input;
+
+  const {
+    setSize = `(select count(*) from (select 1 from ${input.from} where ${exactWhere} limit ${String(EXACT_SET_SIZE + 1)}) s)`,
+    ...search
+  } = rest;
+
+  const full = `(select count(*) from index_hits)`;
+  const distance = `${input.column} operator(${target.vector}.${target.distance}) ${input.query}`;
+
+  const columns = input.columns.map(
+    ([expression, name]) => `${expression} as ${name}`,
+  );
+
+  const indexed = nearestSql(target, {
+    ...search,
+    where: `${search.where}
+      and ${setSize} > ${String(EXACT_SET_SIZE)}`,
+  });
+
+  // `+ 0` keeps the planner from reading the index again.
+  return `index_hits as materialized (
+    ${indexed}
+  ),
+  vector_hits as materialized (
+    select * from index_hits where ${full} >= ${input.limit}
+    union all
+    select * from (
+      select ${[...columns, `${distance} as distance`].join(", ")}
+      from ${input.from}
+      where ${exactWhere}
+      order by (${distance}) + 0
+      limit ${input.limit}
+    ) e where ${full} < ${input.limit}
+  )`;
 }
 
 /**
