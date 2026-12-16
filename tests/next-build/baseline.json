@@ -782,7 +782,7 @@
   "/[locale]/(app)/notifications/page": {
     "raw": 1320924,
     "gzip": 422489,
-    "brotli": 366989
+    "brotli": 367925
   },
   "/[locale]/(app)/observations/page": {
     "raw": 1318744,
@@ -1082,7 +1082,7 @@
   "/[locale]/(app)/settings/privacy/page": {
     "raw": 1359658,
     "gzip": 435056,
-    "brotli": 377910
+    "brotli": 378857
   },
   "/[locale]/(app)/settings/profile/page": {
     "raw": 1327359,
