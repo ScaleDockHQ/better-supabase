@@ -272,7 +272,7 @@
       "packages/better-supabase/tests/blocks/composite-reads.test.ts": 904,
       "packages/better-supabase/tests/blocks/composition.test.ts": 6957,
       "packages/better-supabase/tests/blocks/conformance.test-d.ts": 0,
-      "packages/better-supabase/tests/blocks/conformance.test.ts": 4483,
+      "packages/better-supabase/tests/blocks/conformance.test.ts": 7478,
       "packages/better-supabase/tests/blocks/connections/calendar-sync.test.ts": 208,
       "packages/better-supabase/tests/blocks/connections/connections-paths.test.ts": 234,
       "packages/better-supabase/tests/blocks/connections/connections.test.ts": 186,
