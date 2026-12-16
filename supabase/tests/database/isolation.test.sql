@@ -128,7 +128,7 @@ select ok(
   'anon can run the pre-request hook'
 );
 select ok(
-  not has_function_privilege('anon', 'public.search_notes(extensions.vector, integer)', 'execute'),
+  not has_function_privilege('anon', 'public.search_notes(extensions.vector, integer, integer)', 'execute'),
   'anon cannot search notes'
 );
 

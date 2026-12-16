@@ -255,6 +255,7 @@ const CREATED_AT: ReadonlySet<string> = new Set([
   "redeemed_at",
   "requested_at",
   "saved_at",
+  "shown_at",
   "stamped_at",
   "started_at",
   "submitted_at",

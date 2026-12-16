@@ -75,14 +75,14 @@ the topics below and a `secret`, and serve
 checks `X-EConnect-Signature` (`sha256=` and the hex HMAC-SHA256 of the raw
 body) and that `sentOn` is at most five minutes old, then maps each topic:
 
-| Topic                        | Event                                                                                         |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
-| `InvoiceSent`                | The delivery is `delivered`                                                                   |
-| `InvoiceSentRetry`           | The delivery is `pending`                                                                     |
-| `InvoiceSentError`           | The delivery is `rejected`, with the hook's message as the reason                             |
-| `MessageLevelStatusReceived` | `AP` is `delivered` and `RE` `rejected`, for the document in `refToDocumentId`                |
-| `InvoiceResponseReceived`    | `AP`, `CA` and `PD` are `approved` and `RE` `rejected`, for the document in `refToDocumentId` |
-| `InvoiceReceived`            | A received document for the participant in `partyId`                                          |
+| Topic                        | Event                                                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `InvoiceSent`                | The delivery is `delivered`                                                                                           |
+| `InvoiceSentRetry`           | The delivery is `pending`                                                                                             |
+| `InvoiceSentError`           | The delivery is `rejected`, with the hook's message as the reason                                                     |
+| `MessageLevelStatusReceived` | `AP` is `delivered` and `RE` `rejected`, for the document in `refToDocumentId`                                        |
+| `InvoiceResponseReceived`    | `AP`, `CA` and `PD` are `approved`, `RE` is `rejected`, and every code is kept, for the document in `refToDocumentId` |
+| `InvoiceReceived`            | A received document for the participant in `partyId`                                                                  |
 
 Other topics are acknowledged and ignored. eConnect delivers at least once and
 retries for about six days on any answer but 2xx; the log takes each state
@@ -106,6 +106,11 @@ await db.invoices
 
 eConnect keeps a received document for 90 days, and 7 days after its download,
 so store the XML yourself.
+
+`respondToEInvoice` answers the supplier through
+`POST /api/v1/{partyId}/purchaseInvoice/{documentId}/response`, with the code,
+the reasons and the actions. eConnect writes the UBL document. See
+[answer a received invoice](/docs/concepts/e-invoicing#answer-a-received-invoice).
 
 ## Register
 

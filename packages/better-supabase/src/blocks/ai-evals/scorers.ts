@@ -8,6 +8,12 @@ export interface ScoreResult {
   readonly score: number;
   readonly passed: boolean;
   readonly reason?: string;
+  /**
+   * The scorer gave no verdict, for example because the judge's provider was
+   * down. A run still fails the item; a monitor and a calibration leave it out
+   * of their rate.
+   */
+  readonly errored?: boolean;
 }
 
 /** What a scorer reads for one item. */
@@ -252,6 +258,7 @@ export function llmJudge(
           return {
             score: 0,
             passed: false,
+            errored: true,
             reason: "The judge returned a score outside 0 to 1",
           };
         }
@@ -265,6 +272,7 @@ export function llmJudge(
         return {
           score: 0,
           passed: false,
+          errored: true,
           reason: `The judge failed: ${error instanceof Error ? error.message : String(error)}`,
         };
       }
@@ -287,6 +295,11 @@ export function describeScorer(scorer: EvalScorer): ScorerDescription {
       : { jsonSchema: scorer.jsonSchema }),
   };
 }
+
+/** The description of a scorer, or the description itself. */
+export const described = (
+  scorer: EvalScorer | ScorerDescription,
+): ScorerDescription => ("score" in scorer ? describeScorer(scorer) : scorer);
 
 /**
  * Why `scorers` can't grade `model`: an `llm_judge` scorer without a

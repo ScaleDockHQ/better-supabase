@@ -854,17 +854,19 @@ export const rsWorkspaceSummaryArgs: TableSchema<{ p: Json }> = tableSchema({
   },
 });
 
-export const searchNotesArgs: TableSchema<{ k?: number; query: string }> = tableSchema({
+export const searchNotesArgs: TableSchema<{ ef_search?: number; k?: number; query: string }> = tableSchema({
   title: "search_notes arguments",
   fields: {
+    ef_search: {"kind":"integer","optional":true},
     k: {"kind":"integer","optional":true},
     query: {"kind":"string"},
   },
 });
 
-export const searchNotesScoresArgs: TableSchema<{ k?: number; query: string }> = tableSchema({
+export const searchNotesScoresArgs: TableSchema<{ ef_search?: number; k?: number; query: string }> = tableSchema({
   title: "search_notes_scores arguments",
   fields: {
+    ef_search: {"kind":"integer","optional":true},
     k: {"kind":"integer","optional":true},
     query: {"kind":"string"},
   },

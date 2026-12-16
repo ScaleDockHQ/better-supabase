@@ -8,11 +8,18 @@ import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { CountOptions, FacetOptions } from "../../core/entity-list.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
+import type {
+  AiOrigin,
+  AiOriginInput,
+  AiOriginUpdate,
+  PublicAiOrigin,
+} from "../ai-origin.ts";
 import type { BlockOptions } from "../shared.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
+import { aiOriginOf, publicAiOriginOf } from "../ai-origin.ts";
 import {
   applyTemporal,
   blockCall,
@@ -83,6 +90,8 @@ export interface ContentEntry {
   readonly createdBy?: string;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
+  /** Set when a model wrote the text. */
+  readonly aiOrigin?: AiOrigin;
   /** The other locales; `get` fills it in. */
   readonly translations?: readonly ContentTranslation[];
 }
@@ -100,15 +109,20 @@ export interface ContentEntryInput {
   readonly coverAttachmentId?: string | null;
   /** An entry of the same type this one translates. */
   readonly translationOf?: string;
+  /** Marks the text as written by a model. */
+  readonly aiOrigin?: AiOriginInput | null;
 }
 
-/** What `update` changes; keys left out keep their value. */
+/**
+ * What `update` changes; keys left out keep their value. `aiOrigin: null` takes
+ * the marker of generated text away, and new text drops its review.
+ */
 export type ContentEntryUpdate = Partial<
   Pick<
     ContentEntryInput,
     "slug" | "title" | "summary" | "body" | "coverAttachmentId"
   >
->;
+> & { readonly aiOrigin?: AiOriginUpdate | null };
 
 export interface ContentFilter {
   readonly type?: string;
@@ -135,6 +149,8 @@ export interface PublishedContentEntry {
   readonly translationGroupId: string;
   readonly publishedAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
+  /** Set when a model wrote the text. */
+  readonly aiOrigin?: PublicAiOrigin;
   /** The published translations; `published` fills it in. */
   readonly translations?: readonly ContentTranslation[];
 }
@@ -277,6 +293,7 @@ function entryOf(value: unknown, fn: string): ContentEntry {
     ...text("createdBy"),
     ...instant("publishAt"),
     ...instant("publishedAt"),
+    ...aiOriginOf(row["aiOrigin"]),
     ...(row["approvalStatus"] === null || row["approvalStatus"] === undefined
       ? {}
       : {
@@ -308,6 +325,7 @@ function publishedOf(value: unknown, fn: string): PublishedContentEntry {
     updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
     ...(summary === undefined ? {} : { summary }),
     ...(cover === undefined ? {} : { coverAttachmentId: cover }),
+    ...publicAiOriginOf(row["aiOrigin"]),
     ...(row["body"] === undefined ? {} : { body: bodyOf(row["body"]) }),
     ...(Array.isArray(row["translations"])
       ? { translations: translationsOf(row["translations"]) }

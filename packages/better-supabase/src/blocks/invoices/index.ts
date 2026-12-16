@@ -98,6 +98,7 @@ export type { InvoicesEvents } from "./events.ts";
 
 export {
   canMoveEInvoiceDelivery,
+  canRecordEInvoiceResponse,
   E_INVOICE_DELIVERY_STATES,
   E_INVOICE_DELIVERY_TRANSITIONS,
   E_INVOICE_REGISTRATION_STATES,

@@ -1,11 +1,12 @@
 import type { Invoice } from "../blocks/invoices/invoices.ts";
 import type { EInvoiceContext, EInvoiceFormat } from "./channel.ts";
 import type { EInvoiceParty } from "./party.ts";
+import type { UblProfile } from "./profiles.ts";
 import type { UblOptions, UblTaxCode } from "./ubl.ts";
 
 import { toUbl } from "./ubl.ts";
 
-/** What `peppolBis3Format` asks the app for. */
+/** What `peppolBis3Format` and `xrechnungFormat` ask the app for. */
 export interface PeppolBis3FormatOptions {
   /**
    * The seller and the buyer of the invoice, with their Peppol participant ids.
@@ -33,19 +34,40 @@ export interface PeppolBis3FormatOptions {
   readonly options?: (
     invoice: Invoice,
     context: EInvoiceContext,
-  ) => Omit<UblOptions, "seller" | "buyer">;
+  ) => Omit<UblOptions, "seller" | "buyer" | "profile">;
 }
 
 /** The format key of `peppolBis3Format`. */
 export const PEPPOL_BIS_3_FORMAT = "peppol-bis-3";
 
+/** The format key of `xrechnungFormat`. */
+export const XRECHNUNG_FORMAT = "xrechnung-3.0";
+
 /** Renders an issued invoice or credit note as Peppol BIS Billing 3.0 UBL. */
 export function peppolBis3Format(
   config: PeppolBis3FormatOptions,
 ): EInvoiceFormat {
+  return ublFormat(PEPPOL_BIS_3_FORMAT, config);
+}
+
+/**
+ * Renders an issued invoice or credit note as XRechnung 3.0 UBL, for a German
+ * public or business buyer. The invoice's `buyerReference` carries the
+ * Leitweg-ID of a public buyer.
+ */
+export function xrechnungFormat(
+  config: PeppolBis3FormatOptions,
+): EInvoiceFormat {
+  return ublFormat(XRECHNUNG_FORMAT, config);
+}
+
+function ublFormat(
+  profile: UblProfile,
+  config: PeppolBis3FormatOptions,
+): EInvoiceFormat {
   return {
     apiVersion: 1,
-    key: PEPPOL_BIS_3_FORMAT,
+    key: profile,
     async render(invoice, context) {
       const parties = await config.parties(invoice, context);
       const taxCodes = await config.taxCodes?.(invoice, context);
@@ -53,6 +75,7 @@ export function peppolBis3Format(
 
       return toUbl(invoice, {
         ...options,
+        profile,
         ...(taxCodes === undefined
           ? {}
           : { taxCodes: [...(options?.taxCodes ?? []), ...taxCodes] }),

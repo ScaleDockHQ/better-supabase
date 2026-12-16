@@ -131,6 +131,57 @@ open exports in a spreadsheet. Each file is stored as
 `text/csv; charset=utf-8; header=present` (RFC 4180 and RFC 7111), so a reader
 knows the encoding and that the first row names the columns.
 
+### Files that describe themselves
+
+A service that receives an export has to know what the columns mean. With
+`metadata` the exporter writes that next to the files:
+
+```ts
+const exporter = createDataExporter({
+  transport,
+  storage: supabaseAdmin.storage,
+  metadata: {
+    title: "Acme export",
+    publisher: { name: "Acme", url: "https://acme.example" },
+    license: "https://acme.example/terms",
+    describe: ({ table, column }) =>
+      table === "public.invoices" && column === "total_cents"
+        ? "The amount with tax, in cents"
+        : undefined,
+  },
+});
+```
+
+| File                  | Written for    | Holds                                                                                                 |
+| --------------------- | -------------- | ----------------------------------------------------------------------------------------------------- |
+| `catalog.jsonld`      | every export   | a DCAT 3 catalog: one dataset per table with the file's format, size, license and description         |
+| `csv-metadata.json`   | CSV exports    | CSV on the Web metadata: the columns of every file with their types, primary keys and foreign keys    |
+| `<table>.schema.json` | NDJSON exports | a JSON Schema (2020-12) for one line of the file, with the keys in `x-primaryKey` and `x-foreignKeys` |
+
+`metadata: true` uses the defaults. The types and keys come from the database
+through `data_export_columns`, which only the service role can call. They follow
+the export, so a column that `omit` or `omitPattern` leaves out is not
+described, and a foreign key is listed only when both tables are in the export.
+
+- Database comments are not exported, because they can hold internal notes. Say
+  what a customer may read with `describe`.
+- The catalog points to the files by name, so keep them in one folder. The signed
+  URLs of `download` expire and are not in it.
+- Set `schemaBaseUrl` when your app serves the JSON Schemas at a stable URL. They
+  then get that URL as their `$id`.
+- In a CSV file, null and empty text are both an empty cell. A text column is
+  therefore never `required` in the metadata. A `'` before text that looks like a
+  formula stays part of the value.
+- A [record export](#exporting-one-record) has no tables the database can
+  describe. Its CSV metadata lists the column names without types, and its NDJSON
+  files get no schema.
+
+With `metadata`, a CSV file for a table without rows still has its header, and
+the columns follow the order of the table. Such a table is not in
+`csv-metadata.json`, because CSV on the Web has no tables without rows. `files` of the export lists the
+metadata files after the table files, and `download` gives each one under its
+file name as `table`. A restore skips them.
+
 `exportRequires` names a read permission per table for organization exports,
 so a member who holds `data_lifecycle.export` but not, for example, the
 permission to see pay still gets an export without the contract tables. Each

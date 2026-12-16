@@ -1654,6 +1654,9 @@
     "invoice.e_invoice_rejected.v1": {
       "$ref": "#/$defs/InvoiceEventData"
     },
+    "invoice.e_invoice_responded.v1": {
+      "$ref": "#/$defs/InvoiceEventData"
+    },
     "invoice.e_invoice_sent.v1": {
       "$ref": "#/$defs/InvoiceEventData"
     },
@@ -11896,6 +11899,20 @@
             "null"
           ],
           "description": "For `invoice.match_checked`: `matched`, `price_variance`, `quantity_variance` or `not_received`."
+        },
+        "responseCode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `invoice.e_invoice_responded`: the response code, such as `UQ`."
+        },
+        "direction": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `invoice.e_invoice_responded`: `outbound` or `inbound`."
         },
         "partyId": {
           "type": [

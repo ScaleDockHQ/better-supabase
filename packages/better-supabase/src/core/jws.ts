@@ -289,6 +289,27 @@ export async function signBytes(
   );
 }
 
+/** Whether `signature` is `jwk`'s over `data`; false for an unsupported key. */
+export async function verifyBytes(
+  jwk: Jwk,
+  data: Uint8Array,
+  signature: Uint8Array,
+): Promise<boolean> {
+  const alg = jwkAlgorithm(jwk);
+
+  return (
+    alg !== undefined &&
+    crypto.subtle.verify(
+      signParams(alg),
+      await importVerifyKey(jwk, alg),
+      // oxlint-disable-next-line unicorn/prefer-spread -- the copy must stay a Uint8Array on its own ArrayBuffer
+      signature.slice(),
+      // oxlint-disable-next-line unicorn/prefer-spread -- as above
+      data.slice(),
+    )
+  );
+}
+
 /** A compact JWS (RFC 7515) over the JSON `payload`. */
 export async function signCompact(
   key: SigningCryptoKey,

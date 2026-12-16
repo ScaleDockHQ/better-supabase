@@ -775,6 +775,15 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1422](1422-record-every-conversion-in-document-links.md) | document-links is the one store of where a document came from; old lineage is copied into it | accepted | 2026-12-16 |
 | [1423](1423-trace-only-documents-the-caller-can-read.md) | Trace only documents the caller can read | accepted | 2026-12-16 |
 | [1424](1424-test-a-business-flow-in-one-transaction.md) | Test a business flow in one transaction | accepted | 2026-12-16 |
+| [1425](1425-write-xrechnung-as-a-profile-of-the-ubl-writer.md) | `toUbl` takes `profile: "xrechnung-3.0"`; one writer, two specification identifiers | accepted | 2026-12-15 |
+| [1426](1426-keep-the-last-invoice-response-on-the-delivery.md) | `e_invoice_deliveries.response_code` holds the last Peppol response; no separate table | accepted | 2026-12-15 |
+| [1427](1427-mark-generated-text-on-the-row-that-holds-it.md) | `ai_origin` columns on content entries and posts, and a receipt per shown AI notice in a chat | accepted | 2026-12-15 |
+| [1428](1428-own-genai-telemetry-integration.md) | `genAiTelemetry` emits the GenAI spans and metrics of release 0.1.0 with content off by default | accepted | 2026-12-15 |
+| [1429](1429-score-sampled-runs-in-a-scheduled-job.md) | A monitor scores a deterministic sample of finished ai-chat runs and keeps verdicts without text | accepted | 2026-12-15 |
+| [1430](1430-index-vectors-by-bit-and-measure-the-recall.md) | `index: "binary"` stores one bit per dimension and re-scores, and `recallProbe` measures what it costs | accepted | 2026-12-15 |
+| [1431](1431-verify-signed-agents-in-the-agent-checkout-block.md) | `verifyAgentSignature` reads Web Bot Auth signatures, and `requireSignedAgent` refuses a checkout without one | accepted | 2026-12-15 |
+| [1432](1432-describe-exports-from-the-database-catalog.md) | The exporter reads the types and keys of an export from Postgres and writes DCAT, CSVW and JSON Schema files next to the data, without database comments | accepted | 2026-12-15 |
+| [1433](1433-say-when-the-budget-picks-a-cheaper-model.md) | A budget tier returns the cheaper model with a downgrade record, tags the call and drops the old fallbacks, so no answer changes model in silence | accepted | 2026-12-15 |
 
 ## Archive
 

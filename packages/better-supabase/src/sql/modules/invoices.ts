@@ -992,9 +992,15 @@ export const INVOICES: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 6,
+  version: 7,
   upgrades: [
     openItemCurrencyUpgrade,
+    {
+      from: 6,
+      description:
+        "e_invoice_deliveries gains response_code, the last invoice response (UNCL4343), which record_e_invoice_response writes. Stored deliveries keep it empty.",
+      sql: () => "",
+    },
     {
       from: 5,
       description:

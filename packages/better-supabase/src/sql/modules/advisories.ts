@@ -348,7 +348,8 @@ create table if not exists ${q.versions} (
   ${v("version")} text not null check (length(${v("version")}) between 1 and 100),
   ${v("releasedAt")} timestamptz,
   ${v("endOfSupportAt")} timestamptz,
-  -- The BOM the components came from: its urn:uuid serial and CycloneDX version.
+  -- The BOM the components came from: its serial (a CycloneDX urn:uuid or
+  -- an SPDX id) and its format version.
   ${v("sbomSerial")} text,
   ${v("sbomSpec")} text,
   ${v("sbomComponents")} integer not null default 0,

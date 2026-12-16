@@ -18,6 +18,7 @@ import type {
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
+import type { AiOrigin, AiOriginInput, AiOriginUpdate } from "../ai-origin.ts";
 import type { BlockOptions } from "../shared.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
@@ -28,6 +29,7 @@ import {
   foundOrNotFound,
   tenantOrOption,
 } from "../../core/entity-list.ts";
+import { aiOriginOf } from "../ai-origin.ts";
 import {
   applyTemporal,
   blockCall,
@@ -120,6 +122,8 @@ export interface Post<F extends object = Record<never, never>> {
   readonly mergedIntoId?: string;
   readonly replyCount: number;
   readonly lastActivityAt: Temporal.Instant;
+  /** Set when a model wrote the text. */
+  readonly aiOrigin?: AiOrigin;
   readonly votes: PostVotes;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
@@ -130,9 +134,19 @@ export interface Post<F extends object = Record<never, never>> {
 export interface PostInput<F extends object = Record<never, never>> {
   readonly title: string;
   readonly body?: string;
+  /** Marks the text as written by a model. */
+  readonly aiOrigin?: AiOriginInput | null;
   /** The extra columns to set. */
   readonly fields?: Partial<F>;
 }
+
+/**
+ * What `update` changes; keys left out keep their value. `aiOrigin: null` takes
+ * the marker of generated text away, and new text drops its review.
+ */
+export type PostUpdate<F extends object = Record<never, never>> = Partial<
+  Omit<PostInput<F>, "aiOrigin">
+> & { readonly aiOrigin?: AiOriginUpdate | null };
 
 /** What `setState` changes; moderators only. */
 export interface PostStateInput {
@@ -182,10 +196,7 @@ export interface Posts<F extends object = Record<never, never>> {
    */
   create(input: { boardId: string; input: PostInput<F> }): AsyncResult<Post<F>>;
   /** Changes the caller's own post, or any post for a moderator. */
-  update(input: {
-    postId: string;
-    input: Partial<PostInput<F>>;
-  }): AsyncResult<Post<F>>;
+  update(input: { postId: string; input: PostUpdate<F> }): AsyncResult<Post<F>>;
   /**
    * Archives a post: it leaves `list` unless `archived` is set and takes no new
    * votes or replies. Its author or a moderator; records `post.archived`.
@@ -303,6 +314,7 @@ function postOf(value: unknown, fn: string): Post {
     ...(mergedIntoId === undefined ? {} : { mergedIntoId }),
     ...(pinnedAt === undefined ? {} : { pinnedAt }),
     ...(lockedAt === undefined ? {} : { lockedAt }),
+    ...aiOriginOf(row["aiOrigin"]),
     ...(archivedAt === undefined ? {} : { archivedAt }),
   };
 }
@@ -322,7 +334,7 @@ export function createPosts<S extends StandardSchemaV1 | undefined = undefined>(
   const tenant = (): AsyncResult<string> => requireTenant(options.tenant);
   const post = (fn: string) => (value: unknown) => postOf(value, fn);
 
-  const write = (input: Partial<PostInput<F>>) => {
+  const write = (input: PostInput<F> | PostUpdate<F>) => {
     const { fields: extra, ...rest } = input;
 
     return fields

@@ -142,7 +142,7 @@ export default {
   "search_notes": {
     "name": "search_notes",
     "schema": "public",
-    "args": [{"name":"k","type":"int4"},{"name":"query","type":"vector"}],
+    "args": [{"name":"ef_search","type":"int4"},{"name":"k","type":"int4"},{"name":"query","type":"vector"}],
     "returns": "notes",
     "returnsSet": true,
     "volatility": "stable",
@@ -151,7 +151,7 @@ export default {
   "search_notes_scores": {
     "name": "search_notes_scores",
     "schema": "public",
-    "args": [{"name":"k","type":"int4"},{"name":"query","type":"vector"}],
+    "args": [{"name":"ef_search","type":"int4"},{"name":"k","type":"int4"},{"name":"query","type":"vector"}],
     "returns": "record",
     "returnsSet": true,
     "volatility": "stable",

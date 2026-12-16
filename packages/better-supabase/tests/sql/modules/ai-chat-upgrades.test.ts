@@ -8,7 +8,7 @@ const NAMES = ["memberships", "permissions", "streams", "ai-chat"];
 
 describe("ai-chat upgrade from 7", () => {
   it("is the module's upgrade step from version 7", () => {
-    expect(SQL_MODULES["ai-chat"]?.version).toBe(8);
+    expect(SQL_MODULES["ai-chat"]?.version).toBe(9);
     expect(
       SQL_MODULES["ai-chat"]?.upgrades?.some((step) => step.from === 7),
     ).toBe(true);

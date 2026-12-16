@@ -354,6 +354,10 @@
                 "enum": ["vector", "halfvec"],
                 "type": "string"
               },
+              "index": {
+                "enum": ["full", "binary"],
+                "type": "string"
+              },
               "schedule": {
                 "type": "string"
               },

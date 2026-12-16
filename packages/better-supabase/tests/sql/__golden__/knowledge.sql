@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:7a2832c1c4ea99c779d5605c25def484e4d601ee0eecd9a79df4c2f7883355e0
+-- @bsb-block knowledge@9 managed
+-- @bsb-hash sha256:46f771671c832ace89c4ce7c4d2036e122a8b62ddcf9fc222dc9405527da73d0
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1051,7 +1051,8 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
--- different spaces.
+-- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
+-- finds more of the true neighbours and takes longer.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -1062,7 +1063,8 @@ create or replace function "better_supabase"."knowledge_search"(
   filter jsonb default null,
   collections uuid[] default null,
   priority_order boolean default true,
-  model text default null
+  model text default null,
+  ef_search integer default null
 )
 returns jsonb
 language plpgsql
@@ -1076,11 +1078,15 @@ declare
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
+  v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
+  end if;
   with docs as materialized (
     select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
@@ -1098,7 +1104,16 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
+      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
+      and (v_scopes is null or exists (
+        select 1 from jsonb_array_elements(v_scopes) s
+        where s.value ->> 'scope' = x."scope"
+          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x."scope_id")
+          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x."subject_type") and (s.value ->> 'id' is null or s.value ->> 'id' = x."subject_id")))
+      ))
+      and (knowledge_search.filter is null or x."metadata" @> knowledge_search.filter) and x."embedding_model" = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -1132,12 +1147,125 @@ begin
     order by rank_priority desc, f.score desc, f.document_id, f.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
   perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+
+-- How much of the true result the approximate index finds: takes a random
+-- sample of stored chunks as queries, runs the vector part of
+-- knowledge_search for each, and compares it with an exact search. recall_bps is the
+-- average share of the k nearest chunks it found, worst_bps the lowest. A chunk
+-- as near as the k-th counts, so duplicates don't lower it. index_used is false
+-- when Postgres chose an exact plan by itself, as it does for a small tenant.
+-- The exact half reads every chunk of the tenant, so run it off peak.
+create or replace function "better_supabase"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_k integer := least(greatest(coalesce(probe_knowledge_recall.k, 8), 1), 100);
+  v_row record;
+  v_found double precision[];
+  v_exact double precision[];
+  v_share numeric;
+  v_sampled integer := 0;
+  v_total numeric := 0;
+  v_worst numeric := 1;
+  v_started timestamptz;
+  v_index_ms numeric := 0;
+  v_exact_ms numeric := 0;
+  v_plan json;
+  v_index_used boolean;
+  v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_indexscan text := current_setting('enable_indexscan');
+  v_ef_search text := current_setting('hnsw.ef_search', true);
+begin
+  if probe_knowledge_recall.sample not between 1 and 1000 then
+    raise exception 'sample must be from 1 to 1000' using errcode = '22023', hint = 'KNOWLEDGE_INVALID';
+  end if;
+  perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(probe_knowledge_recall.ef_search, 1), 1000)::text, true);
+  end if;
+  for v_row in
+    select t."document_id" as document_id, t."idx" as idx, t."embedding" as embedding, x."embedding_model" as model
+    from "better_supabase"."knowledge_chunks" t join "better_supabase"."knowledge_documents" x on x."id" = t."document_id"
+    where t."embedding" is not null and x."embedding_model" is not null
+      and (x."tenant_id" = probe_knowledge_recall.tenant or x."tenant_id" is null)
+    order by random()
+    limit coalesce(probe_knowledge_recall.sample, 50)
+  loop
+    if v_plan is null then
+      execute 'explain (format json) ' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$
+        into v_plan using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+      v_index_used := position('embedding_idx' in v_plan::text) > 0;
+    end if;
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_found using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_index_ms := v_index_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', 'off', true);
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit $6
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_exact using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_exact_ms := v_exact_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', v_indexscan, true);
+    continue when v_exact is null;
+    select count(*)::numeric / cardinality(v_exact) into v_share
+    from unnest(v_found) f(distance)
+    where f.distance <= (select max(e.distance) from unnest(v_exact) e(distance));
+    v_sampled := v_sampled + 1;
+    v_total := v_total + v_share;
+    v_worst := least(v_worst, v_share);
+  end loop;
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
+  perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
+  return jsonb_build_object(
+    'sampled', v_sampled,
+    'k', v_k,
+    'recall_bps', case when v_sampled > 0 then floor(v_total * 10000 / v_sampled)::integer end,
+    'worst_bps', case when v_sampled > 0 then floor(v_worst * 10000)::integer end,
+    'index_used', coalesce(v_index_used, false),
+    'index_ms', case when v_sampled > 0 then round(v_index_ms / v_sampled, 2) end,
+    'exact_ms', case when v_sampled > 0 then round(v_exact_ms / v_sampled, 2) end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -1583,21 +1711,21 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
+-- @bsb-hash sha256:229202a653f4f54dceb8351d8fb21de3f476340668b57966224c6d97b42a4739
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 8, 'managed')
+values ('knowledge', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:8f482370ff452e1b781e7d218f7b035ccec0dfdfffc27f46596c5dbbb4c32b65
+-- @bsb-block knowledge@9 managed
+-- @bsb-hash sha256:0fb061bc3ab8708a8d9f51acd0158e1d45260c9059f9b575715d55997a1eed2b
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2657,7 +2785,8 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
--- different spaces.
+-- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
+-- finds more of the true neighbours and takes longer.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -2668,7 +2797,8 @@ create or replace function "better_supabase"."knowledge_search"(
   filter jsonb default null,
   collections uuid[] default null,
   priority_order boolean default true,
-  model text default null
+  model text default null,
+  ef_search integer default null
 )
 returns jsonb
 language plpgsql
@@ -2682,11 +2812,15 @@ declare
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
+  v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
+  end if;
   with docs as materialized (
     select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
@@ -2704,7 +2838,16 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
+      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
+      and (v_scopes is null or exists (
+        select 1 from jsonb_array_elements(v_scopes) s
+        where s.value ->> 'scope' = x."scope"
+          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x."scope_id")
+          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x."subject_type") and (s.value ->> 'id' is null or s.value ->> 'id' = x."subject_id")))
+      ))
+      and (knowledge_search.filter is null or x."metadata" @> knowledge_search.filter) and x."embedding_model" = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -2738,12 +2881,125 @@ begin
     order by rank_priority desc, f.score desc, f.document_id, f.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
   perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+
+-- How much of the true result the approximate index finds: takes a random
+-- sample of stored chunks as queries, runs the vector part of
+-- knowledge_search for each, and compares it with an exact search. recall_bps is the
+-- average share of the k nearest chunks it found, worst_bps the lowest. A chunk
+-- as near as the k-th counts, so duplicates don't lower it. index_used is false
+-- when Postgres chose an exact plan by itself, as it does for a small tenant.
+-- The exact half reads every chunk of the tenant, so run it off peak.
+create or replace function "better_supabase"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_k integer := least(greatest(coalesce(probe_knowledge_recall.k, 8), 1), 100);
+  v_row record;
+  v_found double precision[];
+  v_exact double precision[];
+  v_share numeric;
+  v_sampled integer := 0;
+  v_total numeric := 0;
+  v_worst numeric := 1;
+  v_started timestamptz;
+  v_index_ms numeric := 0;
+  v_exact_ms numeric := 0;
+  v_plan json;
+  v_index_used boolean;
+  v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_indexscan text := current_setting('enable_indexscan');
+  v_ef_search text := current_setting('hnsw.ef_search', true);
+begin
+  if probe_knowledge_recall.sample not between 1 and 1000 then
+    raise exception 'sample must be from 1 to 1000' using errcode = '22023', hint = 'KNOWLEDGE_INVALID';
+  end if;
+  perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(probe_knowledge_recall.ef_search, 1), 1000)::text, true);
+  end if;
+  for v_row in
+    select t."document_id" as document_id, t."idx" as idx, t."embedding" as embedding, x."embedding_model" as model
+    from "better_supabase"."knowledge_chunks" t join "better_supabase"."knowledge_documents" x on x."id" = t."document_id"
+    where t."embedding" is not null and x."embedding_model" is not null
+      and (x."tenant_id" = probe_knowledge_recall.tenant or x."tenant_id" is null)
+    order by random()
+    limit coalesce(probe_knowledge_recall.sample, 50)
+  loop
+    if v_plan is null then
+      execute 'explain (format json) ' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$
+        into v_plan using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+      v_index_used := position('embedding_idx' in v_plan::text) > 0;
+    end if;
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_found using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_index_ms := v_index_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', 'off', true);
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit $6
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_exact using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_exact_ms := v_exact_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', v_indexscan, true);
+    continue when v_exact is null;
+    select count(*)::numeric / cardinality(v_exact) into v_share
+    from unnest(v_found) f(distance)
+    where f.distance <= (select max(e.distance) from unnest(v_exact) e(distance));
+    v_sampled := v_sampled + 1;
+    v_total := v_total + v_share;
+    v_worst := least(v_worst, v_share);
+  end loop;
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
+  perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
+  return jsonb_build_object(
+    'sampled', v_sampled,
+    'k', v_k,
+    'recall_bps', case when v_sampled > 0 then floor(v_total * 10000 / v_sampled)::integer end,
+    'worst_bps', case when v_sampled > 0 then floor(v_worst * 10000)::integer end,
+    'index_used', coalesce(v_index_used, false),
+    'index_ms', case when v_sampled > 0 then round(v_index_ms / v_sampled, 2) end,
+    'exact_ms', case when v_sampled > 0 then round(v_exact_ms / v_sampled, 2) end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -3228,21 +3484,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
+-- @bsb-hash sha256:229202a653f4f54dceb8351d8fb21de3f476340668b57966224c6d97b42a4739
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 8, 'managed')
+values ('knowledge', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:e5652e3192341c750393b6bd04305fef4b0e3fbe4c38deec040a9cee1188cd1b
+-- @bsb-block knowledge@9 managed
+-- @bsb-hash sha256:64723e47cc4e9c2425a21f331e7095b0b5c49ccadf95f80f59c825d23ad44980
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4297,7 +4553,8 @@ grant execute on function "app_private"."delete_knowledge_document"(uuid) to aut
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
--- different spaces.
+-- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
+-- finds more of the true neighbours and takes longer.
 
 create or replace function "app_private"."knowledge_search"(
   tenant uuid,
@@ -4308,7 +4565,8 @@ create or replace function "app_private"."knowledge_search"(
   filter jsonb default null,
   collections uuid[] default null,
   priority_order boolean default true,
-  model text default null
+  model text default null,
+  ef_search integer default null
 )
 returns jsonb
 language plpgsql
@@ -4322,11 +4580,15 @@ declare
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
+  v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
+  end if;
   with docs as materialized (
     select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "app_private"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
@@ -4344,7 +4606,16 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "app_private"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
+      and t."document_id" in (select x."id" from "app_private"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
+      and (x."collection_id" is null or exists (select 1 from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
+      and (v_scopes is null or exists (
+        select 1 from jsonb_array_elements(v_scopes) s
+        where s.value ->> 'scope' = x."scope"
+          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x."scope_id")
+          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x."subject_type") and (s.value ->> 'id' is null or s.value ->> 'id' = x."subject_id")))
+      ))
+      and (knowledge_search.filter is null or x."metadata" @> knowledge_search.filter) and x."embedding_model" = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -4378,12 +4649,125 @@ begin
     order by rank_priority desc, f.score desc, f.document_id, f.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
   perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
-grant execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
+revoke execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
+grant execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+
+-- How much of the true result the approximate index finds: takes a random
+-- sample of stored chunks as queries, runs the vector part of
+-- knowledge_search for each, and compares it with an exact search. recall_bps is the
+-- average share of the k nearest chunks it found, worst_bps the lowest. A chunk
+-- as near as the k-th counts, so duplicates don't lower it. index_used is false
+-- when Postgres chose an exact plan by itself, as it does for a small tenant.
+-- The exact half reads every chunk of the tenant, so run it off peak.
+create or replace function "app_private"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_k integer := least(greatest(coalesce(probe_knowledge_recall.k, 8), 1), 100);
+  v_row record;
+  v_found double precision[];
+  v_exact double precision[];
+  v_share numeric;
+  v_sampled integer := 0;
+  v_total numeric := 0;
+  v_worst numeric := 1;
+  v_started timestamptz;
+  v_index_ms numeric := 0;
+  v_exact_ms numeric := 0;
+  v_plan json;
+  v_index_used boolean;
+  v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_indexscan text := current_setting('enable_indexscan');
+  v_ef_search text := current_setting('hnsw.ef_search', true);
+begin
+  if probe_knowledge_recall.sample not between 1 and 1000 then
+    raise exception 'sample must be from 1 to 1000' using errcode = '22023', hint = 'KNOWLEDGE_INVALID';
+  end if;
+  perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(probe_knowledge_recall.ef_search, 1), 1000)::text, true);
+  end if;
+  for v_row in
+    select t."document_id" as document_id, t."idx" as idx, t."embedding" as embedding, x."embedding_model" as model
+    from "app_private"."knowledge_chunks" t join "app_private"."knowledge_documents" x on x."id" = t."document_id"
+    where t."embedding" is not null and x."embedding_model" is not null
+      and (x."tenant_id" = probe_knowledge_recall.tenant or x."tenant_id" is null)
+    order by random()
+    limit coalesce(probe_knowledge_recall.sample, 50)
+  loop
+    if v_plan is null then
+      execute 'explain (format json) ' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "app_private"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "app_private"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$
+        into v_plan using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+      v_index_used := position('embedding_idx' in v_plan::text) > 0;
+    end if;
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "app_private"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "app_private"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_found using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_index_ms := v_index_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', 'off', true);
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "app_private"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "app_private"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit $6
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_exact using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_exact_ms := v_exact_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', v_indexscan, true);
+    continue when v_exact is null;
+    select count(*)::numeric / cardinality(v_exact) into v_share
+    from unnest(v_found) f(distance)
+    where f.distance <= (select max(e.distance) from unnest(v_exact) e(distance));
+    v_sampled := v_sampled + 1;
+    v_total := v_total + v_share;
+    v_worst := least(v_worst, v_share);
+  end loop;
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
+  perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
+  return jsonb_build_object(
+    'sampled', v_sampled,
+    'k', v_k,
+    'recall_bps', case when v_sampled > 0 then floor(v_total * 10000 / v_sampled)::integer end,
+    'worst_bps', case when v_sampled > 0 then floor(v_worst * 10000)::integer end,
+    'index_used', coalesce(v_index_used, false),
+    'index_ms', case when v_sampled > 0 then round(v_index_ms / v_sampled, 2) end,
+    'exact_ms', case when v_sampled > 0 then round(v_exact_ms / v_sampled, 2) end
+  );
+end;
+$$;
+revoke execute on function "app_private"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
+grant execute on function "app_private"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -4829,21 +5213,21 @@ create trigger bsb_updated_at before update on "app_private"."knowledge_collecti
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
+-- @bsb-hash sha256:229202a653f4f54dceb8351d8fb21de3f476340668b57966224c6d97b42a4739
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 8, 'managed')
+values ('knowledge', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:e8e008fc5c2dc14726c134c2e4e5ea0efec008066d793bbf7695fa2a3cf12850
+-- @bsb-block knowledge@9 managed
+-- @bsb-hash sha256:4db1944adb842e12842c8aace5f07fea1936c6f772697c0f93101b9d0300416f
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5893,7 +6277,8 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
--- different spaces.
+-- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
+-- finds more of the true neighbours and takes longer.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -5904,7 +6289,8 @@ create or replace function "better_supabase"."knowledge_search"(
   filter jsonb default null,
   collections uuid[] default null,
   priority_order boolean default true,
-  model text default null
+  model text default null,
+  ef_search integer default null
 )
 returns jsonb
 language plpgsql
@@ -5918,11 +6304,15 @@ declare
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
+  v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
+  end if;
   with docs as materialized (
     select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
@@ -5940,7 +6330,16 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
+      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
+      and (v_scopes is null or exists (
+        select 1 from jsonb_array_elements(v_scopes) s
+        where s.value ->> 'scope' = x."scope"
+          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x."scope_id")
+          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x."subject_type") and (s.value ->> 'id' is null or s.value ->> 'id' = x."subject_id")))
+      ))
+      and (knowledge_search.filter is null or x."metadata" @> knowledge_search.filter) and x."embedding_model" = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -5974,12 +6373,125 @@ begin
     order by rank_priority desc, f.score desc, f.document_id, f.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
   perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+
+-- How much of the true result the approximate index finds: takes a random
+-- sample of stored chunks as queries, runs the vector part of
+-- knowledge_search for each, and compares it with an exact search. recall_bps is the
+-- average share of the k nearest chunks it found, worst_bps the lowest. A chunk
+-- as near as the k-th counts, so duplicates don't lower it. index_used is false
+-- when Postgres chose an exact plan by itself, as it does for a small tenant.
+-- The exact half reads every chunk of the tenant, so run it off peak.
+create or replace function "better_supabase"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_k integer := least(greatest(coalesce(probe_knowledge_recall.k, 8), 1), 100);
+  v_row record;
+  v_found double precision[];
+  v_exact double precision[];
+  v_share numeric;
+  v_sampled integer := 0;
+  v_total numeric := 0;
+  v_worst numeric := 1;
+  v_started timestamptz;
+  v_index_ms numeric := 0;
+  v_exact_ms numeric := 0;
+  v_plan json;
+  v_index_used boolean;
+  v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_indexscan text := current_setting('enable_indexscan');
+  v_ef_search text := current_setting('hnsw.ef_search', true);
+begin
+  if probe_knowledge_recall.sample not between 1 and 1000 then
+    raise exception 'sample must be from 1 to 1000' using errcode = '22023', hint = 'KNOWLEDGE_INVALID';
+  end if;
+  perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(probe_knowledge_recall.ef_search, 1), 1000)::text, true);
+  end if;
+  for v_row in
+    select t."document_id" as document_id, t."idx" as idx, t."embedding" as embedding, x."embedding_model" as model
+    from "better_supabase"."knowledge_chunks" t join "better_supabase"."knowledge_documents" x on x."id" = t."document_id"
+    where t."embedding" is not null and x."embedding_model" is not null
+      and (x."tenant_id" = probe_knowledge_recall.tenant or x."tenant_id" is null)
+    order by random()
+    limit coalesce(probe_knowledge_recall.sample, 50)
+  loop
+    if v_plan is null then
+      execute 'explain (format json) ' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$
+        into v_plan using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+      v_index_used := position('embedding_idx' in v_plan::text) > 0;
+    end if;
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_found using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_index_ms := v_index_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', 'off', true);
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit $6
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_exact using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_exact_ms := v_exact_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', v_indexscan, true);
+    continue when v_exact is null;
+    select count(*)::numeric / cardinality(v_exact) into v_share
+    from unnest(v_found) f(distance)
+    where f.distance <= (select max(e.distance) from unnest(v_exact) e(distance));
+    v_sampled := v_sampled + 1;
+    v_total := v_total + v_share;
+    v_worst := least(v_worst, v_share);
+  end loop;
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
+  perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
+  return jsonb_build_object(
+    'sampled', v_sampled,
+    'k', v_k,
+    'recall_bps', case when v_sampled > 0 then floor(v_total * 10000 / v_sampled)::integer end,
+    'worst_bps', case when v_sampled > 0 then floor(v_worst * 10000)::integer end,
+    'index_used', coalesce(v_index_used, false),
+    'index_ms', case when v_sampled > 0 then round(v_index_ms / v_sampled, 2) end,
+    'exact_ms', case when v_sampled > 0 then round(v_exact_ms / v_sampled, 2) end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -6569,15 +7081,24 @@ as $$ select "better_supabase"."delete_knowledge_document"($1) $$;
 revoke execute on function "api"."delete_knowledge_document"(uuid) from public, anon;
 grant execute on function "api"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
-create or replace function "api"."knowledge_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, scopes jsonb default null, k integer default 8, filter jsonb default null, collections uuid[] default null, priority_order boolean default true, model text default null)
+create or replace function "api"."knowledge_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, scopes jsonb default null, k integer default 8, filter jsonb default null, collections uuid[] default null, priority_order boolean default true, model text default null, ef_search integer default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."knowledge_search"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
-grant execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
+as $$ select "better_supabase"."knowledge_search"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
+revoke execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
+grant execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+
+create or replace function "api"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."probe_knowledge_recall"($1, $2, $3, $4) $$;
+revoke execute on function "api"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
+grant execute on function "api"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
 
 create or replace function "api"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
 returns jsonb
@@ -6667,21 +7188,21 @@ grant execute on function "api"."rate_knowledge_document"(uuid, boolean, text, t
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
+-- @bsb-hash sha256:229202a653f4f54dceb8351d8fb21de3f476340668b57966224c6d97b42a4739
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 8, 'managed')
+values ('knowledge', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:1882a5c193efb0384858d0abe203f4450ef625e1b89dda9147aff7442887c38e
+-- @bsb-block knowledge@9 managed
+-- @bsb-hash sha256:699e5d8d0675a160fdcd4fbf044f64ee1fd7ea48569d96615597a6cdb2456ac6
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7717,7 +8238,8 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
--- different spaces.
+-- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
+-- finds more of the true neighbours and takes longer.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -7728,7 +8250,8 @@ create or replace function "better_supabase"."knowledge_search"(
   filter jsonb default null,
   collections uuid[] default null,
   priority_order boolean default true,
-  model text default null
+  model text default null,
+  ef_search integer default null
 )
 returns jsonb
 language plpgsql
@@ -7742,11 +8265,15 @@ declare
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
+  v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
+  end if;
   with docs as materialized (
     select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
@@ -7764,7 +8291,16 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
+      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility"::text <> 'disabled'))
+      and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
+      and (v_scopes is null or exists (
+        select 1 from jsonb_array_elements(v_scopes) s
+        where s.value ->> 'scope' = x."scope"::text
+          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x."scope_id")
+          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x."subject_type") and (s.value ->> 'id' is null or s.value ->> 'id' = x."subject_id")))
+      ))
+      and (knowledge_search.filter is null or x."metadata" @> knowledge_search.filter) and x."embedding_model" = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -7798,12 +8334,125 @@ begin
     order by rank_priority desc, f.score desc, f.document_id, f.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
   perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+
+-- How much of the true result the approximate index finds: takes a random
+-- sample of stored chunks as queries, runs the vector part of
+-- knowledge_search for each, and compares it with an exact search. recall_bps is the
+-- average share of the k nearest chunks it found, worst_bps the lowest. A chunk
+-- as near as the k-th counts, so duplicates don't lower it. index_used is false
+-- when Postgres chose an exact plan by itself, as it does for a small tenant.
+-- The exact half reads every chunk of the tenant, so run it off peak.
+create or replace function "better_supabase"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_k integer := least(greatest(coalesce(probe_knowledge_recall.k, 8), 1), 100);
+  v_row record;
+  v_found double precision[];
+  v_exact double precision[];
+  v_share numeric;
+  v_sampled integer := 0;
+  v_total numeric := 0;
+  v_worst numeric := 1;
+  v_started timestamptz;
+  v_index_ms numeric := 0;
+  v_exact_ms numeric := 0;
+  v_plan json;
+  v_index_used boolean;
+  v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_indexscan text := current_setting('enable_indexscan');
+  v_ef_search text := current_setting('hnsw.ef_search', true);
+begin
+  if probe_knowledge_recall.sample not between 1 and 1000 then
+    raise exception 'sample must be from 1 to 1000' using errcode = '22023', hint = 'KNOWLEDGE_INVALID';
+  end if;
+  perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(probe_knowledge_recall.ef_search, 1), 1000)::text, true);
+  end if;
+  for v_row in
+    select t."document_id" as document_id, t."idx" as idx, t."embedding" as embedding, x."embedding_model" as model
+    from "better_supabase"."knowledge_chunks" t join "better_supabase"."knowledge_documents" x on x."id" = t."document_id"
+    where t."embedding" is not null and x."embedding_model" is not null
+      and (x."tenant_id" = probe_knowledge_recall.tenant or x."tenant_id" is null)
+    order by random()
+    limit coalesce(probe_knowledge_recall.sample, 50)
+  loop
+    if v_plan is null then
+      execute 'explain (format json) ' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$
+        into v_plan using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+      v_index_used := position('embedding_idx' in v_plan::text) > 0;
+    end if;
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_found using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_index_ms := v_index_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', 'off', true);
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit $6
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_exact using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_exact_ms := v_exact_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', v_indexscan, true);
+    continue when v_exact is null;
+    select count(*)::numeric / cardinality(v_exact) into v_share
+    from unnest(v_found) f(distance)
+    where f.distance <= (select max(e.distance) from unnest(v_exact) e(distance));
+    v_sampled := v_sampled + 1;
+    v_total := v_total + v_share;
+    v_worst := least(v_worst, v_share);
+  end loop;
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
+  perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
+  return jsonb_build_object(
+    'sampled', v_sampled,
+    'k', v_k,
+    'recall_bps', case when v_sampled > 0 then floor(v_total * 10000 / v_sampled)::integer end,
+    'worst_bps', case when v_sampled > 0 then floor(v_worst * 10000)::integer end,
+    'index_used', coalesce(v_index_used, false),
+    'index_ms', case when v_sampled > 0 then round(v_index_ms / v_sampled, 2) end,
+    'exact_ms', case when v_sampled > 0 then round(v_exact_ms / v_sampled, 2) end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -8245,21 +8894,21 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
+-- @bsb-hash sha256:229202a653f4f54dceb8351d8fb21de3f476340668b57966224c6d97b42a4739
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 8, 'managed')
+values ('knowledge', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@8 managed
--- @bsb-hash sha256:10fa031708235775c7ec99a82b7e3a481c5c2eb747d67eeba63d084eb13c4849
+-- @bsb-block knowledge@9 managed
+-- @bsb-hash sha256:d161d5f5d7d0502f793f37dd91439aed844ccdfac3e36b2b43ec7f71d4a0ebd1
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9309,7 +9958,8 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- collections parameter, so the collection filter can use its index. A
 -- query embedding needs the model that made it: only chunks of documents
 -- embedded by that model are compared, since vectors of two models live in
--- different spaces.
+-- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
+-- finds more of the true neighbours and takes longer.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -9320,7 +9970,8 @@ create or replace function "better_supabase"."knowledge_search"(
   filter jsonb default null,
   collections uuid[] default null,
   priority_order boolean default true,
-  model text default null
+  model text default null,
+  ef_search integer default null
 )
 returns jsonb
 language plpgsql
@@ -9334,11 +9985,15 @@ declare
   v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
+  v_ef_search text := current_setting('hnsw.ef_search', true);
 begin
   if knowledge_search.query_embedding is not null and knowledge_search.model is null then
     raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(knowledge_search.ef_search, 1), 1000)::text, true);
+  end if;
   with docs as materialized (
     select x."id" as id, x."org_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."org_id" = knowledge_search.tenant or x."org_id" is null)
@@ -9356,7 +10011,16 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."org_id" = knowledge_search.tenant or x."org_id" is null)
+      and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
+      and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
+      and (v_scopes is null or exists (
+        select 1 from jsonb_array_elements(v_scopes) s
+        where s.value ->> 'scope' = x."scope"
+          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x."scope_id")
+          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x."subject_type") and (s.value ->> 'id' is null or s.value ->> 'id' = x."subject_id")))
+      ))
+      and (knowledge_search.filter is null or x."metadata" @> knowledge_search.filter) and x."embedding_model" = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -9390,12 +10054,125 @@ begin
     order by rank_priority desc, f.score desc, f.document_id, f.idx
     limit least(greatest(knowledge_search.k, 1), 100)
   ) r;
+  if knowledge_search.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
   perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text, integer) to authenticated, service_role;
+
+-- How much of the true result the approximate index finds: takes a random
+-- sample of stored chunks as queries, runs the vector part of
+-- knowledge_search for each, and compares it with an exact search. recall_bps is the
+-- average share of the k nearest chunks it found, worst_bps the lowest. A chunk
+-- as near as the k-th counts, so duplicates don't lower it. index_used is false
+-- when Postgres chose an exact plan by itself, as it does for a small tenant.
+-- The exact half reads every chunk of the tenant, so run it off peak.
+create or replace function "better_supabase"."probe_knowledge_recall"(tenant uuid default null, sample integer default 50, k integer default 8, ef_search integer default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_k integer := least(greatest(coalesce(probe_knowledge_recall.k, 8), 1), 100);
+  v_row record;
+  v_found double precision[];
+  v_exact double precision[];
+  v_share numeric;
+  v_sampled integer := 0;
+  v_total numeric := 0;
+  v_worst numeric := 1;
+  v_started timestamptz;
+  v_index_ms numeric := 0;
+  v_exact_ms numeric := 0;
+  v_plan json;
+  v_index_used boolean;
+  v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_indexscan text := current_setting('enable_indexscan');
+  v_ef_search text := current_setting('hnsw.ef_search', true);
+begin
+  if probe_knowledge_recall.sample not between 1 and 1000 then
+    raise exception 'sample must be from 1 to 1000' using errcode = '22023', hint = 'KNOWLEDGE_INVALID';
+  end if;
+  perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', least(greatest(probe_knowledge_recall.ef_search, 1), 1000)::text, true);
+  end if;
+  for v_row in
+    select t."document_id" as document_id, t."idx" as idx, t."embedding" as embedding, x."embedding_model" as model
+    from "better_supabase"."knowledge_chunks" t join "better_supabase"."knowledge_documents" x on x."id" = t."document_id"
+    where t."embedding" is not null and x."embedding_model" is not null
+      and (x."org_id" = probe_knowledge_recall.tenant or x."org_id" is null)
+    order by random()
+    limit coalesce(probe_knowledge_recall.sample, 50)
+  loop
+    if v_plan is null then
+      execute 'explain (format json) ' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."org_id" = $4 or x."org_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$
+        into v_plan using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+      v_index_used := position('embedding_idx' in v_plan::text) > 0;
+    end if;
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."org_id" = $4 or x."org_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit least($6 * 4, 400)
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_found using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_index_ms := v_index_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', 'off', true);
+    v_started := clock_timestamp();
+    execute 'select array_agg(r.distance) from (' || $query$select n.distance from (
+    select t."embedding" operator(extensions.<=>) $1 as distance
+    from "better_supabase"."knowledge_chunks" t
+    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."org_id" = $4 or x."org_id" is null) and x."embedding_model" = $5)
+    order by t."embedding" operator(extensions.<=>) $1
+    limit $6
+  ) n order by n.distance limit $6$query$ || ') r'
+      into v_exact using v_row.embedding, v_row.document_id, v_row.idx, probe_knowledge_recall.tenant, v_row.model, v_k;
+    v_exact_ms := v_exact_ms + extract(epoch from clock_timestamp() - v_started) * 1000;
+    perform set_config('enable_indexscan', v_indexscan, true);
+    continue when v_exact is null;
+    select count(*)::numeric / cardinality(v_exact) into v_share
+    from unnest(v_found) f(distance)
+    where f.distance <= (select max(e.distance) from unnest(v_exact) e(distance));
+    v_sampled := v_sampled + 1;
+    v_total := v_total + v_share;
+    v_worst := least(v_worst, v_share);
+  end loop;
+  if probe_knowledge_recall.ef_search is not null then
+    perform set_config('hnsw.ef_search', coalesce(nullif(v_ef_search, ''), '40'), true);
+  end if;
+  perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
+  return jsonb_build_object(
+    'sampled', v_sampled,
+    'k', v_k,
+    'recall_bps', case when v_sampled > 0 then floor(v_total * 10000 / v_sampled)::integer end,
+    'worst_bps', case when v_sampled > 0 then floor(v_worst * 10000)::integer end,
+    'index_used', coalesce(v_index_used, false),
+    'index_ms', case when v_sampled > 0 then round(v_index_ms / v_sampled, 2) end,
+    'exact_ms', case when v_sampled > 0 then round(v_exact_ms / v_sampled, 2) end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."probe_knowledge_recall"(uuid, integer, integer, integer) to service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -9841,13 +10618,13 @@ create trigger bsb_updated_at before update on "better_supabase"."knowledge_coll
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
+-- @bsb-hash sha256:229202a653f4f54dceb8351d8fb21de3f476340668b57966224c6d97b42a4739
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 8, 'managed')
+values ('knowledge', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

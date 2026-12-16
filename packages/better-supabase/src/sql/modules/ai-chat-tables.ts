@@ -41,12 +41,22 @@ export const AI_CHAT_EXTRA_OPTIONS = {
   inputs: true,
   sources: true,
   feedback: true,
+  notices: true,
   shares: true,
   models: true,
   moderation: true,
   steps: true,
   sandboxes: true,
   harness: true,
+} as const;
+
+/** The columns of `ai_notice_receipts`. */
+export const NOTICES = {
+  chat: "chat_id",
+  user: "user_id",
+  version: "notice_version",
+  locale: "locale",
+  shownAt: "shown_at",
 } as const;
 
 export type AiChatTable = keyof typeof AI_CHAT_EXTRA_OPTIONS;
@@ -369,6 +379,7 @@ export function aiChatTables(ctx: BlockSqlContext, names: AiChatNames): string {
   const i = c.inputs;
   const s = c.sources;
   const f = c.feedback;
+  const no = c.notices;
   const sh = c.shares;
   const lk = c.links;
   const mo = c.models;
@@ -628,6 +639,20 @@ create index if not exists ai_message_feedback_user_idx on ${t.feedback} (${f.us
 ${lockTable(t.feedback)}
 grant select on ${t.feedback} to authenticated;
 ${renderPolicy(makePolicy({ table: t.feedback, name: "ai_message_feedback_own_read", command: "select", roles: ["authenticated"], using: `${f.user} = (select auth.uid())` }), { target: t.feedback })}
+
+-- That a person was shown a version of the notice that they talk to an AI
+-- system, and when. One row per chat, person and version.
+create table if not exists ${t.notices} (
+  ${no.chat} uuid not null references ${t.chats} (${ch.id}) on delete cascade,
+  ${no.user} uuid not null references auth.users (id) on delete cascade,
+  ${no.version} text not null check (length(${no.version}) between 1 and 100),${opt("notices")("locale", (name) => `text check (length(${name}) between 2 and 35)`)}
+  ${no.shownAt} timestamptz not null default now(),
+  primary key (${no.chat}, ${no.user}, ${no.version})
+);
+create index if not exists ai_notice_receipts_user_idx on ${t.notices} (${no.user});${appKey(ctx, "notices", "version", ["chat", "user", "version"])}
+${lockTable(t.notices)}
+grant select on ${t.notices} to authenticated;
+${renderPolicy(makePolicy({ table: t.notices, name: "ai_notice_receipts_own_read", command: "select", roles: ["authenticated"], using: `${no.user} = (select auth.uid())` }), { target: t.notices })}
 
 -- A read-only link to one branch of a chat. Only the SHA-256 of the token is
 -- stored; the token is returned once.

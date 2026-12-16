@@ -105,6 +105,9 @@ const result = await ctx.db.$search("chunks", {
   POST body: embeddings are too long for a URL. So a search counts toward
   [write rate limits](/docs/blocks/sql#rate-limiting-writes) and goes to the
   primary with [read replicas](/docs/guides/read-replicas).
+- `efSearch` sets pgvector's `hnsw.ef_search` for this search, from 1 to 1000. A
+  higher value finds more of the true nearest rows and takes longer. Leave it
+  out for the database's setting, which is 40 by default.
 - It runs over PostgREST and over [`better-supabase/postgres`](/docs/auth/postgres)
   alike. A table without a search function fails with a hint to add it to
   `vectorSearch`.
@@ -145,16 +148,19 @@ vectorSearch: {
 },
 ```
 
-| Option      | What it does                                                                                                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`      | `halfvec` for half-precision columns; `vector` by default                                                                                                                     |
-| `hybrid`    | ranks the `tsvector` column against `text` with `websearch_to_tsquery` and fuses both rankings by reciprocal rank (`k`, 60 by default)                                        |
-| `boost`     | an expression over the row `t` the score is multiplied by, such as a priority column                                                                                          |
-| `prefilter` | columns `filter` narrows before ranking, so filters shape the scan instead of trimming the `k` rows                                                                           |
-| `key`       | the primary key column the scores function returns; `id` by default                                                                                                           |
-| `predicate` | a SQL condition over the row `t` every candidate meets before ranking: ranges and related rows, such as `t.expires_at > now()` or an `exists` on a parent that isn't disabled |
-| `boostMode` | `multiply` (default) or `add`, how `boost` combines with the score                                                                                                            |
-| `order`     | a SQL `order by` list over `t` that breaks score ties, such as `t.created_at desc`                                                                                            |
+| Option       | What it does                                                                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`       | `halfvec` for half-precision columns; `vector` by default                                                                                                                     |
+| `index`      | `binary` searches a bit index and ranks its rows by the full vectors; see below                                                                                               |
+| `dimensions` | the size of the column, which `index: "binary"` needs                                                                                                                         |
+| `rescore`    | with `binary`, how many times the wanted rows are read through the index, from 1 to 100; 4 by default                                                                         |
+| `hybrid`     | ranks the `tsvector` column against `text` with `websearch_to_tsquery` and fuses both rankings by reciprocal rank (`k`, 60 by default)                                        |
+| `boost`      | an expression over the row `t` the score is multiplied by, such as a priority column                                                                                          |
+| `prefilter`  | columns `filter` narrows before ranking, so filters shape the scan instead of trimming the `k` rows                                                                           |
+| `key`        | the primary key column the scores function returns; `id` by default                                                                                                           |
+| `predicate`  | a SQL condition over the row `t` every candidate meets before ranking: ranges and related rows, such as `t.expires_at > now()` or an `exists` on a parent that isn't disabled |
+| `boostMode`  | `multiply` (default) or `add`, how `boost` combines with the score                                                                                                            |
+| `order`      | a SQL `order by` list over `t` that breaks score ties, such as `t.created_at desc`                                                                                            |
 
 With any of `hybrid`, `boost`, `prefilter`, `predicate` or `order`, the functions take
 `filter jsonb` and `text_query text` as well, and rank four times `k`
@@ -191,6 +197,35 @@ null, such as shared rows without an organization.
 approximate order is enough, change the setting in the function to
 `relaxed_order`, and raise `hnsw.max_scan_tuples` if a tenant's rows are
 very sparse.
+
+### A bit index
+
+An HNSW index over 1,536 dimensions takes about 8 KB a row. `index: "binary"`
+makes the functions search an index of one bit per dimension and rank
+`rescore` times the candidates by the full vectors:
+
+```ts title="better-supabase.config.ts"
+vectorSearch: {
+  chunks: {
+    column: "embedding",
+    index: "binary",
+    dimensions: 1536,
+    rescore: 4,
+  },
+},
+```
+
+The module writes no index on your tables, so create it yourself. The
+expression has to be exactly this one, or Postgres does not use the index:
+
+```sql
+create index on public.chunks using hnsw (
+  (extensions.binary_quantize(embedding)::bit(1536)) extensions.bit_hamming_ops
+);
+```
+
+[Knowledge](/docs/blocks/knowledge#a-smaller-vector-index) has the sizes,
+the times and the recall we measured, and a check you can run on your own data.
 
 ## Example
 

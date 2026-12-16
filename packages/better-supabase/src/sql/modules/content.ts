@@ -9,6 +9,7 @@ import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { AI_ORIGIN_COLUMNS, AI_ORIGIN_OPTIONAL } from "../ai-origin.ts";
 import { columnCheck, localeCheck, localeStep } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
@@ -78,9 +79,16 @@ const NAMES: BlockSqlNames = {
         createdBy: "created_by",
         createdAt: "created_at",
         updatedAt: "updated_at",
+        ...AI_ORIGIN_COLUMNS,
       },
       app: {},
-      optional: ["summary", "cover", "approval", "createdBy"],
+      optional: [
+        "summary",
+        "cover",
+        "approval",
+        "createdBy",
+        ...AI_ORIGIN_OPTIONAL,
+      ],
       typed: ["type", "locale", "status"],
     },
   },
@@ -125,7 +133,7 @@ ${has("cover") ? `  ${e("cover")} uuid${cover},\n` : ""}${has("approval") ? `  -
 create index if not exists ${name("published_idx")} on ${entries} (${e("tenant")}, ${e("type")}, ${e("locale")}, ${e("publishedAt")} desc, ${e("id")} desc) where ${e("status")} = 'published';
 create index if not exists ${name("due_idx")} on ${entries} (${e("publishAt")}) where ${e("status")} = 'scheduled';
 create index if not exists ${name("updated_idx")} on ${entries} (${e("tenant")}, ${e("updatedAt")} desc);
-create index if not exists ${name("author_idx")} on ${entries} (${e("author")});
+create index if not exists ${name("author_idx")} on ${entries} (${e("author")});${q.origin.ddl}
 ${has("cover") ? `create index if not exists ${name("cover_idx")} on ${entries} (${e("cover")});\n` : ""}
 ${lockTable(entries, { read: true })}
 ${renderPolicy(makePolicy({ table: entries, name: name("read"), command: "select", roles: ["authenticated"], using: ctx.scope.check(e("tenant"), q.read) }), { target: entries })}
@@ -201,8 +209,14 @@ export const CONTENT: BlockSqlDefinition = {
   integrates: ["approvals", "versions", "attachments", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
   upgrades: [
+    {
+      from: 2,
+      description:
+        "content_entries gains ai_model, ai_generated_at, ai_reviewed_by and ai_reviewed_at, which aiOrigin on create and update writes. Stored entries keep them empty.",
+      sql: () => "",
+    },
     {
       from: 1,
       description:
