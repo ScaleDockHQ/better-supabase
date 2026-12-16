@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:a97d30b5e30cdb7a33bbed94d2090ffb92082354995d7ba173a900a6a9a1f1ef
+-- @bsb-hash sha256:6319703335e3eb5f895b59dfe6d7c23e433d7b513b00f2ecbd04bf21622d2ae5
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2997,7 +2997,9 @@ revoke execute on function "better_supabase"."list_inbox_drafts"(uuid) from publ
 grant execute on function "better_supabase"."list_inbox_drafts"(uuid) to authenticated, service_role;
 
 -- Sends a draft as the caller through send_inbox_message, with input's
--- fields over the draft's, and marks it sent. Returns the message.
+-- fields over the draft's, and marks it sent. Returns the message. An ai draft
+-- records who approved it, when, and whether they changed it, so a supervised
+-- reply goes out under the approver's name with its approval on record.
 create or replace function "better_supabase"."send_inbox_draft"(draft uuid, input jsonb default null)
 returns jsonb
 language plpgsql
@@ -3016,7 +3018,7 @@ begin
     raise exception 'draft not found' using errcode = 'P0002', hint = 'INBOX_DRAFT_NOT_FOUND';
   end if;
   v_message := "better_supabase"."send_inbox_message"(v_row."conversation_id", v_row."input" || (coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller'));
-  update "better_supabase"."inbox_drafts" set "status" = 'sent' where "id" = v_row."id";
+  update "better_supabase"."inbox_drafts" set "status" = 'sent', "metadata" = case when v_row."source" = 'ai' then coalesce(v_row."metadata", '{}'::jsonb) || jsonb_build_object('approvedBy', (select auth.uid()), 'approvedAt', now(), 'edited', coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller' <> '{}'::jsonb) else v_row."metadata" end where "id" = v_row."id";
   return v_message;
 end;
 $$;
@@ -3343,7 +3345,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:c6447ffbec0ed61f14babb6cf258e80e711d09e36f33256cc7f6a7ae5745db5c
+-- @bsb-hash sha256:455aa47962d81a65808832a18a73008226e03da58debb0b16b420ee72895555d
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6495,7 +6497,9 @@ revoke execute on function "better_supabase"."list_inbox_drafts"(uuid) from publ
 grant execute on function "better_supabase"."list_inbox_drafts"(uuid) to authenticated, service_role;
 
 -- Sends a draft as the caller through send_inbox_message, with input's
--- fields over the draft's, and marks it sent. Returns the message.
+-- fields over the draft's, and marks it sent. Returns the message. An ai draft
+-- records who approved it, when, and whether they changed it, so a supervised
+-- reply goes out under the approver's name with its approval on record.
 create or replace function "better_supabase"."send_inbox_draft"(draft uuid, input jsonb default null)
 returns jsonb
 language plpgsql
@@ -6514,7 +6518,7 @@ begin
     raise exception 'draft not found' using errcode = 'P0002', hint = 'INBOX_DRAFT_NOT_FOUND';
   end if;
   v_message := "better_supabase"."send_inbox_message"(v_row."conversation_id", v_row."input" || (coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller'));
-  update "better_supabase"."inbox_drafts" set "status" = 'sent' where "id" = v_row."id";
+  update "better_supabase"."inbox_drafts" set "status" = 'sent', "metadata" = case when v_row."source" = 'ai' then coalesce(v_row."metadata", '{}'::jsonb) || jsonb_build_object('approvedBy', (select auth.uid()), 'approvedAt', now(), 'edited', coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller' <> '{}'::jsonb) else v_row."metadata" end where "id" = v_row."id";
   return v_message;
 end;
 $$;
@@ -6848,7 +6852,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:95b6abb8c7d897aee8f38872b95909b93e47a2524a7fc3adba67366f76647c81
+-- @bsb-hash sha256:851d37649c9bccecb7d05743bb2ce254700a0c353a7452b75aa40b445dc1af07
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9849,7 +9853,9 @@ revoke execute on function "app_private"."list_inbox_drafts"(uuid) from public, 
 grant execute on function "app_private"."list_inbox_drafts"(uuid) to authenticated, service_role;
 
 -- Sends a draft as the caller through send_inbox_message, with input's
--- fields over the draft's, and marks it sent. Returns the message.
+-- fields over the draft's, and marks it sent. Returns the message. An ai draft
+-- records who approved it, when, and whether they changed it, so a supervised
+-- reply goes out under the approver's name with its approval on record.
 create or replace function "app_private"."send_inbox_draft"(draft uuid, input jsonb default null)
 returns jsonb
 language plpgsql
@@ -9868,7 +9874,7 @@ begin
     raise exception 'draft not found' using errcode = 'P0002', hint = 'INBOX_DRAFT_NOT_FOUND';
   end if;
   v_message := "app_private"."send_inbox_message"(v_row."conversation_id", v_row."input" || (coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller'));
-  update "app_private"."inbox_drafts" set "status" = 'sent' where "id" = v_row."id";
+  update "app_private"."inbox_drafts" set "status" = 'sent', "metadata" = case when v_row."source" = 'ai' then coalesce(v_row."metadata", '{}'::jsonb) || jsonb_build_object('approvedBy', (select auth.uid()), 'approvedAt', now(), 'edited', coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller' <> '{}'::jsonb) else v_row."metadata" end where "id" = v_row."id";
   return v_message;
 end;
 $$;
@@ -10195,7 +10201,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:4337115ec6223172afc6fa93efb7d415c96f99ff2c619cc7c07aef048ef9ef7e
+-- @bsb-hash sha256:e0ed207975601faed883b9b8091c47b400f9c908ec9eeec950fd95b7a6be31af
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13191,7 +13197,9 @@ revoke execute on function "better_supabase"."list_inbox_drafts"(uuid) from publ
 grant execute on function "better_supabase"."list_inbox_drafts"(uuid) to authenticated, service_role;
 
 -- Sends a draft as the caller through send_inbox_message, with input's
--- fields over the draft's, and marks it sent. Returns the message.
+-- fields over the draft's, and marks it sent. Returns the message. An ai draft
+-- records who approved it, when, and whether they changed it, so a supervised
+-- reply goes out under the approver's name with its approval on record.
 create or replace function "better_supabase"."send_inbox_draft"(draft uuid, input jsonb default null)
 returns jsonb
 language plpgsql
@@ -13210,7 +13218,7 @@ begin
     raise exception 'draft not found' using errcode = 'P0002', hint = 'INBOX_DRAFT_NOT_FOUND';
   end if;
   v_message := "better_supabase"."send_inbox_message"(v_row."conversation_id", v_row."input" || (coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller'));
-  update "better_supabase"."inbox_drafts" set "status" = 'sent' where "id" = v_row."id";
+  update "better_supabase"."inbox_drafts" set "status" = 'sent', "metadata" = case when v_row."source" = 'ai' then coalesce(v_row."metadata", '{}'::jsonb) || jsonb_build_object('approvedBy', (select auth.uid()), 'approvedAt', now(), 'edited', coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller' <> '{}'::jsonb) else v_row."metadata" end where "id" = v_row."id";
   return v_message;
 end;
 $$;
@@ -14009,7 +14017,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:81e7c77992973b31eaff7d58e1643bce440fca806eb56976daed626a4a041221
+-- @bsb-hash sha256:0522666657ad3a542b1453ec8c30af198066840f7f65c373d15d671b8fc90840
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14036,6 +14044,7 @@ alter table "better_supabase"."inboxes" add column if not exists "bot_mode" text
 alter table "better_supabase"."inboxes" add column if not exists "settings" jsonb not null default '{}'::jsonb constraint bsb_inboxes_settings_check check (jsonb_typeof("settings") = 'object');
 alter table "better_supabase"."inboxes" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."inboxes" add column if not exists "archived_at" timestamptz;
+create index if not exists "inboxes_id_idx" on "better_supabase"."inboxes" ("id");
 create index if not exists inboxes_tenant_idx on "better_supabase"."inboxes" ("tenant_id");
 create unique index if not exists inboxes_address_idx on "better_supabase"."inboxes" ("channel", "channel_address") where "channel_address" is not null and "archived_at" is null;
 alter table "better_supabase"."inboxes" add column if not exists "updated_at" timestamptz not null default now();
@@ -14091,6 +14100,7 @@ alter table "better_supabase"."inbox_conversations" add column if not exists "fi
 alter table "better_supabase"."inbox_conversations" add column if not exists "resolved_at" timestamptz;
 alter table "better_supabase"."inbox_conversations" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."inbox_conversations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "inbox_conversations_id_idx" on "better_supabase"."inbox_conversations" ("id");
 create unique index if not exists conversations_thread_idx on "better_supabase"."inbox_conversations" ("inbox_id", "thread_id") where "thread_id" is not null;
 create index if not exists conversations_list_idx on "better_supabase"."inbox_conversations" ("tenant_id", "status", "last_message_at" desc, "id");
 create index if not exists conversations_assignee_idx on "better_supabase"."inbox_conversations" ("assignee_id") where "assignee_id" is not null;
@@ -14114,6 +14124,7 @@ alter table "better_supabase"."inbox_conversation_events" add column if not exis
 alter table "better_supabase"."inbox_conversation_events" add column if not exists "actor_id" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."inbox_conversation_events" add column if not exists "data" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."inbox_conversation_events" add column if not exists "created_at" timestamptz not null default clock_timestamp();
+create index if not exists "inbox_conversation_events_id_idx" on "better_supabase"."inbox_conversation_events" ("id");
 create index if not exists "inbox_conversation_events_conversation_idx" on "better_supabase"."inbox_conversation_events" ("conversation_id", "id");
 create index if not exists "inbox_conversation_events_actor_idx" on "better_supabase"."inbox_conversation_events" ("actor_id");
 alter table "better_supabase"."inbox_conversation_events" enable row level security;
@@ -14133,6 +14144,7 @@ alter table "better_supabase"."inbox_message_details" add column if not exists "
 alter table "better_supabase"."inbox_message_details" add column if not exists "external_id" text;
 alter table "better_supabase"."inbox_message_details" add column if not exists "reply_to" uuid;
 alter table "better_supabase"."inbox_message_details" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
+create index if not exists "inbox_message_details_message_id_idx" on "better_supabase"."inbox_message_details" ("message_id");
 create unique index if not exists inbox_message_details_external_idx on "better_supabase"."inbox_message_details" ("conversation_id", "external_id") where "external_id" is not null;
 create index if not exists inbox_message_details_conversation_idx on "better_supabase"."inbox_message_details" ("conversation_id");
 create index if not exists inbox_message_details_reply_idx on "better_supabase"."inbox_message_details" ("reply_to") where "reply_to" is not null;
@@ -14158,6 +14170,7 @@ alter table "better_supabase"."inbox_message_deliveries" add column if not exist
 alter table "better_supabase"."inbox_message_deliveries" add column if not exists "read_at" timestamptz;
 alter table "better_supabase"."inbox_message_deliveries" add column if not exists "failed_at" timestamptz;
 alter table "better_supabase"."inbox_message_deliveries" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "inbox_message_deliveries_id_idx" on "better_supabase"."inbox_message_deliveries" ("id");
 create unique index if not exists "bsb_inbox_message_deliveries_channel_key" on "better_supabase"."inbox_message_deliveries" ("message_id", "channel");
 create index if not exists "inbox_message_deliveries_external_idx" on "better_supabase"."inbox_message_deliveries" ("channel", "external_id") where "external_id" is not null;
 alter table "better_supabase"."inbox_message_deliveries" add column if not exists "updated_at" timestamptz not null default now();
@@ -14191,6 +14204,7 @@ alter table "better_supabase"."inbox_inbound_events" add column if not exists "a
 alter table "better_supabase"."inbox_inbound_events" add column if not exists "lock_expires_at" timestamptz;
 alter table "better_supabase"."inbox_inbound_events" add column if not exists "received_at" timestamptz not null default now();
 alter table "better_supabase"."inbox_inbound_events" add column if not exists "processed_at" timestamptz;
+create index if not exists "inbox_inbound_events_id_idx" on "better_supabase"."inbox_inbound_events" ("id");
 create unique index if not exists "inbox_inbound_events_external_idx" on "better_supabase"."inbox_inbound_events" ("adapter", "external_id") where "external_id" is not null;
 create index if not exists "inbox_inbound_events_status_idx" on "better_supabase"."inbox_inbound_events" ("status", "received_at");
 create index if not exists "inbox_inbound_events_inbox_idx" on "better_supabase"."inbox_inbound_events" ("inbox_id");
@@ -14210,6 +14224,7 @@ alter table "better_supabase"."inbox_message_templates" add column if not exists
 alter table "better_supabase"."inbox_message_templates" add column if not exists "variables" jsonb not null default '[]'::jsonb constraint bsb_inbox_message_templates_variables_check check (jsonb_typeof("variables") = 'array');
 alter table "better_supabase"."inbox_message_templates" add column if not exists "external_id" text;
 alter table "better_supabase"."inbox_message_templates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "inbox_message_templates_id_idx" on "better_supabase"."inbox_message_templates" ("id");
 create unique index if not exists "bsb_inbox_message_templates_name_key" on "better_supabase"."inbox_message_templates" ("tenant_id", "channel", "name", "language");
 create index if not exists "inbox_message_templates_inbox_idx" on "better_supabase"."inbox_message_templates" ("inbox_id");
 alter table "better_supabase"."inbox_message_templates" add column if not exists "updated_at" timestamptz not null default now();
@@ -14234,6 +14249,7 @@ alter table "better_supabase"."scheduled_inbox_messages" add column if not exist
 alter table "better_supabase"."scheduled_inbox_messages" add column if not exists "input" jsonb constraint bsb_scheduled_inbox_messages_input_check check (jsonb_typeof("input") = 'object');
 alter table "better_supabase"."scheduled_inbox_messages" add column if not exists "scheduled_at" timestamptz;
 alter table "better_supabase"."scheduled_inbox_messages" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "scheduled_inbox_messages_id_idx" on "better_supabase"."scheduled_inbox_messages" ("id");
 create index if not exists scheduled_inbox_messages_due_idx on "better_supabase"."scheduled_inbox_messages" ("scheduled_at");
 create index if not exists scheduled_inbox_messages_conversation_idx on "better_supabase"."scheduled_inbox_messages" ("conversation_id");
 create index if not exists scheduled_inbox_messages_author_idx on "better_supabase"."scheduled_inbox_messages" ("author_id", "scheduled_at");
@@ -14262,6 +14278,7 @@ alter table "better_supabase"."inbox_drafts" add column if not exists "status" t
 alter table "better_supabase"."inbox_drafts" add column if not exists "metadata" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."inbox_drafts" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."inbox_drafts" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "inbox_drafts_id_idx" on "better_supabase"."inbox_drafts" ("id");
 create unique index if not exists inbox_drafts_open_key on "better_supabase"."inbox_drafts" ("conversation_id", "author_id") where "source" = 'user' and "status" = 'draft';
 create unique index if not exists inbox_drafts_ai_key on "better_supabase"."inbox_drafts" ("conversation_id", ("metadata" ->> 'replyKey')) where "source" = 'ai' and "metadata" ? 'replyKey';
 create index if not exists inbox_drafts_conversation_idx on "better_supabase"."inbox_drafts" ("conversation_id");
@@ -16989,7 +17006,9 @@ revoke execute on function "better_supabase"."list_inbox_drafts"(uuid) from publ
 grant execute on function "better_supabase"."list_inbox_drafts"(uuid) to authenticated, service_role;
 
 -- Sends a draft as the caller through send_inbox_message, with input's
--- fields over the draft's, and marks it sent. Returns the message.
+-- fields over the draft's, and marks it sent. Returns the message. An ai draft
+-- records who approved it, when, and whether they changed it, so a supervised
+-- reply goes out under the approver's name with its approval on record.
 create or replace function "better_supabase"."send_inbox_draft"(draft uuid, input jsonb default null)
 returns jsonb
 language plpgsql
@@ -17008,7 +17027,7 @@ begin
     raise exception 'draft not found' using errcode = 'P0002', hint = 'INBOX_DRAFT_NOT_FOUND';
   end if;
   v_message := "better_supabase"."send_inbox_message"(v_row."conversation_id", v_row."input" || (coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller'));
-  update "better_supabase"."inbox_drafts" set "status" = 'sent' where "id" = v_row."id";
+  update "better_supabase"."inbox_drafts" set "status" = 'sent', "metadata" = case when v_row."source" = 'ai' then coalesce(v_row."metadata", '{}'::jsonb) || jsonb_build_object('approvedBy', (select auth.uid()), 'approvedAt', now(), 'edited', coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller' <> '{}'::jsonb) else v_row."metadata" end where "id" = v_row."id";
   return v_message;
 end;
 $$;
@@ -17335,7 +17354,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:4b93376128e119d136d7980d48c49e9c54fda33264caf42e1bd4a4c8c6ba987f
+-- @bsb-hash sha256:8ffccffe391b7406f3d6208abb6f6cb24a1dcff589bc342a3019cde1e3e4d400
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20331,7 +20350,9 @@ revoke execute on function "better_supabase"."list_inbox_drafts"(uuid) from publ
 grant execute on function "better_supabase"."list_inbox_drafts"(uuid) to authenticated, service_role;
 
 -- Sends a draft as the caller through send_inbox_message, with input's
--- fields over the draft's, and marks it sent. Returns the message.
+-- fields over the draft's, and marks it sent. Returns the message. An ai draft
+-- records who approved it, when, and whether they changed it, so a supervised
+-- reply goes out under the approver's name with its approval on record.
 create or replace function "better_supabase"."send_inbox_draft"(draft uuid, input jsonb default null)
 returns jsonb
 language plpgsql
@@ -20350,7 +20371,7 @@ begin
     raise exception 'draft not found' using errcode = 'P0002', hint = 'INBOX_DRAFT_NOT_FOUND';
   end if;
   v_message := "better_supabase"."send_inbox_message"(v_row."conversation_id", v_row."input" || (coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller'));
-  update "better_supabase"."inbox_drafts" set "status" = 'sent' where "id" = v_row."id";
+  update "better_supabase"."inbox_drafts" set "status" = 'sent', "metadata" = case when v_row."source" = 'ai' then coalesce(v_row."metadata", '{}'::jsonb) || jsonb_build_object('approvedBy', (select auth.uid()), 'approvedAt', now(), 'edited', coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller' <> '{}'::jsonb) else v_row."metadata" end where "id" = v_row."id";
   return v_message;
 end;
 $$;

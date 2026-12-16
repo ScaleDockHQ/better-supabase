@@ -6,7 +6,7 @@ import type {
   BlockSqlNames,
 } from "../context.ts";
 import type { BlockContributes } from "../contributions.ts";
-import type { BlockSqlDefinition } from "../module-types.ts";
+import type { BlockSqlDefinition, BlockSqlUpgrade } from "../module-types.ts";
 import type { WarrantyLineSql } from "./warranty-lines.ts";
 
 import { sqlIdent } from "../../core/template.ts";
@@ -26,6 +26,12 @@ import {
 } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { transitionTrigger } from "./state-machine.ts";
+import {
+  creditedTotal,
+  feedbackJson,
+  warrantyFeedbackFunctions,
+  warrantyFeedbackTables,
+} from "./warranty-feedback.ts";
 import {
   insertLines,
   linesJson,
@@ -47,6 +53,14 @@ const EVENTS: BlockSqlEvents<WarrantyEvents> = {
   "warranty_claim.received": {
     subject: "warranty-claims",
     payload: [...CLAIM, "amount", "receivedAmount"],
+  },
+  "warranty_claim.feedback_added": {
+    subject: "warranty-claims",
+    payload: [...CLAIM, "feedbackStatus"],
+  },
+  "warranty_claim.credited": {
+    subject: "warranty-claims",
+    payload: [...CLAIM, "amount", "creditedAmount", "sourceType", "sourceId"],
   },
 };
 
@@ -107,6 +121,40 @@ const NAMES: BlockSqlNames = {
         quantity: "quantity",
         amount: "amount",
         serial: "serial",
+        labourCode: "labour_code",
+        labourMinutes: "labour_minutes",
+      },
+    },
+    feedback: {
+      name: "warranty_claim_feedback",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "recordedBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        claim: "claim_id",
+        status: "status",
+        message: "message",
+        reference: "reference",
+        recordedBy: "recorded_by",
+        createdAt: "created_at",
+      },
+    },
+    credits: {
+      name: "warranty_claim_credits",
+      app: {},
+      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        claim: "claim_id",
+        sourceType: "source_type",
+        sourceId: "source_id",
+        amount: "amount",
+        currency: "currency",
+        note: "note",
+        createdBy: "created_by",
+        createdAt: "created_at",
       },
     },
   },
@@ -130,12 +178,20 @@ function warrantySql(ctx: BlockSqlContext): WarrantySql {
 
   const l = (column: string): string => ctx.col("lines", column);
   const lines = ctx.table("lines");
+  const f = (column: string): string => ctx.col("feedback", column);
+  const r = (column: string): string => ctx.col("credits", column);
+  const feedback = ctx.table("feedback");
+  const credits = ctx.table("credits");
 
   return {
     claims: ctx.table("claims"),
     lines,
+    feedback,
+    credits,
     c,
     l,
+    f,
+    r,
     read,
     write,
     decide,
@@ -176,6 +232,8 @@ function warrantySql(ctx: BlockSqlContext): WarrantySql {
     'sourceId', ${row}.${c("sourceId")},
     'approvedAmount', ${row}.${c("approvedAmount")}::text,
     'receivedAmount', ${row}.${c("receivedAmount")}::text,
+    'creditedAmount', ${creditedTotal({ credits, r }, `${row}.${c("id")}`)}::text,
+    'feedback', ${feedbackJson({ feedback, f }, `${row}.${c("id")}`)},
     'lines', ${linesJson({ lines, l }, `${row}.${c("id")}`)})`,
   };
 }
@@ -206,7 +264,7 @@ create table if not exists ${claims} (
   ${c("title")} text not null check (char_length(${c("title")}) between 1 and 200),
   ${c("supplier")} uuid,
   ${c("manufacturer")} text,
-  ${c("asset")} uuid not null,
+  ${c("asset")} uuid,
   ${c("amount")} bigint not null check (${c("amount")} >= 0),
   ${c("currency")} text not null check (${c("currency")} ~ '^[A-Z]{3}$'),
   ${c("status")} text not null default 'draft' check (${c("status")} in (${STATUSES})),
@@ -230,12 +288,13 @@ create table if not exists ${claims} (
   check (${c("receivedAmount")} <= coalesce(${c("approvedAmount")}, 0)),
   unique (${c("tenant")}, ${c("id")})
 );
-create index if not exists ${index("asset_idx")} on ${claims} (${c("tenant")}, ${c("asset")});
+create index if not exists ${index("asset_idx")} on ${claims} (${c("tenant")}, ${c("asset")}) where ${c("asset")} is not null;
 create index if not exists ${index("status_idx")} on ${claims} (${c("tenant")}, ${c("status")});
 create index if not exists ${index("source_idx")} on ${claims} (${c("tenant")}, ${c("sourceType")}, ${c("sourceId")}) where ${c("sourceId")} is not null;
 ${lockTable(claims, { read: true })}
 ${readPolicy}
-${warrantyLinesTable(ctx, q)}`;
+${warrantyLinesTable(ctx, q)}
+${warrantyFeedbackTables(ctx, q)}`;
 }
 
 function functions(ctx: BlockSqlContext): string {
@@ -320,7 +379,7 @@ begin
   if v_title is null or char_length(v_title) not between 1 and 200 then
     ${q.invalid("title must be 1 to 200 characters")}
   end if;
-  if v_asset is null or v_asset !~ '${UUID}' then
+  if v_asset is not null and v_asset !~ '${UUID}' then
     ${q.invalid("assetId must be a uuid")}
   end if;
   if v_supplier is not null and v_supplier !~ '${UUID}' then
@@ -473,6 +532,7 @@ end;
 $$;
 ${userGrant(`${fn("decide_warranty_claim")}(uuid, text, text, bigint)`)}
 ${warrantyLineFunctions(ctx, q)}
+${warrantyFeedbackFunctions(ctx, q)}
 
 -- A claim by id. Needs warranty.read.
 create or replace function ${fn("get_warranty_claim")}(claim_id uuid)
@@ -594,6 +654,21 @@ function contract(): readonly BlockSqlContractFunction[] {
       args: ["uuid", "bigint"],
       returns: "jsonb",
     },
+    {
+      name: "record_warranty_feedback",
+      args: ["uuid", "text", "text", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "credit_warranty_claim",
+      args: ["uuid", "bigint", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "list_warranty_credits",
+      args: ["{id}", "text", "text"],
+      returns: "jsonb",
+    },
     { name: "list_warranty_claims", args: ["{id}", "jsonb"], returns: "jsonb" },
   ];
 }
@@ -604,7 +679,7 @@ function build(ctx: BlockSqlContext): string {
   }
 
   return `${schemaPreamble(ctx)}
--- Warranty claims: a supplier or manufacturer, an asset, a covered amount and
+-- Warranty claims: a supplier or manufacturer, an optional asset, a covered amount and
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 ${tables(ctx)}
 ${functions(ctx)}
@@ -616,12 +691,29 @@ ${transitionTrigger({
 })}`;
 }
 
+/** Version 2 lets a claim name no asset, for a part or purchase without one. */
+const optionalAssetUpgrade: BlockSqlUpgrade = {
+  from: 1,
+  description:
+    "Makes a warranty claim's asset optional; stored claims keep their asset",
+  sql: (ctx) => {
+    if (ctx.mode === "custom" || !ctx.hasTable("claims")) {
+      return "";
+    }
+
+    const claims = `${ctx.tableName("claims").schema}.${ctx.tableName("claims").name}`;
+    const asset = ctx.colName("claims", "asset");
+
+    return `alter table if exists ${claims} alter column ${asset} drop not null;`;
+  },
+};
+
 export const WARRANTY: BlockSqlDefinition = {
   name: "warranty",
   scopes: ["tenant"],
   title: "Warranty",
   description:
-    "Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.",
+    "Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.",
   requires: [
     "memberships",
     "permissions",
@@ -630,6 +722,8 @@ export const WARRANTY: BlockSqlDefinition = {
     "approvals",
     "attachments",
   ],
+  version: 2,
+  upgrades: [optionalAssetUpgrade],
   integrates: ["outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],

@@ -8,6 +8,7 @@ import type { BlockSqlLayout } from "../../src/sql/module-types.ts";
 import { withBlockSubjects } from "../../src/config/block-subjects.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 import { FIXTURE_TENANT_SQL } from "./fixture-tenant.ts";
+import { backendPid, pauseOwner, waitUntilBlocked } from "./interleave.ts";
 
 const live = await reachable();
 
@@ -223,6 +224,76 @@ describe.skipIf(!live)("concurrent task claims", () => {
       throw error;
     } finally {
       holder.release();
+    }
+  });
+
+  it("picks the next task when its pick read a claim that commits right after", async () => {
+    // Before 344f900d3b a worker whose pick took its snapshot while another
+    // worker's claim was still open could lock the same task once that claim
+    // committed, then fail in claim_task with TASK_CLAIMED. The pause stops
+    // the second pick after its snapshot, on the live claim of a task held
+    // before the race, until the first claim commits.
+    const { org, tasks } = await setup(3);
+    const [held, raced, spare] = tasks;
+
+    expect(await claimNext(org, 9)).toBe(held);
+
+    const pause = await pauseOwner(pool, {
+      schema: "public",
+      fn: "better_supabase.claim_next_task(uuid, jsonb, integer, jsonb)",
+      paused: "better_supabase.task_claims",
+      readable: ["better_supabase.task_assignees"],
+      owned: ["better_supabase.tasks"],
+      // The service role reaches the auth helpers and the block's
+      // functions; its bypassrls is an attribute, which members don't get.
+      grants: ["grant service_role"],
+    });
+
+    const first = await pool.connect();
+    const second = await pool.connect();
+
+    try {
+      await first.query("begin");
+      await asService(first);
+
+      const {
+        rows: [row],
+      } = await first.query<{ claimed: { task: { id: string } } }>(
+        "select better_supabase.claim_next_task($1, null, null, $2::jsonb) as claimed",
+        [org, worker(0)],
+      );
+
+      expect(row?.claimed.task.id).toBe(raced);
+
+      await second.query("begin");
+      await asService(second);
+      const pid = await backendPid(second);
+
+      await pause.hold();
+
+      const late = second
+        .query<{ claimed: { task: { id: string } } }>(
+          "select better_supabase.claim_next_task($1, null, null, $2::jsonb) as claimed",
+          [org, worker(1)],
+        )
+        .then(
+          (result) => result.rows[0]?.claimed.task.id,
+          (error: unknown) => (error as { hint?: string }).hint ?? "error",
+        );
+
+      await waitUntilBlocked(pool, pid, late);
+      await first.query("commit");
+      await pause.release();
+
+      expect(await late).toBe(spare);
+      await second.query("commit");
+    } finally {
+      await pause.release();
+      await first.query("rollback");
+      await second.query("rollback");
+      first.release();
+      second.release();
+      await pause.drop();
     }
   });
 

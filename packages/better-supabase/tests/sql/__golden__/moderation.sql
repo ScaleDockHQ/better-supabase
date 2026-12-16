@@ -5502,7 +5502,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:60e8323a50d57c7f502567d85794c4a1fceed85da086f892f0210f46d87e8755
+-- @bsb-hash sha256:70164cb23ec94dc35f4cfe6002bbe9a589e608f1ec9f7e0db4f3beb0f2f0b596
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5520,6 +5520,7 @@ alter table "better_supabase"."moderation_items" add column if not exists "decid
 alter table "better_supabase"."moderation_items" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."moderation_items" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."moderation_items" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "moderation_items_id_idx" on "better_supabase"."moderation_items" ("id");
 create index if not exists "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("tenant_id", "updated_at" desc, "id" desc) where "status" = 'pending' or "open_reports" > 0;
 create index if not exists "moderation_items_status_idx" on "better_supabase"."moderation_items" ("tenant_id", "status", "updated_at" desc, "id" desc);
 create index if not exists "moderation_items_subject_lookup_idx" on "better_supabase"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
@@ -5537,6 +5538,7 @@ alter table "better_supabase"."moderation_reports" add column if not exists "sta
 alter table "better_supabase"."moderation_reports" add column if not exists "resolved_by" uuid;
 alter table "better_supabase"."moderation_reports" add column if not exists "resolved_at" timestamptz;
 alter table "better_supabase"."moderation_reports" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "moderation_reports_id_idx" on "better_supabase"."moderation_reports" ("id");
 create unique index if not exists "moderation_reports_open_idx" on "better_supabase"."moderation_reports" ("item_id", "reporter_id") where "status" = 'open';
 create index if not exists "moderation_reports_item_idx" on "better_supabase"."moderation_reports" ("item_id", "created_at" desc);
 create index if not exists "moderation_reports_reporter_idx" on "better_supabase"."moderation_reports" ("reporter_id");
@@ -5551,6 +5553,7 @@ alter table "better_supabase"."moderation_actions" add column if not exists "to_
 alter table "better_supabase"."moderation_actions" add column if not exists "reason" text;
 alter table "better_supabase"."moderation_actions" add column if not exists "actor_id" uuid;
 alter table "better_supabase"."moderation_actions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "moderation_actions_id_idx" on "better_supabase"."moderation_actions" ("id");
 create index if not exists "moderation_actions_item_idx" on "better_supabase"."moderation_actions" ("item_id", "created_at" desc);
 
 -- better_supabase.moderation_bans is the app's table: this block adds only the columns it needs.
@@ -5563,6 +5566,7 @@ alter table "better_supabase"."moderation_bans" add column if not exists "expire
 alter table "better_supabase"."moderation_bans" add column if not exists "lifted_by" uuid;
 alter table "better_supabase"."moderation_bans" add column if not exists "lifted_at" timestamptz;
 alter table "better_supabase"."moderation_bans" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "moderation_bans_id_idx" on "better_supabase"."moderation_bans" ("id");
 create unique index if not exists "moderation_bans_active_idx" on "better_supabase"."moderation_bans" ("tenant_id", "user_id") where "lifted_at" is null;
 create index if not exists "moderation_bans_user_idx" on "better_supabase"."moderation_bans" ("user_id");
 
@@ -5585,6 +5589,7 @@ alter table "better_supabase"."moderation_notices" add column if not exists "out
 alter table "better_supabase"."moderation_notices" add column if not exists "decided_by" uuid;
 alter table "better_supabase"."moderation_notices" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."moderation_notices" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "moderation_notices_id_idx" on "better_supabase"."moderation_notices" ("id");
 create index if not exists "moderation_notices_queue_idx" on "better_supabase"."moderation_notices" ("tenant_id", "trusted" desc, "created_at") where "status" = 'received';
 create index if not exists "moderation_notices_notifier_idx" on "better_supabase"."moderation_notices" ("notifier_id");
 create index if not exists "moderation_notices_item_idx" on "better_supabase"."moderation_notices" ("item_id");
@@ -5611,6 +5616,7 @@ alter table "better_supabase"."moderation_statements" add column if not exists "
 alter table "better_supabase"."moderation_statements" add column if not exists "ends_at" timestamptz;
 alter table "better_supabase"."moderation_statements" add column if not exists "issued_by" uuid;
 alter table "better_supabase"."moderation_statements" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "moderation_statements_id_idx" on "better_supabase"."moderation_statements" ("id");
 create index if not exists "moderation_statements_item_idx" on "better_supabase"."moderation_statements" ("item_id", "created_at" desc);
 create index if not exists "moderation_statements_tenant_idx" on "better_supabase"."moderation_statements" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "moderation_statements_notice_idx" on "better_supabase"."moderation_statements" ("notice_id");
@@ -5625,6 +5631,7 @@ alter table "better_supabase"."moderation_flaggers" add column if not exists "na
 alter table "better_supabase"."moderation_flaggers" add column if not exists "awarded_by" text constraint bsb_moderation_flaggers_awarded_by_check check ("awarded_by" is null or length("awarded_by") <= 200);
 alter table "better_supabase"."moderation_flaggers" add column if not exists "revoked_at" timestamptz;
 alter table "better_supabase"."moderation_flaggers" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "moderation_flaggers_id_idx" on "better_supabase"."moderation_flaggers" ("id");
 create unique index if not exists "moderation_flaggers_active_idx" on "better_supabase"."moderation_flaggers" ("tenant_id", "user_id") where "revoked_at" is null;
 create index if not exists "moderation_flaggers_user_idx" on "better_supabase"."moderation_flaggers" ("user_id");
 
@@ -5641,6 +5648,7 @@ alter table "better_supabase"."moderation_appeals" add column if not exists "out
 alter table "better_supabase"."moderation_appeals" add column if not exists "decided_by" uuid;
 alter table "better_supabase"."moderation_appeals" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."moderation_appeals" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "moderation_appeals_id_idx" on "better_supabase"."moderation_appeals" ("id");
 create unique index if not exists "moderation_appeals_open_statement_idx" on "better_supabase"."moderation_appeals" ("statement_id") where "status" = 'open' and "statement_id" is not null;
 create unique index if not exists "moderation_appeals_open_notice_idx" on "better_supabase"."moderation_appeals" ("notice_id") where "status" = 'open' and "notice_id" is not null;
 create index if not exists "moderation_appeals_appellant_idx" on "better_supabase"."moderation_appeals" ("appellant_id");

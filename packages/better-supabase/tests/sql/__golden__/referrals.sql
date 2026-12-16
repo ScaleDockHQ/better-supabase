@@ -2861,7 +2861,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
--- @bsb-hash sha256:6a867ed5adcb9dc833f36f21e379a392673a815cc1e0132b687456f915cfa22b
+-- @bsb-hash sha256:81b6b932f6cc4d5edcb656d185bdb2ef85a838f4a690dd7692c87ef8f8d100cb
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2882,6 +2882,7 @@ alter table "better_supabase"."referral_codes" add column if not exists "uses" i
 alter table "better_supabase"."referral_codes" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."referral_codes" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."referral_codes" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "referral_codes_id_idx" on "better_supabase"."referral_codes" ("id");
 create index if not exists referral_codes_referrer_idx on "better_supabase"."referral_codes" ("tenant_id", "referrer_id");
 create unique index if not exists referral_codes_invitation_key on "better_supabase"."referral_codes" ("tenant_id", "invitation_id") where "invitation_id" is not null;
 alter table "better_supabase"."referral_codes" enable row level security;
@@ -2908,6 +2909,7 @@ alter table "better_supabase"."referrals" add column if not exists "rewarded_at"
 alter table "better_supabase"."referrals" add column if not exists "ledger_transaction_id" uuid;
 alter table "better_supabase"."referrals" add column if not exists "voided_at" timestamptz;
 alter table "better_supabase"."referrals" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "referrals_id_idx" on "better_supabase"."referrals" ("id");
 create unique index if not exists referrals_user_key on "better_supabase"."referrals" ("tenant_id", "referred_id") where "referred_id" is not null;
 create unique index if not exists referrals_organization_key on "better_supabase"."referrals" ("tenant_id", "referred_organization_id") where "referred_organization_id" is not null;
 create index if not exists referrals_code_idx on "better_supabase"."referrals" ("tenant_id", "code_id");

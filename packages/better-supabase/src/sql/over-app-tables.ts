@@ -1,5 +1,6 @@
 import type { OwnIndex } from "./layout-types.ts";
 
+import { sqlIdent } from "../core/template.ts";
 import {
   closingParen,
   indexStatements,
@@ -243,6 +244,30 @@ export function withoutAppTableEdits(
     .replaceAll(ENSURE_CHECK, drop);
 }
 
+const TABLE_PRIVILEGE = /* @__PURE__ */ new RegExp(
+  String.raw`^[ \t]*(?:grant|revoke)\s[^;]*?\son\s+(?:table\s+)?(${TABLE_NAME})\s+(?:to|from)\b[^;]*;[ \t]*\n?`,
+  "gim",
+);
+
+/**
+ * `sql` without the grants and revokes on the tables `expose` lists (as
+ * `schema.table`). The `grants` module writes their complete privileges, so a
+ * module that grants `select` on the whole table can't widen a column list such
+ * as `select(*, -note)`, whichever file runs last.
+ */
+export function withoutExposedGrants(
+  sql: string,
+  exposed: ReadonlySet<string>,
+): string {
+  if (exposed.size === 0) {
+    return sql;
+  }
+
+  return sql.replaceAll(TABLE_PRIVILEGE, (statement, table: string) =>
+    exposed.has(qualified(table)) ? "" : statement,
+  );
+}
+
 /**
  * The relation a DDL statement builds or changes: its table, index, grant,
  * policy, trigger or comment target.
@@ -421,11 +446,54 @@ function dependenciesFirst(columns: readonly string[]): string[] {
   return ordered;
 }
 
+/** A column the block's table keys on, or one that references another table. */
+const KEYED = /\s(?:references|primary\s+key|unique)\b(?!\s*\()/i;
+
+/**
+ * An index for each added column that the block's table keys on or that
+ * references another table, unless `sql` already indexes the table on that
+ * column first. The block's table had an index there (its primary or unique
+ * key, which `addable` leaves out, or a key that leads with the column), and
+ * its functions and foreign keys rely on it. `withoutCoveredIndexes` drops the
+ * index when the app's own one covers the column.
+ */
+function keyIndexes(
+  sql: string,
+  table: string,
+  name: string,
+  columns: readonly string[],
+): string[] {
+  const leading = new Set(
+    indexStatements(maskComments(sql))
+      .filter((index) => index.table === table)
+      .map((index) => index.columns[0]),
+  );
+
+  const bare = table.slice(table.indexOf(".") + 1);
+
+  return columns.flatMap((column) => {
+    const columnName = COLUMN_NAME.exec(column)?.[0];
+
+    if (
+      columnName === undefined ||
+      !KEYED.test(column) ||
+      leading.has(unquote(columnName))
+    ) {
+      return [];
+    }
+
+    const index = sqlIdent(`${bare}_${unquote(columnName)}_idx`.slice(0, 63));
+
+    return [`create index if not exists ${index} on ${name} (${columnName});`];
+  });
+}
+
 /**
  * `sql` with the `create table` statement of each table in `appTables` (as
  * `schema.table`) replaced by `alter table ... add column if not exists` for
- * the columns it declares. `appColumns` lists the columns the app's table
- * already has, when known, so only the missing ones are added.
+ * the columns it declares, and an index for each added key or foreign key
+ * column that `sql` does not index. `appColumns` lists the columns the app's
+ * table already has, when known, so only the missing ones are added.
  */
 export function overAppTables(
   sql: string,
@@ -477,6 +545,7 @@ export function overAppTables(
               (column) =>
                 `alter table ${name} add column if not exists ${addable(column)};`,
             ),
+            ...keyIndexes(sql, table, name, columns),
           ].join("\n");
 
     out += sql.slice(at, match.index) + added;

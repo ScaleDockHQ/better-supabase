@@ -5771,7 +5771,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:fda544275bc9651c996e54b1914d779528d63c8b98fa00b7bd7abc7e9e0a29b2
+-- @bsb-hash sha256:ef14c2a14d22818a6a79c2dc71e52d4bfc7b2a6dc4eeacec457e92c2ba8ae3cc
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5784,6 +5784,7 @@ alter table "better_supabase"."organizations" add column if not exists "created_
 alter table "better_supabase"."organizations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."organizations" add column if not exists "disabled_at" timestamptz;
 alter table "better_supabase"."organizations" add column if not exists "deleted_at" timestamptz;
+create index if not exists "organizations_id_idx" on "better_supabase"."organizations" ("id");
 create unique index if not exists organizations_slug_idx on "better_supabase"."organizations" (lower("slug"::text)) where "deleted_at" is null;
 create index if not exists organizations_created_by_idx on "better_supabase"."organizations" ("created_by");
 alter table "better_supabase"."organizations" add column if not exists "updated_at" timestamptz not null default now();
@@ -5795,7 +5796,7 @@ grant select on "better_supabase"."organizations" to authenticated;
 grant all on "better_supabase"."organizations" to service_role;
 create policy bsb_organizations_select on "better_supabase"."organizations"
   for select to authenticated
-  using ("id" in (select better_supabase.member_organization_ids()));
+  using ("id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Why a slug can't be used, or null: 'invalid' (length and pattern from
 -- blocks.organizations.options), 'reserved' or 'taken'. except_organization skips the
@@ -6890,12 +6891,13 @@ alter table "better_supabase"."organization_profiles" add column if not exists "
 alter table "better_supabase"."organization_profiles" add column if not exists "default_rate_minor" bigint;
 alter table "better_supabase"."organization_profiles" add column if not exists "currency" text;
 alter table "better_supabase"."organization_profiles" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "organization_profiles_tenant_id_idx" on "better_supabase"."organization_profiles" ("tenant_id");
 alter table "better_supabase"."organization_profiles" enable row level security;
 grant select on "better_supabase"."organization_profiles" to authenticated;
 grant all on "better_supabase"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_select on "better_supabase"."organization_profiles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- better_supabase.organization_payment_accounts is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."organization_payment_accounts" add column if not exists "id" uuid default gen_random_uuid();
@@ -6906,6 +6908,7 @@ alter table "better_supabase"."organization_payment_accounts" add column if not 
 alter table "better_supabase"."organization_payment_accounts" add column if not exists "label" text;
 alter table "better_supabase"."organization_payment_accounts" add column if not exists "is_primary" boolean not null default false;
 alter table "better_supabase"."organization_payment_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "organization_payment_accounts_id_idx" on "better_supabase"."organization_payment_accounts" ("id");
 create unique index if not exists organization_payment_accounts_primary_idx
   on "better_supabase"."organization_payment_accounts" ("tenant_id") where "is_primary";
 alter table "better_supabase"."organization_payment_accounts" enable row level security;

@@ -6076,7 +6076,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@3 managed
--- @bsb-hash sha256:b6d050d817399ce5d15688ef779eb063cfdfcbdb5293c6c2bf6f19551c11d404
+-- @bsb-hash sha256:5a299bb4e7c3cd8d84f396ac7cd5927f16b5aa4fcc2b3ce937bdb9656c96b6ad
 -- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6092,6 +6092,7 @@ alter table "better_supabase"."eval_datasets" add column if not exists "tenant_i
 alter table "better_supabase"."eval_datasets" add column if not exists "name" text constraint bsb_eval_datasets_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$');
 alter table "better_supabase"."eval_datasets" add column if not exists "description" text constraint bsb_eval_datasets_description_check check (length("description") <= 2000);
 alter table "better_supabase"."eval_datasets" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_datasets_id_idx" on "better_supabase"."eval_datasets" ("id");
 create unique index if not exists "bsb_eval_datasets_key" on "better_supabase"."eval_datasets" ((coalesce("tenant_id"::text, '')), "name");
 alter table "better_supabase"."eval_datasets" enable row level security;
 grant all on "better_supabase"."eval_datasets" to service_role;
@@ -6106,6 +6107,7 @@ alter table "better_supabase"."eval_items" add column if not exists "source_chat
 alter table "better_supabase"."eval_items" add column if not exists "source_message_id" text;
 alter table "better_supabase"."eval_items" add column if not exists "split" text not null default 'main' constraint bsb_eval_items_split_check check ("split" in ('main', 'holdout'));
 alter table "better_supabase"."eval_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_items_id_idx" on "better_supabase"."eval_items" ("id");
 alter table "better_supabase"."eval_items" add column if not exists "split" text not null default 'main' constraint bsb_eval_items_split_check1 check ("split" in ('main', 'holdout'));
 create index if not exists "eval_items_dataset_idx" on "better_supabase"."eval_items" ("dataset_id", "id");
 create unique index if not exists "bsb_eval_items_source_key" on "better_supabase"."eval_items" ("dataset_id", "source_chat_id", "source_message_id") where "source_chat_id" is not null;
@@ -6127,6 +6129,7 @@ alter table "better_supabase"."eval_runs" add column if not exists "status" text
 alter table "better_supabase"."eval_runs" add column if not exists "summary" jsonb;
 alter table "better_supabase"."eval_runs" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."eval_runs" add column if not exists "finished_at" timestamptz;
+create index if not exists "eval_runs_id_idx" on "better_supabase"."eval_runs" ("id");
 alter table "better_supabase"."eval_runs" add column if not exists "split" text not null default 'main' constraint bsb_eval_runs_split_check1 check ("split" in ('main', 'holdout'));
 create index if not exists "eval_runs_dataset_idx" on "better_supabase"."eval_runs" ("dataset_id", "created_at" desc);
 alter table "better_supabase"."eval_runs" enable row level security;
@@ -6141,6 +6144,7 @@ alter table "better_supabase"."eval_results" add column if not exists "passed" b
 alter table "better_supabase"."eval_results" add column if not exists "error" text;
 alter table "better_supabase"."eval_results" add column if not exists "latency_ms" integer constraint bsb_eval_results_latency_ms_check check ("latency_ms" >= 0);
 alter table "better_supabase"."eval_results" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_results_run_id_idx" on "better_supabase"."eval_results" ("run_id");
 create index if not exists "eval_results_item_idx" on "better_supabase"."eval_results" ("item_id");
 alter table "better_supabase"."eval_results" enable row level security;
 grant all on "better_supabase"."eval_results" to service_role;
@@ -7172,6 +7176,7 @@ alter table "better_supabase"."eval_calibrations" add column if not exists "fals
 alter table "better_supabase"."eval_calibrations" add column if not exists "false_fails" integer constraint bsb_eval_calibrations_false_fails_check check ("false_fails" >= 0);
 alter table "better_supabase"."eval_calibrations" add column if not exists "agreement_bps" integer constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000);
 alter table "better_supabase"."eval_calibrations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_calibrations_id_idx" on "better_supabase"."eval_calibrations" ("id");
 create index if not exists "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
 alter table "better_supabase"."eval_calibrations" enable row level security;
 grant all on "better_supabase"."eval_calibrations" to service_role;
@@ -7191,6 +7196,7 @@ alter table "better_supabase"."eval_monitors" add column if not exists "window_s
 alter table "better_supabase"."eval_monitors" add column if not exists "enabled" boolean not null default true;
 alter table "better_supabase"."eval_monitors" add column if not exists "notified_status" text not null default 'ok' constraint bsb_eval_monitors_notified_status_check check ("notified_status" in ('ok', 'failing'));
 alter table "better_supabase"."eval_monitors" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "eval_monitors_id_idx" on "better_supabase"."eval_monitors" ("id");
 create unique index if not exists "bsb_eval_monitors_key" on "better_supabase"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
 create index if not exists "eval_monitors_tenant_idx" on "better_supabase"."eval_monitors" ("tenant_id");
 alter table "better_supabase"."eval_monitors" enable row level security;

@@ -9,6 +9,7 @@ import {
   withoutAppTableEdits,
   IMPLIED_UNIQUE_MARK,
   withoutCoveredIndexes,
+  withoutExposedGrants,
   withoutImpliedUniqueIndexes,
   withoutUnmappedColumns,
   withoutUnmappedTables,
@@ -71,7 +72,7 @@ describe("overAppTables", () => {
     );
   });
 
-  it("turns the create table of an app table into the columns it lacks", () => {
+  it("turns the create table of an app table into the columns it lacks, with their key indexes", () => {
     expect(
       overAppTables(SQL, new Set(["public.invoices"]), {
         "public.invoices": ["id", "status"],
@@ -80,6 +81,8 @@ describe("overAppTables", () => {
       .toBe(`-- public.invoices is the app's table: this block adds only the columns it needs.
 alter table public.invoices add column if not exists organization_id uuid references public.organizations (id);
 alter table public.invoices add column if not exists code text;
+create index if not exists "invoices_organization_id_idx" on public.invoices (organization_id);
+create index if not exists "invoices_code_idx" on public.invoices (code);
 
 create index invoices_status on public.invoices (status);
 `);
@@ -99,6 +102,68 @@ create index invoices_status on public.invoices (status);
 
   it("leaves the tables the block owns", () => {
     expect(overAppTables(SQL, new Set(["public.contacts"]))).toBe(SQL);
+  });
+});
+
+describe("withoutExposedGrants", () => {
+  const sql = `alter table "public"."notes" enable row level security;
+revoke all on "public"."notes" from public, anon, authenticated;
+grant select on "public"."notes" to authenticated;
+grant all on table public.notes to service_role;
+grant select (id, body) on better_supabase.tags to authenticated;
+grant execute on function better_supabase.notes_for(uuid) to authenticated;
+`;
+
+  it("drops the grants and revokes on the tables expose lists", () => {
+    const out = withoutExposedGrants(sql, new Set(["public.notes"]));
+
+    expect(out).toBe(`alter table "public"."notes" enable row level security;
+grant select (id, body) on better_supabase.tags to authenticated;
+grant execute on function better_supabase.notes_for(uuid) to authenticated;
+`);
+  });
+
+  it("keeps everything without exposed tables", () => {
+    expect(withoutExposedGrants(sql, new Set())).toBe(sql);
+  });
+
+  it("keeps a block's whole-table select from widening an exposed column list", () => {
+    const files = renderBlocks(["grants", "time-entries"], {
+      grants: [
+        {
+          table: "better_supabase.time_entries",
+          role: "authenticated",
+          privileges: ["select (id, tenant_id, user_id, started_at)"],
+        },
+        {
+          table: "better_supabase.time_entries",
+          role: "service_role",
+          privileges: ["select", "insert", "update", "delete"],
+        },
+      ],
+      modules: { "time-entries": { options: { approvals: false } } },
+    });
+
+    const timeEntries = files.find(
+      (file) => file.kind === "schema" && file.path.includes("time_entries"),
+    )?.contents;
+
+    const grants = files.find(
+      (file) => file.kind === "schema" && file.path.includes("grants"),
+    )?.contents;
+
+    expect(timeEntries).toContain(
+      'alter table "better_supabase"."time_entries" enable row level security;',
+    );
+    expect(timeEntries).not.toMatch(
+      /(?:grant|revoke)\s[^;]*\son\s+(?:table\s+)?"better_supabase"\."time_entries"\s/i,
+    );
+    expect(timeEntries).toContain(
+      'grant select on "better_supabase"."timesheets" to authenticated;',
+    );
+    expect(grants).toContain(
+      'grant select ("id", "tenant_id", "user_id", "started_at") on table "better_supabase"."time_entries" to authenticated;',
+    );
   });
 });
 

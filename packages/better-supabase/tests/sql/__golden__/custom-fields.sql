@@ -5555,7 +5555,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:1d1d5636eb57cd61039e1e0e73e7a97e674283b896a983ad61f5ce63c510bc37
+-- @bsb-hash sha256:68461c436f47273aedd1f519a572df1b4aa0b1982b9cfe58614ca524ead0fb2b
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5614,6 +5614,7 @@ alter table "better_supabase"."field_definitions" add column if not exists "pack
 alter table "better_supabase"."field_definitions" add column if not exists "scope_type" text;
 alter table "better_supabase"."field_definitions" add column if not exists "scope_id" text;
 alter table "better_supabase"."field_definitions" add column if not exists "rank" text collate "C" not null default 'V';
+create index if not exists "field_definitions_id_idx" on "better_supabase"."field_definitions" ("id");
 alter table "better_supabase"."field_definitions" enable row level security;
 grant select on "better_supabase"."field_definitions" to authenticated;
 grant all on "better_supabase"."field_definitions" to service_role;
@@ -5629,6 +5630,7 @@ alter table "better_supabase"."field_values" add column if not exists "value_dat
 alter table "better_supabase"."field_values" add column if not exists "value_bool" boolean;
 alter table "better_supabase"."field_values" add column if not exists "option_id" uuid;
 alter table "better_supabase"."field_values" add column if not exists "value_json" jsonb;
+create index if not exists "field_values_id_idx" on "better_supabase"."field_values" ("id");
 alter table "better_supabase"."field_values" enable row level security;
 grant select on "better_supabase"."field_values" to authenticated;
 grant all on "better_supabase"."field_values" to service_role;

@@ -4119,7 +4119,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:51b86dd4a5b459be7467f99fb01c04b450a8e56aeee048923ec545b352871634
+-- @bsb-hash sha256:4bb4189dd95adca1a9a8ddf1d31db3b2e6b3f84e566770c0345b2f15e36a7ceb
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4142,6 +4142,7 @@ alter table "better_supabase"."ledger_accounts" add column if not exists "metada
 alter table "better_supabase"."ledger_accounts" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."ledger_accounts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ledger_accounts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ledger_accounts_id_idx" on "better_supabase"."ledger_accounts" ("id");
 create unique index if not exists "ledger_accounts_tenant_id_code_key" on "better_supabase"."ledger_accounts" ("tenant_id", "code");
 create index if not exists "ledger_accounts_holder_idx" on "better_supabase"."ledger_accounts" ("tenant_id", "holder_type", "holder_id") where "holder_type" is not null;
 create index if not exists "ledger_accounts_kind_idx" on "better_supabase"."ledger_accounts" ("tenant_id", "kind");
@@ -4160,6 +4161,7 @@ alter table "better_supabase"."ledger_transactions" add column if not exists "me
 alter table "better_supabase"."ledger_transactions" add column if not exists "effective_at" timestamptz not null default now();
 alter table "better_supabase"."ledger_transactions" add column if not exists "actor_id" uuid;
 alter table "better_supabase"."ledger_transactions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "ledger_transactions_id_idx" on "better_supabase"."ledger_transactions" ("id");
 alter table "better_supabase"."ledger_transactions" add column if not exists "memo_key" text;
 alter table "better_supabase"."ledger_transactions" add column if not exists "memo_params" jsonb;
 create unique index if not exists "ledger_transactions_key_idx" on "better_supabase"."ledger_transactions" ("tenant_id", "idempotency_key") where "idempotency_key" is not null;
@@ -4176,6 +4178,7 @@ alter table "better_supabase"."ledger_entries" add column if not exists "amount"
 alter table "better_supabase"."ledger_entries" add column if not exists "unit" text;
 alter table "better_supabase"."ledger_entries" add column if not exists "effective_at" timestamptz not null default now();
 alter table "better_supabase"."ledger_entries" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "ledger_entries_id_idx" on "better_supabase"."ledger_entries" ("id");
 create index if not exists "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
 create index if not exists "ledger_entries_transaction_idx" on "better_supabase"."ledger_entries" ("transaction_id");
 create index if not exists "ledger_entries_tenant_idx" on "better_supabase"."ledger_entries" ("tenant_id", "effective_at" desc);
@@ -4203,6 +4206,7 @@ alter table "better_supabase"."ledger_holds" add column if not exists "transacti
 alter table "better_supabase"."ledger_holds" add column if not exists "created_by" uuid;
 alter table "better_supabase"."ledger_holds" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."ledger_holds" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "ledger_holds_id_idx" on "better_supabase"."ledger_holds" ("id");
 create index if not exists "ledger_holds_account_idx" on "better_supabase"."ledger_holds" ("account_id", "status");
 create index if not exists "ledger_holds_transaction_idx" on "better_supabase"."ledger_holds" ("transaction_id") where "transaction_id" is not null;
 create index if not exists "ledger_holds_expiry_idx" on "better_supabase"."ledger_holds" ("expires_at") where "status" = 'active' and "expires_at" is not null;

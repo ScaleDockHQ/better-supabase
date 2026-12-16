@@ -2013,7 +2013,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:13a3e9b383fdbbb8bf83efa13809005d973df4c203c4ec087e0143b91cd09f77
+-- @bsb-hash sha256:b5f655a01c4b09f545f00290348bffacc708bb1e1d94310ba8b40d6ca549aaca
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2032,6 +2032,7 @@ alter table "better_supabase"."service_principals" add column if not exists "is_
 alter table "better_supabase"."service_principals" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."service_principals" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."service_principals" add column if not exists "disabled_at" timestamptz;
+create index if not exists "service_principals_id_idx" on "better_supabase"."service_principals" ("id");
 create index if not exists service_principals_tenant_idx on "better_supabase"."service_principals" ("tenant_id");
 create index if not exists service_principals_created_by_idx on "better_supabase"."service_principals" ("created_by");
 create unique index if not exists service_principals_default_idx on "better_supabase"."service_principals" ("tenant_id")

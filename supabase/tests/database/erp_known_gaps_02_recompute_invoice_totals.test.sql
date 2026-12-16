@@ -6,19 +6,31 @@
 -- entry: it reports that the entry needs a correcting entry, also when the
 -- period is closed. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(22);
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
-select better_supabase.setup_accounting('00000000-0000-4000-8000-000000000001', 'EUR');
-select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000000001', 2026);
+select better_supabase.setup_accounting('00000000-0000-4000-8000-000000f10001', 'EUR');
+select better_supabase.open_fiscal_year('00000000-0000-4000-8000-000000f10001', 2026);
 select set_config(
   'better_supabase.run',
-  (better_supabase.start_import_run('00000000-0000-4000-8000-000000000001', 'gap-repair', '{}'::jsonb) ->> 'id'),
+  (better_supabase.start_import_run('00000000-0000-4000-8000-000000f10001', 'gap-repair', '{}'::jsonb) ->> 'id'),
   true
 );
 reset role;
@@ -86,7 +98,7 @@ grant all on before_state to authenticated, service_role;
 -- A dry run reports and writes nothing.
 create temporary table runs (name text primary key, result jsonb) on commit drop;
 grant all on runs to authenticated, service_role;
-insert into runs values ('dry', better_supabase.recompute_invoice_totals('00000000-0000-4000-8000-000000000001'));
+insert into runs values ('dry', better_supabase.recompute_invoice_totals('00000000-0000-4000-8000-000000f10001'));
 
 select is(
   (select jsonb_build_array(result ->> 'dryRun', result ->> 'checked', result ->> 'changed', result ->> 'applied') from runs where name = 'dry'),
@@ -125,7 +137,7 @@ select is(
 
 -- Applying one invoice by id.
 insert into runs values ('apply', better_supabase.recompute_invoice_totals(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   array[(select id from better_supabase.invoices where identifier = 'INV-3001')], false));
 select is(
   (select jsonb_build_array(result ->> 'dryRun', result ->> 'checked', result ->> 'changed', result ->> 'applied') from runs where name = 'apply'),
@@ -167,7 +179,7 @@ select is(
 
 -- A second run changes nothing for the repaired invoice.
 insert into runs values ('again', better_supabase.recompute_invoice_totals(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   array[(select id from better_supabase.invoices where identifier = 'INV-3001')], false));
 select is(
   (select result ->> 'changed' from runs where name = 'again'),
@@ -176,7 +188,7 @@ select is(
 );
 
 -- Everything: the booked invoice is corrected on the invoice, never in the ledger.
-insert into runs values ('all', better_supabase.recompute_invoice_totals('00000000-0000-4000-8000-000000000001', null, false));
+insert into runs values ('all', better_supabase.recompute_invoice_totals('00000000-0000-4000-8000-000000f10001', null, false));
 select is(
   (select jsonb_build_array(result ->> 'checked', result ->> 'changed', result ->> 'applied') from runs where name = 'all'),
   '["3", "1", "1"]'::jsonb,
@@ -202,12 +214,12 @@ select is(
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
 select throws_ok(
-  $$select better_supabase.recompute_invoice_totals('00000000-0000-4000-8000-000000000001')$$,
+  $$select better_supabase.recompute_invoice_totals('00000000-0000-4000-8000-000000f10001')$$,
   '42501', null, 'a member can not repair totals'
 );
 

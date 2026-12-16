@@ -897,10 +897,16 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_175_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block recurrence@1 managed
--- @bsb-hash sha256:68487e1f118cefaae7b27bb9b72e11dffbe2dedf68dea3f9d98d4c34e98a88fd
+-- @bsb-hash sha256:1b447d4fd2cfb2542493ebd4146fcbec9dcf7cb3e67e9df2a888c702dddabf95
 -- An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range, rrule_next gives the first after an instant, and rrule_problem and rrule_normalize check and rewrite a rule on write, matching validateRrule, normalizeRrule and the expander in better-supabase/recurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+create schema if not exists "app_private";
+grant usage on schema "app_private" to anon, authenticated, service_role;
+alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
+alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
 
 -- The first reason rule is not an RRULE both expanders follow, or null: an
 -- unknown or repeated part, a part they can't expand, COUNT with UNTIL, or a

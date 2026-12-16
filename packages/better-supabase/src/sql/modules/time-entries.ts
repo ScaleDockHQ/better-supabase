@@ -13,13 +13,12 @@ import { archiveRestoreContract } from "../archive-sql.ts";
 import { inferredColumn } from "../inferred-bindings.ts";
 import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
   fail,
   insertExtraColumns,
-  lockTable,
   pageSize,
   schemaPreamble,
   SERVICE_CALLER,
@@ -28,7 +27,7 @@ import {
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
 import { writerCall } from "./direct-approver.ts";
-import { appUniqueIndex } from "./over-app.ts";
+import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
   approvalTimesheetFunctions,
@@ -546,7 +545,7 @@ ${rateChecks(ctx)}
 ${manyTimers ? `drop index if exists ${sqlIdent(ctx.tableName("entries").schema)}.${sqlIdent(`${ctx.tableName("entries").name}_running_idx`)};` : `create unique index if not exists ${sqlIdent(`${ctx.tableName("entries").name}_running_idx`)} on ${entries} (${e("tenant")}, ${eOwner}) where ${e("endedAt")} is null;`}
 create index if not exists ${sqlIdent(`${ctx.tableName("entries").name}_user_idx`)} on ${entries} (${e("tenant")}, ${eOwner}, ${e("startedAt")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("entries").name}_subject_idx`)} on ${entries} (${e("tenant")}, ${e("subjectType")}, ${e("subjectId")}) where ${e("subjectType")} is not null;
-${lockTable(entries, { read: true })}
+${lockModuleTable(ctx, "entries", { read: true })}
 ${renderPolicy(makePolicy({ table: entries, name: ctx.naming.rename("time_entries_read"), command: "select", roles: ["authenticated"], using: `${e("user")} = (select auth.uid())${employeeMode ? ` or ${fn("time_is_my_employee")}(${e("tenant")}, ${e("employee")})` : ""} or ${ctx.scope.check(e("tenant"), read)}` }), { target: entries })}
 
 create table if not exists ${timesheets} (
@@ -575,7 +574,7 @@ ${
   unique (${t("tenant")}, ${tOwner}, ${t("week")})
 );
 ${statusMode ? "" : `create index if not exists ${sqlIdent(`${ctx.tableName("timesheets").name}_approval_idx`)} on ${timesheets} (${t("approval")}) where ${t("approval")} is not null;\n`}create index if not exists ${sqlIdent(`${ctx.tableName("timesheets").name}_week_idx`)} on ${timesheets} (${t("tenant")}, ${t("week")} desc, ${t("id")} desc);
-${lockTable(timesheets, { read: true })}
+${lockModuleTable(ctx, "timesheets", { read: true })}
 ${renderPolicy(makePolicy({ table: timesheets, name: ctx.naming.rename("timesheets_read"), command: "select", roles: ["authenticated"], using: `${employeeMode ? `${sheetUser ? `${t("user")} = (select auth.uid()) or ` : ""}${fn("time_is_my_employee")}(${t("tenant")}, ${t("employee")})` : `${t("user")} = (select auth.uid())`} or ${ctx.scope.check(t("tenant"), read)}` }), { target: timesheets })}
 `
     : "";
@@ -821,11 +820,7 @@ declare
   v_patch jsonb := coalesce(update_time_entry.patch, '{}'::jsonb);
   v_previous_started_at timestamptz;${durationMode ? "\n  v_ended timestamptz;" : ""}
 begin
-  select * into v_row from ${entries} x where x.${e("id")} = update_time_entry.entry_id for update;
-  if not found then
-    ${entryNotFound}
-  end if;
-  ${hideEntry("v_row", entryNotFound)}
+  ${loadRecord(`select * into v_row from ${entries} x where x.${e("id")} = update_time_entry.entry_id for update;`, entryNotFound, hideEntry("v_row", entryNotFound))}
   v_previous_started_at := v_row.${e("startedAt")};${durationMode ? `\n  v_ended := ${ended("v_row")};` : ""}
   if not (${SERVICE_CALLER} or (${ownedByMe("v_row")} and ${ctx.can("tenant", `v_row.${e("tenant")}`, track)}) or ${ctx.can("tenant", `v_row.${e("tenant")}`, manage)}${writer(`v_row.${e("tenant")}`, `v_row.${employeeMode ? e("employee") : e("user")}`)}) then
     ${forbidden("not allowed to change this entry")}

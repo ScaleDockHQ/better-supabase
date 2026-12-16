@@ -4586,7 +4586,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:7ff0bc0aad9ccb53c23fa1cac753b20d10c1b02c6953152c576b5dee4521b72e
+-- @bsb-hash sha256:c86e75d1de6e498508aa85ca7b152fa4deb997860898415023d8e2b118c3c5e8
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4616,6 +4616,7 @@ alter table "better_supabase"."agents" add column if not exists "rating_sum" int
 alter table "better_supabase"."agents" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."agents" add column if not exists "updated_at" timestamptz not null default now();
 alter table "better_supabase"."agents" add column if not exists "archived_at" timestamptz;
+create index if not exists "agents_id_idx" on "better_supabase"."agents" ("id");
 alter table "better_supabase"."agents" add column if not exists "archived_at" timestamptz;
 create index if not exists agents_owner_idx on "better_supabase"."agents" ("owner_id");
 create index if not exists agents_published_idx on "better_supabase"."agents" ("visibility", "published_at") where "published_at" is not null;
@@ -4647,6 +4648,7 @@ alter table "better_supabase"."agent_ratings" add column if not exists "user_id"
 alter table "better_supabase"."agent_ratings" add column if not exists "rating" smallint constraint bsb_agent_ratings_rating_check check ("rating" >= 1 and "rating" <= 5);
 alter table "better_supabase"."agent_ratings" add column if not exists "comment" text constraint bsb_agent_ratings_comment_check check (length("comment") <= 2000);
 alter table "better_supabase"."agent_ratings" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "agent_ratings_agent_id_idx" on "better_supabase"."agent_ratings" ("agent_id");
 create index if not exists agent_ratings_user_idx on "better_supabase"."agent_ratings" ("user_id");
 alter table "better_supabase"."agent_ratings" enable row level security;
 grant select on "better_supabase"."agent_ratings" to authenticated;
@@ -4666,6 +4668,8 @@ alter table "better_supabase"."agent_versions" add column if not exists "version
 alter table "better_supabase"."agent_versions" add column if not exists "snapshot" jsonb constraint bsb_agent_versions_snapshot_check check (jsonb_typeof("snapshot") = 'object');
 alter table "better_supabase"."agent_versions" add column if not exists "published_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."agent_versions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "agent_versions_id_idx" on "better_supabase"."agent_versions" ("id");
+create index if not exists "agent_versions_agent_id_idx" on "better_supabase"."agent_versions" ("agent_id");
 create index if not exists agent_versions_tenant_idx on "better_supabase"."agent_versions" ("tenant_id");
 create index if not exists agent_versions_published_by_idx on "better_supabase"."agent_versions" ("published_by") where "published_by" is not null;
 alter table "better_supabase"."agent_versions" enable row level security;
@@ -4687,6 +4691,7 @@ alter table "better_supabase"."agent_skills" add column if not exists "content_h
 alter table "better_supabase"."agent_skills" add column if not exists "latest_version" text;
 alter table "better_supabase"."agent_skills" add column if not exists "provider_refs" jsonb not null default '{}' constraint bsb_agent_skills_provider_refs_check check (jsonb_typeof("provider_refs") = 'object');
 alter table "better_supabase"."agent_skills" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "agent_skills_id_idx" on "better_supabase"."agent_skills" ("id");
 create index if not exists agent_skills_agent_idx on "better_supabase"."agent_skills" ("agent_id");
 alter table "better_supabase"."agent_skills" enable row level security;
 grant select on "better_supabase"."agent_skills" to authenticated;

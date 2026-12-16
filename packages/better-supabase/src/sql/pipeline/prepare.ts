@@ -10,12 +10,14 @@ import {
   overAppViews,
   withoutAppTableEdits,
   withoutCoveredIndexes,
+  withoutExposedGrants,
   withoutImpliedUniqueIndexes,
   withoutUnmappedColumns,
   withoutUnmappedTables,
 } from "../over-app-tables.ts";
 import { withoutAppTablePolicies } from "../policy-cover.ts";
 import { renderSeedDefaults, seedFunctionName } from "../seeds.ts";
+import { schemaPreamble } from "../shared.ts";
 import { subjectColumnsSql } from "../subject-foreign-keys.ts";
 import { applyTenantIndexes } from "../tenant-indexes.ts";
 import { applyTenantScope } from "../tenant-scope.ts";
@@ -73,7 +75,7 @@ export function moduleSql(
       applyActorWriteGuards(
         applyTenantScope(
           rangeChecks(
-            `${module.build(ctx, layout)}${seedDefaultsSql(module, ctx)}`,
+            `${inOwnSchema(module.build(ctx, layout), ctx)}${seedDefaultsSql(module, ctx)}`,
           ),
           ctx,
         ),
@@ -85,6 +87,19 @@ export function moduleSql(
   )}${subjectColumnsSql(ctx)}`;
 
   return withIdDefaults(sql, layout);
+}
+
+/**
+ * `sql` after the statements that create the module's schema when it isn't
+ * `better_supabase` and the module did not write them itself, so a module moved
+ * to another schema never creates an object there before the schema exists.
+ */
+function inOwnSchema(sql: string, ctx: BlockSqlContext): string {
+  const preamble = schemaPreamble(ctx);
+
+  return preamble === "" || sql.trim() === "" || sql.includes(preamble)
+    ? sql
+    : `${preamble}\n${sql}`;
 }
 
 /** The module's declared tenant defaults as `seed_<module>_defaults`, if any. */
@@ -116,33 +131,44 @@ export function overApp(
   const appTables = appTableSet(ctx);
   const appViews = appTableSet(ctx, ctx.appViews);
 
-  return withoutAppTablePolicies(
-    withoutImpliedUniqueIndexes(
-      withoutCoveredIndexes(
-        withoutUnmappedColumns(
-          withoutUnmappedTables(
-            blockNamesOnAppTables(
-              withoutAppTableEdits(
-                overAppTables(
-                  overAppViews(sql, appViews),
+  const exposed = new Set(
+    ctx.module === "grants"
+      ? []
+      : (layout.grants ?? []).map(({ table }) =>
+          table.includes(".") ? table : `public.${table}`,
+        ),
+  );
+
+  return withoutExposedGrants(
+    withoutAppTablePolicies(
+      withoutImpliedUniqueIndexes(
+        withoutCoveredIndexes(
+          withoutUnmappedColumns(
+            withoutUnmappedTables(
+              blockNamesOnAppTables(
+                withoutAppTableEdits(
+                  overAppTables(
+                    overAppViews(sql, appViews),
+                    appTables,
+                    layout.ownColumns,
+                  ),
                   appTables,
-                  layout.ownColumns,
                 ),
                 appTables,
+                layout.ownUpdatedAtTriggers,
               ),
-              appTables,
-              layout.ownUpdatedAtTriggers,
+              ctx.instance,
             ),
             ctx.instance,
           ),
-          ctx.instance,
+          appTables,
+          layout.ownIndexes,
         ),
         appTables,
         layout.ownIndexes,
       ),
-      appTables,
-      layout.ownIndexes,
+      ctx.config.ownTablePolicies === "app" ? appTables : new Set(),
     ),
-    ctx.config.ownTablePolicies === "app" ? appTables : new Set(),
+    exposed,
   );
 }

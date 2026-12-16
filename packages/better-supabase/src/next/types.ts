@@ -58,10 +58,12 @@ import type {
   SharedServer,
 } from "../server/server-types.ts";
 import type { SupportStartRequest } from "../server/support.ts";
+import type { ActionPermissionScope } from "./action-permission.ts";
 import type { DbBudget } from "./collector.ts";
 import type { RecordAt, RecordServer } from "./record.ts";
 import type { RESOURCES_HOST, ResourcesHost } from "./resources.ts";
 import type { AUTH_FLOWS_HOST, AuthFlowDeps } from "./sign-in.ts";
+import type { RouteInputSchemas, RouteProblemMapper } from "./typed-route.ts";
 import type { GateUser } from "./user.ts";
 
 /**
@@ -350,6 +352,18 @@ export interface ActionOptions<
    */
   readonly bound?: Bd;
   /**
+   * The permission to check for this call, from the validated input, for an
+   * action whose gate depends on what it touches (a draft needs `write`, a sent
+   * invoice `approve`). It runs after validation and `tenant`, and wins over
+   * `permission`. A resolver that throws or returns nothing refuses the call
+   * with `code: "PERMISSION_UNRESOLVED"`; a thrown `DbException` refuses with
+   * its error.
+   */
+  readonly permissionFor?: (
+    input: ActionParsed<S>,
+    scope: ActionPermissionScope<BoundOutput<Bd>, X>,
+  ) => Ref | Promise<Ref>;
+  /**
    * Runs after authentication and the permission check, before the action body.
    * Return an error to refuse the call; the body never runs. `tenant` is what
    * `tenant(input)` returned.
@@ -428,6 +442,61 @@ export interface RouteOptions<
    * because the proxy refreshes everything it matches.
    */
   readonly refresh?: boolean;
+}
+
+/** A section's validated value, or `Fallback` without a schema. */
+export type RouteSectionOutput<S, Fallback> = S extends StandardSchemaV1
+  ? StandardSchemaV1.InferOutput<S>
+  : Fallback;
+
+/** What a typed route's handler gets first: its validated input and services. */
+export interface TypedRouteInput<I extends RouteInputSchemas, Sv> {
+  readonly params: RouteSectionOutput<
+    I["params"],
+    Record<string, string | string[]>
+  >;
+  readonly query: RouteSectionOutput<
+    I["query"],
+    Record<string, string | string[]>
+  >;
+  /** `undefined` without a `body` schema: the body is left unread. */
+  readonly body: RouteSectionOutput<I["body"], undefined>;
+  /** What `services` built for this request, or `undefined` without it. */
+  readonly services: Sv;
+  readonly request: NextRequest;
+}
+
+export interface TypedRouteOptions<
+  I extends RouteInputSchemas,
+  Sv,
+  Ctx,
+  C = unknown,
+  P = unknown,
+  R extends boolean = boolean,
+  Ref = unknown,
+  X = ResourceLoaderContext<C, P>,
+> extends RouteOptions<C, P, R, Ref, X> {
+  /**
+   * Standard Schema validators for `params`, `query` and `body`. A request that
+   * fails one answers `422` Problem Details with every issue, each path
+   * starting with the section (`["query", "limit"]`); the handler never runs.
+   */
+  readonly input?: I;
+  /**
+   * Builds the request's services from its context after the caller passed
+   * every check, such as `(ctx) => ({ invoices: invoicesService(ctx) })`.
+   */
+  readonly services?: (ctx: Ctx) => Sv;
+  /**
+   * Turns a typed domain error into the response: return a `DbError` (its kind
+   * sets the status, `code` and `message` reach the Problem Details) or a whole
+   * `Response`, or `undefined` for the default mapping. It sees the error of a
+   * failed `Result` (bsb or better-result) and any non-`DbException` the
+   * handler throws; an unmapped throw stays a `500`.
+   */
+  readonly problem?: RouteProblemMapper;
+  /** Status for data responses, such as `201` for a create. Default: 200. */
+  readonly status?: number;
 }
 
 export interface RequireOptions<
@@ -894,6 +963,58 @@ export interface BetterNext<
         AuthorizedContext<C, P, R> & { readonly params: Params },
     ) => unknown,
     options?: RouteOptions<C, P, R, Ref, NextResource<M, F, E, C, P, B>>,
+  ): (
+    request: NextRequest,
+    segment: { readonly params: Promise<Params> },
+  ) => Promise<Response>;
+  /**
+   * A typed route handler: validated `params`, `query` and `body`, services
+   * built per request and a `problem` mapper from domain errors to RFC 9457. A
+   * returned better-result `Ok` answers with its value.
+   *
+   * ```ts
+   * export const POST = bsb.route(
+   *   {
+   *     input: {
+   *       params: v.object({ organizationId: v.string() }),
+   *       body: InvoiceInput,
+   *     },
+   *     services: (ctx) => ({ invoices: invoicesService(ctx) }),
+   *     problem: (error) =>
+   *       error instanceof InvoiceLockedError
+   *         ? dbError("conflict", error.message, {
+   *             code: "INVOICE_LOCKED",
+   *           })
+   *         : undefined,
+   *     status: 201,
+   *   },
+   *   ({ params, body, services }) =>
+   *     services.invoices.create(params.organizationId, body),
+   * );
+   * ```
+   */
+  route<
+    Params = Record<string, string | string[]>,
+    R extends boolean = false,
+    const I extends RouteInputSchemas = Record<never, never>,
+    Sv = undefined,
+  >(
+    options: TypedRouteOptions<
+      I,
+      Sv,
+      ServerContext<M, F, E, C, P, B, D> &
+        AuthorizedContext<C, P, R> & { readonly params: Params },
+      C,
+      P,
+      R,
+      Ref,
+      NextResource<M, F, E, C, P, B>
+    >,
+    handler: (
+      input: TypedRouteInput<I, Sv>,
+      ctx: ServerContext<M, F, E, C, P, B, D> &
+        AuthorizedContext<C, P, R> & { readonly params: Params },
+    ) => unknown,
   ): (
     request: NextRequest,
     segment: { readonly params: Promise<Params> },

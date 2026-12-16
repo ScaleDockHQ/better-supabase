@@ -2317,7 +2317,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@2 managed
--- @bsb-hash sha256:8111785dc19035a7fbd764b10caf9a812bddd05996216353003647317f3724c1
+-- @bsb-hash sha256:6ef80200b80fed2a87893ad0112dd41db4dc6f1e865b18e002ac542d3cd83d57
 -- The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2365,6 +2365,7 @@ alter table "better_supabase"."chat_state_lists" add column if not exists "key_p
 alter table "better_supabase"."chat_state_lists" add column if not exists "list_key" text;
 alter table "better_supabase"."chat_state_lists" add column if not exists "value" jsonb;
 alter table "better_supabase"."chat_state_lists" add column if not exists "expires_at" timestamptz;
+create index if not exists "chat_state_lists_id_idx" on "better_supabase"."chat_state_lists" ("id");
 create index if not exists chat_state_lists_key_idx on "better_supabase"."chat_state_lists" ("key_prefix", "list_key", "id");
 create index if not exists chat_state_lists_expires_idx on "better_supabase"."chat_state_lists" ("expires_at") where "expires_at" is not null;
 alter table "better_supabase"."chat_state_lists" enable row level security;
@@ -2376,6 +2377,7 @@ alter table "better_supabase"."chat_state_queues" add column if not exists "key_
 alter table "better_supabase"."chat_state_queues" add column if not exists "thread_id" text;
 alter table "better_supabase"."chat_state_queues" add column if not exists "value" jsonb;
 alter table "better_supabase"."chat_state_queues" add column if not exists "expires_at" timestamptz;
+create index if not exists "chat_state_queues_id_idx" on "better_supabase"."chat_state_queues" ("id");
 create index if not exists chat_state_queues_thread_idx on "better_supabase"."chat_state_queues" ("key_prefix", "thread_id", "id");
 create index if not exists chat_state_queues_expires_idx on "better_supabase"."chat_state_queues" ("expires_at");
 alter table "better_supabase"."chat_state_queues" enable row level security;
@@ -2395,6 +2397,7 @@ alter table "better_supabase"."chat_installations" add column if not exists "met
 alter table "better_supabase"."chat_installations" add column if not exists "installed_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."chat_installations" add column if not exists "installed_at" timestamptz not null default now();
 alter table "better_supabase"."chat_installations" add column if not exists "uninstalled_at" timestamptz;
+create index if not exists "chat_installations_id_idx" on "better_supabase"."chat_installations" ("id");
 create index if not exists chat_installations_tenant_idx on "better_supabase"."chat_installations" ("tenant_id");
 create index if not exists chat_installations_installed_by_idx on "better_supabase"."chat_installations" ("installed_by");
 create unique index if not exists "bsb_chat_installations_external_key" on "better_supabase"."chat_installations" ("adapter", "external_id");

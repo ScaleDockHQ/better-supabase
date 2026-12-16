@@ -12,6 +12,7 @@ export {
   modelCatalogRefresh,
   type ModelCatalogRefreshOptions,
   modelInputOf,
+  type LimitDecision,
   problem429,
   usageEntries,
   usageOf,

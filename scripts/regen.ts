@@ -7,6 +7,9 @@
 //   pnpm regen --all      every generated entry
 //   pnpm regen --list     the registry
 //
+// An entry with a CI artifact (`next-build`) downloads the numbers CI measured on HEAD, because
+// a local measurement of it is a guess (scripts/fetch-ci-baselines.ts).
+//
 // A baseline records a measurement or a ratchet, so only its name rewrites it:
 // the other forms name the baselines they leave.
 import { spawnSync } from "node:child_process";
@@ -182,6 +185,25 @@ const main = async (): Promise<void> => {
   let built = false;
 
   for (const artifact of selected) {
+    if (artifact.ciArtifact !== undefined) {
+      console.log(
+        `regen: ${artifact.name}: download the numbers CI measured (${artifact.ciArtifact})`,
+      );
+
+      if (
+        !execute(
+          {
+            run: ["node", "scripts/fetch-ci-baselines.ts", artifact.ciArtifact],
+          },
+          {},
+        )
+      ) {
+        failed.push(artifact.name);
+      }
+
+      continue;
+    }
+
     if (artifact.needs.includes("ci")) {
       console.log(
         `regen: skip ${artifact.name}: its numbers are measured on the CI machine; CI checks it with \`${commandLine(artifact.check)}\`, and \`${commandLine(artifact.write)}\` writes local numbers when asked.`,

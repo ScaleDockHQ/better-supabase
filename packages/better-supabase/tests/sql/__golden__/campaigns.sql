@@ -4838,7 +4838,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:4907ea9d542864e48d9f2750a66049828c185f19d827105a6dfe51184b256fc0
+-- @bsb-hash sha256:b2f2035a938c6588442cfebacdf87c13d07b8440a33f5cd20c5cb2aa754699a9
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4869,6 +4869,7 @@ alter table "better_supabase"."campaigns" add column if not exists "recipient_co
 alter table "better_supabase"."campaigns" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."campaigns" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."campaigns" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "campaigns_id_idx" on "better_supabase"."campaigns" ("id");
 create index if not exists campaigns_status_idx on "better_supabase"."campaigns" ("status", "scheduled_at") where "status" in ('scheduled', 'sending');
 create index if not exists campaigns_segment_idx on "better_supabase"."campaigns" ("segment_id") where "segment_id" is not null;
 create index if not exists campaigns_created_by_idx on "better_supabase"."campaigns" ("created_by") where "created_by" is not null;
@@ -4895,6 +4896,7 @@ alter table "better_supabase"."campaign_recipients" add column if not exists "cl
 alter table "better_supabase"."campaign_recipients" add column if not exists "replied_at" timestamptz;
 alter table "better_supabase"."campaign_recipients" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."campaign_recipients" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "campaign_recipients_id_idx" on "better_supabase"."campaign_recipients" ("id");
 create index if not exists campaign_recipients_queue_idx on "better_supabase"."campaign_recipients" ("campaign_id", "status", "id");
 create index if not exists campaign_recipients_message_idx on "better_supabase"."campaign_recipients" ("provider", "provider_message_id") where "provider_message_id" is not null;
 create index if not exists campaign_recipients_subject_idx on "better_supabase"."campaign_recipients" ("tenant_id", "subject_type", "subject_id", "sent_at" desc);
@@ -4914,6 +4916,7 @@ alter table "better_supabase"."campaign_suppressions" add column if not exists "
 alter table "better_supabase"."campaign_suppressions" add column if not exists "detail" jsonb not null default '{}'::jsonb;
 alter table "better_supabase"."campaign_suppressions" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."campaign_suppressions" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "campaign_suppressions_id_idx" on "better_supabase"."campaign_suppressions" ("id");
 create index if not exists campaign_suppressions_campaign_idx on "better_supabase"."campaign_suppressions" ("campaign_id") where "campaign_id" is not null;
 create index if not exists campaign_suppressions_created_by_idx on "better_supabase"."campaign_suppressions" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."campaign_suppressions" enable row level security;
@@ -4931,6 +4934,7 @@ alter table "better_supabase"."campaign_conversions" add column if not exists "v
 alter table "better_supabase"."campaign_conversions" add column if not exists "currency" text constraint bsb_campaign_conversions_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."campaign_conversions" add column if not exists "occurred_at" timestamptz not null default now();
 alter table "better_supabase"."campaign_conversions" add column if not exists "detail" jsonb not null default '{}'::jsonb;
+create index if not exists "campaign_conversions_id_idx" on "better_supabase"."campaign_conversions" ("id");
 create unique index if not exists "bsb_campaign_conversions_reference_key" on "better_supabase"."campaign_conversions" ("campaign_id", "reference") where "reference" is not null;
 create index if not exists campaign_conversions_recipient_idx on "better_supabase"."campaign_conversions" ("recipient_id");
 alter table "better_supabase"."campaign_conversions" enable row level security;

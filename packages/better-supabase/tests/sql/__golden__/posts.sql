@@ -5937,7 +5937,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:cff2487cc51503186c96e28d27955d12e0bc0bed6d0abc98f1464756bda9d8d3
+-- @bsb-hash sha256:8271ba55f40a3c59804cdbf1b39e37c257f0285060a14bd2d072af7100443dc8
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5955,6 +5955,7 @@ alter table "better_supabase"."post_boards" add column if not exists "archived_a
 alter table "better_supabase"."post_boards" add column if not exists "created_by" uuid;
 alter table "better_supabase"."post_boards" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."post_boards" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "post_boards_id_idx" on "better_supabase"."post_boards" ("id");
 
 -- better_supabase.posts is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."posts" add column if not exists "id" uuid default gen_random_uuid();
@@ -5973,6 +5974,7 @@ alter table "better_supabase"."posts" add column if not exists "reply_count" int
 alter table "better_supabase"."posts" add column if not exists "last_activity_at" timestamptz not null default now();
 alter table "better_supabase"."posts" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."posts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "posts_id_idx" on "better_supabase"."posts" ("id");
 create index if not exists "posts_board_idx" on "better_supabase"."posts" ("board_id", "pinned_at" desc nulls last, "last_activity_at" desc);
 create index if not exists "posts_tenant_idx" on "better_supabase"."posts" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "posts_author_idx" on "better_supabase"."posts" ("author_id");

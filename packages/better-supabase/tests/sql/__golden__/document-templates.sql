@@ -6454,7 +6454,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:8fae157cfb56d006196794c5110491c507b745b41dd6d93bd86ae09820d98f73
+-- @bsb-hash sha256:7f4b6bbc6a5fe22602ced6e707e3090461ab5e149f272736281cb3065900fef1
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6627,6 +6627,7 @@ alter table "better_supabase"."document_templates" add column if not exists "act
 alter table "better_supabase"."document_templates" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."document_templates" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."document_templates" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "document_templates_id_idx" on "better_supabase"."document_templates" ("id");
 create index if not exists "document_templates_lookup_idx" on "better_supabase"."document_templates" ("tenant_id", "document_type", "name") where "active";
 create index if not exists "document_templates_entity_idx" on "better_supabase"."document_templates" ("tenant_id", "legal_entity_id") where "legal_entity_id" is not null;
 create index if not exists "document_templates_created_by_idx" on "better_supabase"."document_templates" ("created_by") where "created_by" is not null;
@@ -6649,6 +6650,7 @@ alter table "better_supabase"."document_text_blocks" add column if not exists "v
 alter table "better_supabase"."document_text_blocks" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."document_text_blocks" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."document_text_blocks" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "document_text_blocks_id_idx" on "better_supabase"."document_text_blocks" ("id");
 create index if not exists "document_text_blocks_entity_idx" on "better_supabase"."document_text_blocks" ("tenant_id", "legal_entity_id") where "legal_entity_id" is not null;
 create index if not exists "document_text_blocks_created_by_idx" on "better_supabase"."document_text_blocks" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."document_text_blocks" enable row level security;
@@ -6676,6 +6678,7 @@ alter table "better_supabase"."rendered_documents" add column if not exists "blo
 alter table "better_supabase"."rendered_documents" add column if not exists "variables" jsonb constraint bsb_rendered_documents_variables_check check (jsonb_typeof("variables") = 'object');
 alter table "better_supabase"."rendered_documents" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."rendered_documents" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "rendered_documents_id_idx" on "better_supabase"."rendered_documents" ("id");
 create index if not exists "rendered_documents_created_by_idx" on "better_supabase"."rendered_documents" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."rendered_documents" enable row level security;
 grant select on "better_supabase"."rendered_documents" to authenticated;

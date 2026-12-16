@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { PayrollRun } from "../../../src/blocks/payroll-export/index.ts";
 
 import {
+  afasPayrollFormat,
   createPayrollExport,
   loketPayrollFormat,
   nmbrsPayrollFormat,
@@ -113,6 +114,37 @@ describe("loketPayrollFormat", () => {
 
     expect(file.body.split("\r\n")[1]).toBe(
       "1001,H2100,152.50,01-10-2026,31-10-2026,worked hours",
+    );
+  });
+});
+
+describe("afasPayrollFormat", () => {
+  it("writes one row per line with year, period and dates", async () => {
+    const file = await afasPayrollFormat(options).render(RUN);
+    const rows = file.body.split("\r\n");
+
+    expect(file.filename).toBe("afas-2026-10-01-2026-10-31.csv");
+    expect(rows[0]).toBe(
+      "Medewerker;Looncomponent;Waarde;Jaar;Periode;Begindatum;Einddatum;Toelichting",
+    );
+    expect(rows[1]).toBe(
+      "1001;H2100;152,50;2026;10;01-10-2026;31-10-2026;worked hours",
+    );
+    expect(rows).toHaveLength(6);
+    expect(afasPayrollFormat(options).name).toBe(
+      `afas-variable-components@${SPEC_PINS.afasImport}`,
+    );
+  });
+
+  it("honours the delimiter and decimal options", async () => {
+    const file = await afasPayrollFormat({
+      ...options,
+      delimiter: ",",
+      decimal: ".",
+    }).render(RUN);
+
+    expect(file.body.split("\r\n")[2]).toBe(
+      "1001,V100,2.00,2026,10,01-10-2026,31-10-2026,leave vacation days",
     );
   });
 });

@@ -14,7 +14,11 @@ import {
   terms,
   totals,
 } from "./document-templates-parts.ts";
-import { orderHas } from "./inventory-purchase-lines.ts";
+import {
+  orderHas,
+  purchaseSupplier,
+  purchaseSupplierSql,
+} from "./inventory-purchase-lines.ts";
 
 /**
  * Inventory's context when it has purchase orders with their lines, and the
@@ -48,9 +52,12 @@ export function purchaseOrderFunction(
   const cv = (logical: string): string => catalog.col("variants", logical);
 
   // The supplier id when the order names a supplier of `type`.
+  const supplier = purchaseSupplierSql(stock);
+
   const supplierOf = (type: string): string =>
-    orderHas(stock, "supplierType") && orderHas(stock, "supplierId")
-      ? `case when v_row.${o("supplierType")} = '${type}' then v_row.${o("supplierId")} end`
+    orderHas(stock, "supplierId") &&
+    (orderHas(stock, "supplierType") || purchaseSupplier(stock) !== undefined)
+      ? `case when ${supplier.type("v_row")} = '${type}' then ${supplier.id("v_row")} end`
       : "null::text";
 
   // The ship-to address of a drop-ship order; an empty address otherwise.

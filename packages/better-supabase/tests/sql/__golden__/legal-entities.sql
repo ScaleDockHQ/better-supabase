@@ -3604,7 +3604,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:0de986433081dab54bafc2693412d58dbfbf1cb37faa9609715cd6a294523826
+-- @bsb-hash sha256:95633e584e2069febb5f5ac9381d30724fee7c397c31bbd4e0126570bf874f6e
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3633,6 +3633,7 @@ alter table "better_supabase"."legal_entities" add column if not exists "is_defa
 alter table "better_supabase"."legal_entities" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."legal_entities" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."legal_entities" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "legal_entities_id_idx" on "better_supabase"."legal_entities" ("id");
 -- One default entity per organization.
 create unique index if not exists "legal_entities_default_idx" on "better_supabase"."legal_entities" ("tenant_id") where "is_default";
 create index if not exists "legal_entities_logo_idx" on "better_supabase"."legal_entities" ("logo_attachment_id") where "logo_attachment_id" is not null;

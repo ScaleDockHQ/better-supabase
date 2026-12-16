@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:7091f47b9f6e858359da40d899a966dbebfa9d98da2d73bd97b31985fd0d8dfb
+-- @bsb-hash sha256:32263a61f980ac88590579810dfe53b3d9a9cff9859773acf8b68c6edb7b9af9
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1906,6 +1906,262 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
 
+-- A route proposal for a day: what an optimizer planned, and the work orders
+-- it left out, until a planner approves or rejects it.
+create table "better_supabase"."dispatch_route_proposals" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "route_date" date not null,
+  "status" text not null default 'proposed' constraint bsb_dispatch_route_proposals_status_check check ("status" in ('proposed', 'approved', 'rejected', 'superseded')),
+  "routes" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_routes_check check (jsonb_typeof("routes") = 'array'),
+  "unassigned" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_unassigned_check check (jsonb_typeof("unassigned") = 'array'),
+  "optimizer" text constraint bsb_dispatch_route_proposals_optimizer_check check ("optimizer" is null or char_length("optimizer") >= 1 and char_length("optimizer") <= 100),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "decided_by" uuid,
+  "decided_at" timestamptz,
+  "decision_note" text constraint bsb_dispatch_route_proposals_decision_note_check check ("decision_note" is null or char_length("decision_note") <= 2000),
+  constraint bsb_dispatch_route_proposals_check check (("status" in ('approved', 'rejected')) = ("decided_at" is not null))
+);
+create index "dispatch_route_proposals_day_idx" on "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "created_at" desc);
+alter table "better_supabase"."dispatch_route_proposals" enable row level security;
+revoke all on "better_supabase"."dispatch_route_proposals" from public, anon, authenticated;
+grant select on "better_supabase"."dispatch_route_proposals" to authenticated;
+grant all on "better_supabase"."dispatch_route_proposals" to service_role;
+create policy bsb_dispatch_route_proposals_read on "better_supabase"."dispatch_route_proposals"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- Saves a proposal for a day. routes is a list of { technicianId, optimizer,
+-- stops: [{ id, travelSeconds, travelMeters, arriveAt }] } with one route per
+-- technician, and unassigned a list of { workOrderId, reason }. An earlier
+-- proposal of the same day that is still open becomes superseded. Needs
+-- dispatch.manage. Changes no route.
+create or replace function "better_supabase"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_routes jsonb := coalesce(save_route_proposal.routes, '[]'::jsonb);
+  v_unassigned jsonb := coalesce(save_route_proposal.unassigned, '[]'::jsonb);
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_route_proposal.tenant, 'dispatch.manage'), false)) then
+    raise exception 'not allowed to propose routes' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  if save_route_proposal.route_date is null then
+    raise exception 'a proposal is for a day' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof(v_unassigned) is distinct from 'array' or jsonb_array_length(v_unassigned) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_unassigned) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set "status" = 'superseded'
+  where x."tenant_id" = save_route_proposal.tenant and x."route_date" = save_route_proposal.route_date and x."status" = 'proposed';
+  begin
+    insert into "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "routes", "unassigned", "optimizer", "created_by")
+    values (save_route_proposal.tenant, save_route_proposal.route_date, v_routes, v_unassigned, nullif(btrim(save_route_proposal.optimizer), ''), auth.uid())
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'the optimizer name is 1 to 100 characters' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+
+-- One proposal, or null when there is none the caller can read.
+create or replace function "better_supabase"."get_route_proposal"(proposal_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = get_route_proposal.proposal_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.read'), false)) then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."get_route_proposal"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_route_proposal"(uuid) to authenticated, service_role;
+
+-- The proposals of an organization, newest first, at most 100. filters may
+-- hold status and routeDate. Needs dispatch.read.
+create or replace function "better_supabase"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_route_proposals.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_route_proposals.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read route proposals' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', t."id", 'organizationId', t."tenant_id"::text, 'routeDate', t."route_date",
+    'status', t."status", 'routes', t."routes", 'unassigned', t."unassigned",
+    'optimizer', t."optimizer", 'createdBy', t."created_by", 'createdAt', t."created_at",
+    'decidedBy', t."decided_by", 'decidedAt', t."decided_at", 'decisionNote', t."decision_note") order by t."created_at" desc, t."id")
+      from (
+        select * from "better_supabase"."dispatch_route_proposals" x
+        where x."tenant_id" = list_route_proposals.tenant
+          and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+          and (v_filters ->> 'routeDate' is null or x."route_date" = (v_filters ->> 'routeDate')::date)
+        order by x."created_at" desc, x."id"
+        limit 100
+      ) t
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'routeDate is a date, YYYY-MM-DD' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
+
+-- A planner's decision on an open proposal. Rejecting keeps the board as it
+-- is. Approving saves every route (with the travel and arrival of each stop)
+-- and marks it ordered by hand, so a re-plan leaves it alone; routes may hold
+-- the planner's edited list, which then replaces the proposed one. A route
+-- fails the whole approval when a stop isn't a live work order of its
+-- technician. Needs dispatch.manage.
+create or replace function "better_supabase"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+  v_routes jsonb;
+  v_route jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = decide_route_proposal.proposal_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'route proposal not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'proposed' then
+    raise exception 'the proposal is no longer open' using errcode = '55000', hint = 'DISPATCH_PROPOSAL_DECIDED';
+  end if;
+  if approve is null then
+    raise exception 'approve is true or false' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if decide_route_proposal.approve then
+    v_routes := coalesce(decide_route_proposal.routes, v_row."routes");
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof('[]'::jsonb) is distinct from 'array' or jsonb_array_length('[]'::jsonb) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements('[]'::jsonb) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+    for v_route in select item from jsonb_array_elements(v_routes) e(item) loop
+      perform "better_supabase"."optimize_dispatch_route"(v_row."tenant_id", (v_route ->> 'technicianId')::uuid, v_row."route_date",
+        v_route -> 'stops', coalesce(v_route ->> 'optimizer', v_row."optimizer"), false);
+      update "better_supabase"."dispatch_routes" rt set "source" = 'manual', "updated_at" = now()
+      where rt."tenant_id" = v_row."tenant_id" and rt."technician_id" = (v_route ->> 'technicianId')::uuid
+        and rt."route_date" = v_row."route_date";
+    end loop;
+    update "better_supabase"."dispatch_route_proposals" x set "routes" = v_routes where x."id" = v_row."id";
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set
+    "status" = case when decide_route_proposal.approve then 'approved' else 'rejected' end,
+    "decided_by" = auth.uid(), "decided_at" = now(),
+    "decision_note" = nullif(btrim(decide_route_proposal.note), '')
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2005,6 +2261,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."work_order_postings"
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_postings" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_proposals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_proposals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_proposals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
   for select to public
   using (
@@ -2087,7 +2359,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:6e1ba95b74854a3c23d161a27bcb7db03333f74478982b90c39ff67df8357aaf
+-- @bsb-hash sha256:a52f16e53345b5c23e29696afc71a39aa7cabb6372e9772ac0d3770ac53c1df4
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4153,6 +4425,262 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
 
+-- A route proposal for a day: what an optimizer planned, and the work orders
+-- it left out, until a planner approves or rejects it.
+create table "better_supabase"."dispatch_route_proposals" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "route_date" date not null,
+  "status" text not null default 'proposed' constraint bsb_dispatch_route_proposals_status_check check ("status" in ('proposed', 'approved', 'rejected', 'superseded')),
+  "routes" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_routes_check check (jsonb_typeof("routes") = 'array'),
+  "unassigned" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_unassigned_check check (jsonb_typeof("unassigned") = 'array'),
+  "optimizer" text constraint bsb_dispatch_route_proposals_optimizer_check check ("optimizer" is null or char_length("optimizer") >= 1 and char_length("optimizer") <= 100),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "decided_by" uuid,
+  "decided_at" timestamptz,
+  "decision_note" text constraint bsb_dispatch_route_proposals_decision_note_check check ("decision_note" is null or char_length("decision_note") <= 2000),
+  constraint bsb_dispatch_route_proposals_check check (("status" in ('approved', 'rejected')) = ("decided_at" is not null))
+);
+create index "dispatch_route_proposals_day_idx" on "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "created_at" desc);
+alter table "better_supabase"."dispatch_route_proposals" enable row level security;
+revoke all on "better_supabase"."dispatch_route_proposals" from public, anon, authenticated;
+grant select on "better_supabase"."dispatch_route_proposals" to authenticated;
+grant all on "better_supabase"."dispatch_route_proposals" to service_role;
+create policy bsb_dispatch_route_proposals_read on "better_supabase"."dispatch_route_proposals"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- Saves a proposal for a day. routes is a list of { technicianId, optimizer,
+-- stops: [{ id, travelSeconds, travelMeters, arriveAt }] } with one route per
+-- technician, and unassigned a list of { workOrderId, reason }. An earlier
+-- proposal of the same day that is still open becomes superseded. Needs
+-- dispatch.manage. Changes no route.
+create or replace function "better_supabase"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_routes jsonb := coalesce(save_route_proposal.routes, '[]'::jsonb);
+  v_unassigned jsonb := coalesce(save_route_proposal.unassigned, '[]'::jsonb);
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_route_proposal.tenant, 'dispatch.manage'), false)) then
+    raise exception 'not allowed to propose routes' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  if save_route_proposal.route_date is null then
+    raise exception 'a proposal is for a day' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof(v_unassigned) is distinct from 'array' or jsonb_array_length(v_unassigned) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_unassigned) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set "status" = 'superseded'
+  where x."tenant_id" = save_route_proposal.tenant and x."route_date" = save_route_proposal.route_date and x."status" = 'proposed';
+  begin
+    insert into "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "routes", "unassigned", "optimizer", "created_by")
+    values (save_route_proposal.tenant, save_route_proposal.route_date, v_routes, v_unassigned, nullif(btrim(save_route_proposal.optimizer), ''), auth.uid())
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'the optimizer name is 1 to 100 characters' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+
+-- One proposal, or null when there is none the caller can read.
+create or replace function "better_supabase"."get_route_proposal"(proposal_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = get_route_proposal.proposal_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.read'), false)) then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."get_route_proposal"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_route_proposal"(uuid) to authenticated, service_role;
+
+-- The proposals of an organization, newest first, at most 100. filters may
+-- hold status and routeDate. Needs dispatch.read.
+create or replace function "better_supabase"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_route_proposals.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_route_proposals.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read route proposals' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', t."id", 'organizationId', t."tenant_id"::text, 'routeDate', t."route_date",
+    'status', t."status", 'routes', t."routes", 'unassigned', t."unassigned",
+    'optimizer', t."optimizer", 'createdBy', t."created_by", 'createdAt', t."created_at",
+    'decidedBy', t."decided_by", 'decidedAt', t."decided_at", 'decisionNote', t."decision_note") order by t."created_at" desc, t."id")
+      from (
+        select * from "better_supabase"."dispatch_route_proposals" x
+        where x."tenant_id" = list_route_proposals.tenant
+          and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+          and (v_filters ->> 'routeDate' is null or x."route_date" = (v_filters ->> 'routeDate')::date)
+        order by x."created_at" desc, x."id"
+        limit 100
+      ) t
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'routeDate is a date, YYYY-MM-DD' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
+
+-- A planner's decision on an open proposal. Rejecting keeps the board as it
+-- is. Approving saves every route (with the travel and arrival of each stop)
+-- and marks it ordered by hand, so a re-plan leaves it alone; routes may hold
+-- the planner's edited list, which then replaces the proposed one. A route
+-- fails the whole approval when a stop isn't a live work order of its
+-- technician. Needs dispatch.manage.
+create or replace function "better_supabase"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+  v_routes jsonb;
+  v_route jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = decide_route_proposal.proposal_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'route proposal not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'proposed' then
+    raise exception 'the proposal is no longer open' using errcode = '55000', hint = 'DISPATCH_PROPOSAL_DECIDED';
+  end if;
+  if approve is null then
+    raise exception 'approve is true or false' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if decide_route_proposal.approve then
+    v_routes := coalesce(decide_route_proposal.routes, v_row."routes");
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof('[]'::jsonb) is distinct from 'array' or jsonb_array_length('[]'::jsonb) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements('[]'::jsonb) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+    for v_route in select item from jsonb_array_elements(v_routes) e(item) loop
+      perform "better_supabase"."optimize_dispatch_route"(v_row."tenant_id", (v_route ->> 'technicianId')::uuid, v_row."route_date",
+        v_route -> 'stops', coalesce(v_route ->> 'optimizer', v_row."optimizer"), false);
+      update "better_supabase"."dispatch_routes" rt set "source" = 'manual', "updated_at" = now()
+      where rt."tenant_id" = v_row."tenant_id" and rt."technician_id" = (v_route ->> 'technicianId')::uuid
+        and rt."route_date" = v_row."route_date";
+    end loop;
+    update "better_supabase"."dispatch_route_proposals" x set "routes" = v_routes where x."id" = v_row."id";
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set
+    "status" = case when decide_route_proposal.approve then 'approved' else 'rejected' end,
+    "decided_by" = auth.uid(), "decided_at" = now(),
+    "decision_note" = nullif(btrim(decide_route_proposal.note), '')
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4252,6 +4780,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."work_order_postings"
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_postings" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_proposals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_proposals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_proposals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
   for select to public
   using (
@@ -4339,7 +4883,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:9058d7049265e75a2404160577875e0fb158650949ecd84ed8600282e93a3e66
+-- @bsb-hash sha256:30d512c359b1732e78f8351234c453cdd7840961bad44b2ed25f095b16fb3f15
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6249,6 +6793,262 @@ $$;
 revoke execute on function "app_private"."get_work_order_plan_inputs"(uuid) from public, anon;
 grant execute on function "app_private"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
 
+-- A route proposal for a day: what an optimizer planned, and the work orders
+-- it left out, until a planner approves or rejects it.
+create table "app_private"."dispatch_route_proposals" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "route_date" date not null,
+  "status" text not null default 'proposed' constraint bsb_dispatch_route_proposals_status_check check ("status" in ('proposed', 'approved', 'rejected', 'superseded')),
+  "routes" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_routes_check check (jsonb_typeof("routes") = 'array'),
+  "unassigned" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_unassigned_check check (jsonb_typeof("unassigned") = 'array'),
+  "optimizer" text constraint bsb_dispatch_route_proposals_optimizer_check check ("optimizer" is null or char_length("optimizer") >= 1 and char_length("optimizer") <= 100),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "decided_by" uuid,
+  "decided_at" timestamptz,
+  "decision_note" text constraint bsb_dispatch_route_proposals_decision_note_check check ("decision_note" is null or char_length("decision_note") <= 2000),
+  constraint bsb_dispatch_route_proposals_check check (("status" in ('approved', 'rejected')) = ("decided_at" is not null))
+);
+create index "dispatch_route_proposals_day_idx" on "app_private"."dispatch_route_proposals" ("tenant_id", "route_date", "created_at" desc);
+alter table "app_private"."dispatch_route_proposals" enable row level security;
+revoke all on "app_private"."dispatch_route_proposals" from public, anon, authenticated;
+grant select on "app_private"."dispatch_route_proposals" to authenticated;
+grant all on "app_private"."dispatch_route_proposals" to service_role;
+create policy bsb_dispatch_route_proposals_read on "app_private"."dispatch_route_proposals"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- Saves a proposal for a day. routes is a list of { technicianId, optimizer,
+-- stops: [{ id, travelSeconds, travelMeters, arriveAt }] } with one route per
+-- technician, and unassigned a list of { workOrderId, reason }. An earlier
+-- proposal of the same day that is still open becomes superseded. Needs
+-- dispatch.manage. Changes no route.
+create or replace function "app_private"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_routes jsonb := coalesce(save_route_proposal.routes, '[]'::jsonb);
+  v_unassigned jsonb := coalesce(save_route_proposal.unassigned, '[]'::jsonb);
+  v_row "app_private"."dispatch_route_proposals";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_route_proposal.tenant, 'dispatch.manage'), false)) then
+    raise exception 'not allowed to propose routes' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  if save_route_proposal.route_date is null then
+    raise exception 'a proposal is for a day' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof(v_unassigned) is distinct from 'array' or jsonb_array_length(v_unassigned) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_unassigned) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  update "app_private"."dispatch_route_proposals" x set "status" = 'superseded'
+  where x."tenant_id" = save_route_proposal.tenant and x."route_date" = save_route_proposal.route_date and x."status" = 'proposed';
+  begin
+    insert into "app_private"."dispatch_route_proposals" ("tenant_id", "route_date", "routes", "unassigned", "optimizer", "created_by")
+    values (save_route_proposal.tenant, save_route_proposal.route_date, v_routes, v_unassigned, nullif(btrim(save_route_proposal.optimizer), ''), auth.uid())
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'the optimizer name is 1 to 100 characters' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "app_private"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
+grant execute on function "app_private"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+
+-- One proposal, or null when there is none the caller can read.
+create or replace function "app_private"."get_route_proposal"(proposal_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."dispatch_route_proposals";
+begin
+  select * into v_row from "app_private"."dispatch_route_proposals" x where x."id" = get_route_proposal.proposal_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.read'), false)) then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "app_private"."get_route_proposal"(uuid) from public, anon;
+grant execute on function "app_private"."get_route_proposal"(uuid) to authenticated, service_role;
+
+-- The proposals of an organization, newest first, at most 100. filters may
+-- hold status and routeDate. Needs dispatch.read.
+create or replace function "app_private"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_route_proposals.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_route_proposals.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read route proposals' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', t."id", 'organizationId', t."tenant_id"::text, 'routeDate', t."route_date",
+    'status', t."status", 'routes', t."routes", 'unassigned', t."unassigned",
+    'optimizer', t."optimizer", 'createdBy', t."created_by", 'createdAt', t."created_at",
+    'decidedBy', t."decided_by", 'decidedAt', t."decided_at", 'decisionNote', t."decision_note") order by t."created_at" desc, t."id")
+      from (
+        select * from "app_private"."dispatch_route_proposals" x
+        where x."tenant_id" = list_route_proposals.tenant
+          and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+          and (v_filters ->> 'routeDate' is null or x."route_date" = (v_filters ->> 'routeDate')::date)
+        order by x."created_at" desc, x."id"
+        limit 100
+      ) t
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'routeDate is a date, YYYY-MM-DD' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "app_private"."list_route_proposals"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
+
+-- A planner's decision on an open proposal. Rejecting keeps the board as it
+-- is. Approving saves every route (with the travel and arrival of each stop)
+-- and marks it ordered by hand, so a re-plan leaves it alone; routes may hold
+-- the planner's edited list, which then replaces the proposed one. A route
+-- fails the whole approval when a stop isn't a live work order of its
+-- technician. Needs dispatch.manage.
+create or replace function "app_private"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."dispatch_route_proposals";
+  v_routes jsonb;
+  v_route jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."dispatch_route_proposals" x where x."id" = decide_route_proposal.proposal_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'route proposal not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'proposed' then
+    raise exception 'the proposal is no longer open' using errcode = '55000', hint = 'DISPATCH_PROPOSAL_DECIDED';
+  end if;
+  if approve is null then
+    raise exception 'approve is true or false' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if decide_route_proposal.approve then
+    v_routes := coalesce(decide_route_proposal.routes, v_row."routes");
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof('[]'::jsonb) is distinct from 'array' or jsonb_array_length('[]'::jsonb) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements('[]'::jsonb) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+    for v_route in select item from jsonb_array_elements(v_routes) e(item) loop
+      perform "app_private"."optimize_dispatch_route"(v_row."tenant_id", (v_route ->> 'technicianId')::uuid, v_row."route_date",
+        v_route -> 'stops', coalesce(v_route ->> 'optimizer', v_row."optimizer"), false);
+      update "app_private"."dispatch_routes" rt set "source" = 'manual', "updated_at" = now()
+      where rt."tenant_id" = v_row."tenant_id" and rt."technician_id" = (v_route ->> 'technicianId')::uuid
+        and rt."route_date" = v_row."route_date";
+    end loop;
+    update "app_private"."dispatch_route_proposals" x set "routes" = v_routes where x."id" = v_row."id";
+  end if;
+  update "app_private"."dispatch_route_proposals" x set
+    "status" = case when decide_route_proposal.approve then 'approved' else 'rejected' end,
+    "decided_by" = auth.uid(), "decided_at" = now(),
+    "decision_note" = nullif(btrim(decide_route_proposal.note), '')
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "app_private"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
+grant execute on function "app_private"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -6348,6 +7148,22 @@ create policy bsb_tenant_scope_update on "app_private"."work_order_postings" as 
 create policy bsb_tenant_scope_delete on "app_private"."work_order_postings" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."dispatch_route_proposals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."dispatch_route_proposals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."dispatch_route_proposals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."dispatch_route_proposals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."work_order_phases" as restrictive
   for select to public
   using (
@@ -6430,7 +7246,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:66302394192d0847eae7c4fa8921db30fbd05a086065020d867f9344d6a5ad28
+-- @bsb-hash sha256:d9282520fdabd9e48d7e06b1f12559992610cc57ce176e10becf1a74eb4ba98d
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8335,6 +9151,262 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
 
+-- A route proposal for a day: what an optimizer planned, and the work orders
+-- it left out, until a planner approves or rejects it.
+create table "better_supabase"."dispatch_route_proposals" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "route_date" date not null,
+  "status" text not null default 'proposed' constraint bsb_dispatch_route_proposals_status_check check ("status" in ('proposed', 'approved', 'rejected', 'superseded')),
+  "routes" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_routes_check check (jsonb_typeof("routes") = 'array'),
+  "unassigned" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_unassigned_check check (jsonb_typeof("unassigned") = 'array'),
+  "optimizer" text constraint bsb_dispatch_route_proposals_optimizer_check check ("optimizer" is null or char_length("optimizer") >= 1 and char_length("optimizer") <= 100),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "decided_by" uuid,
+  "decided_at" timestamptz,
+  "decision_note" text constraint bsb_dispatch_route_proposals_decision_note_check check ("decision_note" is null or char_length("decision_note") <= 2000),
+  constraint bsb_dispatch_route_proposals_check check (("status" in ('approved', 'rejected')) = ("decided_at" is not null))
+);
+create index "dispatch_route_proposals_day_idx" on "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "created_at" desc);
+alter table "better_supabase"."dispatch_route_proposals" enable row level security;
+revoke all on "better_supabase"."dispatch_route_proposals" from public, anon, authenticated;
+grant select on "better_supabase"."dispatch_route_proposals" to authenticated;
+grant all on "better_supabase"."dispatch_route_proposals" to service_role;
+create policy bsb_dispatch_route_proposals_read on "better_supabase"."dispatch_route_proposals"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- Saves a proposal for a day. routes is a list of { technicianId, optimizer,
+-- stops: [{ id, travelSeconds, travelMeters, arriveAt }] } with one route per
+-- technician, and unassigned a list of { workOrderId, reason }. An earlier
+-- proposal of the same day that is still open becomes superseded. Needs
+-- dispatch.manage. Changes no route.
+create or replace function "better_supabase"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_routes jsonb := coalesce(save_route_proposal.routes, '[]'::jsonb);
+  v_unassigned jsonb := coalesce(save_route_proposal.unassigned, '[]'::jsonb);
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_route_proposal.tenant, 'dispatch.manage'), false)) then
+    raise exception 'not allowed to propose routes' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  if save_route_proposal.route_date is null then
+    raise exception 'a proposal is for a day' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof(v_unassigned) is distinct from 'array' or jsonb_array_length(v_unassigned) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_unassigned) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set "status" = 'superseded'
+  where x."tenant_id" = save_route_proposal.tenant and x."route_date" = save_route_proposal.route_date and x."status" = 'proposed';
+  begin
+    insert into "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "routes", "unassigned", "optimizer", "created_by")
+    values (save_route_proposal.tenant, save_route_proposal.route_date, v_routes, v_unassigned, nullif(btrim(save_route_proposal.optimizer), ''), auth.uid())
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'the optimizer name is 1 to 100 characters' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+
+-- One proposal, or null when there is none the caller can read.
+create or replace function "better_supabase"."get_route_proposal"(proposal_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = get_route_proposal.proposal_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.read'), false)) then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."get_route_proposal"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_route_proposal"(uuid) to authenticated, service_role;
+
+-- The proposals of an organization, newest first, at most 100. filters may
+-- hold status and routeDate. Needs dispatch.read.
+create or replace function "better_supabase"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_route_proposals.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_route_proposals.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read route proposals' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', t."id", 'organizationId', t."tenant_id"::text, 'routeDate', t."route_date",
+    'status', t."status", 'routes', t."routes", 'unassigned', t."unassigned",
+    'optimizer', t."optimizer", 'createdBy', t."created_by", 'createdAt', t."created_at",
+    'decidedBy', t."decided_by", 'decidedAt', t."decided_at", 'decisionNote', t."decision_note") order by t."created_at" desc, t."id")
+      from (
+        select * from "better_supabase"."dispatch_route_proposals" x
+        where x."tenant_id" = list_route_proposals.tenant
+          and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+          and (v_filters ->> 'routeDate' is null or x."route_date" = (v_filters ->> 'routeDate')::date)
+        order by x."created_at" desc, x."id"
+        limit 100
+      ) t
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'routeDate is a date, YYYY-MM-DD' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
+
+-- A planner's decision on an open proposal. Rejecting keeps the board as it
+-- is. Approving saves every route (with the travel and arrival of each stop)
+-- and marks it ordered by hand, so a re-plan leaves it alone; routes may hold
+-- the planner's edited list, which then replaces the proposed one. A route
+-- fails the whole approval when a stop isn't a live work order of its
+-- technician. Needs dispatch.manage.
+create or replace function "better_supabase"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+  v_routes jsonb;
+  v_route jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = decide_route_proposal.proposal_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'route proposal not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'proposed' then
+    raise exception 'the proposal is no longer open' using errcode = '55000', hint = 'DISPATCH_PROPOSAL_DECIDED';
+  end if;
+  if approve is null then
+    raise exception 'approve is true or false' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if decide_route_proposal.approve then
+    v_routes := coalesce(decide_route_proposal.routes, v_row."routes");
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof('[]'::jsonb) is distinct from 'array' or jsonb_array_length('[]'::jsonb) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements('[]'::jsonb) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+    for v_route in select item from jsonb_array_elements(v_routes) e(item) loop
+      perform "better_supabase"."optimize_dispatch_route"(v_row."tenant_id", (v_route ->> 'technicianId')::uuid, v_row."route_date",
+        v_route -> 'stops', coalesce(v_route ->> 'optimizer', v_row."optimizer"), false);
+      update "better_supabase"."dispatch_routes" rt set "source" = 'manual', "updated_at" = now()
+      where rt."tenant_id" = v_row."tenant_id" and rt."technician_id" = (v_route ->> 'technicianId')::uuid
+        and rt."route_date" = v_row."route_date";
+    end loop;
+    update "better_supabase"."dispatch_route_proposals" x set "routes" = v_routes where x."id" = v_row."id";
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set
+    "status" = case when decide_route_proposal.approve then 'approved' else 'rejected' end,
+    "decided_by" = auth.uid(), "decided_at" = now(),
+    "decision_note" = nullif(btrim(decide_route_proposal.note), '')
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -8432,6 +9504,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."work_order_postings"
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_postings" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_proposals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_proposals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_proposals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
@@ -8766,6 +9854,44 @@ as $$ select "better_supabase"."get_work_order_plan_inputs"($1) $$;
 revoke execute on function "api"."get_work_order_plan_inputs"(uuid) from public, anon;
 grant execute on function "api"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
 
+create or replace function "api"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_route_proposal"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
+grant execute on function "api"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+
+create or replace function "api"."get_route_proposal"(proposal_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."get_route_proposal"($1) $$;
+revoke execute on function "api"."get_route_proposal"(uuid) from public, anon;
+grant execute on function "api"."get_route_proposal"(uuid) to authenticated, service_role;
+
+create or replace function "api"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_route_proposals"($1, $2) $$;
+revoke execute on function "api"."list_route_proposals"(uuid, jsonb) from public, anon;
+grant execute on function "api"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."decide_route_proposal"($1, $2, $3, $4) $$;
+revoke execute on function "api"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
+grant execute on function "api"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -8783,7 +9909,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:ac6a83738a9a26b643d32c134ece3f6e95e64885b8e4d2301a2b1edd162b53cf
+-- @bsb-hash sha256:30e972c71a5767c0898ffa24a30e85ade391b22f53dc850be5e4b12e6d9fe6d0
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8820,6 +9946,7 @@ alter table "better_supabase"."work_orders" add column if not exists "completion
 alter table "better_supabase"."work_orders" add column if not exists "created_by" uuid;
 alter table "better_supabase"."work_orders" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."work_orders" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "work_orders_id_idx" on "better_supabase"."work_orders" ("id");
 create index if not exists "work_orders_tenant_idx" on "better_supabase"."work_orders" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "work_orders_slot_idx" on "better_supabase"."work_orders" ("technician_id", "starts_at") where "starts_at" is not null;
 create index if not exists "work_orders_board_idx" on "better_supabase"."work_orders" ("tenant_id", "starts_at") where "starts_at" is not null;
@@ -8847,6 +9974,7 @@ alter table "better_supabase"."dispatch_routes" add column if not exists "update
 alter table "better_supabase"."dispatch_routes" add column if not exists "source" text not null default 'manual' constraint bsb_dispatch_routes_source_check check ("source" in ('manual', 'optimizer'));
 alter table "better_supabase"."dispatch_routes" add column if not exists "optimizer" text constraint bsb_dispatch_routes_optimizer_check check ("optimizer" is null or length("optimizer") <= 100);
 alter table "better_supabase"."dispatch_routes" add column if not exists "optimized_at" timestamptz;
+create index if not exists "dispatch_routes_id_idx" on "better_supabase"."dispatch_routes" ("id");
 -- A route is manual until an optimizer plans it; a manual plan wins over the
 -- optimizer until it is re-run on purpose.
 alter table "better_supabase"."dispatch_routes" add column if not exists "source" text not null default 'manual' constraint bsb_dispatch_routes_source_check1 check ("source" in ('manual', 'optimizer'));
@@ -8869,6 +9997,8 @@ alter table "better_supabase"."dispatch_route_stops" add column if not exists "p
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "travel_seconds" integer constraint bsb_dispatch_route_stops_travel_seconds_check check ("travel_seconds" is null or "travel_seconds" >= 0);
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "travel_meters" integer constraint bsb_dispatch_route_stops_travel_meters_check check ("travel_meters" is null or "travel_meters" >= 0);
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "arrive_at" timestamptz;
+create index if not exists "dispatch_route_stops_id_idx" on "better_supabase"."dispatch_route_stops" ("id");
+create index if not exists "dispatch_route_stops_route_id_idx" on "better_supabase"."dispatch_route_stops" ("route_id");
 -- The planned travel into each stop, and when the technician gets there.
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "travel_seconds" integer constraint bsb_dispatch_route_stops_travel_seconds_check1 check ("travel_seconds" is null or "travel_seconds" >= 0);
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "travel_meters" integer constraint bsb_dispatch_route_stops_travel_meters_check1 check ("travel_meters" is null or "travel_meters" >= 0);
@@ -8894,6 +10024,7 @@ alter table "better_supabase"."work_order_parts" add column if not exists "varia
 alter table "better_supabase"."work_order_parts" add column if not exists "location_id" uuid;
 alter table "better_supabase"."work_order_parts" add column if not exists "recorded_by" uuid;
 alter table "better_supabase"."work_order_parts" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "work_order_parts_id_idx" on "better_supabase"."work_order_parts" ("id");
 create index if not exists "work_order_parts_job_idx" on "better_supabase"."work_order_parts" ("work_order_id", "created_at");
 create index if not exists "work_order_parts_asset_idx" on "better_supabase"."work_order_parts" ("asset_id");
 create index if not exists "work_order_parts_variant_idx" on "better_supabase"."work_order_parts" ("variant_id");
@@ -8928,6 +10059,7 @@ alter table "better_supabase"."dispatch_bookings" add column if not exists "note
 alter table "better_supabase"."dispatch_bookings" add column if not exists "created_by" uuid;
 alter table "better_supabase"."dispatch_bookings" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."dispatch_bookings" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "dispatch_bookings_id_idx" on "better_supabase"."dispatch_bookings" ("id");
 create index if not exists "dispatch_bookings_order_idx" on "better_supabase"."dispatch_bookings" ("work_order_id", "starts_at");
 create index if not exists "dispatch_bookings_slot_idx" on "better_supabase"."dispatch_bookings" ("technician_id", "starts_at") where "status" in ('scheduled', 'en_route', 'on_site');
 create index if not exists "dispatch_bookings_technician_idx" on "better_supabase"."dispatch_bookings" ("technician_id") where "technician_id" is not null;
@@ -8949,6 +10081,7 @@ alter table "better_supabase"."dispatch_booking_journals" add column if not exis
 alter table "better_supabase"."dispatch_booking_journals" add column if not exists "billable" boolean;
 alter table "better_supabase"."dispatch_booking_journals" add column if not exists "recorded_by" uuid;
 alter table "better_supabase"."dispatch_booking_journals" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "dispatch_booking_journals_id_idx" on "better_supabase"."dispatch_booking_journals" ("id");
 create index if not exists "dispatch_booking_journals_booking_idx" on "better_supabase"."dispatch_booking_journals" ("booking_id", "started_at");
 create index if not exists "dispatch_booking_journals_tenant_idx" on "better_supabase"."dispatch_booking_journals" ("tenant_id");
 alter table "better_supabase"."dispatch_booking_journals" enable row level security;
@@ -8967,6 +10100,7 @@ alter table "better_supabase"."work_order_postings" add column if not exists "li
 alter table "better_supabase"."work_order_postings" add column if not exists "billable_seconds" integer not null default 0 constraint bsb_work_order_postings_billable_seconds_check check ("billable_seconds" >= 0);
 alter table "better_supabase"."work_order_postings" add column if not exists "posted_by" uuid;
 alter table "better_supabase"."work_order_postings" add column if not exists "posted_at" timestamptz not null default now();
+create index if not exists "work_order_postings_id_idx" on "better_supabase"."work_order_postings" ("id");
 create unique index if not exists "bsb_work_order_postings_work_order_id_key" on "better_supabase"."work_order_postings" ("work_order_id");
 create index if not exists "work_order_postings_tenant_idx" on "better_supabase"."work_order_postings" ("tenant_id", "posted_at" desc);
 alter table "better_supabase"."work_order_postings" enable row level security;
@@ -8985,6 +10119,8 @@ alter table "better_supabase"."work_order_phases" add column if not exists "posi
 alter table "better_supabase"."work_order_phases" add column if not exists "label" text constraint bsb_work_order_phases_label_check check (length("label") >= 1 and length("label") <= 200);
 alter table "better_supabase"."work_order_phases" add column if not exists "hours" numeric(8, 2) constraint bsb_work_order_phases_hours_check check ("hours" > 0);
 alter table "better_supabase"."work_order_phases" add column if not exists "resource_id" uuid;
+create index if not exists "work_order_phases_id_idx" on "better_supabase"."work_order_phases" ("id");
+create index if not exists "work_order_phases_work_order_id_idx" on "better_supabase"."work_order_phases" ("work_order_id");
 alter table "better_supabase"."work_order_phases" enable row level security;
 grant select on "better_supabase"."work_order_phases" to authenticated;
 grant all on "better_supabase"."work_order_phases" to service_role;
@@ -10664,6 +11800,260 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
 
+-- A route proposal for a day: what an optimizer planned, and the work orders
+-- it left out, until a planner approves or rejects it.
+-- better_supabase.dispatch_route_proposals is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "route_date" date;
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "status" text not null default 'proposed' constraint bsb_dispatch_route_proposals_status_check check ("status" in ('proposed', 'approved', 'rejected', 'superseded'));
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "routes" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_routes_check check (jsonb_typeof("routes") = 'array');
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "unassigned" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_unassigned_check check (jsonb_typeof("unassigned") = 'array');
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "optimizer" text constraint bsb_dispatch_route_proposals_optimizer_check check ("optimizer" is null or char_length("optimizer") >= 1 and char_length("optimizer") <= 100);
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "created_by" uuid;
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "decided_by" uuid;
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "decided_at" timestamptz;
+alter table "better_supabase"."dispatch_route_proposals" add column if not exists "decision_note" text constraint bsb_dispatch_route_proposals_decision_note_check check ("decision_note" is null or char_length("decision_note") <= 2000);
+create index if not exists "dispatch_route_proposals_id_idx" on "better_supabase"."dispatch_route_proposals" ("id");
+create index if not exists "dispatch_route_proposals_day_idx" on "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "created_at" desc);
+alter table "better_supabase"."dispatch_route_proposals" enable row level security;
+grant select on "better_supabase"."dispatch_route_proposals" to authenticated;
+grant all on "better_supabase"."dispatch_route_proposals" to service_role;
+create policy bsb_dispatch_route_proposals_select on "better_supabase"."dispatch_route_proposals"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- Saves a proposal for a day. routes is a list of { technicianId, optimizer,
+-- stops: [{ id, travelSeconds, travelMeters, arriveAt }] } with one route per
+-- technician, and unassigned a list of { workOrderId, reason }. An earlier
+-- proposal of the same day that is still open becomes superseded. Needs
+-- dispatch.manage. Changes no route.
+create or replace function "better_supabase"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_routes jsonb := coalesce(save_route_proposal.routes, '[]'::jsonb);
+  v_unassigned jsonb := coalesce(save_route_proposal.unassigned, '[]'::jsonb);
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_route_proposal.tenant, 'dispatch.manage'), false)) then
+    raise exception 'not allowed to propose routes' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  if save_route_proposal.route_date is null then
+    raise exception 'a proposal is for a day' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof(v_unassigned) is distinct from 'array' or jsonb_array_length(v_unassigned) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_unassigned) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set "status" = 'superseded'
+  where x."tenant_id" = save_route_proposal.tenant and x."route_date" = save_route_proposal.route_date and x."status" = 'proposed';
+  begin
+    insert into "better_supabase"."dispatch_route_proposals" ("tenant_id", "route_date", "routes", "unassigned", "optimizer", "created_by")
+    values (save_route_proposal.tenant, save_route_proposal.route_date, v_routes, v_unassigned, nullif(btrim(save_route_proposal.optimizer), ''), auth.uid())
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'the optimizer name is 1 to 100 characters' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+
+-- One proposal, or null when there is none the caller can read.
+create or replace function "better_supabase"."get_route_proposal"(proposal_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = get_route_proposal.proposal_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.read'), false)) then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."get_route_proposal"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_route_proposal"(uuid) to authenticated, service_role;
+
+-- The proposals of an organization, newest first, at most 100. filters may
+-- hold status and routeDate. Needs dispatch.read.
+create or replace function "better_supabase"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_route_proposals.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_route_proposals.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read route proposals' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', t."id", 'organizationId', t."tenant_id"::text, 'routeDate', t."route_date",
+    'status', t."status", 'routes', t."routes", 'unassigned', t."unassigned",
+    'optimizer', t."optimizer", 'createdBy', t."created_by", 'createdAt', t."created_at",
+    'decidedBy', t."decided_by", 'decidedAt', t."decided_at", 'decisionNote', t."decision_note") order by t."created_at" desc, t."id")
+      from (
+        select * from "better_supabase"."dispatch_route_proposals" x
+        where x."tenant_id" = list_route_proposals.tenant
+          and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+          and (v_filters ->> 'routeDate' is null or x."route_date" = (v_filters ->> 'routeDate')::date)
+        order by x."created_at" desc, x."id"
+        limit 100
+      ) t
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'routeDate is a date, YYYY-MM-DD' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
+
+-- A planner's decision on an open proposal. Rejecting keeps the board as it
+-- is. Approving saves every route (with the travel and arrival of each stop)
+-- and marks it ordered by hand, so a re-plan leaves it alone; routes may hold
+-- the planner's edited list, which then replaces the proposed one. A route
+-- fails the whole approval when a stop isn't a live work order of its
+-- technician. Needs dispatch.manage.
+create or replace function "better_supabase"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+  v_routes jsonb;
+  v_route jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = decide_route_proposal.proposal_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'dispatch.manage'), false)) then
+    raise exception 'route proposal not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'proposed' then
+    raise exception 'the proposal is no longer open' using errcode = '55000', hint = 'DISPATCH_PROPOSAL_DECIDED';
+  end if;
+  if approve is null then
+    raise exception 'approve is true or false' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if decide_route_proposal.approve then
+    v_routes := coalesce(decide_route_proposal.routes, v_row."routes");
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof('[]'::jsonb) is distinct from 'array' or jsonb_array_length('[]'::jsonb) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements('[]'::jsonb) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+    for v_route in select item from jsonb_array_elements(v_routes) e(item) loop
+      perform "better_supabase"."optimize_dispatch_route"(v_row."tenant_id", (v_route ->> 'technicianId')::uuid, v_row."route_date",
+        v_route -> 'stops', coalesce(v_route ->> 'optimizer', v_row."optimizer"), false);
+      update "better_supabase"."dispatch_routes" rt set "source" = 'manual', "updated_at" = now()
+      where rt."tenant_id" = v_row."tenant_id" and rt."technician_id" = (v_route ->> 'technicianId')::uuid
+        and rt."route_date" = v_row."route_date";
+    end loop;
+    update "better_supabase"."dispatch_route_proposals" x set "routes" = v_routes where x."id" = v_row."id";
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set
+    "status" = case when decide_route_proposal.approve then 'approved' else 'rejected' end,
+    "decided_by" = auth.uid(), "decided_at" = now(),
+    "decision_note" = nullif(btrim(decide_route_proposal.note), '')
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -10763,6 +12153,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."work_order_postings"
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_postings" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_proposals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_proposals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_proposals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive
   for select to public
   using (
@@ -10845,7 +12251,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:71e29dd67779ce8072d60c37133eaf61555247c71690587b7b98a6b85b074dd7
+-- @bsb-hash sha256:50e3f40d4b326a9f856ab3f9c594516b06309b4cfa25d2121eb64b3380cc6b80
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12750,6 +14156,262 @@ $$;
 revoke execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_work_order_plan_inputs"(uuid) to authenticated, service_role;
 
+-- A route proposal for a day: what an optimizer planned, and the work orders
+-- it left out, until a planner approves or rejects it.
+create table "better_supabase"."dispatch_route_proposals" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "route_date" date not null,
+  "status" text not null default 'proposed' constraint bsb_dispatch_route_proposals_status_check check ("status" in ('proposed', 'approved', 'rejected', 'superseded')),
+  "routes" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_routes_check check (jsonb_typeof("routes") = 'array'),
+  "unassigned" jsonb not null default '[]'::jsonb constraint bsb_dispatch_route_proposals_unassigned_check check (jsonb_typeof("unassigned") = 'array'),
+  "optimizer" text constraint bsb_dispatch_route_proposals_optimizer_check check ("optimizer" is null or char_length("optimizer") >= 1 and char_length("optimizer") <= 100),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "decided_by" uuid,
+  "decided_at" timestamptz,
+  "decision_note" text constraint bsb_dispatch_route_proposals_decision_note_check check ("decision_note" is null or char_length("decision_note") <= 2000),
+  constraint bsb_dispatch_route_proposals_check check (("status" in ('approved', 'rejected')) = ("decided_at" is not null))
+);
+create index "dispatch_route_proposals_day_idx" on "better_supabase"."dispatch_route_proposals" ("org_id", "route_date", "created_at" desc);
+alter table "better_supabase"."dispatch_route_proposals" enable row level security;
+revoke all on "better_supabase"."dispatch_route_proposals" from public, anon, authenticated;
+grant select on "better_supabase"."dispatch_route_proposals" to authenticated;
+grant all on "better_supabase"."dispatch_route_proposals" to service_role;
+create policy bsb_dispatch_route_proposals_read on "better_supabase"."dispatch_route_proposals"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
+
+-- Saves a proposal for a day. routes is a list of { technicianId, optimizer,
+-- stops: [{ id, travelSeconds, travelMeters, arriveAt }] } with one route per
+-- technician, and unassigned a list of { workOrderId, reason }. An earlier
+-- proposal of the same day that is still open becomes superseded. Needs
+-- dispatch.manage. Changes no route.
+create or replace function "better_supabase"."save_route_proposal"(tenant uuid, route_date date, routes jsonb, unassigned jsonb default '[]', optimizer text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_routes jsonb := coalesce(save_route_proposal.routes, '[]'::jsonb);
+  v_unassigned jsonb := coalesce(save_route_proposal.unassigned, '[]'::jsonb);
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_route_proposal.tenant, 'dispatch.manage'), false)) then
+    raise exception 'not allowed to propose routes' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  if save_route_proposal.route_date is null then
+    raise exception 'a proposal is for a day' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof(v_unassigned) is distinct from 'array' or jsonb_array_length(v_unassigned) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_unassigned) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set "status" = 'superseded'
+  where x."org_id" = save_route_proposal.tenant and x."route_date" = save_route_proposal.route_date and x."status" = 'proposed';
+  begin
+    insert into "better_supabase"."dispatch_route_proposals" ("org_id", "route_date", "routes", "unassigned", "optimizer", "created_by")
+    values (save_route_proposal.tenant, save_route_proposal.route_date, v_routes, v_unassigned, nullif(btrim(save_route_proposal.optimizer), ''), auth.uid())
+    returning * into v_row;
+  exception when check_violation then
+    raise exception 'the optimizer name is 1 to 100 characters' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."org_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."save_route_proposal"(uuid, date, jsonb, jsonb, text) to authenticated, service_role;
+
+-- One proposal, or null when there is none the caller can read.
+create or replace function "better_supabase"."get_route_proposal"(proposal_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+begin
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = get_route_proposal.proposal_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'dispatch.read'), false)) then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."org_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."get_route_proposal"(uuid) from public, anon;
+grant execute on function "better_supabase"."get_route_proposal"(uuid) to authenticated, service_role;
+
+-- The proposals of an organization, newest first, at most 100. filters may
+-- hold status and routeDate. Needs dispatch.read.
+create or replace function "better_supabase"."list_route_proposals"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_route_proposals.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_route_proposals.tenant, 'dispatch.read'), false)) then
+    raise exception 'not allowed to read route proposals' using errcode = '42501', hint = 'DISPATCH_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', t."id", 'organizationId', t."org_id"::text, 'routeDate', t."route_date",
+    'status', t."status", 'routes', t."routes", 'unassigned', t."unassigned",
+    'optimizer', t."optimizer", 'createdBy', t."created_by", 'createdAt', t."created_at",
+    'decidedBy', t."decided_by", 'decidedAt', t."decided_at", 'decisionNote', t."decision_note") order by t."created_at" desc, t."id")
+      from (
+        select * from "better_supabase"."dispatch_route_proposals" x
+        where x."org_id" = list_route_proposals.tenant
+          and (v_filters ->> 'status' is null or x."status" = v_filters ->> 'status')
+          and (v_filters ->> 'routeDate' is null or x."route_date" = (v_filters ->> 'routeDate')::date)
+        order by x."created_at" desc, x."id"
+        limit 100
+      ) t
+    ), '[]'::jsonb);
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'routeDate is a date, YYYY-MM-DD' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_route_proposals"(uuid, jsonb) to authenticated, service_role;
+
+-- A planner's decision on an open proposal. Rejecting keeps the board as it
+-- is. Approving saves every route (with the travel and arrival of each stop)
+-- and marks it ordered by hand, so a re-plan leaves it alone; routes may hold
+-- the planner's edited list, which then replaces the proposed one. A route
+-- fails the whole approval when a stop isn't a live work order of its
+-- technician. Needs dispatch.manage.
+create or replace function "better_supabase"."decide_route_proposal"(proposal_id uuid, approve boolean, note text default null, routes jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."dispatch_route_proposals";
+  v_routes jsonb;
+  v_route jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."dispatch_route_proposals" x where x."id" = decide_route_proposal.proposal_id for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'dispatch.manage'), false)) then
+    raise exception 'route proposal not found' using errcode = 'P0002', hint = 'DISPATCH_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'proposed' then
+    raise exception 'the proposal is no longer open' using errcode = '55000', hint = 'DISPATCH_PROPOSAL_DECIDED';
+  end if;
+  if approve is null then
+    raise exception 'approve is true or false' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if decide_route_proposal.approve then
+    v_routes := coalesce(decide_route_proposal.routes, v_row."routes");
+
+  if jsonb_typeof(v_routes) is distinct from 'array' or jsonb_array_length(v_routes) > 200
+      or jsonb_typeof('[]'::jsonb) is distinct from 'array' or jsonb_array_length('[]'::jsonb) > 1000 then
+    raise exception 'routes and unassigned are lists: up to 200 routes and 1000 unassigned work orders' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_routes) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'technicianId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or jsonb_typeof(x.item -> 'stops') is distinct from 'array'
+      or exists (
+        select 1 from jsonb_array_elements(x.item -> 'stops') s(stop)
+        where jsonb_typeof(s.stop) is distinct from 'object'
+          or s.stop ->> 'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+  ) then
+    raise exception 'every route needs a technicianId and a list of stops with an id' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if (select count(distinct x.item ->> 'technicianId') from jsonb_array_elements(v_routes) x(item)) <> jsonb_array_length(v_routes) then
+    raise exception 'a day has one route per technician' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements('[]'::jsonb) x(item)
+    where jsonb_typeof(x.item) is distinct from 'object'
+      or x.item ->> 'workOrderId' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or char_length(coalesce(x.item ->> 'reason', '')) not between 1 and 100
+  ) then
+    raise exception 'every unassigned work order needs a workOrderId and a reason' using errcode = '22023', hint = 'DISPATCH_ROUTE_INVALID';
+  end if;
+    for v_route in select item from jsonb_array_elements(v_routes) e(item) loop
+      perform "better_supabase"."optimize_dispatch_route"(v_row."org_id", (v_route ->> 'technicianId')::uuid, v_row."route_date",
+        v_route -> 'stops', coalesce(v_route ->> 'optimizer', v_row."optimizer"), false);
+      update "better_supabase"."dispatch_routes" rt set "source" = 'manual', "updated_at" = now()
+      where rt."org_id" = v_row."org_id" and rt."technician_id" = (v_route ->> 'technicianId')::uuid
+        and rt."route_date" = v_row."route_date";
+    end loop;
+    update "better_supabase"."dispatch_route_proposals" x set "routes" = v_routes where x."id" = v_row."id";
+  end if;
+  update "better_supabase"."dispatch_route_proposals" x set
+    "status" = case when decide_route_proposal.approve then 'approved' else 'rejected' end,
+    "decided_by" = auth.uid(), "decided_at" = now(),
+    "decision_note" = nullif(btrim(decide_route_proposal.note), '')
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."org_id"::text, 'routeDate', v_row."route_date",
+    'status', v_row."status", 'routes', v_row."routes", 'unassigned', v_row."unassigned",
+    'optimizer', v_row."optimizer", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at",
+    'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionNote', v_row."decision_note");
+end;
+$$;
+revoke execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -12847,6 +14509,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."work_order_postings"
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_postings" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_proposals" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_proposals" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_proposals" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_proposals" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_phases" as restrictive

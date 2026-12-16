@@ -1,3 +1,4 @@
+import { loadRecord } from "../record-guard.ts";
 import { conflict, serviceGrant, userGrant } from "../shared.ts";
 
 /** What `syncWorkFunctions` takes from the module's `build`: names and helpers. */
@@ -369,11 +370,7 @@ as $$
 declare
   v_row ${states};
 begin
-  select * into v_row from ${states} where ${s("id")} = resolve_sync_state.state_id for update;
-  if not found then
-    ${missing("no such sync state")}
-  end if;
-  ${guard(`v_row.${s("tenant")}`, read, manage, "no such sync state", "resolving a sync state needs the sync.manage permission")}
+  ${loadRecord(`select * into v_row from ${states} where ${s("id")} = resolve_sync_state.state_id for update;`, missing("no such sync state"), guard(`v_row.${s("tenant")}`, read, manage, "no such sync state", "resolving a sync state needs the sync.manage permission"))}
   if resolve_sync_state.resolution is null or resolve_sync_state.resolution not in ('retry', 'skip') then
     ${invalid("resolution is retry or skip")}
   end if;

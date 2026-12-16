@@ -3,15 +3,27 @@
 -- from everyone. The member (…a2) is the appraised person, the Globex owner
 -- (…a3), made an Acme owner here, is the peer. Run with `supabase test db`.
 begin;
+-- The file runs in a fresh organization made here instead of Acme, so the
+-- rows other seeds add to Acme (supabase/seeds/*.sql) never change what it
+-- reads. As in Acme, the admin (…a1) owns it on the pro plan and …a2 is a member.
+insert into public.organizations (id, name, slug)
+values ('00000000-0000-4000-8000-000000f10001', 'Acme', 'acme-pgtap');
+insert into public.memberships (organization_id, user_id, role)
+select '00000000-0000-4000-8000-000000f10001', m.user_id, r.id
+from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
+             ('00000000-0000-4000-8000-0000000000a2'::uuid, 'member')) m (user_id, role)
+join better_supabase.roles r on r.key = m.role;
+insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
+values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
 select plan(24);
 
 insert into public.memberships (organization_id, user_id, role)
-select '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000a3', r.id
+select '00000000-0000-4000-8000-000000f10001', '00000000-0000-4000-8000-0000000000a3', r.id
 from better_supabase.roles r where r.key = 'owner';
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 set local role authenticated;
@@ -21,26 +33,26 @@ grant all on ids to authenticated;
 
 select is(
   better_supabase.create_appraisal_cycle(
-    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000f10001',
     '{"name": "Plain", "startsOn": "2031-01-01", "endsOn": "2031-02-01"}'::jsonb) ->> 'anonymity',
   'subject',
   'peer reviewers are hidden from the appraised person by default'
 );
 select throws_ok(
-  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000000001', '{"name": "X", "startsOn": "2031-01-01", "endsOn": "2031-02-01", "anonymity": "some"}'::jsonb)$$,
+  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000f10001', '{"name": "X", "startsOn": "2031-01-01", "endsOn": "2031-02-01", "anonymity": "some"}'::jsonb)$$,
   '22023', null, 'anonymity is none, subject or all'
 );
 select throws_ok(
-  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000000001', '{"name": "X", "startsOn": "2031-01-01", "endsOn": "2031-02-01", "competencies": [{"key": "a", "name": "A"}, {"key": "a", "name": "B"}]}'::jsonb)$$,
+  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000f10001', '{"name": "X", "startsOn": "2031-01-01", "endsOn": "2031-02-01", "competencies": [{"key": "a", "name": "A"}, {"key": "a", "name": "B"}]}'::jsonb)$$,
   '22023', null, 'a competency key appears once'
 );
 select throws_ok(
-  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000000001', '{"name": "X", "startsOn": "2031-01-01", "endsOn": "2031-02-01", "competencies": [{"key": "a", "name": "A", "weight": 0}]}'::jsonb)$$,
+  $$select better_supabase.create_appraisal_cycle('00000000-0000-4000-8000-000000f10001', '{"name": "X", "startsOn": "2031-01-01", "endsOn": "2031-02-01", "competencies": [{"key": "a", "name": "A", "weight": 0}]}'::jsonb)$$,
   '22023', null, 'a competency weight is above zero'
 );
 
 insert into ids values ('cycle', (better_supabase.create_appraisal_cycle(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   '{"name": "Rubric", "startsOn": "2031-01-01", "endsOn": "2031-03-31", "anonymity": "all", "shareFeedback": true,
     "competencies": [{"key": "craft", "name": "Craft", "weight": 3}, {"key": "teamwork", "name": "Teamwork"}]}'::jsonb) ->> 'id')::uuid);
 
@@ -64,7 +76,7 @@ select throws_ok(
 insert into ids
 select 'appraisal', (a ->> 'id')::uuid
 from jsonb_array_elements(better_supabase.list_appraisals(
-  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000f10001',
   jsonb_build_object('cycleId', (select id from ids where name = 'cycle')))) a;
 insert into ids
 select k, (r ->> 'id')::uuid
@@ -80,7 +92,7 @@ select is(
 -- The member rates themselves.
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select throws_ok(
@@ -110,7 +122,7 @@ select is(
   'the appraised person doesn''t see competency results before sign-off'
 );
 select is(
-  (select count(*) from better_supabase.appraisal_reviews),
+  (select count(*) from better_supabase.appraisal_reviews where tenant_id = '00000000-0000-4000-8000-000000f10001'),
   0::bigint,
   'a member reads no review rows through the table'
 );
@@ -118,7 +130,7 @@ select is(
 -- The manager and the peer rate.
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select better_supabase.submit_appraisal_review(
@@ -126,7 +138,7 @@ select better_supabase.submit_appraisal_review(
   '{"ratings": [{"competency": "craft", "rating": 3}, {"competency": "teamwork", "rating": 3}]}'::jsonb);
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a3","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a3","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select is(
@@ -145,7 +157,7 @@ select is(
 
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select is(
@@ -160,12 +172,12 @@ select is(
   'a manager does not see who wrote a peer review in an all-anonymous cycle'
 );
 select is(
-  (select count(*) from better_supabase.appraisal_reviews),
+  (select count(*) from better_supabase.appraisal_reviews where tenant_id = '00000000-0000-4000-8000-000000f10001'),
   2::bigint,
   'the table hides the same peer review'
 );
 select is(
-  (select count(*) from better_supabase.appraisal_review_ratings),
+  (select count(*) from better_supabase.appraisal_review_ratings where tenant_id = '00000000-0000-4000-8000-000000f10001'),
   4::bigint,
   'the ratings of the hidden review are hidden too'
 );
@@ -189,7 +201,7 @@ where id = (select id from ids where name = 'appraisal');
 set local role authenticated;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
+  '{"sub":"00000000-0000-4000-8000-0000000000a2","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000f10001"}}',
   true
 );
 select is(

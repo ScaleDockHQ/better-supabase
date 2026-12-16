@@ -7,11 +7,14 @@ import {
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { describe, expect, it, vi } from "vitest";
 
+import type { ExplainPermissionRequest } from "../../../src/mcp/index.ts";
+
 import { createSupabase } from "../../../src/core/define.ts";
 import { dbError } from "../../../src/core/errors.ts";
 import { err, ok } from "../../../src/core/result.ts";
 import {
   createMcpAuth,
+  explainPermissionInput,
   explainPermissionInputSchema,
   registerExplainPermission,
 } from "../../../src/mcp/sdk/index.ts";
@@ -34,10 +37,11 @@ const auth = createMcpAuth(createSupabase(schema), {
   resource: ENDPOINT,
 });
 
-const explain = vi.fn((userId: string, key: string): unknown =>
-  key === "missing.key"
-    ? err(dbError("not_found", "no such permission key"))
-    : { userId, key, allowed: key === "tasks.read", roles: ["member"] },
+const explain = vi.fn(
+  (userId: string, key: string, _request: ExplainPermissionRequest): unknown =>
+    key === "missing.key"
+      ? err(dbError("not_found", "no such permission key"))
+      : { userId, key, allowed: key === "tasks.read", roles: ["member"] },
 );
 
 const app = auth.serve(
@@ -108,7 +112,12 @@ describe("registerExplainPermission on an MCP SDK server", () => {
     });
 
     expect(payload(other)).toMatchObject({ userId: OTHER, allowed: false });
-    expect(explain).toHaveBeenLastCalledWith(OTHER, "tasks.write");
+    expect(explain).toHaveBeenLastCalledWith(
+      OTHER,
+      "tasks.write",
+      expect.objectContaining({ context: expect.anything() as unknown }),
+    );
+    expect(explain.mock.lastCall).not.toHaveProperty("2.tenant");
   });
 
   it("answers a failed Result as a tool error with Problem Details", async () => {
@@ -141,6 +150,95 @@ describe("registerExplainPermission on an MCP SDK server", () => {
     expect(
       explainPermissionInputSchema["~standard"].validate({ key: "a.b" }),
     ).toEqual({ value: { key: "a.b" } });
+  });
+
+  it("passes the named tenant and lists the app's own description, schema and meta", async () => {
+    const configs: Record<string, unknown>[] = [];
+    const callbacks: unknown[] = [];
+
+    const server = {
+      registerTool: (
+        _name: string,
+        config: Record<string, unknown>,
+        cb: unknown,
+      ) => {
+        configs.push(config);
+        callbacks.push(cb);
+
+        return {} as never;
+      },
+    } as unknown as McpServer;
+
+    const ask = vi.fn(
+      (userId: string, key: string, request: ExplainPermissionRequest) => ({
+        userId,
+        key,
+        tenant: request.tenant ?? null,
+      }),
+    );
+
+    registerExplainPermission(server, {
+      explain: ask,
+      caller: () => USER,
+      description: "Why you may or may not.",
+      tenant: { argument: "workspaceId", description: "The workspace." },
+      self: true,
+      outputSchema: explainPermissionInputSchema,
+      meta: { scope: "read" },
+    });
+
+    expect(configs[0]).toMatchObject({
+      description: "Why you may or may not.",
+      outputSchema: explainPermissionInputSchema,
+      _meta: { scope: "read" },
+    });
+
+    const handler = callbacks[0] as (
+      args: Record<string, string>,
+      ctx: object,
+    ) => Promise<CallToolResult>;
+
+    const ctx = { http: {} };
+
+    expect(
+      payload(await handler({ key: "a.b", workspaceId: "t2" }, ctx)),
+    ).toEqual({ userId: USER, key: "a.b", tenant: "t2" });
+    expect(ask).toHaveBeenLastCalledWith(USER, "a.b", {
+      tenant: "t2",
+      context: ctx,
+    });
+    expect(payload(await handler({ key: "a.b" }, ctx))).toMatchObject({
+      tenant: null,
+    });
+  });
+
+  it("validates the arguments the options turn on and off", () => {
+    const { validate, jsonSchema } = explainPermissionInput({
+      tenant: { argument: "workspaceId", required: true },
+      self: true,
+    })["~standard"];
+
+    expect(jsonSchema.input({ target: "draft-2020-12" })).toMatchObject({
+      required: ["key", "workspaceId"],
+      additionalProperties: false,
+    });
+    expect(validate({ key: "a.b", workspaceId: "t2" })).toEqual({
+      value: { key: "a.b", workspaceId: "t2" },
+    });
+    expect(validate({ key: "a.b" })).toMatchObject({
+      issues: [{ path: ["workspaceId"] }],
+    });
+    expect(
+      validate({ key: "a.b", workspaceId: 1, userId: OTHER }),
+    ).toMatchObject({
+      issues: [{ path: ["workspaceId"] }, { path: ["userId"] }],
+    });
+    expect(
+      explainPermissionInput({ tenant: true })["~standard"].validate({
+        key: "a.b",
+        tenant: "t2",
+      }),
+    ).toEqual({ value: { key: "a.b", tenant: "t2" } });
   });
 
   it("uses the caller function when the server verifies tokens itself", async () => {

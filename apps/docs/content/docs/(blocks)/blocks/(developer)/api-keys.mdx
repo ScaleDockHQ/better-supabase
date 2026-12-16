@@ -354,6 +354,28 @@ export default {
 };
 ```
 
+## One key for the API, MCP and the CLI
+
+A key works wherever the server resolves callers, so the same key serves your REST routes, your MCP server and a CLI that sends it as a Bearer token. Give each adapter the same resolver, one instance per file:
+
+```ts title="lib/api-key-auth.ts"
+export const auth = { resolvers: [apiKeyResolver({ keys })] };
+```
+
+```ts title="server/api.ts"
+export const bsb = createHono(betterSupabase, { postgres, auth });
+```
+
+```ts title="server/mcp.ts"
+export const bsb = createMcp(betterSupabase, {
+  name: "crm",
+  version: "1.0.0",
+  auth,
+});
+```
+
+The key's scopes decide what it may do in each place. Give a key `deals.read` to read only, and add `deals.write` for writes; a tool or route that needs a scope the key lacks is refused the same way in all three. To see which tools a key called, record the MCP decisions with `decisionAuditSink` ([Recording tool decisions](/docs/blocks/audit#recording-tool-decisions)); the entries carry the key's caller as the actor.
+
 ## In RLS
 
 A personal key runs as its user, so existing policies apply. Add

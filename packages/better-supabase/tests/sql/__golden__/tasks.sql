@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:734311701e8ec2ca8182b35ae7c9eb86ca5c003540a15be062f2798f2564c0a3
+-- @bsb-hash sha256:ead5da4f7142ee73ac56cfa419df1a631d35e01e8f9f8a63e3d5259466d468f8
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1679,11 +1679,17 @@ begin
     update "better_supabase"."tasks" x set "parent_id" = v_id where x."id" = (v_copy ->> 'id')::uuid;
   end loop;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_task.source, clone_task.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_task_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
@@ -3587,7 +3593,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:1a4909dce116da5a793955b57cc13e82e49ebf41b17078f563d8b438d4c9a6cf
+-- @bsb-hash sha256:07180119919cb78dbca61b8012a661af43559e62db3f3e383df4e087171bd61e
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5327,11 +5333,17 @@ begin
     update "better_supabase"."tasks" x set "parent_id" = v_id where x."id" = (v_copy ->> 'id')::uuid;
   end loop;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_task.source, clone_task.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_task_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
@@ -7649,7 +7661,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:ffb0c7826bb2b40fc05d87a608918bc0396f4a64dc9c68b6364cb98ea4d5ec40
+-- @bsb-hash sha256:5988020abe518dfcee660c5c18351be8c66061706a4c56f80e47f785c63c1d2a
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9332,11 +9344,17 @@ begin
     update "app_private"."tasks" x set "parent_id" = v_id where x."id" = (v_copy ->> 'id')::uuid;
   end loop;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_task.source, clone_task.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_task_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_id);
@@ -11240,7 +11258,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:27b9270bbd198827679b32b3cfdeb5b7bddaee62a5b7ee4c345875ad10480850
+-- @bsb-hash sha256:36052ca3a2bf5544d453f8d2e8eb7ab94b29faef16348f1da77bb35e92ef6773
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12918,11 +12936,17 @@ begin
     update "better_supabase"."tasks" x set "parent_id" = v_id where x."id" = (v_copy ->> 'id')::uuid;
   end loop;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_task.source, clone_task.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_task_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
@@ -15360,7 +15384,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:8d7fafb895b6a424bcd8157a9ec1622cf49749843111478f949b70fcd6fa4211
+-- @bsb-hash sha256:b11e5c17cf46b84a32c31ae040a5ce4a7ae84175f8a1573315370e23f18482b1
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15392,6 +15416,7 @@ alter table "better_supabase"."projects" add column if not exists "canceled_at" 
 alter table "better_supabase"."projects" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."projects" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."projects" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "projects_id_idx" on "better_supabase"."projects" ("id");
 create unique index if not exists "projects_tenant_id_key_key" on "better_supabase"."projects" ("tenant_id", "key");
 alter table "better_supabase"."projects" add column if not exists "budget_amount" bigint constraint bsb_projects_budget_amount_check check ("budget_amount" >= 0);
 alter table "better_supabase"."projects" add column if not exists "budget_currency" text constraint bsb_projects_budget_currency_check check ("budget_currency" ~ '^[A-Z]{3}$');
@@ -15411,6 +15436,7 @@ alter table "better_supabase"."iterations" add column if not exists "name" text 
 alter table "better_supabase"."iterations" add column if not exists "starts_on" date;
 alter table "better_supabase"."iterations" add column if not exists "ends_on" date;
 alter table "better_supabase"."iterations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "iterations_id_idx" on "better_supabase"."iterations" ("id");
 create index if not exists iterations_tenant_idx on "better_supabase"."iterations" ("tenant_id", "team_id", "starts_on");
 alter table "better_supabase"."iterations" enable row level security;
 grant select on "better_supabase"."iterations" to authenticated;
@@ -15450,6 +15476,7 @@ alter table "better_supabase"."tasks" add column if not exists "archived_at" tim
 alter table "better_supabase"."tasks" add column if not exists "created_by" uuid;
 alter table "better_supabase"."tasks" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."tasks" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "tasks_id_idx" on "better_supabase"."tasks" ("id");
 create unique index if not exists "tasks_tenant_id_number_key" on "better_supabase"."tasks" ("tenant_id", "number");
 create index if not exists "tasks_board_idx" on "better_supabase"."tasks" ("pipeline_id", "stage_id", "rank");
 create index if not exists "tasks_parent_idx" on "better_supabase"."tasks" ("parent_id");
@@ -15491,6 +15518,7 @@ alter table "better_supabase"."task_checklist_items" add column if not exists "d
 alter table "better_supabase"."task_checklist_items" add column if not exists "rank" text collate "C" constraint bsb_task_checklist_items_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."task_checklist_items" add column if not exists "created_by" uuid;
 alter table "better_supabase"."task_checklist_items" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "task_checklist_items_id_idx" on "better_supabase"."task_checklist_items" ("id");
 create index if not exists "task_checklist_item_idx" on "better_supabase"."task_checklist_items" ("task_id", "rank");
 alter table "better_supabase"."task_checklist_items" enable row level security;
 grant select on "better_supabase"."task_checklist_items" to authenticated;
@@ -15510,6 +15538,7 @@ alter table "better_supabase"."task_specification_lines" add column if not exist
 alter table "better_supabase"."task_specification_lines" add column if not exists "estimate" numeric(10, 2) constraint bsb_task_specification_lines_estimate_check check ("estimate" >= 0);
 alter table "better_supabase"."task_specification_lines" add column if not exists "rank" text collate "C" constraint bsb_task_specification_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."task_specification_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "task_specification_lines_id_idx" on "better_supabase"."task_specification_lines" ("id");
 create index if not exists "bsb_task_specification_lines_item_idx" on "better_supabase"."task_specification_lines" ("task_id", "rank");
 alter table "better_supabase"."task_specification_lines" enable row level security;
 grant select on "better_supabase"."task_specification_lines" to authenticated;
@@ -15534,6 +15563,7 @@ alter table "better_supabase"."task_material_lines" add column if not exists "in
 alter table "better_supabase"."task_material_lines" add column if not exists "invoice_ref" text constraint bsb_task_material_lines_invoice_ref_check check (char_length("invoice_ref") >= 1 and char_length("invoice_ref") <= 200);
 alter table "better_supabase"."task_material_lines" add column if not exists "rank" text collate "C" constraint bsb_task_material_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$');
 alter table "better_supabase"."task_material_lines" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "task_material_lines_id_idx" on "better_supabase"."task_material_lines" ("id");
 create index if not exists "bsb_task_material_lines_item_idx" on "better_supabase"."task_material_lines" ("task_id", "rank");
 create index if not exists "bsb_task_material_lines_variant_idx" on "better_supabase"."task_material_lines" ("variant_id") where "variant_id" is not null;
 alter table "better_supabase"."task_material_lines" enable row level security;
@@ -15766,6 +15796,7 @@ alter table "better_supabase"."milestones" add column if not exists "target_on" 
 alter table "better_supabase"."milestones" add column if not exists "rank" text collate "C" not null default 'V';
 alter table "better_supabase"."milestones" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."milestones" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "milestones_id_idx" on "better_supabase"."milestones" ("id");
 create index if not exists milestones_project_idx on "better_supabase"."milestones" ("project_id", "rank");
 alter table "better_supabase"."milestones" enable row level security;
 
@@ -15779,6 +15810,7 @@ alter table "better_supabase"."iteration_cadences" add column if not exists "sta
 alter table "better_supabase"."iteration_cadences" add column if not exists "upcoming" smallint not null default 2 constraint bsb_iteration_cadences_upcoming_check check ("upcoming" >= 0 and "upcoming" <= 12);
 alter table "better_supabase"."iteration_cadences" add column if not exists "rollover" boolean not null default true;
 alter table "better_supabase"."iteration_cadences" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "iteration_cadences_id_idx" on "better_supabase"."iteration_cadences" ("id");
 create unique index if not exists iteration_cadences_team_idx on "better_supabase"."iteration_cadences" ("tenant_id", "team_id");
 alter table "better_supabase"."iteration_cadences" enable row level security;
 
@@ -15790,6 +15822,7 @@ alter table "better_supabase"."iteration_snapshots" add column if not exists "da
 alter table "better_supabase"."iteration_snapshots" add column if not exists "scope" integer;
 alter table "better_supabase"."iteration_snapshots" add column if not exists "started" integer;
 alter table "better_supabase"."iteration_snapshots" add column if not exists "completed" integer;
+create index if not exists "iteration_snapshots_id_idx" on "better_supabase"."iteration_snapshots" ("id");
 create unique index if not exists iteration_snapshots_day_idx on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
 alter table "better_supabase"."iteration_snapshots" enable row level security;
 alter table "better_supabase"."tasks" add column if not exists "waiting_on" integer not null default 0 constraint bsb_tasks_waiting_on_check check ("waiting_on" >= 0);
@@ -17017,11 +17050,17 @@ begin
     update "better_supabase"."tasks" x set "parent_id" = v_id where x."id" = (v_copy ->> 'id')::uuid;
   end loop;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_task.source, clone_task.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_task_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
@@ -18925,7 +18964,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:46e90dd24c9c459794c1e8623dfa38f5fbfb05af9f58f5d87fccbb0c7cb4987f
+-- @bsb-hash sha256:baef8864dde65db0d3a2174dd06868d721a748ce4afbb34777480bc65f0e752d
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20603,11 +20642,17 @@ begin
     update "better_supabase"."tasks" x set "parent_id" = v_id where x."id" = (v_copy ->> 'id')::uuid;
   end loop;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid)');
+    v_hook regprocedure := to_regprocedure('"public"."after_task_clone"(uuid, uuid, jsonb)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid)', v_hook::oid::regproc)
-        using v_id;
+      execute format('select %s($1::uuid, $2::uuid, $3::jsonb)', v_hook::oid::regproc)
+        using v_id, clone_task.source, clone_task.overrides;
+    else
+      v_hook := to_regprocedure('"public"."after_task_clone"(uuid)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid)', v_hook::oid::regproc)
+          using v_id;
+      end if;
     end if;
   end;
   return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);

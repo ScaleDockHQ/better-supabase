@@ -2514,7 +2514,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:8d78eef16793d61ee5d50e59848c8958d6099b7b4e1e8641c046a3ef1892d458
+-- @bsb-hash sha256:b51b87fcfc139f18827c505003ad7e9ec17b57799e150cb8baddadc474a0ece2
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2533,6 +2533,7 @@ alter table "better_supabase"."periods" add column if not exists "status" text n
 alter table "better_supabase"."periods" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."periods" add column if not exists "closed_by" uuid;
 alter table "better_supabase"."periods" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "periods_id_idx" on "better_supabase"."periods" ("id");
 create unique index if not exists "bsb_periods_tenant_id_key" on "better_supabase"."periods" ("tenant_id", "id");
 create index if not exists "periods_range_idx" on "better_supabase"."periods" ("tenant_id", "kind", "starts_on", "ends_on");
 alter table "better_supabase"."periods" enable row level security;

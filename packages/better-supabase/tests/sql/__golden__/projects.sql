@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:78b8fc7433657b794180c3a9c1fd80cc7ddc69bffe7b678b7440f0cffe9f466a
+-- @bsb-hash sha256:d736077e939a165dec725563cf81666736e2b6d6f9ca725766f0b72e15b3aea3
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19,6 +19,9 @@ create table "better_supabase"."project_updates" (
   "created_at" timestamptz not null default now()
 );
 create index project_updates_project_idx on "better_supabase"."project_updates" ("project_id", "created_at" desc);
+alter table "better_supabase"."project_updates" enable row level security;
+revoke all on "better_supabase"."project_updates" from public, anon, authenticated;
+grant all on "better_supabase"."project_updates" to service_role;
 
 create table "better_supabase"."initiatives" (
   "id" uuid primary key default gen_random_uuid(),
@@ -36,6 +39,9 @@ create table "better_supabase"."initiatives" (
   "updated_at" timestamptz not null default now()
 );
 create index initiatives_parent_idx on "better_supabase"."initiatives" ("parent_id") where "parent_id" is not null;
+alter table "better_supabase"."initiatives" enable row level security;
+revoke all on "better_supabase"."initiatives" from public, anon, authenticated;
+grant all on "better_supabase"."initiatives" to service_role;
 
 create table "better_supabase"."initiative_projects" (
   "initiative_id" uuid not null references "better_supabase"."initiatives" ("id") on delete cascade,
@@ -44,6 +50,9 @@ create table "better_supabase"."initiative_projects" (
   primary key ("initiative_id", "project_id")
 );
 create index initiative_projects_project_idx on "better_supabase"."initiative_projects" ("project_id");
+alter table "better_supabase"."initiative_projects" enable row level security;
+revoke all on "better_supabase"."initiative_projects" from public, anon, authenticated;
+grant all on "better_supabase"."initiative_projects" to service_role;
 
 create or replace function "better_supabase"."save_project_update"(tenant uuid, project uuid, health text, body text)
 returns jsonb
@@ -322,7 +331,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:bf8ce9b40b111c019783c59d17edb1691c838e2d5a848d7dec601bd43bc2b95c
+-- @bsb-hash sha256:a699ad38eb3be6657e2bc2c655d1642c843cfd92d4c288656f73ec9287051c79
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -340,6 +349,9 @@ create table "better_supabase"."project_updates" (
   "created_at" timestamptz not null default now()
 );
 create index project_updates_project_idx on "better_supabase"."project_updates" ("project_id", "created_at" desc);
+alter table "better_supabase"."project_updates" enable row level security;
+revoke all on "better_supabase"."project_updates" from public, anon, authenticated;
+grant all on "better_supabase"."project_updates" to service_role;
 
 create table "better_supabase"."initiatives" (
   "id" uuid primary key default gen_random_uuid(),
@@ -357,6 +369,9 @@ create table "better_supabase"."initiatives" (
   "updated_at" timestamptz not null default now()
 );
 create index initiatives_parent_idx on "better_supabase"."initiatives" ("parent_id") where "parent_id" is not null;
+alter table "better_supabase"."initiatives" enable row level security;
+revoke all on "better_supabase"."initiatives" from public, anon, authenticated;
+grant all on "better_supabase"."initiatives" to service_role;
 
 create table "better_supabase"."initiative_projects" (
   "initiative_id" uuid not null references "better_supabase"."initiatives" ("id") on delete cascade,
@@ -365,6 +380,9 @@ create table "better_supabase"."initiative_projects" (
   primary key ("initiative_id", "project_id")
 );
 create index initiative_projects_project_idx on "better_supabase"."initiative_projects" ("project_id");
+alter table "better_supabase"."initiative_projects" enable row level security;
+revoke all on "better_supabase"."initiative_projects" from public, anon, authenticated;
+grant all on "better_supabase"."initiative_projects" to service_role;
 
 create or replace function "better_supabase"."save_project_update"(tenant uuid, project uuid, health text, body text)
 returns jsonb
@@ -660,7 +678,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:1399886e60d1884747ba4a81e911a6a2c334fdda1f757a18d938f83f2787a77c
+-- @bsb-hash sha256:7ec4bb005f046aa4de03f25e2a6f2bae7885cb26f0dca9446cf2bce520946ef1
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -683,6 +701,9 @@ create table "app_private"."project_updates" (
   "created_at" timestamptz not null default now()
 );
 create index project_updates_project_idx on "app_private"."project_updates" ("project_id", "created_at" desc);
+alter table "app_private"."project_updates" enable row level security;
+revoke all on "app_private"."project_updates" from public, anon, authenticated;
+grant all on "app_private"."project_updates" to service_role;
 
 create table "app_private"."initiatives" (
   "id" uuid primary key default gen_random_uuid(),
@@ -700,6 +721,9 @@ create table "app_private"."initiatives" (
   "updated_at" timestamptz not null default now()
 );
 create index initiatives_parent_idx on "app_private"."initiatives" ("parent_id") where "parent_id" is not null;
+alter table "app_private"."initiatives" enable row level security;
+revoke all on "app_private"."initiatives" from public, anon, authenticated;
+grant all on "app_private"."initiatives" to service_role;
 
 create table "app_private"."initiative_projects" (
   "initiative_id" uuid not null references "app_private"."initiatives" ("id") on delete cascade,
@@ -708,6 +732,9 @@ create table "app_private"."initiative_projects" (
   primary key ("initiative_id", "project_id")
 );
 create index initiative_projects_project_idx on "app_private"."initiative_projects" ("project_id");
+alter table "app_private"."initiative_projects" enable row level security;
+revoke all on "app_private"."initiative_projects" from public, anon, authenticated;
+grant all on "app_private"."initiative_projects" to service_role;
 
 create or replace function "app_private"."save_project_update"(tenant uuid, project uuid, health text, body text)
 returns jsonb
@@ -986,7 +1013,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:b8dc6787f2532014eb9ebf6b819a2eb141a200adc7255afaa0e2c5a3c745a91d
+-- @bsb-hash sha256:76f2715c2f68ccb5aad0e593b7f5e4505f63fa8b117d398d35dab789352d038a
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1004,6 +1031,9 @@ create table "better_supabase"."project_updates" (
   "created_at" timestamptz not null default now()
 );
 create index project_updates_project_idx on "better_supabase"."project_updates" ("project_id", "created_at" desc);
+alter table "better_supabase"."project_updates" enable row level security;
+revoke all on "better_supabase"."project_updates" from public, anon, authenticated;
+grant all on "better_supabase"."project_updates" to service_role;
 
 create table "better_supabase"."initiatives" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1021,6 +1051,9 @@ create table "better_supabase"."initiatives" (
   "updated_at" timestamptz not null default now()
 );
 create index initiatives_parent_idx on "better_supabase"."initiatives" ("parent_id") where "parent_id" is not null;
+alter table "better_supabase"."initiatives" enable row level security;
+revoke all on "better_supabase"."initiatives" from public, anon, authenticated;
+grant all on "better_supabase"."initiatives" to service_role;
 
 create table "better_supabase"."initiative_projects" (
   "initiative_id" uuid not null references "better_supabase"."initiatives" ("id") on delete cascade,
@@ -1029,6 +1062,9 @@ create table "better_supabase"."initiative_projects" (
   primary key ("initiative_id", "project_id")
 );
 create index initiative_projects_project_idx on "better_supabase"."initiative_projects" ("project_id");
+alter table "better_supabase"."initiative_projects" enable row level security;
+revoke all on "better_supabase"."initiative_projects" from public, anon, authenticated;
+grant all on "better_supabase"."initiative_projects" to service_role;
 
 create or replace function "better_supabase"."save_project_update"(tenant uuid, project uuid, health text, body text)
 returns jsonb
@@ -1395,7 +1431,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:3cbae5c77144d454d53175c70b6d17fa37ceca3e4ff3afc3d7a476931b1c5879
+-- @bsb-hash sha256:2e955d14f24abc3bcfbc025d1e7a76b265226634df473f362ce7fa1b384a3525
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1411,7 +1447,10 @@ alter table "better_supabase"."project_updates" add column if not exists "scope_
 alter table "better_supabase"."project_updates" add column if not exists "started_count" integer not null default 0;
 alter table "better_supabase"."project_updates" add column if not exists "completed_count" integer not null default 0;
 alter table "better_supabase"."project_updates" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "project_updates_id_idx" on "better_supabase"."project_updates" ("id");
 create index if not exists project_updates_project_idx on "better_supabase"."project_updates" ("project_id", "created_at" desc);
+alter table "better_supabase"."project_updates" enable row level security;
+grant all on "better_supabase"."project_updates" to service_role;
 
 -- better_supabase.initiatives is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."initiatives" add column if not exists "id" uuid default gen_random_uuid();
@@ -1427,13 +1466,19 @@ alter table "better_supabase"."initiatives" add column if not exists "rank" text
 alter table "better_supabase"."initiatives" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."initiatives" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."initiatives" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "initiatives_id_idx" on "better_supabase"."initiatives" ("id");
 create index if not exists initiatives_parent_idx on "better_supabase"."initiatives" ("parent_id") where "parent_id" is not null;
+alter table "better_supabase"."initiatives" enable row level security;
+grant all on "better_supabase"."initiatives" to service_role;
 
 -- better_supabase.initiative_projects is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."initiative_projects" add column if not exists "initiative_id" uuid references "better_supabase"."initiatives" ("id") on delete cascade;
 alter table "better_supabase"."initiative_projects" add column if not exists "project_id" uuid references "better_supabase"."projects" ("id") on delete cascade;
 alter table "better_supabase"."initiative_projects" add column if not exists "tenant_id" uuid;
+create index if not exists "initiative_projects_initiative_id_idx" on "better_supabase"."initiative_projects" ("initiative_id");
 create index if not exists initiative_projects_project_idx on "better_supabase"."initiative_projects" ("project_id");
+alter table "better_supabase"."initiative_projects" enable row level security;
+grant all on "better_supabase"."initiative_projects" to service_role;
 
 create or replace function "better_supabase"."save_project_update"(tenant uuid, project uuid, health text, body text)
 returns jsonb
@@ -1712,7 +1757,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:bebd87a3c0737abb873b99f05b7d98738c620c6e7c0607926e50420c3b5697e9
+-- @bsb-hash sha256:b813e9128e3ebe1e2ef689acf240c28e65948bc2f114cc2f24758c81f8f57eb2
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1730,6 +1775,9 @@ create table "better_supabase"."project_updates" (
   "created_at" timestamptz not null default now()
 );
 create index project_updates_project_idx on "better_supabase"."project_updates" ("project_id", "created_at" desc);
+alter table "better_supabase"."project_updates" enable row level security;
+revoke all on "better_supabase"."project_updates" from public, anon, authenticated;
+grant all on "better_supabase"."project_updates" to service_role;
 
 create table "better_supabase"."initiatives" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1747,6 +1795,9 @@ create table "better_supabase"."initiatives" (
   "updated_at" timestamptz not null default now()
 );
 create index initiatives_parent_idx on "better_supabase"."initiatives" ("parent_id") where "parent_id" is not null;
+alter table "better_supabase"."initiatives" enable row level security;
+revoke all on "better_supabase"."initiatives" from public, anon, authenticated;
+grant all on "better_supabase"."initiatives" to service_role;
 
 create table "better_supabase"."initiative_projects" (
   "initiative_id" uuid not null references "better_supabase"."initiatives" ("id") on delete cascade,
@@ -1755,6 +1806,9 @@ create table "better_supabase"."initiative_projects" (
   primary key ("initiative_id", "project_id")
 );
 create index initiative_projects_project_idx on "better_supabase"."initiative_projects" ("project_id");
+alter table "better_supabase"."initiative_projects" enable row level security;
+revoke all on "better_supabase"."initiative_projects" from public, anon, authenticated;
+grant all on "better_supabase"."initiative_projects" to service_role;
 
 create or replace function "better_supabase"."save_project_update"(tenant uuid, project uuid, health text, body text)
 returns jsonb

@@ -1031,8 +1031,12 @@ migration so older files aren't reported. Tables a migration creates are
 skipped, since nothing reads them yet.
 
 `create index` blocks every write to the table until the index is built. Use
-`create index concurrently`, and put it in a migration of its own, because it
-can't run inside a transaction.
+`create index concurrently`, also in a migration that pg-delta wrote. The
+Supabase CLI 3.5 runs a migration in one transaction except for a concurrent
+build: it commits the statements before the build, runs the build on its own,
+then runs the rest in a new transaction. So the build works in any migration.
+A migration with its own `begin` and `commit` runs as written: put the build
+after the `commit`. BS229 says so when it finds the index inside one.
 
 ### BS230
 
@@ -1705,9 +1709,11 @@ against a database.
 creates an event trigger (`bsb_audit_forget_dropped` for `audit`,
 `bsb_ensure_rls` for `rls-guard`) that the live database lacks, or, without
 a database, that no migration in `supabase/migrations` creates. Event
-triggers belong to no schema, so a schema diff limited to some schemas
-(`supabase db schema declarative sync -s ...`) leaves them out of the
-migration, and dropped tables keep their audit registrations or new tables
+triggers belong to no schema. Before Supabase CLI 3.6.0, a schema diff limited
+to some schemas (`supabase db schema declarative sync -s ...`) leaves them out
+of the migration. From 3.6.0 it keeps an event trigger whose function is in a
+listed schema, and prints a notice that names the others. Without the trigger,
+dropped tables keep their audit registrations or new tables
 get no RLS. Run `better-supabase upgrade`, then `better-supabase add --adopt`:
 the module's data file repeats its event triggers, so the data migration
 creates them. Run the declarative sync without `-s` from then on.
@@ -3438,6 +3444,31 @@ of the receiver and drops the finding when it is a plain collection such as a
 `Map`, a `Set` or an array. Without it, a run that reports one of the rules adds an info
 finding that says receivers were matched by name only.
 
+BS609, BS634 and BS635 also read a call through a
+[better-result view](/docs/concepts/better-result) as a call on the client it wraps. A
+variable bound to `withBetterResult(db, toResult)`, imported from
+`better-supabase/better-result` under any name, is that view. So is a
+module-level view such as `export const rdb = withBetterResult(db, toResult)`
+in a file that imports it, and the value of a function in any source file that
+passes its first parameter to `withBetterResult` or to another such function:
+
+```ts
+export const withDomainResult = (db: Db, mapError: MapError) =>
+  withBetterResult(db, { Result, mapError });
+
+const rdb = withDomainResult(db, toTeamError);
+
+for (const id of ids) {
+  await rdb.customers.get(id); // BS634, keyed as db.customers.get
+}
+```
+
+The message quotes the call as written, `rdb.customers.get`, and the target
+names the client, `db.customers.get`, so moving reads behind a view keeps their
+[baseline](#baseline) entries. Doctor follows a local view within the block
+that declares it; a view stored on an object or passed to another function
+reads as any other value.
+
 A comment or a string that mentions a call never counts for these source rules,
 or for the other source rules that read TypeScript: they read the syntax tree,
 not the file text. Rules that read SQL or dotenv files still match text.
@@ -3918,10 +3949,10 @@ pnpm remove @supabase/pg-delta @supabase/pg-topo
 selects stacks with `--stack <id>` (3.3.0 removed `--stack-id`), and expects
 the multi-file migrations 3.3.0 writes. Commands that need it fail with
 [`supabase_cli_too_old`](/docs/cli/errors#supabase_cli_too_old). Update it to
-3.5.0, the release the repository tests:
+3.6.0, the release the repository tests:
 
 ```bash
-pnpm add -D supabase@3.5.0
+pnpm add -D supabase@3.6.0
 ```
 
 ### BS711

@@ -6823,7 +6823,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:9cc936a181a3d3e68c8391545d1b7b38bda9a0fc138386638c18285e53d89281
+-- @bsb-hash sha256:27ee1c19120d7f6367eede66c6be610804fd3d5c52418375ac6b138b360eee1d
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6858,6 +6858,7 @@ alter table "better_supabase"."rental_rates" add column if not exists "turnover_
 alter table "better_supabase"."rental_rates" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."rental_rates" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."rental_rates" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "rental_rates_id_idx" on "better_supabase"."rental_rates" ("id");
 create index if not exists "rental_rates_tenant_idx" on "better_supabase"."rental_rates" ("tenant_id", "asset_kind");
 create index if not exists "rental_rates_asset_idx" on "better_supabase"."rental_rates" ("asset_id") where "asset_id" is not null;
 alter table "better_supabase"."rental_rates" enable row level security;
@@ -6910,6 +6911,7 @@ alter table "better_supabase"."rentals" add column if not exists "metadata" json
 alter table "better_supabase"."rentals" add column if not exists "created_by" uuid;
 alter table "better_supabase"."rentals" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."rentals" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "rentals_id_idx" on "better_supabase"."rentals" ("id");
 create index if not exists "rentals_tenant_idx" on "better_supabase"."rentals" ("tenant_id", "status", "starts_at" desc);
 create index if not exists "rentals_asset_idx" on "better_supabase"."rentals" ("asset_id", "starts_at");
 create index if not exists "rentals_party_idx" on "better_supabase"."rentals" ("tenant_id", "party_type", "party_id");
@@ -6936,6 +6938,7 @@ alter table "better_supabase"."rental_lines" add column if not exists "currency"
 alter table "better_supabase"."rental_lines" add column if not exists "transaction_id" uuid;
 alter table "better_supabase"."rental_lines" add column if not exists "created_by" uuid;
 alter table "better_supabase"."rental_lines" add column if not exists "created_at" timestamptz not null default clock_timestamp();
+create index if not exists "rental_lines_id_idx" on "better_supabase"."rental_lines" ("id");
 create index if not exists "rental_lines_created_idx" on "better_supabase"."rental_lines" ("rental_id", "created_at");
 create index if not exists "rental_lines_tenant_idx" on "better_supabase"."rental_lines" ("tenant_id", "kind");
 create index if not exists "rental_lines_transaction_idx" on "better_supabase"."rental_lines" ("transaction_id") where "transaction_id" is not null;

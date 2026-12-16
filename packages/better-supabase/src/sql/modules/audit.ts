@@ -776,6 +776,12 @@ function auditEvent(ctx: BlockSqlContext, restricted: boolean): string {
 
   const roles = ctx.list("eventRoles", ["service_role"]);
 
+  if (roles.length === 0) {
+    throw new TypeError(
+      "blocks.audit.options.eventRoles must name at least one role, such as service_role",
+    );
+  }
+
   const noRestricted = restricted
     ? ""
     : `

@@ -2563,7 +2563,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:40392b5acca20a1eb9668390575cd9043e679656d3aa9fe91942d2a0ac24dd64
+-- @bsb-hash sha256:bdef0b1b17fa2d67a907ad17cee7d25d7528bfae53f937c0ef420dd42021c2d0
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2599,6 +2599,7 @@ alter table "better_supabase"."outbox_consumers" add column if not exists "attem
 alter table "better_supabase"."outbox_consumers" add column if not exists "last_error" text;
 alter table "better_supabase"."outbox_consumers" add column if not exists "retry_at" timestamptz;
 alter table "better_supabase"."outbox_consumers" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "outbox_consumers_name_idx" on "better_supabase"."outbox_consumers" ("name");
 alter table "better_supabase"."outbox_consumers" add column if not exists "attempts" integer not null default 0;
 alter table "better_supabase"."outbox_consumers" add column if not exists "last_error" text;
 alter table "better_supabase"."outbox_consumers" add column if not exists "retry_at" timestamptz;
@@ -2616,6 +2617,7 @@ alter table "better_supabase"."outbox_dead_letters" add column if not exists "ev
 alter table "better_supabase"."outbox_dead_letters" add column if not exists "attempts" integer;
 alter table "better_supabase"."outbox_dead_letters" add column if not exists "error" text;
 alter table "better_supabase"."outbox_dead_letters" add column if not exists "dead_at" timestamptz not null default now();
+create index if not exists "outbox_dead_letters_consumer_idx" on "better_supabase"."outbox_dead_letters" ("consumer");
 create index if not exists outbox_dead_letters_dead_at_idx on "better_supabase"."outbox_dead_letters" ("dead_at");
 alter table "better_supabase"."outbox_dead_letters" enable row level security;
 grant all on "better_supabase"."outbox_dead_letters" to service_role;

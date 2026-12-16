@@ -10,7 +10,11 @@ const schemaOf = (owner: unknown): string =>
 
 describe("the assets owner option", () => {
   it.each([
-    ["a string", "customer", "must be { type, references?, tenant?, idType? }"],
+    [
+      "a string",
+      "customer",
+      "must be { type, references?, tenant?, idType?, name? }",
+    ],
     ["no type", { references: "public.customers" }, "must be { type"],
     [
       "an upper case type",
@@ -38,8 +42,67 @@ describe("the assets owner option", () => {
       { type: "customer", idType: "int" },
       ".idType must be uuid, text or bigint",
     ],
+    [
+      "a name without references",
+      { type: "customer", name: "name" },
+      ".name needs references",
+    ],
   ])("refuses %s", (_name, owner, message) => {
     expect(() => schemaOf(owner)).toThrow(message);
+  });
+
+  it.each([
+    [
+      "without an owner",
+      undefined,
+      { owners: "public.ids" },
+      "needs blocks.assets.options.owner",
+    ],
+    [
+      "a bare function name",
+      { type: "customer" },
+      { owners: "ids" },
+      '"schema.function"',
+    ],
+    [
+      "an unknown key",
+      { type: "customer" },
+      { owners: "public.ids", read: true },
+      'unknown key "read"',
+    ],
+    [
+      "a non-boolean update",
+      { type: "customer" },
+      { owners: "public.ids", update: "yes" },
+      ".update must be a boolean",
+    ],
+  ])("refuses ownerAccess %s", (_name, owner, ownerAccess, message) => {
+    expect(() =>
+      renderBlocks(["assets"], {
+        modules: { assets: { options: { owner, ownerAccess } } },
+      }),
+    ).toThrow(message);
+  });
+
+  it("adds the owner's function to the read policy", () => {
+    const sql = renderBlocks(["assets"], {
+      modules: {
+        assets: {
+          options: {
+            owner: { type: "customer" },
+            ownerAccess: { owners: "portal.customer_ids" },
+          },
+        },
+      },
+    })
+      .filter((file) => file.kind === "schema" && file.module === "assets")
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).toContain(
+      '"owner_id" = any(array(select "portal"."customer_ids"()))',
+    );
+    expect(sql).not.toContain("jsonb_object_keys(update_asset.patch)");
   });
 
   it("keeps a plain owner column without references", () => {

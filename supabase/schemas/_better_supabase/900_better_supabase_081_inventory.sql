@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:096538db551f192977e5e31ee37cc881a8a5a58e048920ad6227ebc8b3b2a9bd
+-- @bsb-hash sha256:91b030f10843a12e8bb4a17863882afffb8a2f545d9d19d9ea7c4bd22b4eda5f
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1533,6 +1533,90 @@ end;
 $$;
 revoke execute on function "better_supabase"."transfer_allocation"(uuid, text, text, text, numeric) from public, anon;
 grant execute on function "better_supabase"."transfer_allocation"(uuid, text, text, text, numeric) to authenticated, service_role;
+
+-- Releases one document line across its open allocations, newest first,
+-- through release_allocation, which checks the reserve permission for each.
+-- Without a quantity every allocation of the line is released. With one, the
+-- line needs that much less: each allocation gives up to what it has left,
+-- backorder before held stock, as a partial release_allocation does. Returns
+-- how much it released.
+create or replace function "better_supabase"."release_line_allocations"(tenant uuid, document_type text, line_id text, quantity numeric default null)
+returns numeric
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_left numeric := release_line_allocations.quantity;
+  v_part numeric;
+  v_released numeric := 0;
+begin
+  if release_line_allocations.quantity is not null and release_line_allocations.quantity < 0 then
+    raise exception 'the quantity can''t be negative' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
+  end if;
+  for v_row in
+    select x."id" as id, x."quantity" - x."fulfilled" as open_quantity, x."allocated" as allocated
+    from "better_supabase"."stock_allocations" x
+    where x."tenant_id" = release_line_allocations.tenant and x."document_type" = release_line_allocations.document_type
+      and x."line_id" = release_line_allocations.line_id and x."status" = 'open'
+    order by x."created_at" desc, x."id" desc
+  loop
+    exit when v_left is not null and v_left <= 0;
+    v_part := case when v_left is null then v_row.open_quantity else least(v_row.open_quantity, v_left) end;
+    continue when v_part <= 0;
+    perform "better_supabase"."release_allocation"(v_row.id, case when v_part = v_row.open_quantity then null else v_part end);
+    v_released := v_released + v_part;
+    v_left := v_left - v_part;
+  end loop;
+  return v_released;
+end;
+$$;
+revoke execute on function "better_supabase"."release_line_allocations"(uuid, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."release_line_allocations"(uuid, text, text, numeric) to authenticated, service_role;
+
+-- Moves up to quantity of the held stock of one document line to another line
+-- (a quote line that became an order line), oldest allocation first, through
+-- transfer_allocation, which checks the reserve permission for each. Each
+-- allocation gives at most what it holds, so backorders stay with the source.
+-- With mergeTransfers the stock joins the target line's open allocation.
+-- Returns how much it moved.
+create or replace function "better_supabase"."transfer_line_allocations"(tenant uuid, from_document_type text, from_line_id text, to_document_type text, to_document_id text, to_line_id text, quantity numeric)
+returns numeric
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_left numeric := transfer_line_allocations.quantity;
+  v_take numeric;
+  v_moved numeric := 0;
+begin
+  if transfer_line_allocations.to_document_type is null or transfer_line_allocations.to_document_id is null or transfer_line_allocations.to_line_id is null then
+    raise exception 'a transfer names the target document type, id and line' using errcode = '22023', hint = 'INVENTORY_DOCUMENT_INVALID';
+  end if;
+  if transfer_line_allocations.quantity is null or transfer_line_allocations.quantity <= 0 then
+    return 0;
+  end if;
+  for v_row in
+    select x."id" as id, x."quantity" - x."fulfilled" as open_quantity, x."allocated" as allocated
+    from "better_supabase"."stock_allocations" x
+    where x."tenant_id" = transfer_line_allocations.tenant and x."document_type" = transfer_line_allocations.from_document_type
+      and x."line_id" = transfer_line_allocations.from_line_id and x."status" = 'open' and x."allocated" > 0
+    order by x."created_at", x."id"
+  loop
+    exit when v_left <= 0;
+    v_take := least(v_row.allocated, v_left);
+    perform "better_supabase"."transfer_allocation"(v_row.id, transfer_line_allocations.to_document_type, transfer_line_allocations.to_document_id, transfer_line_allocations.to_line_id, v_take);
+    v_left := v_left - v_take;
+    v_moved := v_moved + v_take;
+  end loop;
+  return v_moved;
+end;
+$$;
+revoke execute on function "better_supabase"."transfer_line_allocations"(uuid, text, text, text, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."transfer_line_allocations"(uuid, text, text, text, text, text, numeric) to authenticated, service_role;
 
 -- A document's allocations, oldest first.
 create or replace function "better_supabase"."list_allocations"(tenant uuid, document_type text, document_id text)
@@ -3376,8 +3460,10 @@ grant execute on function "better_supabase"."cancel_transfer"(uuid) to authentic
 -- fields and lines. lines: [{ "variantId": uuid, "quantity": n, "unitCost": "minor units"
 -- }], and per line "taxRateBps" and "taxCode" when the order keeps tax lines.
 -- supplier_type and supplier_id name a config.recordTypes record, or are both null.
+-- exchange_rate is what one unit of the order's currency is worth in the
+-- currency the variants are costed in; null keeps the one the draft has.
 
-create or replace function "better_supabase"."upsert_purchase_order"(tenant uuid, purchase_order uuid, location uuid, supplier_type text, supplier_id text, currency text, expected_at timestamptz, lines jsonb, note text, number text default null)
+create or replace function "better_supabase"."upsert_purchase_order"(tenant uuid, purchase_order uuid, location uuid, supplier_type text, supplier_id text, currency text, expected_at timestamptz, lines jsonb, note text, number text default null, exchange_rate numeric default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3405,10 +3491,13 @@ begin
   if v_number is not null and length(v_number) > 50 then
     raise exception 'a purchase order number is up to 50 characters' using errcode = '22023', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_INVALID';
   end if;
+  if upsert_purchase_order.exchange_rate <= 0 then
+    raise exception 'the exchange rate is above zero' using errcode = '22023', hint = 'INVENTORY_EXCHANGE_RATE_INVALID';
+  end if;
   if upsert_purchase_order.currency is null or "better_supabase"."currency_minor_units"(upsert_purchase_order.currency) is null then
     raise exception 'the currency must be an ISO 4217 code' using errcode = '22023', hint = 'INVENTORY_CURRENCY_INVALID';
   end if;
-  if jsonb_typeof(upsert_purchase_order.lines) is distinct from 'array' or jsonb_array_length(upsert_purchase_order.lines) = 0
+  if jsonb_typeof(upsert_purchase_order.lines) is distinct from 'array'
     or exists (
       select 1 from jsonb_array_elements(upsert_purchase_order.lines) e
       where jsonb_typeof(e) <> 'object'
@@ -3419,7 +3508,7 @@ begin
         or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '0') ~ '^[0-9]{1,6}$' and (e ->> 'taxRateBps')::integer > 100000)
     )
     or (select count(distinct e ->> 'variantId') from jsonb_array_elements(upsert_purchase_order.lines) e) <> jsonb_array_length(upsert_purchase_order.lines) then
-    raise exception 'lines must be a non-empty list with a unique variantId and a positive quantity each' using errcode = '22023', hint = 'INVENTORY_LINES_INVALID';
+    raise exception 'lines must be a list with a unique variantId and a positive quantity each' using errcode = '22023', hint = 'INVENTORY_LINES_INVALID';
   end if;
   if exists (
     select 1 from jsonb_array_elements(upsert_purchase_order.lines) e
@@ -3446,6 +3535,9 @@ begin
     end if;
     delete from "better_supabase"."purchase_order_lines" x where x."purchase_order_id" = v_id;
   end if;
+  if upsert_purchase_order.exchange_rate is not null then
+    update "better_supabase"."purchase_orders" x set "exchange_rate" = upsert_purchase_order.exchange_rate where x."id" = v_id;
+  end if;
   insert into "better_supabase"."purchase_order_lines" ("tenant_id", "purchase_order_id", "variant_id", "quantity_ordered", "unit_cost", "tax_rate_bps", "tax_code")
   select upsert_purchase_order.tenant, v_id, (e ->> 'variantId')::uuid, (e ->> 'quantity')::numeric, (e ->> 'unitCost')::bigint, (e ->> 'taxRateBps')::integer, nullif(trim(e ->> 'taxCode'), '')
   from jsonb_array_elements(upsert_purchase_order.lines) e;
@@ -3465,8 +3557,8 @@ exception when unique_violation then
   raise exception 'another purchase order has this number' using errcode = '23505', hint = 'INVENTORY_PURCHASE_ORDER_NUMBER_TAKEN';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamptz, jsonb, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamptz, jsonb, text, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamptz, jsonb, text, text, numeric) from public, anon;
+grant execute on function "better_supabase"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamptz, jsonb, text, text, numeric) to authenticated, service_role;
 
 -- The tax of a purchase order per code and rate, with the order's currency.
 -- Amounts are text in minor units.
@@ -3515,7 +3607,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
-    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency,
+    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
     x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = place_purchase_order.purchase_order for update;
   if not found then
@@ -3529,6 +3621,9 @@ begin
   end if;
   if v_row.status <> 'draft' then
     raise exception 'the purchase order can''t do this in its current status' using errcode = '55000', hint = 'INVENTORY_PURCHASE_ORDER_STATUS';
+  end if;
+  if not exists (select 1 from "better_supabase"."purchase_order_lines" y where y."purchase_order_id" = place_purchase_order.purchase_order) then
+    raise exception 'a purchase order needs a line before it is placed' using errcode = '55000', hint = 'INVENTORY_PURCHASE_ORDER_EMPTY';
   end if;
   if v_row.supplier_id is not null and exists (select 1 from (select p."supplier_status" from "better_supabase"."companies" p where p."id" = better_supabase.try_column_type(v_row.supplier_id, (null::"better_supabase"."companies")."id") and p."tenant_id" = v_row.tenant and p."merged_into" is null union all select p."supplier_status" from "better_supabase"."people" p where p."id" = better_supabase.try_column_type(v_row.supplier_id, (null::"better_supabase"."people")."id") and p."tenant_id" = v_row.tenant and p."merged_into" is null) s(status) where s.status = 'blocked') then
     raise exception 'the supplier is blocked and can''t get a purchase order' using errcode = '55000', hint = 'PURCHASE_ORDER_SUPPLIER_BLOCKED';
@@ -3556,8 +3651,11 @@ grant execute on function "better_supabase"."place_purchase_order"(uuid) to auth
 
 -- Receives some or all of a placed order's lines into stock.
 -- lines: [{ "lineId": uuid, "quantity": n, "lot"?: { code, expiresOn },
--- "lotId"?, "binId"?, "serials"?, "country"?, "netMassKg"? }]; the line's unit cost feeds the
--- variant's weighted average cost. Lines left short stay on
+-- "lotId"?, "binId"?, "serials"?, "country"?, "netMassKg"?, "locationId"? }]; the line's unit cost feeds the
+-- variant's weighted average cost, at the order's exchange rate when the
+-- variant is costed in another currency. A line goes to its own location, else to
+-- the order's, and one order line can be received in several lots or places at
+-- once. Lines left short stay on
 -- backorder until a later receipt or a cancel. Returns the new status and
 -- the quantity still on backorder, plus receiptId: the goods receipt of
 -- this delivery.
@@ -3570,6 +3668,9 @@ as $$
 declare
   v_row record;
   v_line record;
+  v_location uuid;
+  v_cost numeric;
+  v_currency text;
   v_backordered numeric;
   v_status text;
   v_receipt uuid;
@@ -3578,7 +3679,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
-    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency,
+    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
     x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = receive_purchase_order.purchase_order for update;
   if not found then
@@ -3599,33 +3700,55 @@ begin
       where jsonb_typeof(e) <> 'object'
         or coalesce(e ->> 'lineId', '') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         or case when coalesce(e ->> 'quantity', '') ~ '^[0-9]{1,14}([.][0-9]{1,6})?$' then (e ->> 'quantity')::numeric <= 0 else true end
-    )
-    or (select count(distinct e ->> 'lineId') from jsonb_array_elements(receive_purchase_order.lines) e) <> jsonb_array_length(receive_purchase_order.lines) then
-    raise exception 'lines must be a non-empty list with a unique lineId and a positive quantity each' using errcode = '22023', hint = 'INVENTORY_LINES_INVALID';
+        or coalesce(e ->> 'locationId', '00000000-0000-0000-0000-000000000000') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) then
+    raise exception 'lines must be a non-empty list with a lineId and a positive quantity each' using errcode = '22023', hint = 'INVENTORY_LINES_INVALID';
   end if;
+  if exists (
+    select 1 from jsonb_array_elements(receive_purchase_order.lines) e
+    where e ->> 'locationId' is not null and not exists (select 1 from "better_supabase"."inventory_locations" x where x."id" = (e ->> 'locationId')::uuid and x."tenant_id" = v_row.tenant)
+  ) then
+    raise exception 'location not found in this organization' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
+  end if;
+  v_location := coalesce((receive_purchase_order.lines -> 0 ->> 'locationId')::uuid, v_row.location);
   insert into "better_supabase"."inventory_receipts" ("tenant_id", "purchase_order_id", "location_id")
-  values (v_row.tenant, receive_purchase_order.purchase_order, v_row.location)
+  values (v_row.tenant, receive_purchase_order.purchase_order, v_location)
   returning "id" into v_receipt;
   for v_line in
     select y."id" as id, y."variant_id" as variant, y."quantity_ordered" - y."quantity_canceled" as ordered,
       y."quantity_received" as received, (e ->> 'quantity')::numeric as quantity, y."unit_cost" as unit_cost,
-      jsonb_strip_nulls(jsonb_build_object('lot', e -> 'lot', 'lotId', e -> 'lotId', 'binId', e -> 'binId', 'serials', e -> 'serials', 'country', e -> 'country', 'netMassKg', e -> 'netMassKg')) as detail
-    from jsonb_array_elements(receive_purchase_order.lines) e
+      jsonb_strip_nulls(jsonb_build_object('lot', e -> 'lot', 'lotId', e -> 'lotId', 'binId', e -> 'binId', 'serials', e -> 'serials', 'country', e -> 'country', 'netMassKg', e -> 'netMassKg', 'locationId', e -> 'locationId')) as detail,
+      coalesce((e ->> 'locationId')::uuid, v_row.location) as location
+    from jsonb_array_elements(receive_purchase_order.lines) with ordinality as i(e, n)
     left join "better_supabase"."purchase_order_lines" y on y."id" = (e ->> 'lineId')::uuid and y."purchase_order_id" = receive_purchase_order.purchase_order
+    order by i.n
   loop
     if v_line.id is null then
       raise exception 'a line isn''t on this purchase order' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
     end if;
+    -- An earlier line of this call may have received the same order line.
+    select y."quantity_received" into v_line.received from "better_supabase"."purchase_order_lines" y where y."id" = v_line.id;
     if v_line.received + v_line.quantity > v_line.ordered then
       raise exception 'a line would receive more than was ordered' using errcode = '22023', hint = 'INVENTORY_OVER_RECEIPT';
     end if;
     update "better_supabase"."purchase_order_lines" y set "quantity_received" = y."quantity_received" + v_line.quantity where y."id" = v_line.id;
     update "better_supabase"."stock_levels" x set "incoming" = greatest(x."incoming" - v_line.quantity, 0), "updated_at" = now()
     where x."variant_id" = v_line.variant and x."location_id" = v_row.location;
+    v_cost := v_line.unit_cost;
+    v_currency := v_row.currency;
+    if v_row.exchange_rate is not null then
+      select y."currency" into v_currency from "better_supabase"."stock_items" y
+      where y."variant_id" = v_line.variant and y."costing" <> 'none' and y."currency" <> v_row.currency;
+      if found then
+        v_cost := round(v_line.unit_cost * v_row.exchange_rate * power(10::numeric, "better_supabase"."currency_minor_units"(v_currency) - "better_supabase"."currency_minor_units"(v_row.currency)), 6);
+      else
+        v_currency := v_row.currency;
+      end if;
+    end if;
     if v_row.drop_ship then
       perform "better_supabase"."receive_drop_ship"(receive_purchase_order.purchase_order, v_line.variant, v_line.quantity);
     else
-      perform "better_supabase"."move_stock"(v_row.tenant, v_line.variant, v_row.location, v_line.quantity, 'receipt', 'purchase_order', receive_purchase_order.purchase_order::text, null, v_line.detail || jsonb_build_object('unitCost', v_line.unit_cost::text, 'currency', v_row.currency::text));
+      perform "better_supabase"."move_stock"(v_row.tenant, v_line.variant, v_line.location, v_line.quantity, 'receipt', 'purchase_order', receive_purchase_order.purchase_order::text, null, v_line.detail || jsonb_build_object('unitCost', v_cost::text, 'currency', v_currency::text));
     end if;
     insert into "better_supabase"."inventory_receipt_lines" ("tenant_id", "receipt_id", "purchase_order_line_id", "variant_id", "quantity", "unit_cost", "detail")
     values (v_row.tenant, v_receipt, v_line.id, v_line.variant, v_line.quantity, v_line.unit_cost, nullif(v_line.detail, '{}'::jsonb));
@@ -3635,8 +3758,8 @@ begin
   v_status := case when v_backordered = 0 then 'received' else 'partially_received' end;
   update "better_supabase"."purchase_orders" x set "status" = v_status, "updated_at" = now()
   where x."id" = receive_purchase_order.purchase_order;
-  perform "better_supabase".emit_event('purchase_order.received', jsonb_build_object('organizationId', v_row.tenant, 'id', receive_purchase_order.purchase_order, 'locationId', v_row.location, 'status', v_status, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || receive_purchase_order.purchase_order::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
-  perform "better_supabase".emit_event('inventory_receipt.created', jsonb_build_object('organizationId', v_row.tenant, 'id', v_receipt, 'purchaseOrderId', receive_purchase_order.purchase_order, 'locationId', v_row.location, 'inspectionId', null), 'inventory-receipts/' || v_receipt::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
+  perform "better_supabase".emit_event('purchase_order.received', jsonb_build_object('organizationId', v_row.tenant, 'id', receive_purchase_order.purchase_order, 'locationId', v_location, 'status', v_status, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || receive_purchase_order.purchase_order::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
+  perform "better_supabase".emit_event('inventory_receipt.created', jsonb_build_object('organizationId', v_row.tenant, 'id', v_receipt, 'purchaseOrderId', receive_purchase_order.purchase_order, 'locationId', v_location, 'inspectionId', null), 'inventory-receipts/' || v_receipt::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
   return jsonb_build_object('status', v_status, 'backordered', v_backordered, 'receiptId', v_receipt);
 end;
 $$;
@@ -3668,7 +3791,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
-    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency,
+    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
     x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = cancel_purchase_order_quantity.purchase_order for update;
   if not found then
@@ -3736,7 +3859,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select x."tenant_id" as tenant, x."location_id" as location, x."status" as status,
-    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency,
+    x."supplier_type" as supplier_type, x."supplier_id" as supplier_id, x."currency" as currency, x."exchange_rate" as exchange_rate,
     x."origin_type" is not distinct from 'order' and x."origin_id" is not null as drop_ship
   into v_row from "better_supabase"."purchase_orders" x where x."id" = cancel_purchase_order.purchase_order for update;
   if not found then
@@ -4186,6 +4309,72 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) from public, anon;
 grant execute on function "better_supabase"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) to authenticated, service_role;
+
+-- Stock per variant, summed over the locations that take stock: on hand,
+-- allocated (reserved and held), available, backordered (what open
+-- allocations still wait for), incoming and the reorder point (the variant-wide
+-- one, else the sum of the level points), with a status: backordered, out, low
+-- or in_stock. One entry per requested variant, in the order of the ids, zero
+-- for a variant without stock. Runs as the caller.
+create or replace function "better_supabase"."inventory_variant_levels"(tenant uuid, variant_ids uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with wanted as (
+    select w.id, min(w.n) as n
+    from unnest($2) with ordinality as w(id, n)
+    where w.id is not null
+    group by w.id
+  ),
+  stock as (
+    select y."variant_id" as variant, sum(y."on_hand") as on_hand,
+      sum(y."reserved" + y."held") as allocated, sum(y."available") as available,
+      sum(y."incoming") as incoming, sum(y."reorder_point") as reorder_point
+    from "better_supabase"."stock_levels" y
+    join "better_supabase"."inventory_locations" l on l."id" = y."location_id" and l."active"
+    where y."tenant_id" = $1 and y."variant_id" = any ($2)
+    group by y."variant_id"
+  ),
+  backorders as (
+    select x."variant_id" as variant, sum(x."backordered") as quantity
+    from "better_supabase"."stock_allocations" x
+    where x."tenant_id" = $1 and x."variant_id" = any ($2)
+      and x."status" = 'open'
+    group by x."variant_id"
+  ),
+  points as (select null::uuid as variant, null::numeric as reorder_point where false),
+  levels as (
+    select wanted.id as variant, wanted.n,
+      coalesce(stock.on_hand, 0) as on_hand, coalesce(stock.allocated, 0) as allocated,
+      coalesce(stock.available, 0) as available, coalesce(backorders.quantity, 0) as backordered,
+      coalesce(stock.incoming, 0) as incoming, coalesce(points.reorder_point, stock.reorder_point) as reorder_point
+    from wanted
+    left join stock on stock.variant = wanted.id
+    left join backorders on backorders.variant = wanted.id
+    left join points on points.variant = wanted.id
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'variantId', levels.variant,
+    'onHand', levels.on_hand::text,
+    'allocated', levels.allocated::text,
+    'available', levels.available::text,
+    'backordered', levels.backordered::text,
+    'incoming', levels.incoming::text,
+    'reorderPoint', levels.reorder_point::text,
+    'status', case
+      when levels.backordered > 0 then 'backordered'
+      when levels.available <= 0 then 'out'
+      when levels.reorder_point is not null and levels.available <= levels.reorder_point then 'low'
+      else 'in_stock'
+    end
+  ) order by levels.n), '[]'::jsonb)
+  from levels
+$$;
+revoke execute on function "better_supabase"."inventory_variant_levels"(uuid, uuid[]) from public, anon;
+grant execute on function "better_supabase"."inventory_variant_levels"(uuid, uuid[]) to authenticated, service_role;
 
 -- A keyset page of the organization's stock levels, emptiest first (ADR 1077).
 -- Row security decides what the caller sees. filters is { status (in_stock,
@@ -6490,6 +6679,24 @@ as $$ select "better_supabase"."transfer_allocation"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."transfer_allocation"(uuid, text, text, text, numeric) from public, anon;
 grant execute on function "api"."transfer_allocation"(uuid, text, text, text, numeric) to authenticated, service_role;
 
+create or replace function "api"."release_line_allocations"(tenant uuid, document_type text, line_id text, quantity numeric default null)
+returns numeric
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_line_allocations"($1, $2, $3, $4) $$;
+revoke execute on function "api"."release_line_allocations"(uuid, text, text, numeric) from public, anon;
+grant execute on function "api"."release_line_allocations"(uuid, text, text, numeric) to authenticated, service_role;
+
+create or replace function "api"."transfer_line_allocations"(tenant uuid, from_document_type text, from_line_id text, to_document_type text, to_document_id text, to_line_id text, quantity numeric)
+returns numeric
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."transfer_line_allocations"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."transfer_line_allocations"(uuid, text, text, text, text, text, numeric) from public, anon;
+grant execute on function "api"."transfer_line_allocations"(uuid, text, text, text, text, text, numeric) to authenticated, service_role;
+
 create or replace function "api"."list_allocations"(tenant uuid, document_type text, document_id text)
 returns jsonb
 language sql
@@ -6782,14 +6989,14 @@ as $$ select "better_supabase"."cancel_transfer"($1) $$;
 revoke execute on function "api"."cancel_transfer"(uuid) from public, anon;
 grant execute on function "api"."cancel_transfer"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_purchase_order"(tenant uuid, purchase_order uuid, location uuid, supplier_type text, supplier_id text, currency text, expected_at timestamptz, lines jsonb, note text, number text default null)
+create or replace function "api"."upsert_purchase_order"(tenant uuid, purchase_order uuid, location uuid, supplier_type text, supplier_id text, currency text, expected_at timestamptz, lines jsonb, note text, number text default null, exchange_rate numeric default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."upsert_purchase_order"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamptz, jsonb, text, text) from public, anon;
-grant execute on function "api"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamptz, jsonb, text, text) to authenticated, service_role;
+as $$ select "better_supabase"."upsert_purchase_order"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
+revoke execute on function "api"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamptz, jsonb, text, text, numeric) from public, anon;
+grant execute on function "api"."upsert_purchase_order"(uuid, uuid, uuid, text, text, text, timestamptz, jsonb, text, text, numeric) to authenticated, service_role;
 
 create or replace function "api"."purchase_order_tax_lines"(purchase_order uuid)
 returns jsonb
@@ -6913,6 +7120,16 @@ set search_path = ''
 as $$ select "better_supabase"."list_inventory_movements"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 revoke execute on function "api"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) from public, anon;
 grant execute on function "api"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) to authenticated, service_role;
+
+create or replace function "api"."inventory_variant_levels"(tenant uuid, variant_ids uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."inventory_variant_levels"($1, $2) $$;
+revoke execute on function "api"."inventory_variant_levels"(uuid, uuid[]) from public, anon;
+grant execute on function "api"."inventory_variant_levels"(uuid, uuid[]) to authenticated, service_role;
 
 create or replace function "api"."page_inventory_levels"(tenant uuid, filters jsonb default '{}')
 returns jsonb

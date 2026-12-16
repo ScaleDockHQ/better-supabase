@@ -65,7 +65,11 @@ export type {
   AssetTransferredEventData,
 } from "./events.ts";
 
-export type { AssetOwnerOption, AssetsSqlOptions } from "./options.ts";
+export type {
+  AssetOwnerAccessOption,
+  AssetOwnerOption,
+  AssetsSqlOptions,
+} from "./options.ts";
 
 export {
   checkGeoArea,
@@ -78,3 +82,30 @@ export {
   type GeoJsonPlace,
   type GeoJsonPoint,
 } from "../../core/geojson.ts";
+
+export {
+  type AssetVehicle,
+  type AssetVehicleInput,
+  type AssetVehicles,
+  type VehicleReport,
+  type VehicleReportInput,
+  VEHICLE_REPORT_KINDS,
+  VEHICLE_REPORT_STATUSES,
+} from "./vehicles.ts";
+
+export {
+  type ApkStatus,
+  apkStatus,
+  type FakeVehicleRegistry,
+  type FakeVehicleRegistryOptions,
+  fakeVehicleRegistry,
+  normalizePlate,
+  ownerAt,
+  type OwnershipPeriodLike,
+  periodAt,
+  type VehicleRecord,
+  type VehicleRegistryPort,
+  vehicleRegistryOf,
+  type VehicleReportReceipt,
+  type VehicleReportRequest,
+} from "./vehicle-registry.ts";

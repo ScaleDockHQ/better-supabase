@@ -4214,7 +4214,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:9185f2e90cd2daf8c23c331eb5ca7d8f24ef03109a5cab83d11cf1d8709e19eb
+-- @bsb-hash sha256:e752ece778f911cda1ddc91191c1ffce4cca273bce7356b336e3978c646706e7
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4243,6 +4243,7 @@ alter table "better_supabase"."sync_connections" add column if not exists "last_
 alter table "better_supabase"."sync_connections" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."sync_connections" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sync_connections" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "sync_connections_id_idx" on "better_supabase"."sync_connections" ("id");
 create index if not exists sync_connections_created_by_idx on "better_supabase"."sync_connections" ("created_by") where "created_by" is not null;
 create index if not exists sync_connections_terms_by_idx on "better_supabase"."sync_connections" ("terms_accepted_by") where "terms_accepted_by" is not null;
 alter table "better_supabase"."sync_connections" enable row level security;
@@ -4265,6 +4266,8 @@ alter table "better_supabase"."sync_id_maps" add column if not exists "remote_id
 alter table "better_supabase"."sync_id_maps" add column if not exists "remote_version" text constraint bsb_sync_id_maps_remote_version_check check ("remote_version" is null or length("remote_version") <= 200);
 alter table "better_supabase"."sync_id_maps" add column if not exists "content_hash" text constraint bsb_sync_id_maps_content_hash_check check ("content_hash" is null or length("content_hash") <= 200);
 alter table "better_supabase"."sync_id_maps" add column if not exists "synced_at" timestamptz not null default now();
+create index if not exists "sync_id_maps_id_idx" on "better_supabase"."sync_id_maps" ("id");
+create index if not exists "sync_id_maps_connection_id_idx" on "better_supabase"."sync_id_maps" ("connection_id");
 create index if not exists sync_id_maps_tenant_idx on "better_supabase"."sync_id_maps" ("tenant_id", "connection_id");
 alter table "better_supabase"."sync_id_maps" enable row level security;
 grant select on "better_supabase"."sync_id_maps" to authenticated;
@@ -4297,6 +4300,7 @@ alter table "better_supabase"."sync_states" add column if not exists "last_error
 alter table "better_supabase"."sync_states" add column if not exists "synced_at" timestamptz;
 alter table "better_supabase"."sync_states" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sync_states" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "sync_states_id_idx" on "better_supabase"."sync_states" ("id");
 create index if not exists sync_states_due_idx on "better_supabase"."sync_states" ("connection_id", "next_attempt_at") where "status" in ('pending', 'syncing');
 create index if not exists sync_states_tenant_idx on "better_supabase"."sync_states" ("tenant_id", "status", "updated_at" desc);
 alter table "better_supabase"."sync_states" enable row level security;
@@ -4313,6 +4317,7 @@ alter table "better_supabase"."sync_connection_cursors" add column if not exists
 alter table "better_supabase"."sync_connection_cursors" add column if not exists "stream" text constraint bsb_sync_connection_cursors_stream_check check ("stream" ~ '^[a-z][a-z0-9_-]{0,62}$');
 alter table "better_supabase"."sync_connection_cursors" add column if not exists "cursor" jsonb;
 alter table "better_supabase"."sync_connection_cursors" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "sync_connection_cursors_connection_id_idx" on "better_supabase"."sync_connection_cursors" ("connection_id");
 create index if not exists sync_connection_cursors_tenant_idx on "better_supabase"."sync_connection_cursors" ("tenant_id");
 alter table "better_supabase"."sync_connection_cursors" enable row level security;
 grant all on "better_supabase"."sync_connection_cursors" to service_role;
@@ -4324,6 +4329,7 @@ alter table "better_supabase"."sync_connection_webhook_keys" add column if not e
 alter table "better_supabase"."sync_connection_webhook_keys" add column if not exists "connection_id" uuid references "better_supabase"."sync_connections" ("id") on delete cascade;
 alter table "better_supabase"."sync_connection_webhook_keys" add column if not exists "dedupe_key" text constraint bsb_sync_connection_webhook_keys_dedupe_key_check check (length("dedupe_key") >= 1 and length("dedupe_key") <= 300);
 alter table "better_supabase"."sync_connection_webhook_keys" add column if not exists "received_at" timestamptz not null default now();
+create index if not exists "sync_connection_webhook_keys_connection_id_idx" on "better_supabase"."sync_connection_webhook_keys" ("connection_id");
 create index if not exists sync_connection_webhook_keys_tenant_idx on "better_supabase"."sync_connection_webhook_keys" ("tenant_id");
 create index if not exists sync_connection_webhook_keys_received_idx on "better_supabase"."sync_connection_webhook_keys" ("received_at");
 alter table "better_supabase"."sync_connection_webhook_keys" enable row level security;

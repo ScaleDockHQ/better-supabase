@@ -37,7 +37,7 @@ function dueBy(
   const { m, p, meters } = q;
 
   return `(${row}.${p("status")} = 'active'${ctx.has("plans", "archivedAt") ? ` and ${row}.${p("archivedAt")} is null` : ""} and ${row}.${p("workOrder")} is null and (
-      (${row}.${p("kind")} in ('time', 'rrule', 'time_or_meter') and ${row}.${p("nextDueAt")} <= ${at})
+      (${row}.${p("kind")} in ('time', 'rrule', 'time_or_meter') and ${row}.${p("nextDueAt")} - ${ctx.has("plans", "leadDays") ? `${row}.${p("leadDays")}` : "0"} * interval '1 day' <= ${at})
       or (${row}.${p("kind")} in ('meter', 'time_or_meter') and exists (
         select 1 from ${meters} z
         where z.${m("id")} = ${row}.${p("meter")} and z.${m("reading")} + ${margin} >= coalesce(${row}.${p("lastDoneValue")}, 0) + ${row}.${p("everyValue")}
@@ -93,6 +93,7 @@ function planFunctions(ctx: BlockSqlContext, q: MaintenanceSql): string {
     v_title := trim(${src} ->> 'title');
     v_kind := ${src} ->> 'kind';
     v_days := (${src} ->> 'everyDays')::integer;
+    v_lead := (${src} ->> 'leadDays')::integer;
     v_value := (${src} ->> 'everyValue')::numeric;
     v_meter := nullif(${src} ->> 'meterId', '')::uuid;
     v_asset := nullif(${src} ->> 'assetId', '')::uuid;
@@ -107,7 +108,7 @@ function planFunctions(ctx: BlockSqlContext, q: MaintenanceSql): string {
       select coalesce(array_agg(distinct k), '{}') into v_required from jsonb_array_elements_text(${src} -> 'requiredQualifications') k;
     end if;
   exception when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow or invalid_parameter_value then
-    ${q.invalid("everyDays and everyValue are numbers, meterId and assetId are ids, dtstart is a timestamp and requiredQualifications holds keys")}
+    ${q.invalid("everyDays, leadDays and everyValue are numbers, meterId and assetId are ids, dtstart is a timestamp and requiredQualifications holds keys")}
   end;`;
 
   const checks = (
@@ -135,6 +136,9 @@ function planFunctions(ctx: BlockSqlContext, q: MaintenanceSql): string {
   end if;
   if v_kind = 'rrule' and not exists (select 1 from pg_catalog.pg_timezone_names n where n.name = v_tz) then
     ${q.invalid("tz is an IANA time zone name")}
+  end if;
+  if v_lead is not null and v_lead not between 0 and 365 then
+    ${q.invalid("leadDays is 0 to 365 days")}
   end if;
   if v_kind is null or v_kind not in (${list(MAINTENANCE_PLAN_KINDS)}) then
     ${q.invalid("the kind is time, meter, rrule or time_or_meter")}
@@ -175,6 +179,7 @@ declare
   v_title text;
   v_kind text;
   v_days integer;
+  v_lead integer;
   v_value numeric;
   v_meter uuid;
   v_asset uuid;
@@ -205,9 +210,9 @@ begin
     ["jsonb", "create_maintenance_plan.input"],
   ])}
   begin
-    insert into ${plans} (${p("tenant")}, ${p("title")}, ${p("asset")}, ${p("kind")}, ${p("everyDays")}, ${p("meter")}, ${p("everyValue")}, ${p("priority")}, ${p("lastDoneValue")}, ${p("rrule")}, ${p("dtstart")}, ${p("tz")}, ${p("requiredQualifications")}, ${p("nextDueAt")}, ${p("createdBy")})
+    insert into ${plans} (${p("tenant")}, ${p("title")}, ${p("asset")}, ${p("kind")}, ${p("everyDays")}, ${p("meter")}, ${p("everyValue")}, ${p("priority")}, ${p("lastDoneValue")}, ${p("rrule")}, ${p("dtstart")}, ${p("tz")}, ${p("requiredQualifications")}, ${ctx.has("plans", "leadDays") ? `${p("leadDays")}, ` : ""}${p("nextDueAt")}, ${p("createdBy")})
     values (create_maintenance_plan.tenant, v_title, v_asset, v_kind, v_days, v_meter, v_value, v_priority, v_reading,
-      v_rrule, v_dtstart, v_tz, v_required,
+      v_rrule, v_dtstart, v_tz, v_required,${ctx.has("plans", "leadDays") ? " coalesce(v_lead, 0)," : ""}
       case v_kind
         when 'time' then now() + v_days * interval '1 day'
         when 'time_or_meter' then now() + v_days * interval '1 day'
@@ -239,6 +244,7 @@ declare
   v_title text;
   v_kind text;
   v_days integer;
+  v_lead integer;
   v_value numeric;
   v_meter uuid;
   v_asset uuid;
@@ -266,7 +272,7 @@ begin
   v_kind := v_row.${p("kind")};
   v_meter := v_row.${p("meter")};
   v_title := case when update_maintenance_plan.changes ? 'title' then v_title else v_row.${p("title")} end;
-  v_days := case when update_maintenance_plan.changes ? 'everyDays' then v_days else v_row.${p("everyDays")} end;
+  v_days := case when update_maintenance_plan.changes ? 'everyDays' then v_days else v_row.${p("everyDays")} end;${ctx.has("plans", "leadDays") ? `\n  v_lead := case when update_maintenance_plan.changes ? 'leadDays' then v_lead else v_row.${p("leadDays")} end;` : ""}
   v_value := case when update_maintenance_plan.changes ? 'everyValue' then v_value else v_row.${p("everyValue")} end;
   v_asset := case when update_maintenance_plan.changes ? 'assetId' then v_asset else v_row.${p("asset")} end;
   v_priority := case when update_maintenance_plan.changes ? 'priority' then v_priority else v_row.${p("priority")} end;
@@ -282,7 +288,7 @@ begin
   begin
     update ${plans} x set
       ${p("title")} = v_title, ${p("asset")} = v_asset, ${p("everyDays")} = v_days, ${p("everyValue")} = v_value,
-      ${p("priority")} = v_priority, ${p("status")} = v_status,
+      ${p("priority")} = v_priority, ${p("status")} = v_status,${ctx.has("plans", "leadDays") ? ` ${p("leadDays")} = coalesce(v_lead, 0),` : ""}
       ${p("rrule")} = v_rrule, ${p("dtstart")} = v_dtstart, ${p("tz")} = v_tz, ${p("requiredQualifications")} = v_required,
       ${p("nextDueAt")} = case v_kind
         when 'time' then coalesce(x.${p("lastDoneAt")}, x.${p("createdAt")}) + v_days * interval '1 day'

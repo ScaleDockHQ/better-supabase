@@ -102,10 +102,12 @@ const merged = (
     columns[table] = { ...tags.columns[block]?.[table], ...own };
   }
 
+  // A block with only `block-table` tags gets no `columns`: an empty object
+  // would read as a config entry, which BS427 reports.
   return {
     ...config,
     tables: { ...tags.tables[block], ...config.tables },
-    columns,
+    ...(Object.keys(columns).length === 0 ? {} : { columns }),
   };
 };
 

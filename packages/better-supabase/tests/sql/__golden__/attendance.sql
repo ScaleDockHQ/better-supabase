@@ -1278,7 +1278,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:06adc1840a8e2891dca34cba7489a883a47f193cece139257d123dc87f707144
+-- @bsb-hash sha256:55e008eff089c99e442d67cf7f1c18a7080475fc8629565079231754360f081e
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1304,6 +1304,7 @@ alter table "better_supabase"."attendance_records" add column if not exists "cor
 alter table "better_supabase"."attendance_records" add column if not exists "correction_reason" text constraint bsb_attendance_records_correction_reason_check check ("correction_reason" is null or length("correction_reason") <= 2000);
 alter table "better_supabase"."attendance_records" add column if not exists "created_by" uuid;
 alter table "better_supabase"."attendance_records" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "attendance_records_id_idx" on "better_supabase"."attendance_records" ("id");
 create unique index if not exists "attendance_records_open_key" on "better_supabase"."attendance_records" ("tenant_id", "user_id") where "clock_out_at" is null;
 create index if not exists "attendance_records_user_idx" on "better_supabase"."attendance_records" ("tenant_id", "user_id", "clock_in_at" desc);
 alter table "better_supabase"."attendance_records" enable row level security;

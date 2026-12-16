@@ -59,6 +59,8 @@ select is(
   'and leaves no period behind'
 );
 
+-- The seeds may hold invoices of their own, so the count below is relative.
+select set_config('test.invoices', (select count(*) from better_supabase.invoices)::text, true);
 select is(
   jsonb_array_length(better_supabase.run_subscription_billing(
     '00000000-0000-4000-8000-000000000001', '2099-01-01'
@@ -75,7 +77,7 @@ select is(
 );
 select is(
   (select count(*)::integer from better_supabase.invoices),
-  1,
+  current_setting('test.invoices')::integer + 1,
   'one invoice exists'
 );
 

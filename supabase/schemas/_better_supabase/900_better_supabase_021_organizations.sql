@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:2dc1a0b64de0ff6ab00694bfdde9468ddcb79ae5dc559370e4c4fe27b311fc58
+-- @bsb-hash sha256:67462b353412d99d584d2a74737a44b9d6172e601805bead5fd3cb39dcf77537
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,8 +10,6 @@ create unique index if not exists organizations_slug_idx on "public"."organizati
 alter table "public"."organizations" add column if not exists "updated_at" timestamptz not null default now();
 -- public.organizations keeps updated_at current with its own trigger organizations_set_updated_at.
 alter table "public"."organizations" enable row level security;
-grant select on "public"."organizations" to authenticated;
-grant all on "public"."organizations" to service_role;
 -- public.organizations: the app's policy organizations_member_select already allows what bsb_organizations_select would, so the block adds none.
 
 -- Why a slug can't be used, or null: 'invalid' (length and pattern from

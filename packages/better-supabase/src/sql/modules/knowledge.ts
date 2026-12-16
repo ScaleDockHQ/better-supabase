@@ -27,6 +27,7 @@ import {
 import { autoEmbedSql } from "./knowledge-embed.ts";
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
 import { knowledgeRecallSql } from "./knowledge-recall.ts";
+import { QUALITY_TABLES, qualitySql } from "./knowledge-quality.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -105,6 +106,7 @@ const NAMES: BlockSqlNames = {
       app: {},
       lifecycle: { user: "owner", tenant: "tenant" },
     },
+    ...QUALITY_TABLES,
     collections: {
       name: "knowledge_collections",
       columns: COLLECTIONS,
@@ -1051,7 +1053,7 @@ begin
   return v_count;
 end;
 $$;
-${serviceGrant(`${fn("reembed_knowledge")}(${id}, text)`)}${autoEmbedSql(ctx)}`;
+${serviceGrant(`${fn("reembed_knowledge")}(${id}, text)`)}${autoEmbedSql(ctx)}${qualitySql(ctx)}`;
 }
 
 export const KNOWLEDGE: BlockSqlDefinition = {

@@ -144,8 +144,10 @@ describe.skipIf(!live)("bookings to activities", () => {
 
       await s.service();
 
+      // Other files commit activity events of their own organizations.
       const events = await s.rows<{ type: string }>(
-        "select type from better_supabase.outbox_events where type like 'activity.%' order by position",
+        "select type from better_supabase.outbox_events where type like 'activity.%' and tenant_id::text = $1 order by position",
+        [org],
       );
 
       expect(events.map((event) => event.type)).toEqual([

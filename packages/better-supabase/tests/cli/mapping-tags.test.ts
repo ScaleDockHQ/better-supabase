@@ -36,6 +36,32 @@ describe("mapping tags", async () => {
   });
 });
 
+describe("a block with only block-table tags", () => {
+  it("gets no empty columns entry", async () => {
+    const tags = await mappingTagsFrom(
+      [
+        "comment on table public.labels is '@bsb block-table=tags.definitions';",
+      ],
+      ["public"],
+    );
+
+    const entry = { tables: { assignments: "public.labelled" } };
+
+    const { modules, instances } = withMappingTags(
+      { tags: entry },
+      { tags: { block: "tags", config: entry } },
+      tags,
+    );
+
+    const expected = {
+      tables: { assignments: "public.labelled", definitions: "public.labels" },
+    };
+
+    expect(modules.tags).toStrictEqual(expected);
+    expect(instances.tags.config).toStrictEqual(expected);
+  });
+});
+
 describe("configWithMappingTags", async () => {
   const tags = await mappingTagsFrom([sql], ["public"]);
 

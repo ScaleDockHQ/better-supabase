@@ -4458,7 +4458,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:c80a2413122971cf9f840a1b53fe47ef69a2376010995b9eeb72a58462e34864
+-- @bsb-hash sha256:296cdfc62ee700449aa0f7b3c49689fcf918cf2d4cb575df8b8d9f4ae9042640
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4480,6 +4480,7 @@ alter table "better_supabase"."qualification_types" add column if not exists "co
 alter table "better_supabase"."qualification_types" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."qualification_types" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."qualification_types" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "qualification_types_id_idx" on "better_supabase"."qualification_types" ("id");
 create unique index if not exists "bsb_qualification_types_tenant_key_key" on "better_supabase"."qualification_types" ("tenant_id", "key");
 create unique index if not exists "bsb_qualification_types_tenant_id_key" on "better_supabase"."qualification_types" ("tenant_id", "id");
 create index if not exists "qualification_types_course_idx" on "better_supabase"."qualification_types" ("course_id") where "course_id" is not null;
@@ -4497,6 +4498,7 @@ alter table "better_supabase"."qualification_requirements" add column if not exi
 alter table "better_supabase"."qualification_requirements" add column if not exists "target_type" text constraint bsb_qualification_requirements_target_type_check check ("target_type" in ('role', 'team', 'job_title', 'asset_kind', 'segment', 'holder'));
 alter table "better_supabase"."qualification_requirements" add column if not exists "target_value" text constraint bsb_qualification_requirements_target_value_check check (length("target_value") >= 1 and length("target_value") <= 200);
 alter table "better_supabase"."qualification_requirements" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "qualification_requirements_id_idx" on "better_supabase"."qualification_requirements" ("id");
 create unique index if not exists "bsb_qualification_requirements_target_key_key" on "better_supabase"."qualification_requirements" ("type_id", "target_type", "target_value");
 create index if not exists "qualification_requirements_tenant_idx" on "better_supabase"."qualification_requirements" ("tenant_id", "type_id");
 alter table "better_supabase"."qualification_requirements" enable row level security;
@@ -4524,6 +4526,7 @@ alter table "better_supabase"."qualifications" add column if not exists "granted
 alter table "better_supabase"."qualifications" add column if not exists "notified_status" text constraint bsb_qualifications_notified_status_check check ("notified_status" is null or "notified_status" in ('expiring', 'expired'));
 alter table "better_supabase"."qualifications" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."qualifications" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "qualifications_id_idx" on "better_supabase"."qualifications" ("id");
 create index if not exists "qualifications_holder_idx" on "better_supabase"."qualifications" ("tenant_id", "holder_type", "holder_id");
 create index if not exists "qualifications_type_idx" on "better_supabase"."qualifications" ("tenant_id", "type_id");
 create index if not exists "qualifications_expiry_idx" on "better_supabase"."qualifications" ("type_id", "expires_on");

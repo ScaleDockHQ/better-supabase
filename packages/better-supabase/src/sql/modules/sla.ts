@@ -24,6 +24,7 @@ import { asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { bindingTrigger, bindings, businessHours } from "./sla-bindings.ts";
 import { automationRules, calendarSql, holidaysSql } from "./sla-calendars.ts";
+import { matchingSql, policyChecksSql } from "./sla-matching.ts";
 import { bpsUpgrade } from "./sla-upgrade.ts";
 import { myWorkTenant } from "./subjects.ts";
 import { taskType } from "./tasks.ts";
@@ -63,7 +64,7 @@ const NAMES: BlockSqlNames = {
   },
   events: EVENTS,
   hooks: [],
-  options: ["businessHours"],
+  options: ["businessHours", "autoLink"],
   tables: {
     policies: {
       name: "sla_policies",
@@ -83,6 +84,7 @@ const NAMES: BlockSqlNames = {
         escalations: "escalations",
         criteria: "criteria",
         targets: "targets",
+        priorityMatrix: "priority_matrix",
         calendar: "calendar_id",
         archivedAt: "archived_at",
         createdAt: "created_at",
@@ -94,6 +96,7 @@ const NAMES: BlockSqlNames = {
         "escalations",
         "criteria",
         "targets",
+        "priorityMatrix",
         "calendar",
         "archivedAt",
         "createdAt",
@@ -156,6 +159,22 @@ const NAMES: BlockSqlNames = {
     },
   },
 };
+
+/**
+ * `blocks.sla.options.autoLink`: `first` (the default) links the best-ranked
+ * matching policy; `unique` links a policy only when exactly one matches.
+ */
+function autoLink(ctx: BlockSqlContext): "first" | "unique" {
+  const value: unknown = ctx.option("autoLink") ?? "first";
+
+  if (value !== "first" && value !== "unique") {
+    throw new TypeError(
+      'blocks.sla.options.autoLink must be "first" or "unique"',
+    );
+  }
+
+  return value;
+}
 
 function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   if (ctx.mode === "custom") {
@@ -229,6 +248,11 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
           `jsonb check (${p("targets")} is null or jsonb_typeof(${p("targets")}) = 'object')`,
       ],
       [
+        "priorityMatrix",
+        () =>
+          `jsonb check (${p("priorityMatrix")} is null or jsonb_typeof(${p("priorityMatrix")}) = 'object')`,
+      ],
+      [
         "calendar",
         () =>
           `uuid references ${t("calendars")} (${c("id")}) on delete set null`,
@@ -248,6 +272,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     archived: "archivedAt",
     criteria: "criteria",
     targets: "targets",
+    priorityMatrix: "priorityMatrix",
     calendarId: "calendar",
   };
 
@@ -298,6 +323,11 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
         "targets",
         () =>
           `case when upsert_sla_policy.attrs ? 'targets' then nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb) else x.${p("targets")} end`,
+      ],
+      [
+        "priorityMatrix",
+        () =>
+          `case when upsert_sla_policy.attrs ? 'priorityMatrix' then nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb) else x.${p("priorityMatrix")} end`,
       ],
       [
         "calendar",
@@ -355,6 +385,10 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       [
         "targets",
         "nullif(upsert_sla_policy.attrs -> 'targets', 'null'::jsonb)",
+      ],
+      [
+        "priorityMatrix",
+        "nullif(upsert_sla_policy.attrs -> 'priorityMatrix', 'null'::jsonb)",
       ],
       [
         "calendar",
@@ -501,7 +535,7 @@ ${renderPolicy(makePolicy({ table: t("calendars"), name: ctx.naming.rename("sla_
       }create table if not exists ${t("policies")} (
   ${policyColumns.join(",\n  ")}
 );
-create unique index if not exists ${ctx.naming.rename("sla_policies_match_idx")} on ${t("policies")} (${p("tenant")}, ${p("subjectType")}, coalesce(${p("priority")}, ''))${matchWhere === "" ? "" : ` where ${matchWhere}`};
+${policyHas("priorityMatrix") ? `alter table ${t("policies")} add column if not exists ${p("priorityMatrix")} jsonb check (${p("priorityMatrix")} is null or jsonb_typeof(${p("priorityMatrix")}) = 'object');\n` : ""}create unique index if not exists ${ctx.naming.rename("sla_policies_match_idx")} on ${t("policies")} (${p("tenant")}, ${p("subjectType")}, coalesce(${p("priority")}, ''))${matchWhere === "" ? "" : ` where ${matchWhere}`};
 ${policyHas("calendar") ? `create index if not exists ${ctx.naming.rename("sla_policies_calendar_idx")} on ${t("policies")} (${p("calendar")});\n` : ""}${lockModuleTable(ctx, "policies", { read: true })}
 ${renderPolicy(makePolicy({ table: t("policies"), name: ctx.naming.rename("sla_policies_read"), command: "select", roles: ["authenticated"], using: ctx.scope.check(p("tenant"), read) }), { target: t("policies") })}
 
@@ -610,75 +644,7 @@ declare
 begin
   if not (${service} or ${ctx.scope.can("upsert_sla_policy.tenant", manage)}) then
     ${fail("SLA_FORBIDDEN", "not allowed to manage service levels")}
-  end if;${
-    unsupported.length === 0
-      ? ""
-      : `
-  if upsert_sla_policy.attrs ?| array[${unsupported.join(", ")}] then
-    ${fail("SLA_POLICY_UNSUPPORTED", "this policies table doesn't keep every attribute passed", "0A000")}
-  end if;`
-  }
-  ${
-    policyHas("criteria")
-      ? `if upsert_sla_policy.attrs ? 'criteria' and upsert_sla_policy.attrs -> 'criteria' <> 'null'::jsonb then${
-          rules === undefined
-            ? `
-    ${fail("SLA_CRITERIA_UNSUPPORTED", "criteria need the automations block, which holds the rule fields", "0A000")}`
-            : `
-    v_type := coalesce(upsert_sla_policy.attrs ->> 'subjectType', (select x.${p("subjectType")} from ${t("policies")} x where x.${p("id")} = v_id and x.${p("tenant")} = upsert_sla_policy.tenant));
-    v_fields := ${rules.fn("rule_field_map")}(v_type);
-    if v_fields is null or v_fields = '{}'::jsonb then
-      ${fail("SLA_FIELDS_MISSING", "no rule fields for this record type; sync them first", "22023")}
-    end if;
-    perform ${rules.fn("rule_check")}(upsert_sla_policy.attrs -> 'criteria', v_fields, 1);`
-        }
-  end if;
-  `
-      : ""
-  }${
-    policyHas("targets")
-      ? `if upsert_sla_policy.attrs ? 'targets' and upsert_sla_policy.attrs -> 'targets' <> 'null'::jsonb and (
-    jsonb_typeof(upsert_sla_policy.attrs -> 'targets') <> 'object'
-    or exists (
-      select 1 from jsonb_each(upsert_sla_policy.attrs -> 'targets') t
-      where jsonb_typeof(t.value) <> 'object'
-        or exists (
-          select 1 from jsonb_each(t.value) m
-          where m.key not in ('firstResponseMinutes', 'nextResponseMinutes', 'resolutionMinutes')
-            or jsonb_typeof(m.value) <> 'number' or m.value::text !~ '^[1-9][0-9]{0,8}$'
-        )
-    )
-  ) then
-    ${fail("SLA_TARGETS_INVALID", "targets are minutes per priority: firstResponseMinutes, nextResponseMinutes and resolutionMinutes", "22023")}
-  end if;
-  `
-      : ""
-  }${
-    policyHas("calendar")
-      ? `if nullif(upsert_sla_policy.attrs ->> 'calendarId', '') is not null and not exists (
-    select 1 from ${t("calendars")} c where c.${c("id")} = (upsert_sla_policy.attrs ->> 'calendarId')::uuid and c.${c("tenant")} = upsert_sla_policy.tenant
-  ) then
-    ${fail("SLA_CALENDAR_NOT_FOUND", "calendar not found", "P0002")}
-  end if;
-  `
-      : ""
-  }${
-    policyHas("escalations")
-      ? `if upsert_sla_policy.attrs ? 'escalations' and upsert_sla_policy.attrs -> 'escalations' <> 'null'::jsonb and (
-    jsonb_typeof(upsert_sla_policy.attrs -> 'escalations') <> 'array'
-    or exists (
-      select 1 from jsonb_array_elements(upsert_sla_policy.attrs -> 'escalations') s
-      where jsonb_typeof(s) <> 'object'
-        or not coalesce(case when s ->> 'atBps' ~ '^[0-9]{1,5}$' then (s ->> 'atBps')::integer between 1 and 50000 end, false)
-        or coalesce(s ->> 'action', '') not in ('notify', 'reassign', 'page')
-        or (s ->> 'action' = 'reassign' and coalesce(s ->> 'target', '') = '')
-    )
-  ) then
-    ${fail("SLA_ESCALATION_INVALID", "escalations are steps of atBps (1 to 50000 basis points), action (notify, reassign or page) and a target for reassign", "22023")}
-  end if;
-  `
-      : ""
-  }begin
+  end if;${policyChecksSql(ctx, rules, unsupported)}begin
     if v_id is null then
       insert into ${t("policies")} (${policyInsert.map(([logical]) => p(logical)).join(", ")})
       values (${policyInsert.map(([, value]) => value).join(", ")})
@@ -706,7 +672,8 @@ ${calendarSql(ctx, { read, manage, service })}- Starts a record's clocks from th
 -- policies with criteria first, in name order, the first whose criteria the
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
-create or replace function ${fn("start_sla_clocks")}(subject_type text, subject_id text, priority text, trusted boolean default false)
+drop function if exists ${fn("start_sla_clocks")}(text, text, text, boolean);
+create or replace function ${fn("start_sla_clocks")}(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -717,7 +684,8 @@ declare
   v_policy ${t("policies")};
   v_candidate ${t("policies")};
   v_metric text;
-  v_minutes integer;${policyHas("criteria") && rules !== undefined ? "\n  v_fields jsonb;\n  v_row jsonb;" : ""}
+  v_minutes integer;
+  v_matches integer := 0;${policyHas("criteria") && rules !== undefined ? "\n  v_fields jsonb;\n  v_row jsonb;" : ""}
 begin
   if v_tenant is null then
     ${fail("SLA_SUBJECT_INVALID", "unknown record", "P0002")}
@@ -725,6 +693,14 @@ begin
   if not (start_sla_clocks.trusted and pg_trigger_depth() > 0) and not (${service} or ${subjectInTenant(ctx, "start_sla_clocks.subject_type", "start_sla_clocks.subject_id", "v_tenant")}) then
     ${fail("SLA_FORBIDDEN", "not allowed to start clocks on this record")}
   end if;
+  if start_sla_clocks.policy is not null then
+    select * into v_policy from ${t("policies")} x
+    where x.${p("id")} = start_sla_clocks.policy
+      and x.${p("tenant")} = better_supabase.try_column_type(v_tenant, (null::${t("policies")}).${p("tenant")}) and x.${p("subjectType")} = start_sla_clocks.subject_type${policyHas("archivedAt") ? ` and x.${p("archivedAt")} is null` : ""};
+    if v_policy.${p("id")} is null then
+      ${fail("SLA_POLICY_NOT_FOUND", "policy not found for this record type", "P0002")}
+    end if;
+  else
   for v_candidate in
     select * from ${t("policies")} x
     where x.${p("tenant")} = better_supabase.try_column_type(v_tenant, (null::${t("policies")}).${p("tenant")}) and x.${p("subjectType")} = start_sla_clocks.subject_type${policyHas("archivedAt") ? ` and x.${p("archivedAt")} is null` : ""}
@@ -744,9 +720,20 @@ begin
     end if;`
       : ""
   }
-    v_policy := v_candidate;
-    exit;
-  end loop;
+    v_matches := v_matches + 1;
+    if v_matches = 1 then
+      v_policy := v_candidate;
+    end if;${autoLink(ctx) === "first" ? "\n    exit;" : ""}
+  end loop;${
+    autoLink(ctx) === "unique"
+      ? `
+  -- Several policies fit: link none, so a planner picks one with the policy argument.
+  if v_matches > 1 then
+    v_policy := null;
+  end if;`
+      : ""
+  }
+  end if;
   if v_policy.${p("id")} is null then
     return '[]'::jsonb;
   end if;
@@ -770,7 +757,7 @@ begin
   return ${fn("sla_clocks_of")}(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-${userGrant(`${fn("start_sla_clocks")}(text, text, text, boolean)`)}
+${userGrant(`${fn("start_sla_clocks")}(text, text, text, boolean, uuid)`)}
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
@@ -882,6 +869,10 @@ as $$
       when x.${k("dueAt")} < now() then 'breached'
       else 'running' end,
     'failed', ${ctx.has("clocks", "failedAt") ? `x.${k("failedAt")} is not null or ` : ""}x.${k("breachedAt")} is not null or (x.${k("metAt")} is null and x.${k("pausedAt")} is null and x.${k("dueAt")} < now()),
+    'atRisk', x.${k("metAt")} is null and x.${k("pausedAt")} is null and x.${k("dueAt")} >= now() and (
+      x.${k("warnedAt")} is not null
+      or now() >= x.${k("startedAt")} + (x.${k("dueAt")} - x.${k("startedAt")}) * coalesce((select ${policy("y", "warnAtBps", "8000")} from ${t("policies")} y where y.${p("id")} = x.${k("policy")}), 8000) / 10000.0
+    ),
     'secondsLeft', case when x.${k("metAt")} is null then extract(epoch from x.${k("dueAt")} - coalesce(x.${k("pausedAt")}, now()))::integer end,
     'elapsedSeconds', extract(epoch from coalesce(x.${k("metAt")}, now()) - x.${k("startedAt")})::integer,
     'pausedSeconds', x.${k("pausedSeconds")} + case when x.${k("metAt")} is null and x.${k("pausedAt")} is not null then extract(epoch from now() - x.${k("pausedAt")})::integer else 0 end
@@ -890,6 +881,7 @@ as $$
   where x.${k("subjectType")} = sla_clocks_of.subject_type and x.${k("subjectId")} = sla_clocks_of.subject_id
 $$;
 ${userGrant(`${fn("sla_clocks_of")}(text, text)`)}
+${matchingSql(ctx, rules, service)}
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
@@ -955,7 +947,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     {
       name: "start_sla_clocks",
-      args: ["text", "text", "text", "boolean"],
+      args: ["text", "text", "text", "boolean", "uuid"],
       returns: "jsonb",
     },
     {
@@ -964,6 +956,16 @@ function contract(): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "sla_clocks_of", args: ["text", "text"], returns: "jsonb" },
+    {
+      name: "sla_priority_of",
+      args: ["{id}", "text", "text", "text"],
+      returns: "text",
+    },
+    {
+      name: "sla_matching_policies",
+      args: ["text", "text", "text"],
+      returns: "jsonb",
+    },
     { name: "check_sla_clocks", args: [], returns: "integer" },
   ];
 }

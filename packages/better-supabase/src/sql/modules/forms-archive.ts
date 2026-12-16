@@ -1,6 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 
 /**
@@ -85,11 +85,7 @@ as $$
 declare
   v_row ${submissions}%rowtype;
 begin
-  select * into v_row from ${submissions} x where x.${s("id")} = ${name}.submission_id for update;
-  if not found then
-    ${parts.submissionNotFound}
-  end if;
-  ${hidden(ctx, `v_row.${s("tenant")}`, submissionSeen(ctx, review, "v_row"), parts.submissionNotFound)}
+  ${loadRecord(`select * into v_row from ${submissions} x where x.${s("id")} = ${name}.submission_id for update;`, parts.submissionNotFound, hidden(ctx, `v_row.${s("tenant")}`, submissionSeen(ctx, review, "v_row"), parts.submissionNotFound))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${s("tenant")}`, review)}) then
     ${fail("FORM_FORBIDDEN", `not allowed to ${verb} submissions`)}
   end if;

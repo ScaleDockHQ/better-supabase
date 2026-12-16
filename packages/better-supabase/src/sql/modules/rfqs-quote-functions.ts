@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { userGrant } from "../shared.ts";
+import { purchaseOrderWrites } from "./inventory-purchase-lines.ts";
 import { rfqsSql } from "./rfqs-sql.ts";
 
 export function rfqsQuoteFunctions(ctx: BlockSqlContext): string {
@@ -9,9 +10,9 @@ export function rfqsQuoteFunctions(ctx: BlockSqlContext): string {
 
   // The award creates a draft purchase order when a location is given.
   const purchaseOrder =
-    sql.inventory === undefined
+    sql.inventory === undefined || !purchaseOrderWrites(sql.inventory)
       ? `if award_rfq.location is not null then
-    ${sql.invalid("a location needs the inventory block to create a purchase order")}
+    ${sql.invalid("a location needs the purchase order functions of the inventory block to create a purchase order")}
   end if;`
       : `if award_rfq.location is not null then
     if exists (select 1 from ${lines} y where y.${l("rfq")} = v_row.${q("id")} and y.${l("variant")} is null) then

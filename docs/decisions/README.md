@@ -767,15 +767,18 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1407](1407-score-cvss-4-from-first-lookup-rows.md) | The advisories block carries 60 of the 270 MacroVector scores of CVSS 4.0, under their BSD-2 licence | accepted | 2026-12-15 |
 | [1408](1408-render-openapi-3-2-by-default.md) | OpenAPI documents are 3.2 when no version is given; `version: "3.1"` keeps the old output | accepted | 2026-12-15 |
 | [1409](1409-one-berlin-group-feed-with-a-version.md) | `berlinGroupFeed` takes `version: "2"` for the PSD2 Compliance V2 Suite and keeps 1.3.x as the default | accepted | 2026-12-15 |
-| [1410](1410-write-xrechnung-as-a-profile-of-the-ubl-writer.md) | `toUbl` takes `profile: "xrechnung-3.0"`; one writer, two specification identifiers | accepted | 2026-12-15 |
-| [1411](1411-keep-the-last-invoice-response-on-the-delivery.md) | `e_invoice_deliveries.response_code` holds the last Peppol response; no separate table | accepted | 2026-12-15 |
-| [1412](1412-mark-generated-text-on-the-row-that-holds-it.md) | `ai_origin` columns on content entries and posts, and a receipt per shown AI notice in a chat | accepted | 2026-12-15 |
-| [1413](1413-own-genai-telemetry-integration.md) | `genAiTelemetry` emits the GenAI spans and metrics of release 0.1.0 with content off by default | accepted | 2026-12-15 |
-| [1414](1414-score-sampled-runs-in-a-scheduled-job.md) | A monitor scores a deterministic sample of finished ai-chat runs and keeps verdicts without text | accepted | 2026-12-15 |
-| [1415](1415-index-vectors-by-bit-and-measure-the-recall.md) | `index: "binary"` stores one bit per dimension and re-scores, and `recallProbe` measures what it costs | accepted | 2026-12-15 |
-| [1416](1416-verify-signed-agents-in-the-agent-checkout-block.md) | `verifyAgentSignature` reads Web Bot Auth signatures, and `requireSignedAgent` refuses a checkout without one | accepted | 2026-12-15 |
-| [1417](1417-describe-exports-from-the-database-catalog.md) | The exporter reads the types and keys of an export from Postgres and writes DCAT, CSVW and JSON Schema files next to the data, without database comments | accepted | 2026-12-15 |
-| [1418](1418-say-when-the-budget-picks-a-cheaper-model.md) | A budget tier returns the cheaper model with a downgrade record, tags the call and drops the old fallbacks, so no answer changes model in silence | accepted | 2026-12-15 |
+| [1410](1410-start-once-on-start-hooks.md) | `startOnce` without a `registry` claims its key with an atomic start hook on Worlds that have them | accepted | 2026-12-15 |
+| [1411](1411-unchecked-purchase-order-functions.md) | `purchaseOrderFunctions: "unchecked"` renders the purchase order writes under `_unchecked` names for the service role only, and the options that fit them to an app's own tables | accepted | 2026-12-15 |
+| [1412](1412-webhook-authority-follows-who-points-the-endpoint.md) | Pointing an endpoint makes the caller its owner, and a delivery's payload needs the permission its event was published with | accepted | 2026-12-15 |
+| [1425](1425-write-xrechnung-as-a-profile-of-the-ubl-writer.md) | `toUbl` takes `profile: "xrechnung-3.0"`; one writer, two specification identifiers | accepted | 2026-12-15 |
+| [1426](1426-keep-the-last-invoice-response-on-the-delivery.md) | `e_invoice_deliveries.response_code` holds the last Peppol response; no separate table | accepted | 2026-12-15 |
+| [1427](1427-mark-generated-text-on-the-row-that-holds-it.md) | `ai_origin` columns on content entries and posts, and a receipt per shown AI notice in a chat | accepted | 2026-12-15 |
+| [1428](1428-own-genai-telemetry-integration.md) | `genAiTelemetry` emits the GenAI spans and metrics of release 0.1.0 with content off by default | accepted | 2026-12-15 |
+| [1429](1429-score-sampled-runs-in-a-scheduled-job.md) | A monitor scores a deterministic sample of finished ai-chat runs and keeps verdicts without text | accepted | 2026-12-15 |
+| [1430](1430-index-vectors-by-bit-and-measure-the-recall.md) | `index: "binary"` stores one bit per dimension and re-scores, and `recallProbe` measures what it costs | accepted | 2026-12-15 |
+| [1431](1431-verify-signed-agents-in-the-agent-checkout-block.md) | `verifyAgentSignature` reads Web Bot Auth signatures, and `requireSignedAgent` refuses a checkout without one | accepted | 2026-12-15 |
+| [1432](1432-describe-exports-from-the-database-catalog.md) | The exporter reads the types and keys of an export from Postgres and writes DCAT, CSVW and JSON Schema files next to the data, without database comments | accepted | 2026-12-15 |
+| [1433](1433-say-when-the-budget-picks-a-cheaper-model.md) | A budget tier returns the cheaper model with a downgrade record, tags the call and drops the old fallbacks, so no answer changes model in silence | accepted | 2026-12-15 |
 
 ## Archive
 

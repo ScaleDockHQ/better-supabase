@@ -2232,7 +2232,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:9ed71fe753609ddbcb071ebc3ef7b6cf89d0bc1ae3181c0035181e75fd3f7dda
+-- @bsb-hash sha256:ddd36885d46773ed18e98bdf4b007651a79a54ab366cb8f391dce9af14595d35
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2261,6 +2261,7 @@ alter table "better_supabase"."letterheads" add column if not exists "active" bo
 alter table "better_supabase"."letterheads" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."letterheads" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."letterheads" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "letterheads_id_idx" on "better_supabase"."letterheads" ("id");
 create unique index if not exists "letterheads_slot_idx" on "better_supabase"."letterheads" ("tenant_id", "name", coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid));
 create index if not exists "letterheads_entity_idx" on "better_supabase"."letterheads" ("tenant_id", "legal_entity_id") where "legal_entity_id" is not null;
 create index if not exists "letterheads_created_by_idx" on "better_supabase"."letterheads" ("created_by") where "created_by" is not null;
@@ -2291,6 +2292,7 @@ alter table "better_supabase"."print_formats" add column if not exists "active" 
 alter table "better_supabase"."print_formats" add column if not exists "created_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."print_formats" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."print_formats" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "print_formats_id_idx" on "better_supabase"."print_formats" ("id");
 create unique index if not exists "print_formats_slot_idx" on "better_supabase"."print_formats" ("tenant_id", "document_type", "name", coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid), coalesce("locale", ''));
 create index if not exists "print_formats_letterhead_idx" on "better_supabase"."print_formats" ("letterhead_id") where "letterhead_id" is not null;
 create index if not exists "print_formats_entity_idx" on "better_supabase"."print_formats" ("tenant_id", "legal_entity_id") where "legal_entity_id" is not null;
@@ -2323,6 +2325,7 @@ alter table "better_supabase"."printed_documents" add column if not exists "byte
 alter table "better_supabase"."printed_documents" add column if not exists "renderer" text constraint bsb_printed_documents_renderer_check check (length("renderer") <= 100);
 alter table "better_supabase"."printed_documents" add column if not exists "printed_by" uuid references auth.users (id) on delete set null default auth.uid();
 alter table "better_supabase"."printed_documents" add column if not exists "printed_at" timestamptz not null default now();
+create index if not exists "printed_documents_id_idx" on "better_supabase"."printed_documents" ("id");
 create index if not exists "printed_documents_document_idx" on "better_supabase"."printed_documents" ("tenant_id", "document_type", "document_id", "printed_at" desc);
 create index if not exists "printed_documents_printed_by_idx" on "better_supabase"."printed_documents" ("printed_by") where "printed_by" is not null;
 alter table "better_supabase"."printed_documents" enable row level security;

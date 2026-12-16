@@ -59,18 +59,18 @@ A schema file that uses an extension the shadow lacks, such as `default
 extensions.uuid_generate_v4()`, cannot load into it. That failure gets the same
 explanation.
 
-Until the shadow can start from that baseline, write migrations with the
-Supabase CLI, whose shadow starts from the Supabase image: `supabase db schema
-declarative sync` under pg-delta, `supabase db diff` under migra. Decision
+On a Supabase stack, write migrations with the Supabase CLI, whose shadow
+starts from the Supabase image: `supabase db schema declarative sync` under pg-delta, `supabase db diff` under migra. Decision
 record 1325 has the details.
 
-Two upstream issues track the fix:
+Supabase closed both upstream reports as not planned:
 [supabase/pg-toolbelt#739](https://github.com/supabase/pg-toolbelt/issues/739)
 (the co-located shadow cannot reproduce the Supabase platform baseline) and
 [supabase/cli#8041](https://github.com/supabase/cli/issues/8041) (make the
 CLI's declarative shadow database available to pg-delta library callers). The
-refusal and `--allow-platform-statements` can go once a library caller can get
-a shadow with the platform baseline.
+baseline is the caller's to provide, as a separate Postgres started from the
+Supabase image. `db diff` starts no such database, so the refusal and
+`--allow-platform-statements` stay.
 
 ### How it plans
 
@@ -621,16 +621,21 @@ that into the others, and lets every shard take the next file from one queue,
 slowest first by the last run. The copies are dropped at the end, and copies
 left by a run that died are dropped by the next one.
 
+`supabase test db --jobs <n>` (Supabase CLI 3.6.0) also runs files at once, but
+all of them in one database. Use it for files that share no rows, locks or
+objects. Files that do can deadlock there, and `db test` gives each shard its
+own copy instead.
+
 Setup files are the files named `000_*`, or the ones `--setup` names. Put the
 helpers every file needs there, such as `create extension pgtap` and shared
 test functions: a helper each file creates for itself makes parallel files
 wait on each other, and gains nothing from shards.
 
 The command prints a line every minute while a file runs, and warns about
-files that ran longer than five minutes: `supabase test db` fails a file that
-prints nothing for about six minutes (supabase/cli#8001), so split those
-files. A failed file gives exit code 1 and `check_failed`. Run times per file
-are saved in `node_modules/.cache/better-supabase/pgtap-timings.json`.
+files that ran longer than five minutes: before Supabase CLI 3.6.0, `supabase
+test db` fails a file that prints nothing for about six minutes
+(supabase/cli#8001), so update the CLI or split those files. A failed file
+gives exit code 1 and `check_failed`. Run times per file are saved in `node_modules/.cache/better-supabase/pgtap-timings.json`.
 
 | Flag                                | Effect                                                                                      |
 | ----------------------------------- | ------------------------------------------------------------------------------------------- |

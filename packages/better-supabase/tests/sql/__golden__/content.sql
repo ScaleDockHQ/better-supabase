@@ -4442,7 +4442,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:da4d33b3cc2ccc34123dd6f3e0655cfad35ce2e99004a2ef8c7521f8df43e504
+-- @bsb-hash sha256:a9c0c0d201c064cb4a1feee5f24e424e8679e04c636955218c175aa3e3acccd2
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4468,6 +4468,7 @@ alter table "better_supabase"."content_entries" add column if not exists "approv
 alter table "better_supabase"."content_entries" add column if not exists "created_by" uuid;
 alter table "better_supabase"."content_entries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."content_entries" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "content_entries_id_idx" on "better_supabase"."content_entries" ("id");
 create index if not exists "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc, "id" desc) where "status" = 'published';
 create index if not exists "content_entries_due_idx" on "better_supabase"."content_entries" ("publish_at") where "status" = 'scheduled';
 create index if not exists "content_entries_updated_idx" on "better_supabase"."content_entries" ("tenant_id", "updated_at" desc);

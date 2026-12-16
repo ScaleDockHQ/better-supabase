@@ -188,7 +188,7 @@ export const entityRoutes = [
     route: "/maintenance",
     api: "/api/maintenance-plans/list",
     detail: undefined,
-    messageKeys: ["maintenance-plans.title", "maintenance-plans.facets.status", "maintenance-plans.facets.kind", "maintenance-plans.fields.title", "maintenance-plans.fields.kind", "maintenance-plans.fields.everyDays", "maintenance-plans.fields.meterId", "maintenance-plans.fields.everyValue", "maintenance-plans.fields.rrule", "maintenance-plans.fields.dtstart", "maintenance-plans.fields.tz", "maintenance-plans.fields.requiredQualifications", "maintenance-plans.fields.assetId", "maintenance-plans.fields.priority"],
+    messageKeys: ["maintenance-plans.title", "maintenance-plans.facets.status", "maintenance-plans.facets.kind", "maintenance-plans.fields.title", "maintenance-plans.fields.kind", "maintenance-plans.fields.everyDays", "maintenance-plans.fields.leadDays", "maintenance-plans.fields.meterId", "maintenance-plans.fields.everyValue", "maintenance-plans.fields.rrule", "maintenance-plans.fields.dtstart", "maintenance-plans.fields.tz", "maintenance-plans.fields.requiredQualifications", "maintenance-plans.fields.assetId", "maintenance-plans.fields.priority"],
   },
   {
     entity: "maintenance.maintenance_meter",

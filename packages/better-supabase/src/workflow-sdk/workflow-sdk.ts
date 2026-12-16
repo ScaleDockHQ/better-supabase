@@ -134,10 +134,15 @@ export interface StartForHook {
   readonly metadata?: unknown;
 }
 
-/** The run a start with idempotency `key` created, while it is in the World. */
+/**
+ * The run a start with idempotency `key` created, while it is in the World.
+ * With `tenant`, only a run of that tenant counts, so two tenants can use one
+ * key.
+ */
 export async function runForKey(
   key: string,
   world: World | undefined,
+  tenant?: string,
 ): Promise<string | undefined> {
   const target = world ?? (await getWorld());
 
@@ -146,7 +151,10 @@ export async function runForKey(
   }
 
   const page = await target.analytics.runs.list({
-    attributes: { [WORKFLOW_ATTRIBUTES.key]: key },
+    attributes: {
+      [WORKFLOW_ATTRIBUTES.key]: key,
+      ...(tenant === undefined ? {} : { [WORKFLOW_ATTRIBUTES.tenant]: tenant }),
+    },
     pagination: { limit: 1 },
   });
 
@@ -215,8 +223,8 @@ export interface StartOnceOptions extends Omit<
   /**
    * The `workflows` module's runs, from a service-role `createWorkflows`. The
    * key is claimed on `workflow_runs` (unique per tenant and key), so it works
-   * with any World and survives a World purge. Without it, `startOnce` needs a
-   * World with run keys.
+   * with any World and survives a World purge. Without it, `startOnce` claims
+   * the key in the World: its run keys, or an atomic start hook.
    */
   readonly registry?: StartOnceRegistry;
   /**
@@ -225,26 +233,58 @@ export interface StartOnceOptions extends Omit<
    * start slower than the lease is not started again by another caller.
    */
   readonly lease?: number;
+  /**
+   * Milliseconds a start hook holds the key at least, counted from the start
+   * (default one hour). It covers the time between the run's end and the moment
+   * `world.analytics` lists the run. Only for a World that claims the key with
+   * a start hook of its own, so not with `hook`.
+   */
+  readonly keyRetentionMs?: number;
 }
 
 /**
- * Thrown by `startOnce` when it has no `registry` and the World has no run
- * keys, so it can't promise a single run for a key.
+ * Thrown by `startOnce` when it has no `registry` and the World has neither run
+ * keys nor atomic start hooks, so it can't promise a single run for a key.
  */
 export class WorkflowRunKeysMissingError extends Error {
   readonly code = "WORKFLOW_RUN_KEYS_MISSING";
 
   constructor() {
     super(
-      "better-supabase: startOnce needs a registry (createWorkflows(...).runs) or a World with run keys; use startFor for a best-effort key",
+      "better-supabase: startOnce needs a registry (createWorkflows(...).runs), or a World with run keys or atomic start hooks; use startFor for a best-effort key",
     );
     this.name = "WorkflowRunKeysMissingError";
   }
 }
 
+const KEY_RETENTION_MS = 3_600_000;
+
+/**
+ * The start hook that claims `key` for the context's tenant. A later start with
+ * the token gets a `HookConflictError` that names the run, which `launchRun`
+ * resolves to.
+ */
+function keyHook(
+  key: string,
+  tenant: string | undefined,
+  world: World,
+  retentionMs: number = KEY_RETENTION_MS,
+): StartForHook {
+  return {
+    token: `bsb:once:${JSON.stringify([tenant ?? null, key])}`,
+    ...(world.capabilities?.hookRetention?.active === true
+      ? { minRetentionMs: retentionMs }
+      : {}),
+  };
+}
+
 /**
  * `startFor` with a required idempotency key: every start with `key` resolves
- * to the run the first one created, also when they race.
+ * to the run the first one created, also when they race. The key is claimed in
+ * `registry`, the World's run keys, or an atomic start hook (the Vercel,
+ * Postgres and Local Worlds), in that order. A start hook keeps the key while
+ * the run is live and for `keyRetentionMs`; after that the run is found in
+ * `world.analytics` for as long as the World keeps it.
  */
 export function startOnce<TArgs extends unknown[], TResult>(
   context: RequestContext,
@@ -252,7 +292,7 @@ export function startOnce<TArgs extends unknown[], TResult>(
   args: TArgs,
   options: StartOnceOptions,
 ): Promise<Run<TResult>> {
-  const { key, registry, lease, ...rest } = options;
+  const { key, registry, lease, keyRetentionMs, ...rest } = options;
 
   if (typeof key !== "string" || key === "" || key.length > 500) {
     throw new TypeError(
@@ -266,22 +306,38 @@ export function startOnce<TArgs extends unknown[], TResult>(
     );
   }
 
+  if (
+    keyRetentionMs !== undefined &&
+    (!Number.isInteger(keyRetentionMs) || keyRetentionMs < 1)
+  ) {
+    throw new TypeError(
+      "better-supabase: startOnce needs a keyRetentionMs of 1 or more",
+    );
+  }
+
   const run = async (): Promise<Run<TResult>> => {
-    if (
-      registry === undefined &&
-      runKeysOf(rest.world ?? (await getWorld())) === undefined
-    ) {
+    const keyed = { ...rest, idempotencyKey: key };
+
+    if (registry !== undefined) {
+      const leased = { registry, lease: lease ?? 60 };
+
+      return startRun(context, workflow, args, keyed, {}, leased);
+    }
+
+    const world = rest.world ?? (await getWorld());
+
+    if (runKeysOf(world) !== undefined) {
+      return startRun(context, workflow, args, keyed, {});
+    }
+
+    if (world.capabilities?.atomicStartHook?.active !== true) {
       throw new WorkflowRunKeysMissingError();
     }
 
-    return startRun(
-      context,
-      workflow,
-      args,
-      { ...rest, idempotencyKey: key },
-      {},
-      registry === undefined ? undefined : { registry, lease: lease ?? 60 },
-    );
+    const hook =
+      rest.hook ?? keyHook(key, context.tenant, world, keyRetentionMs);
+
+    return startRun(context, workflow, args, { ...keyed, hook }, {});
   };
 
   return run();
@@ -350,7 +406,7 @@ async function startRun<TArgs extends unknown[], TResult>(
         })
       : await (key === undefined
           ? launch()
-          : startKeyed(key, options.world, launch));
+          : startKeyed(key, options.world, context.tenant, launch));
 
   if (options.mirror !== undefined) {
     await mirrorRun(
@@ -512,7 +568,7 @@ async function startRegistered<TResult>(
       const earlier =
         claimed.externalId === pending
           ? undefined
-          : await runForKey(key, input.world);
+          : await runForKey(key, input.world, input.context.tenant);
 
       let run: Run<TResult>;
       const stop = renewWhileStarting(registry, id, lease);
@@ -611,13 +667,14 @@ const sleep = (ms: number): Promise<void> =>
 async function startKeyed<TResult>(
   key: string,
   world: World | undefined,
+  tenant: string | undefined,
   launch: () => Promise<Run<TResult>>,
 ): Promise<Run<TResult>> {
   const target = world ?? (await getWorld());
   const keys = runKeysOf(target);
 
   if (keys === undefined) {
-    const existing = await runForKey(key, target);
+    const existing = await runForKey(key, target, tenant);
 
     return existing === undefined ? launch() : getRun<TResult>(existing);
   }

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:6f79710ee86642efadb914871cd0d39f2623a6d913a4d0c6109595556bcd425f
+-- @bsb-hash sha256:de3899707966150fd2851151b20815f9c07d2a0f72e343c615836e395b11eb5e
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2370,8 +2370,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -2398,13 +2399,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -2560,6 +2561,256 @@ $$;
 revoke execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) from public, anon;
 grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to authenticated, service_role;
 
+
+-- A set of tyres of one vehicle, kept at the vehicle or in the tyre hotel.
+-- The asset is the vehicle, an assets record. A stored set has a storage
+-- label, such as a rack and a shelf, and swap_due_on is when it is due to go
+-- back on the vehicle or into storage.
+create table "better_supabase"."tyre_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null,
+  "label" text not null constraint bsb_tyre_sets_label_check check (char_length("label") >= 1 and char_length("label") <= 200),
+  "season" text not null constraint bsb_tyre_sets_season_check check ("season" in ('summer', 'winter', 'all_season')),
+  "brand" text constraint bsb_tyre_sets_brand_check check ("brand" is null or char_length("brand") >= 1 and char_length("brand") <= 100),
+  "size" text constraint bsb_tyre_sets_size_check check ("size" is null or char_length("size") >= 1 and char_length("size") <= 40),
+  -- The lowest tread depth measured over the set, in tenths of a millimetre.
+  "tread_depth_tenths_mm" integer constraint bsb_tyre_sets_tread_depth_tenths_mm_check check ("tread_depth_tenths_mm" is null or ("tread_depth_tenths_mm" >= 0 and "tread_depth_tenths_mm" <= 200)),
+  "measured_on" date,
+  "stored" boolean not null default false,
+  "storage_label" text constraint bsb_tyre_sets_storage_label_check check ("storage_label" is null or char_length("storage_label") >= 1 and char_length("storage_label") <= 100),
+  "stored_on" date,
+  "swap_due_on" date,
+  "note" text constraint bsb_tyre_sets_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 1000),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_tyre_sets_check check (not "stored" or "storage_label" is not null),
+  unique ("tenant_id", "asset_id", "label")
+);
+create index "bsb_tyre_sets_swap_idx" on "better_supabase"."tyre_sets" ("tenant_id", "swap_due_on") where "swap_due_on" is not null;
+create index "bsb_tyre_sets_storage_idx" on "better_supabase"."tyre_sets" ("tenant_id", "storage_label") where "stored";
+alter table "better_supabase"."tyre_sets" enable row level security;
+revoke all on "better_supabase"."tyre_sets" from public, anon, authenticated;
+grant select on "better_supabase"."tyre_sets" to authenticated;
+grant all on "better_supabase"."tyre_sets" to service_role;
+create policy bsb_tyre_sets_read on "better_supabase"."tyre_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
+
+-- Creates a tyre set, or changes the one named by input.id. input is { id,
+-- assetId, label, season, brand, size, treadDepthMm, measuredOn, stored,
+-- storageLabel, storedOn, swapDueOn, note }. A stored set needs a
+-- storageLabel; taking it out of storage (stored false) clears the label.
+-- Needs warehouse.manage.
+create or replace function "better_supabase"."save_tyre_set"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+  v_id uuid;
+  v_asset uuid;
+  v_label text;
+  v_season text;
+  v_stored boolean;
+  v_storage text;
+  v_in jsonb := save_tyre_set.input;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (save_tyre_set.tenant is not null and coalesce(better_supabase.can('tenant', save_tyre_set.tenant, 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    v_id := nullif(v_in ->> 'id', '')::uuid;
+    v_asset := nullif(v_in ->> 'assetId', '')::uuid;
+    v_label := nullif(btrim(v_in ->> 'label'), '');
+    v_season := v_in ->> 'season';
+    v_stored := (v_in ->> 'stored')::boolean;
+    v_storage := nullif(btrim(v_in ->> 'storageLabel'), '');
+    perform (v_in ->> 'treadDepthMm')::numeric, (v_in ->> 'measuredOn')::date, (v_in ->> 'storedOn')::date, (v_in ->> 'swapDueOn')::date;
+  exception when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, treadDepthMm a number, the dates are YYYY-MM-DD and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  if v_id is not null then
+    select * into v_row from "better_supabase"."tyre_sets" x
+    where x."id" = v_id and x."tenant_id" = save_tyre_set.tenant for update;
+    if not found then
+      raise exception 'no such tyre set' using errcode = 'P0002', hint = 'WAREHOUSE_TYRE_SET_NOT_FOUND';
+    end if;
+    v_asset := coalesce(v_asset, v_row."asset_id");
+    v_label := coalesce(v_label, v_row."label");
+    v_season := coalesce(v_season, v_row."season");
+    v_stored := coalesce(v_stored, v_row."stored");
+    v_storage := case when v_in ? 'storageLabel' then v_storage else v_row."storage_label" end;
+  end if;
+  v_stored := coalesce(v_stored, false);
+  if v_stored is not true then
+    v_storage := null;
+  end if;
+  if v_asset is null or v_label is null or v_season is null then
+    raise exception 'a tyre set needs an assetId, a label and a season' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  if v_stored and v_storage is null then
+    raise exception 'a stored tyre set needs a storageLabel' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    if v_id is null then
+      insert into "better_supabase"."tyre_sets" ("tenant_id", "asset_id", "label", "season", "brand", "size", "tread_depth_tenths_mm", "measured_on", "stored", "storage_label", "stored_on", "swap_due_on", "note", "created_by")
+      values (save_tyre_set.tenant, v_asset, v_label, v_season, nullif(btrim(v_in ->> 'brand'), ''), nullif(btrim(v_in ->> 'size'), ''),
+        round((v_in ->> 'treadDepthMm')::numeric * 10)::integer, (v_in ->> 'measuredOn')::date, v_stored, v_storage,
+        case when v_stored then coalesce((v_in ->> 'storedOn')::date, current_date) end,
+        (v_in ->> 'swapDueOn')::date, nullif(btrim(v_in ->> 'note'), ''), auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."tyre_sets" x set
+        "asset_id" = v_asset, "label" = v_label, "season" = v_season,
+        "brand" = case when v_in ? 'brand' then nullif(btrim(v_in ->> 'brand'), '') else x."brand" end,
+        "size" = case when v_in ? 'size' then nullif(btrim(v_in ->> 'size'), '') else x."size" end,
+        "tread_depth_tenths_mm" = case when v_in ? 'treadDepthMm' then round((v_in ->> 'treadDepthMm')::numeric * 10)::integer else x."tread_depth_tenths_mm" end,
+        "measured_on" = case when v_in ? 'measuredOn' then (v_in ->> 'measuredOn')::date else x."measured_on" end,
+        "stored" = v_stored, "storage_label" = v_storage,
+        "stored_on" = case when not v_stored then null when v_in ? 'storedOn' then (v_in ->> 'storedOn')::date else coalesce(x."stored_on", current_date) end,
+        "swap_due_on" = case when v_in ? 'swapDueOn' then (v_in ->> 'swapDueOn')::date else x."swap_due_on" end,
+        "note" = case when v_in ? 'note' then nullif(btrim(v_in ->> 'note'), '') else x."note" end,
+        "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    end if;
+  exception when unique_violation then
+    raise exception 'the vehicle already has a tyre set with this label' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  when check_violation then
+    raise exception 'the season is summer, winter or all_season, the tread depth 0 to 20 mm and the texts within their limits' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'label', v_row."label", 'season', v_row."season", 'brand', v_row."brand", 'size', v_row."size",
+    'treadDepthMm', (v_row."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', v_row."measured_on",
+    'belowMinimum', coalesce(v_row."tread_depth_tenths_mm" < 16, false),
+    'stored', v_row."stored", 'storageLabel', v_row."storage_label", 'storedOn', v_row."stored_on",
+    'swapDueOn', v_row."swap_due_on", 'swapDue', coalesce(v_row."swap_due_on" <= current_date, false),
+    'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) to authenticated, service_role;
+
+-- Deletes a tyre set. Returns false when it was already gone. Needs
+-- warehouse.manage.
+create or replace function "better_supabase"."delete_tyre_set"(set_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."tyre_sets" x where x."id" = delete_tyre_set.set_id for update;
+  if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.read'), false)) then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."tyre_sets" x where x."id" = v_row."id";
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_tyre_set"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_tyre_set"(uuid) to authenticated, service_role;
+
+-- The tyre sets of an organization, by vehicle and season. filters may hold
+-- assetId, season and stored. Needs warehouse.read.
+create or replace function "better_supabase"."list_tyre_sets"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_tyre_sets.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_sets.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_sets.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_id", x."season", x."label", x."id")
+      from "better_supabase"."tyre_sets" x
+      where x."tenant_id" = list_tyre_sets.tenant
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+        and (v_filters ->> 'season' is null or x."season" = v_filters ->> 'season')
+        and (v_filters ->> 'stored' is null or x."stored" = (v_filters ->> 'stored')::boolean)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) to authenticated, service_role;
+
+-- The sets due to be swapped within days_ahead days (14 by default), the
+-- overdue ones included, the earliest first: the swap reminder list. Needs
+-- warehouse.read.
+create or replace function "better_supabase"."list_tyre_swaps_due"(tenant uuid, days_ahead integer default 14)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_swaps_due.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_swaps_due.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if list_tyre_swaps_due.days_ahead is null or list_tyre_swaps_due.days_ahead not between 0 and 365 then
+    raise exception 'daysAhead is 0 to 365' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."swap_due_on", x."asset_id", x."id")
+    from "better_supabase"."tyre_sets" x
+    where x."tenant_id" = list_tyre_swaps_due.tenant and x."swap_due_on" is not null
+      and x."swap_due_on" <= current_date + list_tyre_swaps_due.days_ahead
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2659,6 +2910,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tyre_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tyre_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tyre_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tyre_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
@@ -2677,6 +2944,9 @@ create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as re
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."bin_slots"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."tyre_sets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
@@ -2700,7 +2970,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:58e1e7498f40134823ef6708233267677f468da0d2da3447863c0dca6d8560a1
+-- @bsb-hash sha256:73893418c2c1cb7928dd317862e704f39d07378a06e7b2f36cd9afd47254d2f3
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5160,8 +5430,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -5188,13 +5459,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -5350,6 +5621,256 @@ $$;
 revoke execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) from public, anon;
 grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to authenticated, service_role;
 
+
+-- A set of tyres of one vehicle, kept at the vehicle or in the tyre hotel.
+-- The asset is the vehicle, an assets record. A stored set has a storage
+-- label, such as a rack and a shelf, and swap_due_on is when it is due to go
+-- back on the vehicle or into storage.
+create table "better_supabase"."tyre_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null,
+  "label" text not null constraint bsb_tyre_sets_label_check check (char_length("label") >= 1 and char_length("label") <= 200),
+  "season" text not null constraint bsb_tyre_sets_season_check check ("season" in ('summer', 'winter', 'all_season')),
+  "brand" text constraint bsb_tyre_sets_brand_check check ("brand" is null or char_length("brand") >= 1 and char_length("brand") <= 100),
+  "size" text constraint bsb_tyre_sets_size_check check ("size" is null or char_length("size") >= 1 and char_length("size") <= 40),
+  -- The lowest tread depth measured over the set, in tenths of a millimetre.
+  "tread_depth_tenths_mm" integer constraint bsb_tyre_sets_tread_depth_tenths_mm_check check ("tread_depth_tenths_mm" is null or ("tread_depth_tenths_mm" >= 0 and "tread_depth_tenths_mm" <= 200)),
+  "measured_on" date,
+  "stored" boolean not null default false,
+  "storage_label" text constraint bsb_tyre_sets_storage_label_check check ("storage_label" is null or char_length("storage_label") >= 1 and char_length("storage_label") <= 100),
+  "stored_on" date,
+  "swap_due_on" date,
+  "note" text constraint bsb_tyre_sets_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 1000),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_tyre_sets_check check (not "stored" or "storage_label" is not null),
+  unique ("tenant_id", "asset_id", "label")
+);
+create index "bsb_tyre_sets_swap_idx" on "better_supabase"."tyre_sets" ("tenant_id", "swap_due_on") where "swap_due_on" is not null;
+create index "bsb_tyre_sets_storage_idx" on "better_supabase"."tyre_sets" ("tenant_id", "storage_label") where "stored";
+alter table "better_supabase"."tyre_sets" enable row level security;
+revoke all on "better_supabase"."tyre_sets" from public, anon, authenticated;
+grant select on "better_supabase"."tyre_sets" to authenticated;
+grant all on "better_supabase"."tyre_sets" to service_role;
+create policy bsb_tyre_sets_read on "better_supabase"."tyre_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
+
+-- Creates a tyre set, or changes the one named by input.id. input is { id,
+-- assetId, label, season, brand, size, treadDepthMm, measuredOn, stored,
+-- storageLabel, storedOn, swapDueOn, note }. A stored set needs a
+-- storageLabel; taking it out of storage (stored false) clears the label.
+-- Needs warehouse.manage.
+create or replace function "better_supabase"."save_tyre_set"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+  v_id uuid;
+  v_asset uuid;
+  v_label text;
+  v_season text;
+  v_stored boolean;
+  v_storage text;
+  v_in jsonb := save_tyre_set.input;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (save_tyre_set.tenant is not null and coalesce(better_supabase.can('tenant', save_tyre_set.tenant, 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    v_id := nullif(v_in ->> 'id', '')::uuid;
+    v_asset := nullif(v_in ->> 'assetId', '')::uuid;
+    v_label := nullif(btrim(v_in ->> 'label'), '');
+    v_season := v_in ->> 'season';
+    v_stored := (v_in ->> 'stored')::boolean;
+    v_storage := nullif(btrim(v_in ->> 'storageLabel'), '');
+    perform (v_in ->> 'treadDepthMm')::numeric, (v_in ->> 'measuredOn')::date, (v_in ->> 'storedOn')::date, (v_in ->> 'swapDueOn')::date;
+  exception when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, treadDepthMm a number, the dates are YYYY-MM-DD and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  if v_id is not null then
+    select * into v_row from "better_supabase"."tyre_sets" x
+    where x."id" = v_id and x."tenant_id" = save_tyre_set.tenant for update;
+    if not found then
+      raise exception 'no such tyre set' using errcode = 'P0002', hint = 'WAREHOUSE_TYRE_SET_NOT_FOUND';
+    end if;
+    v_asset := coalesce(v_asset, v_row."asset_id");
+    v_label := coalesce(v_label, v_row."label");
+    v_season := coalesce(v_season, v_row."season");
+    v_stored := coalesce(v_stored, v_row."stored");
+    v_storage := case when v_in ? 'storageLabel' then v_storage else v_row."storage_label" end;
+  end if;
+  v_stored := coalesce(v_stored, false);
+  if v_stored is not true then
+    v_storage := null;
+  end if;
+  if v_asset is null or v_label is null or v_season is null then
+    raise exception 'a tyre set needs an assetId, a label and a season' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  if v_stored and v_storage is null then
+    raise exception 'a stored tyre set needs a storageLabel' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    if v_id is null then
+      insert into "better_supabase"."tyre_sets" ("tenant_id", "asset_id", "label", "season", "brand", "size", "tread_depth_tenths_mm", "measured_on", "stored", "storage_label", "stored_on", "swap_due_on", "note", "created_by")
+      values (save_tyre_set.tenant, v_asset, v_label, v_season, nullif(btrim(v_in ->> 'brand'), ''), nullif(btrim(v_in ->> 'size'), ''),
+        round((v_in ->> 'treadDepthMm')::numeric * 10)::integer, (v_in ->> 'measuredOn')::date, v_stored, v_storage,
+        case when v_stored then coalesce((v_in ->> 'storedOn')::date, current_date) end,
+        (v_in ->> 'swapDueOn')::date, nullif(btrim(v_in ->> 'note'), ''), auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."tyre_sets" x set
+        "asset_id" = v_asset, "label" = v_label, "season" = v_season,
+        "brand" = case when v_in ? 'brand' then nullif(btrim(v_in ->> 'brand'), '') else x."brand" end,
+        "size" = case when v_in ? 'size' then nullif(btrim(v_in ->> 'size'), '') else x."size" end,
+        "tread_depth_tenths_mm" = case when v_in ? 'treadDepthMm' then round((v_in ->> 'treadDepthMm')::numeric * 10)::integer else x."tread_depth_tenths_mm" end,
+        "measured_on" = case when v_in ? 'measuredOn' then (v_in ->> 'measuredOn')::date else x."measured_on" end,
+        "stored" = v_stored, "storage_label" = v_storage,
+        "stored_on" = case when not v_stored then null when v_in ? 'storedOn' then (v_in ->> 'storedOn')::date else coalesce(x."stored_on", current_date) end,
+        "swap_due_on" = case when v_in ? 'swapDueOn' then (v_in ->> 'swapDueOn')::date else x."swap_due_on" end,
+        "note" = case when v_in ? 'note' then nullif(btrim(v_in ->> 'note'), '') else x."note" end,
+        "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    end if;
+  exception when unique_violation then
+    raise exception 'the vehicle already has a tyre set with this label' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  when check_violation then
+    raise exception 'the season is summer, winter or all_season, the tread depth 0 to 20 mm and the texts within their limits' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'label', v_row."label", 'season', v_row."season", 'brand', v_row."brand", 'size', v_row."size",
+    'treadDepthMm', (v_row."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', v_row."measured_on",
+    'belowMinimum', coalesce(v_row."tread_depth_tenths_mm" < 16, false),
+    'stored', v_row."stored", 'storageLabel', v_row."storage_label", 'storedOn', v_row."stored_on",
+    'swapDueOn', v_row."swap_due_on", 'swapDue', coalesce(v_row."swap_due_on" <= current_date, false),
+    'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) to authenticated, service_role;
+
+-- Deletes a tyre set. Returns false when it was already gone. Needs
+-- warehouse.manage.
+create or replace function "better_supabase"."delete_tyre_set"(set_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."tyre_sets" x where x."id" = delete_tyre_set.set_id for update;
+  if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.read'), false)) then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."tyre_sets" x where x."id" = v_row."id";
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_tyre_set"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_tyre_set"(uuid) to authenticated, service_role;
+
+-- The tyre sets of an organization, by vehicle and season. filters may hold
+-- assetId, season and stored. Needs warehouse.read.
+create or replace function "better_supabase"."list_tyre_sets"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_tyre_sets.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_sets.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_sets.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_id", x."season", x."label", x."id")
+      from "better_supabase"."tyre_sets" x
+      where x."tenant_id" = list_tyre_sets.tenant
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+        and (v_filters ->> 'season' is null or x."season" = v_filters ->> 'season')
+        and (v_filters ->> 'stored' is null or x."stored" = (v_filters ->> 'stored')::boolean)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) to authenticated, service_role;
+
+-- The sets due to be swapped within days_ahead days (14 by default), the
+-- overdue ones included, the earliest first: the swap reminder list. Needs
+-- warehouse.read.
+create or replace function "better_supabase"."list_tyre_swaps_due"(tenant uuid, days_ahead integer default 14)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_swaps_due.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_swaps_due.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if list_tyre_swaps_due.days_ahead is null or list_tyre_swaps_due.days_ahead not between 0 and 365 then
+    raise exception 'daysAhead is 0 to 365' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."swap_due_on", x."asset_id", x."id")
+    from "better_supabase"."tyre_sets" x
+    where x."tenant_id" = list_tyre_swaps_due.tenant and x."swap_due_on" is not null
+      and x."swap_due_on" <= current_date + list_tyre_swaps_due.days_ahead
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5449,6 +5970,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tyre_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tyre_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tyre_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tyre_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
@@ -5469,6 +6006,9 @@ create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as re
 create trigger bsb_updated_at before update on "better_supabase"."bin_slots"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."tyre_sets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -5481,6 +6021,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.putaway_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"putaway_rule","event_prefix":"putaway_rule"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bin_slots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bin_slot","event_prefix":"bin_slot"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.variant_sizes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"variant_size","event_prefix":"variant_size"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.tyre_sets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tyre_set","event_prefix":"tyre_set"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
@@ -5499,7 +6040,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:bed0ef4614f69be4e06762550645457dd04dc213ee9e4d153e437db9f59d772d
+-- @bsb-hash sha256:c7ee25b5ee27333f0e277ef22cd77fd7cd6edb98cb4040350463d250a7956b4b
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7873,8 +8414,9 @@ $$;
 revoke execute on function "app_private"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "app_private"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "app_private"."suggest_receipt_putaway"(receipt_id uuid)
@@ -7901,13 +8443,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "app_private"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "app_private"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -8063,6 +8605,256 @@ $$;
 revoke execute on function "app_private"."set_pick_route"(uuid, uuid[]) from public, anon;
 grant execute on function "app_private"."set_pick_route"(uuid, uuid[]) to authenticated, service_role;
 
+
+-- A set of tyres of one vehicle, kept at the vehicle or in the tyre hotel.
+-- The asset is the vehicle, an assets record. A stored set has a storage
+-- label, such as a rack and a shelf, and swap_due_on is when it is due to go
+-- back on the vehicle or into storage.
+create table "app_private"."tyre_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null,
+  "label" text not null constraint bsb_tyre_sets_label_check check (char_length("label") >= 1 and char_length("label") <= 200),
+  "season" text not null constraint bsb_tyre_sets_season_check check ("season" in ('summer', 'winter', 'all_season')),
+  "brand" text constraint bsb_tyre_sets_brand_check check ("brand" is null or char_length("brand") >= 1 and char_length("brand") <= 100),
+  "size" text constraint bsb_tyre_sets_size_check check ("size" is null or char_length("size") >= 1 and char_length("size") <= 40),
+  -- The lowest tread depth measured over the set, in tenths of a millimetre.
+  "tread_depth_tenths_mm" integer constraint bsb_tyre_sets_tread_depth_tenths_mm_check check ("tread_depth_tenths_mm" is null or ("tread_depth_tenths_mm" >= 0 and "tread_depth_tenths_mm" <= 200)),
+  "measured_on" date,
+  "stored" boolean not null default false,
+  "storage_label" text constraint bsb_tyre_sets_storage_label_check check ("storage_label" is null or char_length("storage_label") >= 1 and char_length("storage_label") <= 100),
+  "stored_on" date,
+  "swap_due_on" date,
+  "note" text constraint bsb_tyre_sets_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 1000),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_tyre_sets_check check (not "stored" or "storage_label" is not null),
+  unique ("tenant_id", "asset_id", "label")
+);
+create index "bsb_tyre_sets_swap_idx" on "app_private"."tyre_sets" ("tenant_id", "swap_due_on") where "swap_due_on" is not null;
+create index "bsb_tyre_sets_storage_idx" on "app_private"."tyre_sets" ("tenant_id", "storage_label") where "stored";
+alter table "app_private"."tyre_sets" enable row level security;
+revoke all on "app_private"."tyre_sets" from public, anon, authenticated;
+grant select on "app_private"."tyre_sets" to authenticated;
+grant all on "app_private"."tyre_sets" to service_role;
+create policy bsb_tyre_sets_read on "app_private"."tyre_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
+
+-- Creates a tyre set, or changes the one named by input.id. input is { id,
+-- assetId, label, season, brand, size, treadDepthMm, measuredOn, stored,
+-- storageLabel, storedOn, swapDueOn, note }. A stored set needs a
+-- storageLabel; taking it out of storage (stored false) clears the label.
+-- Needs warehouse.manage.
+create or replace function "app_private"."save_tyre_set"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."tyre_sets";
+  v_id uuid;
+  v_asset uuid;
+  v_label text;
+  v_season text;
+  v_stored boolean;
+  v_storage text;
+  v_in jsonb := save_tyre_set.input;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (save_tyre_set.tenant is not null and coalesce(better_supabase.can('tenant', save_tyre_set.tenant, 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    v_id := nullif(v_in ->> 'id', '')::uuid;
+    v_asset := nullif(v_in ->> 'assetId', '')::uuid;
+    v_label := nullif(btrim(v_in ->> 'label'), '');
+    v_season := v_in ->> 'season';
+    v_stored := (v_in ->> 'stored')::boolean;
+    v_storage := nullif(btrim(v_in ->> 'storageLabel'), '');
+    perform (v_in ->> 'treadDepthMm')::numeric, (v_in ->> 'measuredOn')::date, (v_in ->> 'storedOn')::date, (v_in ->> 'swapDueOn')::date;
+  exception when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, treadDepthMm a number, the dates are YYYY-MM-DD and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  if v_id is not null then
+    select * into v_row from "app_private"."tyre_sets" x
+    where x."id" = v_id and x."tenant_id" = save_tyre_set.tenant for update;
+    if not found then
+      raise exception 'no such tyre set' using errcode = 'P0002', hint = 'WAREHOUSE_TYRE_SET_NOT_FOUND';
+    end if;
+    v_asset := coalesce(v_asset, v_row."asset_id");
+    v_label := coalesce(v_label, v_row."label");
+    v_season := coalesce(v_season, v_row."season");
+    v_stored := coalesce(v_stored, v_row."stored");
+    v_storage := case when v_in ? 'storageLabel' then v_storage else v_row."storage_label" end;
+  end if;
+  v_stored := coalesce(v_stored, false);
+  if v_stored is not true then
+    v_storage := null;
+  end if;
+  if v_asset is null or v_label is null or v_season is null then
+    raise exception 'a tyre set needs an assetId, a label and a season' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  if v_stored and v_storage is null then
+    raise exception 'a stored tyre set needs a storageLabel' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    if v_id is null then
+      insert into "app_private"."tyre_sets" ("tenant_id", "asset_id", "label", "season", "brand", "size", "tread_depth_tenths_mm", "measured_on", "stored", "storage_label", "stored_on", "swap_due_on", "note", "created_by")
+      values (save_tyre_set.tenant, v_asset, v_label, v_season, nullif(btrim(v_in ->> 'brand'), ''), nullif(btrim(v_in ->> 'size'), ''),
+        round((v_in ->> 'treadDepthMm')::numeric * 10)::integer, (v_in ->> 'measuredOn')::date, v_stored, v_storage,
+        case when v_stored then coalesce((v_in ->> 'storedOn')::date, current_date) end,
+        (v_in ->> 'swapDueOn')::date, nullif(btrim(v_in ->> 'note'), ''), auth.uid())
+      returning * into v_row;
+    else
+      update "app_private"."tyre_sets" x set
+        "asset_id" = v_asset, "label" = v_label, "season" = v_season,
+        "brand" = case when v_in ? 'brand' then nullif(btrim(v_in ->> 'brand'), '') else x."brand" end,
+        "size" = case when v_in ? 'size' then nullif(btrim(v_in ->> 'size'), '') else x."size" end,
+        "tread_depth_tenths_mm" = case when v_in ? 'treadDepthMm' then round((v_in ->> 'treadDepthMm')::numeric * 10)::integer else x."tread_depth_tenths_mm" end,
+        "measured_on" = case when v_in ? 'measuredOn' then (v_in ->> 'measuredOn')::date else x."measured_on" end,
+        "stored" = v_stored, "storage_label" = v_storage,
+        "stored_on" = case when not v_stored then null when v_in ? 'storedOn' then (v_in ->> 'storedOn')::date else coalesce(x."stored_on", current_date) end,
+        "swap_due_on" = case when v_in ? 'swapDueOn' then (v_in ->> 'swapDueOn')::date else x."swap_due_on" end,
+        "note" = case when v_in ? 'note' then nullif(btrim(v_in ->> 'note'), '') else x."note" end,
+        "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    end if;
+  exception when unique_violation then
+    raise exception 'the vehicle already has a tyre set with this label' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  when check_violation then
+    raise exception 'the season is summer, winter or all_season, the tread depth 0 to 20 mm and the texts within their limits' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'label', v_row."label", 'season', v_row."season", 'brand', v_row."brand", 'size', v_row."size",
+    'treadDepthMm', (v_row."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', v_row."measured_on",
+    'belowMinimum', coalesce(v_row."tread_depth_tenths_mm" < 16, false),
+    'stored', v_row."stored", 'storageLabel', v_row."storage_label", 'storedOn', v_row."stored_on",
+    'swapDueOn', v_row."swap_due_on", 'swapDue', coalesce(v_row."swap_due_on" <= current_date, false),
+    'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "app_private"."save_tyre_set"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."save_tyre_set"(uuid, jsonb) to authenticated, service_role;
+
+-- Deletes a tyre set. Returns false when it was already gone. Needs
+-- warehouse.manage.
+create or replace function "app_private"."delete_tyre_set"(set_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."tyre_sets";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."tyre_sets" x where x."id" = delete_tyre_set.set_id for update;
+  if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.read'), false)) then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  delete from "app_private"."tyre_sets" x where x."id" = v_row."id";
+  return true;
+end;
+$$;
+revoke execute on function "app_private"."delete_tyre_set"(uuid) from public, anon;
+grant execute on function "app_private"."delete_tyre_set"(uuid) to authenticated, service_role;
+
+-- The tyre sets of an organization, by vehicle and season. filters may hold
+-- assetId, season and stored. Needs warehouse.read.
+create or replace function "app_private"."list_tyre_sets"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_tyre_sets.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_sets.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_sets.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_id", x."season", x."label", x."id")
+      from "app_private"."tyre_sets" x
+      where x."tenant_id" = list_tyre_sets.tenant
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+        and (v_filters ->> 'season' is null or x."season" = v_filters ->> 'season')
+        and (v_filters ->> 'stored' is null or x."stored" = (v_filters ->> 'stored')::boolean)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "app_private"."list_tyre_sets"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."list_tyre_sets"(uuid, jsonb) to authenticated, service_role;
+
+-- The sets due to be swapped within days_ahead days (14 by default), the
+-- overdue ones included, the earliest first: the swap reminder list. Needs
+-- warehouse.read.
+create or replace function "app_private"."list_tyre_swaps_due"(tenant uuid, days_ahead integer default 14)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_swaps_due.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_swaps_due.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if list_tyre_swaps_due.days_ahead is null or list_tyre_swaps_due.days_ahead not between 0 and 365 then
+    raise exception 'daysAhead is 0 to 365' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."swap_due_on", x."asset_id", x."id")
+    from "app_private"."tyre_sets" x
+    where x."tenant_id" = list_tyre_swaps_due.tenant and x."swap_due_on" is not null
+      and x."swap_due_on" <= current_date + list_tyre_swaps_due.days_ahead
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."list_tyre_swaps_due"(uuid, integer) from public, anon;
+grant execute on function "app_private"."list_tyre_swaps_due"(uuid, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -8162,6 +8954,22 @@ create policy bsb_tenant_scope_update on "app_private"."bin_slots" as restrictiv
 create policy bsb_tenant_scope_delete on "app_private"."bin_slots" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."tyre_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."tyre_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."tyre_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."tyre_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."variant_sizes" as restrictive
   for select to public
   using (
@@ -8180,6 +8988,9 @@ create policy bsb_tenant_scope_delete on "app_private"."variant_sizes" as restri
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "app_private"."bin_slots"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."tyre_sets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "app_private"."variant_sizes"
@@ -8203,7 +9014,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:4dcd7a5275b29d8967eaa2e8af8cea9b562d0648f3f4dcbeb5769f631cd7d6e8
+-- @bsb-hash sha256:26f35529d47f4380740799a8fab7e8cd513666fb0f78314e0bcdc374fae4dafa
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10572,8 +11383,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -10600,13 +11412,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -10762,6 +11574,256 @@ $$;
 revoke execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) from public, anon;
 grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to authenticated, service_role;
 
+
+-- A set of tyres of one vehicle, kept at the vehicle or in the tyre hotel.
+-- The asset is the vehicle, an assets record. A stored set has a storage
+-- label, such as a rack and a shelf, and swap_due_on is when it is due to go
+-- back on the vehicle or into storage.
+create table "better_supabase"."tyre_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "asset_id" uuid not null,
+  "label" text not null constraint bsb_tyre_sets_label_check check (char_length("label") >= 1 and char_length("label") <= 200),
+  "season" text not null constraint bsb_tyre_sets_season_check check ("season" in ('summer', 'winter', 'all_season')),
+  "brand" text constraint bsb_tyre_sets_brand_check check ("brand" is null or char_length("brand") >= 1 and char_length("brand") <= 100),
+  "size" text constraint bsb_tyre_sets_size_check check ("size" is null or char_length("size") >= 1 and char_length("size") <= 40),
+  -- The lowest tread depth measured over the set, in tenths of a millimetre.
+  "tread_depth_tenths_mm" integer constraint bsb_tyre_sets_tread_depth_tenths_mm_check check ("tread_depth_tenths_mm" is null or ("tread_depth_tenths_mm" >= 0 and "tread_depth_tenths_mm" <= 200)),
+  "measured_on" date,
+  "stored" boolean not null default false,
+  "storage_label" text constraint bsb_tyre_sets_storage_label_check check ("storage_label" is null or char_length("storage_label") >= 1 and char_length("storage_label") <= 100),
+  "stored_on" date,
+  "swap_due_on" date,
+  "note" text constraint bsb_tyre_sets_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 1000),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_tyre_sets_check check (not "stored" or "storage_label" is not null),
+  unique ("tenant_id", "asset_id", "label")
+);
+create index "bsb_tyre_sets_swap_idx" on "better_supabase"."tyre_sets" ("tenant_id", "swap_due_on") where "swap_due_on" is not null;
+create index "bsb_tyre_sets_storage_idx" on "better_supabase"."tyre_sets" ("tenant_id", "storage_label") where "stored";
+alter table "better_supabase"."tyre_sets" enable row level security;
+revoke all on "better_supabase"."tyre_sets" from public, anon, authenticated;
+grant select on "better_supabase"."tyre_sets" to authenticated;
+grant all on "better_supabase"."tyre_sets" to service_role;
+create policy bsb_tyre_sets_read on "better_supabase"."tyre_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
+
+-- Creates a tyre set, or changes the one named by input.id. input is { id,
+-- assetId, label, season, brand, size, treadDepthMm, measuredOn, stored,
+-- storageLabel, storedOn, swapDueOn, note }. A stored set needs a
+-- storageLabel; taking it out of storage (stored false) clears the label.
+-- Needs warehouse.manage.
+create or replace function "better_supabase"."save_tyre_set"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+  v_id uuid;
+  v_asset uuid;
+  v_label text;
+  v_season text;
+  v_stored boolean;
+  v_storage text;
+  v_in jsonb := save_tyre_set.input;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (save_tyre_set.tenant is not null and coalesce(better_supabase.can('tenant', save_tyre_set.tenant, 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    v_id := nullif(v_in ->> 'id', '')::uuid;
+    v_asset := nullif(v_in ->> 'assetId', '')::uuid;
+    v_label := nullif(btrim(v_in ->> 'label'), '');
+    v_season := v_in ->> 'season';
+    v_stored := (v_in ->> 'stored')::boolean;
+    v_storage := nullif(btrim(v_in ->> 'storageLabel'), '');
+    perform (v_in ->> 'treadDepthMm')::numeric, (v_in ->> 'measuredOn')::date, (v_in ->> 'storedOn')::date, (v_in ->> 'swapDueOn')::date;
+  exception when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, treadDepthMm a number, the dates are YYYY-MM-DD and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  if v_id is not null then
+    select * into v_row from "better_supabase"."tyre_sets" x
+    where x."id" = v_id and x."tenant_id" = save_tyre_set.tenant for update;
+    if not found then
+      raise exception 'no such tyre set' using errcode = 'P0002', hint = 'WAREHOUSE_TYRE_SET_NOT_FOUND';
+    end if;
+    v_asset := coalesce(v_asset, v_row."asset_id");
+    v_label := coalesce(v_label, v_row."label");
+    v_season := coalesce(v_season, v_row."season");
+    v_stored := coalesce(v_stored, v_row."stored");
+    v_storage := case when v_in ? 'storageLabel' then v_storage else v_row."storage_label" end;
+  end if;
+  v_stored := coalesce(v_stored, false);
+  if v_stored is not true then
+    v_storage := null;
+  end if;
+  if v_asset is null or v_label is null or v_season is null then
+    raise exception 'a tyre set needs an assetId, a label and a season' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  if v_stored and v_storage is null then
+    raise exception 'a stored tyre set needs a storageLabel' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    if v_id is null then
+      insert into "better_supabase"."tyre_sets" ("tenant_id", "asset_id", "label", "season", "brand", "size", "tread_depth_tenths_mm", "measured_on", "stored", "storage_label", "stored_on", "swap_due_on", "note", "created_by")
+      values (save_tyre_set.tenant, v_asset, v_label, v_season, nullif(btrim(v_in ->> 'brand'), ''), nullif(btrim(v_in ->> 'size'), ''),
+        round((v_in ->> 'treadDepthMm')::numeric * 10)::integer, (v_in ->> 'measuredOn')::date, v_stored, v_storage,
+        case when v_stored then coalesce((v_in ->> 'storedOn')::date, current_date) end,
+        (v_in ->> 'swapDueOn')::date, nullif(btrim(v_in ->> 'note'), ''), auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."tyre_sets" x set
+        "asset_id" = v_asset, "label" = v_label, "season" = v_season,
+        "brand" = case when v_in ? 'brand' then nullif(btrim(v_in ->> 'brand'), '') else x."brand" end,
+        "size" = case when v_in ? 'size' then nullif(btrim(v_in ->> 'size'), '') else x."size" end,
+        "tread_depth_tenths_mm" = case when v_in ? 'treadDepthMm' then round((v_in ->> 'treadDepthMm')::numeric * 10)::integer else x."tread_depth_tenths_mm" end,
+        "measured_on" = case when v_in ? 'measuredOn' then (v_in ->> 'measuredOn')::date else x."measured_on" end,
+        "stored" = v_stored, "storage_label" = v_storage,
+        "stored_on" = case when not v_stored then null when v_in ? 'storedOn' then (v_in ->> 'storedOn')::date else coalesce(x."stored_on", current_date) end,
+        "swap_due_on" = case when v_in ? 'swapDueOn' then (v_in ->> 'swapDueOn')::date else x."swap_due_on" end,
+        "note" = case when v_in ? 'note' then nullif(btrim(v_in ->> 'note'), '') else x."note" end,
+        "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    end if;
+  exception when unique_violation then
+    raise exception 'the vehicle already has a tyre set with this label' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  when check_violation then
+    raise exception 'the season is summer, winter or all_season, the tread depth 0 to 20 mm and the texts within their limits' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'label', v_row."label", 'season', v_row."season", 'brand', v_row."brand", 'size', v_row."size",
+    'treadDepthMm', (v_row."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', v_row."measured_on",
+    'belowMinimum', coalesce(v_row."tread_depth_tenths_mm" < 16, false),
+    'stored', v_row."stored", 'storageLabel', v_row."storage_label", 'storedOn', v_row."stored_on",
+    'swapDueOn', v_row."swap_due_on", 'swapDue', coalesce(v_row."swap_due_on" <= current_date, false),
+    'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) to authenticated, service_role;
+
+-- Deletes a tyre set. Returns false when it was already gone. Needs
+-- warehouse.manage.
+create or replace function "better_supabase"."delete_tyre_set"(set_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."tyre_sets" x where x."id" = delete_tyre_set.set_id for update;
+  if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.read'), false)) then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."tyre_sets" x where x."id" = v_row."id";
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_tyre_set"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_tyre_set"(uuid) to authenticated, service_role;
+
+-- The tyre sets of an organization, by vehicle and season. filters may hold
+-- assetId, season and stored. Needs warehouse.read.
+create or replace function "better_supabase"."list_tyre_sets"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_tyre_sets.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_sets.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_sets.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_id", x."season", x."label", x."id")
+      from "better_supabase"."tyre_sets" x
+      where x."tenant_id" = list_tyre_sets.tenant
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+        and (v_filters ->> 'season' is null or x."season" = v_filters ->> 'season')
+        and (v_filters ->> 'stored' is null or x."stored" = (v_filters ->> 'stored')::boolean)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) to authenticated, service_role;
+
+-- The sets due to be swapped within days_ahead days (14 by default), the
+-- overdue ones included, the earliest first: the swap reminder list. Needs
+-- warehouse.read.
+create or replace function "better_supabase"."list_tyre_swaps_due"(tenant uuid, days_ahead integer default 14)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_swaps_due.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_swaps_due.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if list_tyre_swaps_due.days_ahead is null or list_tyre_swaps_due.days_ahead not between 0 and 365 then
+    raise exception 'daysAhead is 0 to 365' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."swap_due_on", x."asset_id", x."id")
+    from "better_supabase"."tyre_sets" x
+    where x."tenant_id" = list_tyre_swaps_due.tenant and x."swap_due_on" is not null
+      and x."swap_due_on" <= current_date + list_tyre_swaps_due.days_ahead
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -10861,6 +11923,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tyre_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tyre_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tyre_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tyre_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
@@ -10879,6 +11957,9 @@ create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as re
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."bin_slots"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."tyre_sets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
@@ -11174,6 +12255,44 @@ as $$ select "better_supabase"."set_pick_route"($1, $2) $$;
 revoke execute on function "api"."set_pick_route"(uuid, uuid[]) from public, anon;
 grant execute on function "api"."set_pick_route"(uuid, uuid[]) to authenticated, service_role;
 
+create or replace function "api"."save_tyre_set"(tenant uuid, input jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."save_tyre_set"($1, $2) $$;
+revoke execute on function "api"."save_tyre_set"(uuid, jsonb) from public, anon;
+grant execute on function "api"."save_tyre_set"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."delete_tyre_set"(set_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."delete_tyre_set"($1) $$;
+revoke execute on function "api"."delete_tyre_set"(uuid) from public, anon;
+grant execute on function "api"."delete_tyre_set"(uuid) to authenticated, service_role;
+
+create or replace function "api"."list_tyre_sets"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_tyre_sets"($1, $2) $$;
+revoke execute on function "api"."list_tyre_sets"(uuid, jsonb) from public, anon;
+grant execute on function "api"."list_tyre_sets"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."list_tyre_swaps_due"(tenant uuid, days_ahead integer default 14)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_tyre_swaps_due"($1, $2) $$;
+revoke execute on function "api"."list_tyre_swaps_due"(uuid, integer) from public, anon;
+grant execute on function "api"."list_tyre_swaps_due"(uuid, integer) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
@@ -11191,7 +12310,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:d5a3e83f1048261fe0bd6dcabf86084655856d4588939d572b490dd991a937a4
+-- @bsb-hash sha256:89c3d183b1ccf752f06e231bbfad9c86b14af28dfabd34a778d7a6b8d256aae0
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11213,6 +12332,7 @@ alter table "better_supabase"."pick_waves" add column if not exists "released_at
 alter table "better_supabase"."pick_waves" add column if not exists "completed_at" timestamptz;
 alter table "better_supabase"."pick_waves" add column if not exists "created_by" uuid;
 alter table "better_supabase"."pick_waves" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "pick_waves_id_idx" on "better_supabase"."pick_waves" ("id");
 create unique index if not exists "bsb_pick_waves_tenant_id_key" on "better_supabase"."pick_waves" ("tenant_id", "id");
 create index if not exists "pick_waves_tenant_idx" on "better_supabase"."pick_waves" ("tenant_id", "status", "created_at" desc);
 create index if not exists "pick_waves_location_idx" on "better_supabase"."pick_waves" ("location_id");
@@ -11237,6 +12357,7 @@ alter table "better_supabase"."pick_lists" add column if not exists "task_id" uu
 alter table "better_supabase"."pick_lists" add column if not exists "picked_at" timestamptz;
 alter table "better_supabase"."pick_lists" add column if not exists "created_by" uuid;
 alter table "better_supabase"."pick_lists" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "pick_lists_id_idx" on "better_supabase"."pick_lists" ("id");
 create unique index if not exists "bsb_pick_lists_tenant_id_key" on "better_supabase"."pick_lists" ("tenant_id", "id");
 create index if not exists "pick_lists_list_idx" on "better_supabase"."pick_lists" ("tenant_id", "created_at" desc, "id");
 create index if not exists "pick_lists_wave_idx" on "better_supabase"."pick_lists" ("tenant_id", "wave_id");
@@ -11268,6 +12389,7 @@ alter table "better_supabase"."pick_lines" add column if not exists "picked" num
 alter table "better_supabase"."pick_lines" add column if not exists "status" text not null default 'open' constraint bsb_pick_lines_status_check check ("status" in ('open', 'picked', 'short', 'cancelled'));
 alter table "better_supabase"."pick_lines" add column if not exists "picked_at" timestamptz;
 alter table "better_supabase"."pick_lines" add column if not exists "picked_by" uuid;
+create index if not exists "pick_lines_id_idx" on "better_supabase"."pick_lines" ("id");
 create index if not exists "pick_lines_parent_idx" on "better_supabase"."pick_lines" ("tenant_id", "pick_list_id");
 create index if not exists "pick_lines_list_idx" on "better_supabase"."pick_lines" ("pick_list_id", "status");
 create index if not exists "pick_lines_allocation_idx" on "better_supabase"."pick_lines" ("allocation_id");
@@ -11298,6 +12420,7 @@ alter table "better_supabase"."count_plans" add column if not exists "last_run_a
 alter table "better_supabase"."count_plans" add column if not exists "last_count_id" uuid;
 alter table "better_supabase"."count_plans" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."count_plans" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "count_plans_id_idx" on "better_supabase"."count_plans" ("id");
 create unique index if not exists "bsb_count_plans_tenant_id_key" on "better_supabase"."count_plans" ("tenant_id", "id");
 create index if not exists "count_plans_due_idx" on "better_supabase"."count_plans" ("tenant_id", "next_run_on") where "active";
 create index if not exists "count_plans_location_idx" on "better_supabase"."count_plans" ("location_id");
@@ -11320,6 +12443,7 @@ alter table "better_supabase"."putaway_rules" add column if not exists "priority
 alter table "better_supabase"."putaway_rules" add column if not exists "max_quantity" numeric(20, 6) constraint bsb_putaway_rules_max_quantity_check check ("max_quantity" > 0);
 alter table "better_supabase"."putaway_rules" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."putaway_rules" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "putaway_rules_id_idx" on "better_supabase"."putaway_rules" ("id");
 create unique index if not exists "bsb_putaway_rules_tenant_id_key" on "better_supabase"."putaway_rules" ("tenant_id", "id");
 create index if not exists "putaway_rules_lookup_idx" on "better_supabase"."putaway_rules" ("tenant_id", "location_id", "variant_id", "priority") where "active";
 create index if not exists "putaway_rules_bin_idx" on "better_supabase"."putaway_rules" ("bin_id");
@@ -11341,6 +12465,7 @@ alter table "better_supabase"."bin_slots" add column if not exists "bin_id" uuid
 alter table "better_supabase"."bin_slots" add column if not exists "walk_rank" integer not null default 0 constraint bsb_bin_slots_walk_rank_check check ("walk_rank" >= 0 and "walk_rank" <= 100000);
 alter table "better_supabase"."bin_slots" add column if not exists "capacity" numeric(20, 6) constraint bsb_bin_slots_capacity_check check ("capacity" > 0);
 alter table "better_supabase"."bin_slots" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "bin_slots_id_idx" on "better_supabase"."bin_slots" ("id");
 create unique index if not exists "bsb_bin_slots_tenant_id_key" on "better_supabase"."bin_slots" ("tenant_id", "id");
 create unique index if not exists "bsb_bin_slots_bin_key" on "better_supabase"."bin_slots" ("bin_id");
 alter table "better_supabase"."bin_slots" enable row level security;
@@ -11358,6 +12483,7 @@ alter table "better_supabase"."variant_sizes" add column if not exists "tenant_i
 alter table "better_supabase"."variant_sizes" add column if not exists "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete cascade;
 alter table "better_supabase"."variant_sizes" add column if not exists "size" numeric(20, 6) constraint bsb_variant_sizes_size_check check ("size" > 0);
 alter table "better_supabase"."variant_sizes" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "variant_sizes_id_idx" on "better_supabase"."variant_sizes" ("id");
 create unique index if not exists "bsb_variant_sizes_tenant_id_key" on "better_supabase"."variant_sizes" ("tenant_id", "id");
 create unique index if not exists "bsb_variant_sizes_variant_key" on "better_supabase"."variant_sizes" ("variant_id");
 alter table "better_supabase"."variant_sizes" enable row level security;
@@ -13544,8 +14670,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -13572,13 +14699,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."tenant_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -13734,6 +14861,252 @@ $$;
 revoke execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) from public, anon;
 grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to authenticated, service_role;
 
+
+-- A set of tyres of one vehicle, kept at the vehicle or in the tyre hotel.
+-- The asset is the vehicle, an assets record. A stored set has a storage
+-- label, such as a rack and a shelf, and swap_due_on is when it is due to go
+-- back on the vehicle or into storage.
+-- better_supabase.tyre_sets is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."tyre_sets" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."tyre_sets" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."tyre_sets" add column if not exists "asset_id" uuid;
+alter table "better_supabase"."tyre_sets" add column if not exists "label" text constraint bsb_tyre_sets_label_check check (char_length("label") >= 1 and char_length("label") <= 200);
+alter table "better_supabase"."tyre_sets" add column if not exists "season" text constraint bsb_tyre_sets_season_check check ("season" in ('summer', 'winter', 'all_season'));
+alter table "better_supabase"."tyre_sets" add column if not exists "brand" text constraint bsb_tyre_sets_brand_check check ("brand" is null or char_length("brand") >= 1 and char_length("brand") <= 100);
+alter table "better_supabase"."tyre_sets" add column if not exists "size" text constraint bsb_tyre_sets_size_check check ("size" is null or char_length("size") >= 1 and char_length("size") <= 40);
+alter table "better_supabase"."tyre_sets" add column if not exists "tread_depth_tenths_mm" integer constraint bsb_tyre_sets_tread_depth_tenths_mm_check check ("tread_depth_tenths_mm" is null or ("tread_depth_tenths_mm" >= 0 and "tread_depth_tenths_mm" <= 200));
+alter table "better_supabase"."tyre_sets" add column if not exists "measured_on" date;
+alter table "better_supabase"."tyre_sets" add column if not exists "stored" boolean not null default false;
+alter table "better_supabase"."tyre_sets" add column if not exists "storage_label" text constraint bsb_tyre_sets_storage_label_check check ("storage_label" is null or char_length("storage_label") >= 1 and char_length("storage_label") <= 100);
+alter table "better_supabase"."tyre_sets" add column if not exists "stored_on" date;
+alter table "better_supabase"."tyre_sets" add column if not exists "swap_due_on" date;
+alter table "better_supabase"."tyre_sets" add column if not exists "note" text constraint bsb_tyre_sets_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 1000);
+alter table "better_supabase"."tyre_sets" add column if not exists "created_by" uuid;
+alter table "better_supabase"."tyre_sets" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."tyre_sets" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "tyre_sets_id_idx" on "better_supabase"."tyre_sets" ("id");
+create index if not exists "bsb_tyre_sets_swap_idx" on "better_supabase"."tyre_sets" ("tenant_id", "swap_due_on") where "swap_due_on" is not null;
+create index if not exists "bsb_tyre_sets_storage_idx" on "better_supabase"."tyre_sets" ("tenant_id", "storage_label") where "stored";
+alter table "better_supabase"."tyre_sets" enable row level security;
+grant select on "better_supabase"."tyre_sets" to authenticated;
+grant all on "better_supabase"."tyre_sets" to service_role;
+create policy bsb_tyre_sets_read on "better_supabase"."tyre_sets"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
+
+-- Creates a tyre set, or changes the one named by input.id. input is { id,
+-- assetId, label, season, brand, size, treadDepthMm, measuredOn, stored,
+-- storageLabel, storedOn, swapDueOn, note }. A stored set needs a
+-- storageLabel; taking it out of storage (stored false) clears the label.
+-- Needs warehouse.manage.
+create or replace function "better_supabase"."save_tyre_set"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+  v_id uuid;
+  v_asset uuid;
+  v_label text;
+  v_season text;
+  v_stored boolean;
+  v_storage text;
+  v_in jsonb := save_tyre_set.input;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (save_tyre_set.tenant is not null and coalesce(better_supabase.can('tenant', save_tyre_set.tenant, 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    v_id := nullif(v_in ->> 'id', '')::uuid;
+    v_asset := nullif(v_in ->> 'assetId', '')::uuid;
+    v_label := nullif(btrim(v_in ->> 'label'), '');
+    v_season := v_in ->> 'season';
+    v_stored := (v_in ->> 'stored')::boolean;
+    v_storage := nullif(btrim(v_in ->> 'storageLabel'), '');
+    perform (v_in ->> 'treadDepthMm')::numeric, (v_in ->> 'measuredOn')::date, (v_in ->> 'storedOn')::date, (v_in ->> 'swapDueOn')::date;
+  exception when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, treadDepthMm a number, the dates are YYYY-MM-DD and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  if v_id is not null then
+    select * into v_row from "better_supabase"."tyre_sets" x
+    where x."id" = v_id and x."tenant_id" = save_tyre_set.tenant for update;
+    if not found then
+      raise exception 'no such tyre set' using errcode = 'P0002', hint = 'WAREHOUSE_TYRE_SET_NOT_FOUND';
+    end if;
+    v_asset := coalesce(v_asset, v_row."asset_id");
+    v_label := coalesce(v_label, v_row."label");
+    v_season := coalesce(v_season, v_row."season");
+    v_stored := coalesce(v_stored, v_row."stored");
+    v_storage := case when v_in ? 'storageLabel' then v_storage else v_row."storage_label" end;
+  end if;
+  v_stored := coalesce(v_stored, false);
+  if v_stored is not true then
+    v_storage := null;
+  end if;
+  if v_asset is null or v_label is null or v_season is null then
+    raise exception 'a tyre set needs an assetId, a label and a season' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  if v_stored and v_storage is null then
+    raise exception 'a stored tyre set needs a storageLabel' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    if v_id is null then
+      insert into "better_supabase"."tyre_sets" ("tenant_id", "asset_id", "label", "season", "brand", "size", "tread_depth_tenths_mm", "measured_on", "stored", "storage_label", "stored_on", "swap_due_on", "note", "created_by")
+      values (save_tyre_set.tenant, v_asset, v_label, v_season, nullif(btrim(v_in ->> 'brand'), ''), nullif(btrim(v_in ->> 'size'), ''),
+        round((v_in ->> 'treadDepthMm')::numeric * 10)::integer, (v_in ->> 'measuredOn')::date, v_stored, v_storage,
+        case when v_stored then coalesce((v_in ->> 'storedOn')::date, current_date) end,
+        (v_in ->> 'swapDueOn')::date, nullif(btrim(v_in ->> 'note'), ''), auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."tyre_sets" x set
+        "asset_id" = v_asset, "label" = v_label, "season" = v_season,
+        "brand" = case when v_in ? 'brand' then nullif(btrim(v_in ->> 'brand'), '') else x."brand" end,
+        "size" = case when v_in ? 'size' then nullif(btrim(v_in ->> 'size'), '') else x."size" end,
+        "tread_depth_tenths_mm" = case when v_in ? 'treadDepthMm' then round((v_in ->> 'treadDepthMm')::numeric * 10)::integer else x."tread_depth_tenths_mm" end,
+        "measured_on" = case when v_in ? 'measuredOn' then (v_in ->> 'measuredOn')::date else x."measured_on" end,
+        "stored" = v_stored, "storage_label" = v_storage,
+        "stored_on" = case when not v_stored then null when v_in ? 'storedOn' then (v_in ->> 'storedOn')::date else coalesce(x."stored_on", current_date) end,
+        "swap_due_on" = case when v_in ? 'swapDueOn' then (v_in ->> 'swapDueOn')::date else x."swap_due_on" end,
+        "note" = case when v_in ? 'note' then nullif(btrim(v_in ->> 'note'), '') else x."note" end,
+        "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    end if;
+  exception when unique_violation then
+    raise exception 'the vehicle already has a tyre set with this label' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  when check_violation then
+    raise exception 'the season is summer, winter or all_season, the tread depth 0 to 20 mm and the texts within their limits' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id",
+    'label', v_row."label", 'season', v_row."season", 'brand', v_row."brand", 'size', v_row."size",
+    'treadDepthMm', (v_row."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', v_row."measured_on",
+    'belowMinimum', coalesce(v_row."tread_depth_tenths_mm" < 16, false),
+    'stored', v_row."stored", 'storageLabel', v_row."storage_label", 'storedOn', v_row."stored_on",
+    'swapDueOn', v_row."swap_due_on", 'swapDue', coalesce(v_row."swap_due_on" <= current_date, false),
+    'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) to authenticated, service_role;
+
+-- Deletes a tyre set. Returns false when it was already gone. Needs
+-- warehouse.manage.
+create or replace function "better_supabase"."delete_tyre_set"(set_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."tyre_sets" x where x."id" = delete_tyre_set.set_id for update;
+  if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.read'), false)) then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."tyre_sets" x where x."id" = v_row."id";
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_tyre_set"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_tyre_set"(uuid) to authenticated, service_role;
+
+-- The tyre sets of an organization, by vehicle and season. filters may hold
+-- assetId, season and stored. Needs warehouse.read.
+create or replace function "better_supabase"."list_tyre_sets"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_tyre_sets.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_sets.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_sets.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_id", x."season", x."label", x."id")
+      from "better_supabase"."tyre_sets" x
+      where x."tenant_id" = list_tyre_sets.tenant
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+        and (v_filters ->> 'season' is null or x."season" = v_filters ->> 'season')
+        and (v_filters ->> 'stored' is null or x."stored" = (v_filters ->> 'stored')::boolean)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) to authenticated, service_role;
+
+-- The sets due to be swapped within days_ahead days (14 by default), the
+-- overdue ones included, the earliest first: the swap reminder list. Needs
+-- warehouse.read.
+create or replace function "better_supabase"."list_tyre_swaps_due"(tenant uuid, days_ahead integer default 14)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_swaps_due.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_swaps_due.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if list_tyre_swaps_due.days_ahead is null or list_tyre_swaps_due.days_ahead not between 0 and 365 then
+    raise exception 'daysAhead is 0 to 365' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."tenant_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."swap_due_on", x."asset_id", x."id")
+    from "better_supabase"."tyre_sets" x
+    where x."tenant_id" = list_tyre_swaps_due.tenant and x."swap_due_on" is not null
+      and x."swap_due_on" <= current_date + list_tyre_swaps_due.days_ahead
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -13833,6 +15206,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tyre_sets" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tyre_sets" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tyre_sets" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tyre_sets" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
@@ -13851,6 +15240,9 @@ create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as re
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."bin_slots"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."tyre_sets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
@@ -13874,7 +15266,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:ed2ba45686423bfd6ab20880839c16ed2e5cfe14f73674a79549495102933c6d
+-- @bsb-hash sha256:2714b36fe6cf83b38d4829544d6ac9a4a03225d4d61bc81b48171f4132597b22
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16243,8 +17635,9 @@ $$;
 revoke execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."suggest_putaway"(uuid, jsonb) to authenticated, service_role;
 
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function "better_supabase"."suggest_receipt_putaway"(receipt_id uuid)
@@ -16271,13 +17664,13 @@ begin
     raise exception 'the receipt has no location' using errcode = '55000', hint = 'WAREHOUSE_STATE';
   end if;
   for rec in
-    select x."variant_id" as variant, sum(x."quantity") as quantity
+    select x."variant_id" as variant, coalesce((x."detail" ->> 'locationId')::uuid, v_receipt."location_id") as location, sum(x."quantity") as quantity
     from "better_supabase"."inventory_receipt_lines" x
     where x."receipt_id" = v_receipt."id" and x."quantity" > 0
-    group by x."variant_id"
-    order by x."variant_id"
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."org_id", v_receipt."location_id", rec.variant, rec.quantity);
+    v_out := v_out || "better_supabase"."putaway_plan"(v_receipt."org_id", rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;
@@ -16433,6 +17826,256 @@ $$;
 revoke execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) from public, anon;
 grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to authenticated, service_role;
 
+
+-- A set of tyres of one vehicle, kept at the vehicle or in the tyre hotel.
+-- The asset is the vehicle, an assets record. A stored set has a storage
+-- label, such as a rack and a shelf, and swap_due_on is when it is due to go
+-- back on the vehicle or into storage.
+create table "better_supabase"."tyre_sets" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "asset_id" uuid not null,
+  "label" text not null constraint bsb_tyre_sets_label_check check (char_length("label") >= 1 and char_length("label") <= 200),
+  "season" text not null constraint bsb_tyre_sets_season_check check ("season" in ('summer', 'winter', 'all_season')),
+  "brand" text constraint bsb_tyre_sets_brand_check check ("brand" is null or char_length("brand") >= 1 and char_length("brand") <= 100),
+  "size" text constraint bsb_tyre_sets_size_check check ("size" is null or char_length("size") >= 1 and char_length("size") <= 40),
+  -- The lowest tread depth measured over the set, in tenths of a millimetre.
+  "tread_depth_tenths_mm" integer constraint bsb_tyre_sets_tread_depth_tenths_mm_check check ("tread_depth_tenths_mm" is null or ("tread_depth_tenths_mm" >= 0 and "tread_depth_tenths_mm" <= 200)),
+  "measured_on" date,
+  "stored" boolean not null default false,
+  "storage_label" text constraint bsb_tyre_sets_storage_label_check check ("storage_label" is null or char_length("storage_label") >= 1 and char_length("storage_label") <= 100),
+  "stored_on" date,
+  "swap_due_on" date,
+  "note" text constraint bsb_tyre_sets_note_check check ("note" is null or char_length("note") >= 1 and char_length("note") <= 1000),
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  constraint bsb_tyre_sets_check check (not "stored" or "storage_label" is not null),
+  unique ("org_id", "asset_id", "label")
+);
+create index "bsb_tyre_sets_swap_idx" on "better_supabase"."tyre_sets" ("org_id", "swap_due_on") where "swap_due_on" is not null;
+create index "bsb_tyre_sets_storage_idx" on "better_supabase"."tyre_sets" ("org_id", "storage_label") where "stored";
+alter table "better_supabase"."tyre_sets" enable row level security;
+revoke all on "better_supabase"."tyre_sets" from public, anon, authenticated;
+grant select on "better_supabase"."tyre_sets" to authenticated;
+grant all on "better_supabase"."tyre_sets" to service_role;
+create policy bsb_tyre_sets_read on "better_supabase"."tyre_sets"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
+
+-- Creates a tyre set, or changes the one named by input.id. input is { id,
+-- assetId, label, season, brand, size, treadDepthMm, measuredOn, stored,
+-- storageLabel, storedOn, swapDueOn, note }. A stored set needs a
+-- storageLabel; taking it out of storage (stored false) clears the label.
+-- Needs warehouse.manage.
+create or replace function "better_supabase"."save_tyre_set"(tenant uuid, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+  v_id uuid;
+  v_asset uuid;
+  v_label text;
+  v_season text;
+  v_stored boolean;
+  v_storage text;
+  v_in jsonb := save_tyre_set.input;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (save_tyre_set.tenant is not null and coalesce(better_supabase.can('tenant', save_tyre_set.tenant, 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_in) is distinct from 'object' then
+    raise exception 'input must be an object' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    v_id := nullif(v_in ->> 'id', '')::uuid;
+    v_asset := nullif(v_in ->> 'assetId', '')::uuid;
+    v_label := nullif(btrim(v_in ->> 'label'), '');
+    v_season := v_in ->> 'season';
+    v_stored := (v_in ->> 'stored')::boolean;
+    v_storage := nullif(btrim(v_in ->> 'storageLabel'), '');
+    perform (v_in ->> 'treadDepthMm')::numeric, (v_in ->> 'measuredOn')::date, (v_in ->> 'storedOn')::date, (v_in ->> 'swapDueOn')::date;
+  exception when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'assetId is a uuid, treadDepthMm a number, the dates are YYYY-MM-DD and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  if v_id is not null then
+    select * into v_row from "better_supabase"."tyre_sets" x
+    where x."id" = v_id and x."org_id" = save_tyre_set.tenant for update;
+    if not found then
+      raise exception 'no such tyre set' using errcode = 'P0002', hint = 'WAREHOUSE_TYRE_SET_NOT_FOUND';
+    end if;
+    v_asset := coalesce(v_asset, v_row."asset_id");
+    v_label := coalesce(v_label, v_row."label");
+    v_season := coalesce(v_season, v_row."season");
+    v_stored := coalesce(v_stored, v_row."stored");
+    v_storage := case when v_in ? 'storageLabel' then v_storage else v_row."storage_label" end;
+  end if;
+  v_stored := coalesce(v_stored, false);
+  if v_stored is not true then
+    v_storage := null;
+  end if;
+  if v_asset is null or v_label is null or v_season is null then
+    raise exception 'a tyre set needs an assetId, a label and a season' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  if v_stored and v_storage is null then
+    raise exception 'a stored tyre set needs a storageLabel' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  begin
+    if v_id is null then
+      insert into "better_supabase"."tyre_sets" ("org_id", "asset_id", "label", "season", "brand", "size", "tread_depth_tenths_mm", "measured_on", "stored", "storage_label", "stored_on", "swap_due_on", "note", "created_by")
+      values (save_tyre_set.tenant, v_asset, v_label, v_season, nullif(btrim(v_in ->> 'brand'), ''), nullif(btrim(v_in ->> 'size'), ''),
+        round((v_in ->> 'treadDepthMm')::numeric * 10)::integer, (v_in ->> 'measuredOn')::date, v_stored, v_storage,
+        case when v_stored then coalesce((v_in ->> 'storedOn')::date, current_date) end,
+        (v_in ->> 'swapDueOn')::date, nullif(btrim(v_in ->> 'note'), ''), auth.uid())
+      returning * into v_row;
+    else
+      update "better_supabase"."tyre_sets" x set
+        "asset_id" = v_asset, "label" = v_label, "season" = v_season,
+        "brand" = case when v_in ? 'brand' then nullif(btrim(v_in ->> 'brand'), '') else x."brand" end,
+        "size" = case when v_in ? 'size' then nullif(btrim(v_in ->> 'size'), '') else x."size" end,
+        "tread_depth_tenths_mm" = case when v_in ? 'treadDepthMm' then round((v_in ->> 'treadDepthMm')::numeric * 10)::integer else x."tread_depth_tenths_mm" end,
+        "measured_on" = case when v_in ? 'measuredOn' then (v_in ->> 'measuredOn')::date else x."measured_on" end,
+        "stored" = v_stored, "storage_label" = v_storage,
+        "stored_on" = case when not v_stored then null when v_in ? 'storedOn' then (v_in ->> 'storedOn')::date else coalesce(x."stored_on", current_date) end,
+        "swap_due_on" = case when v_in ? 'swapDueOn' then (v_in ->> 'swapDueOn')::date else x."swap_due_on" end,
+        "note" = case when v_in ? 'note' then nullif(btrim(v_in ->> 'note'), '') else x."note" end,
+        "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+    end if;
+  exception when unique_violation then
+    raise exception 'the vehicle already has a tyre set with this label' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  when check_violation then
+    raise exception 'the season is summer, winter or all_season, the tread depth 0 to 20 mm and the texts within their limits' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+  return jsonb_build_object(
+    'id', v_row."id", 'organizationId', v_row."org_id", 'assetId', v_row."asset_id",
+    'label', v_row."label", 'season', v_row."season", 'brand', v_row."brand", 'size', v_row."size",
+    'treadDepthMm', (v_row."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', v_row."measured_on",
+    'belowMinimum', coalesce(v_row."tread_depth_tenths_mm" < 16, false),
+    'stored', v_row."stored", 'storageLabel', v_row."storage_label", 'storedOn', v_row."stored_on",
+    'swapDueOn', v_row."swap_due_on", 'swapDue', coalesce(v_row."swap_due_on" <= current_date, false),
+    'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."save_tyre_set"(uuid, jsonb) to authenticated, service_role;
+
+-- Deletes a tyre set. Returns false when it was already gone. Needs
+-- warehouse.manage.
+create or replace function "better_supabase"."delete_tyre_set"(set_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."tyre_sets";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."tyre_sets" x where x."id" = delete_tyre_set.set_id for update;
+  if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'warehouse.read'), false)) then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."org_id" is not null and coalesce(better_supabase.can('tenant', v_row."org_id", 'warehouse.manage'), false))) then
+    raise exception 'not allowed to manage tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  delete from "better_supabase"."tyre_sets" x where x."id" = v_row."id";
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."delete_tyre_set"(uuid) from public, anon;
+grant execute on function "better_supabase"."delete_tyre_set"(uuid) to authenticated, service_role;
+
+-- The tyre sets of an organization, by vehicle and season. filters may hold
+-- assetId, season and stored. Needs warehouse.read.
+create or replace function "better_supabase"."list_tyre_sets"(tenant uuid, filters jsonb default '{}')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_filters jsonb := coalesce(list_tyre_sets.filters, '{}'::jsonb);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_sets.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_sets.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  begin
+    return coalesce((
+      select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."org_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_id", x."season", x."label", x."id")
+      from "better_supabase"."tyre_sets" x
+      where x."org_id" = list_tyre_sets.tenant
+        and (v_filters ->> 'assetId' is null or x."asset_id" = (v_filters ->> 'assetId')::uuid)
+        and (v_filters ->> 'season' is null or x."season" = v_filters ->> 'season')
+        and (v_filters ->> 'stored' is null or x."stored" = (v_filters ->> 'stored')::boolean)
+    ), '[]'::jsonb);
+  exception when invalid_text_representation then
+    raise exception 'assetId is a uuid and stored a boolean' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end;
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."list_tyre_sets"(uuid, jsonb) to authenticated, service_role;
+
+-- The sets due to be swapped within days_ahead days (14 by default), the
+-- overdue ones included, the earliest first: the swap reminder list. Needs
+-- warehouse.read.
+create or replace function "better_supabase"."list_tyre_swaps_due"(tenant uuid, days_ahead integer default 14)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tyre_swaps_due.tenant is not null and coalesce(better_supabase.can('tenant', list_tyre_swaps_due.tenant, 'warehouse.read'), false))) then
+    raise exception 'not allowed to read tyre sets' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
+  end if;
+  if list_tyre_swaps_due.days_ahead is null or list_tyre_swaps_due.days_ahead not between 0 and 365 then
+    raise exception 'daysAhead is 0 to 365' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+    'id', x."id", 'organizationId', x."org_id", 'assetId', x."asset_id",
+    'label', x."label", 'season', x."season", 'brand', x."brand", 'size', x."size",
+    'treadDepthMm', (x."tread_depth_tenths_mm" / 10.0)::numeric(3, 1)::text, 'measuredOn', x."measured_on",
+    'belowMinimum', coalesce(x."tread_depth_tenths_mm" < 16, false),
+    'stored', x."stored", 'storageLabel', x."storage_label", 'storedOn', x."stored_on",
+    'swapDueOn', x."swap_due_on", 'swapDue', coalesce(x."swap_due_on" <= current_date, false),
+    'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."swap_due_on", x."asset_id", x."id")
+    from "better_supabase"."tyre_sets" x
+    where x."org_id" = list_tyre_swaps_due.tenant and x."swap_due_on" is not null
+      and x."swap_due_on" <= current_date + list_tyre_swaps_due.days_ahead
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_tyre_swaps_due"(uuid, integer) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -16532,6 +18175,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."tyre_sets" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."tyre_sets" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."tyre_sets" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."tyre_sets" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
@@ -16550,6 +18209,9 @@ create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as re
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."bin_slots"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."tyre_sets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"

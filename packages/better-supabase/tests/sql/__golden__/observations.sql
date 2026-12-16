@@ -6828,7 +6828,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:a824c9ed63ff5605f40aea5277e8cd169d606f9ce7b732a4f8048e00b2200aae
+-- @bsb-hash sha256:9faed128d83bdfb58354bdc3bc468098e61c36eeae806705a3c83b8eb7730105
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6857,6 +6857,7 @@ alter table "better_supabase"."observation_definitions" add column if not exists
 alter table "better_supabase"."observation_definitions" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."observation_definitions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."observation_definitions" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "observation_definitions_id_idx" on "better_supabase"."observation_definitions" ("id");
 create unique index if not exists "bsb_observation_definitions_tenant_key_key" on "better_supabase"."observation_definitions" ("tenant_id", "key") nulls not distinct;
 alter table "better_supabase"."observation_definitions" enable row level security;
 grant select on "better_supabase"."observation_definitions" to authenticated;
@@ -6888,6 +6889,7 @@ alter table "better_supabase"."observations" add column if not exists "submissio
 alter table "better_supabase"."observations" add column if not exists "performer_id" uuid;
 alter table "better_supabase"."observations" add column if not exists "note" text constraint bsb_observations_note_check check ("note" is null or length("note") <= 4000);
 alter table "better_supabase"."observations" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "observations_id_idx" on "better_supabase"."observations" ("id");
 create index if not exists "observations_series_idx" on "better_supabase"."observations" ("subject_type", "subject_id", "definition_id", "observed_at" desc);
 create index if not exists "observations_definition_idx" on "better_supabase"."observations" ("definition_id");
 create index if not exists "observations_tenant_idx" on "better_supabase"."observations" ("tenant_id", "observed_at" desc);

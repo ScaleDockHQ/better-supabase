@@ -13,14 +13,14 @@
     "docs": {
       "root": "apps/docs",
       "framework": "nextjs",
-      "installCommand": "pnpm install --frozen-lockfile --filter '{.}...'",
+      "installCommand": "cd ../.. && pnpm install --frozen-lockfile --filter docs... --filter marketing...",
       "buildCommand": "cd ../.. && pnpm exec turbo run build --filter=docs",
       "ignoreCommand": "cd ../.. && bash scripts/vercel-ignore-build.sh"
     },
     "marketing": {
       "root": "apps/marketing",
       "framework": "nextjs",
-      "installCommand": "pnpm install --frozen-lockfile --filter '{.}...'",
+      "installCommand": "cd ../.. && pnpm install --frozen-lockfile --filter docs... --filter marketing...",
       "buildCommand": "cd ../.. && pnpm exec turbo run build --filter=marketing",
       "ignoreCommand": "cd ../.. && bash scripts/vercel-ignore-build.sh"
     }

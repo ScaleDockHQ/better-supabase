@@ -1449,10 +1449,11 @@ export const meetingDecisionInput: z.ZodType<{ title: string; body?: string | nu
   status: z.enum(["proposed", "passed", "rejected", "deferred"]).exactOptional(),
 }).meta({ title: "MeetingDecisionInput" });
 
-export const maintenancePlanInput: z.ZodType<{ title: string; kind: "time" | "meter" | "rrule" | "time_or_meter"; everyDays?: number; meterId?: string; everyValue?: string; rrule?: string; dtstart?: Temporal.Instant; tz?: string; requiredQualifications?: string[]; assetId?: string | null; priority?: "low" | "normal" | "high" | "urgent"; parts?: Json[] }> = z.object({
+export const maintenancePlanInput: z.ZodType<{ title: string; kind: "time" | "meter" | "rrule" | "time_or_meter"; everyDays?: number; leadDays?: number; meterId?: string; everyValue?: string; rrule?: string; dtstart?: Temporal.Instant; tz?: string; requiredQualifications?: string[]; assetId?: string | null; priority?: "low" | "normal" | "high" | "urgent"; parts?: Json[] }> = z.object({
   title: z.string().min(1).max(200),
   kind: z.enum(["time", "meter", "rrule", "time_or_meter"]),
   everyDays: z.int().min(1).meta({ description: "A time plan falls due this many days after the last one." }).exactOptional(),
+  leadDays: z.int().min(0).max(365).meta({ description: "Opens the work order this many days before the due date." }).exactOptional(),
   meterId: z.guid().exactOptional(),
   everyValue: z.string().meta({ description: "A meter plan falls due this many units after the last one." }).exactOptional(),
   rrule: z.string().max(500).meta({ description: "An rrule plan's RFC 5545 rule, for example `FREQ=MONTHLY;BYDAY=1MO`." }).exactOptional(),

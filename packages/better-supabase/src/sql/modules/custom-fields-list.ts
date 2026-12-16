@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { hideDefinition } from "./custom-fields-guard.ts";
 import { packsOn, scopesOn } from "./custom-fields-packs.ts";
@@ -181,11 +182,7 @@ as $$
 declare
   v_row ${definitions}%rowtype;
 begin
-  select * into v_row from ${definitions} d where d.${ctx.col("definitions", "id")} = get_field_definition.id;
-  if not found then
-    return null;
-  end if;
-  ${hideDefinition(ctx, `v_row.${ctx.col("definitions", "tenant")}`, "return null;")}
+  ${loadRecord(`select * into v_row from ${definitions} d where d.${ctx.col("definitions", "id")} = get_field_definition.id;`, `return null;`, hideDefinition(ctx, `v_row.${ctx.col("definitions", "tenant")}`, "return null;"))}
   return ${definitionJson(ctx, "v_row", rank)};
 end;
 $$;

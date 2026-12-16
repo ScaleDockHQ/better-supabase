@@ -93,6 +93,11 @@ member's own notes there: the memory gets the caller as its owner, only that
 owner reads and changes it, and it needs no manage permission. The service
 role names the owner with `ownerId`.
 
+A member's own memory in an organization, the `user` scope or a private
+namespace, stays readable only while the member can read memory in that
+organization. Leaving the organization hides it from the member, through
+the table and through every function.
+
 ```ts
 await db.memory.core
   .write(organizationId, "/memories/deal.md", "Call back on Friday.", {

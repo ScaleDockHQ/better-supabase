@@ -2250,7 +2250,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:9748308741c3e4ffaa1251a3e40f78757daf5f5a0b665d1fdbb2ab8c4d62b608
+-- @bsb-hash sha256:1b123a4fd28c0e0d294f2903f01e4d7174cbe8fac03479a7ce4ffbbf878fcecc
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2269,6 +2269,7 @@ alter table "better_supabase"."forecast_snapshots" add column if not exists "tot
 alter table "better_supabase"."forecast_snapshots" add column if not exists "deal_count" integer not null default 0;
 alter table "better_supabase"."forecast_snapshots" add column if not exists "taken_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."forecast_snapshots" add column if not exists "taken_at" timestamptz not null default clock_timestamp();
+create index if not exists "forecast_snapshots_id_idx" on "better_supabase"."forecast_snapshots" ("id");
 create index if not exists forecast_snapshots_period_idx on "better_supabase"."forecast_snapshots" ("tenant_id", "period_start", "period_end", "taken_at" desc);
 create index if not exists forecast_snapshots_pipeline_idx on "better_supabase"."forecast_snapshots" ("pipeline_id") where "pipeline_id" is not null;
 create index if not exists forecast_snapshots_taken_by_idx on "better_supabase"."forecast_snapshots" ("taken_by") where "taken_by" is not null;
@@ -2287,6 +2288,7 @@ alter table "better_supabase"."forecast_snapshot_deals" add column if not exists
 alter table "better_supabase"."forecast_snapshot_deals" add column if not exists "amount" bigint;
 alter table "better_supabase"."forecast_snapshot_deals" add column if not exists "expected_close_on" date;
 alter table "better_supabase"."forecast_snapshot_deals" add column if not exists "closed_at" timestamptz;
+create index if not exists "forecast_snapshot_deals_snapshot_id_idx" on "better_supabase"."forecast_snapshot_deals" ("snapshot_id");
 create index if not exists forecast_snapshot_deals_deal_idx on "better_supabase"."forecast_snapshot_deals" ("tenant_id", "deal_id");
 alter table "better_supabase"."forecast_snapshot_deals" enable row level security;
 grant select on "better_supabase"."forecast_snapshot_deals" to authenticated;

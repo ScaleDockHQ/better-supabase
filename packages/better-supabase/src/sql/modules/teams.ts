@@ -17,7 +17,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -407,11 +407,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${teams} where ${id} = update_team.team;
-  if not found then
-    ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
-  end if;
-  ${hiddenTeam(ctx)}
+  ${loadRecord(`select ${tenant} into v_tenant from ${teams} where ${id} = update_team.team;`, fail("TEAM_NOT_FOUND", "team not found", "P0002"), hiddenTeam(ctx))}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -448,11 +444,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${teams} where ${id} = archive_team.team;
-  if not found then
-    ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
-  end if;
-  ${hiddenTeam(ctx)}
+  ${loadRecord(`select ${tenant} into v_tenant from ${teams} where ${id} = archive_team.team;`, fail("TEAM_NOT_FOUND", "team not found", "P0002"), hiddenTeam(ctx))}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -474,11 +466,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${teams} where ${id} = restore_team.team;
-  if not found then
-    ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
-  end if;
-  ${hiddenTeam(ctx)}
+  ${loadRecord(`select ${tenant} into v_tenant from ${teams} where ${id} = restore_team.team;`, fail("TEAM_NOT_FOUND", "team not found", "P0002"), hiddenTeam(ctx))}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", update)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -501,11 +489,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${teams} where ${id} = purge_team.team;
-  if not found then
-    ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
-  end if;
-  ${hiddenTeam(ctx)}
+  ${loadRecord(`select ${tenant} into v_tenant from ${teams} where ${id} = purge_team.team;`, fail("TEAM_NOT_FOUND", "team not found", "P0002"), hiddenTeam(ctx))}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", remove)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -552,11 +536,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${teams} where ${id} = create_team_member.team;
-  if not found then
-    ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
-  end if;
-  ${hiddenTeam(ctx)}
+  ${loadRecord(`select ${tenant} into v_tenant from ${teams} where ${id} = create_team_member.team;`, fail("TEAM_NOT_FOUND", "team not found", "P0002"), hiddenTeam(ctx))}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", membersKey)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
@@ -579,11 +559,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${tenant} into v_tenant from ${teams} where ${id} = delete_team_member.team;
-  if not found then
-    ${fail("TEAM_NOT_FOUND", "team not found", "P0002")}
-  end if;
-  ${hiddenTeam(ctx)}
+  ${loadRecord(`select ${tenant} into v_tenant from ${teams} where ${id} = delete_team_member.team;`, fail("TEAM_NOT_FOUND", "team not found", "P0002"), hiddenTeam(ctx))}
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", membersKey)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;

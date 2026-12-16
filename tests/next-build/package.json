@@ -7,7 +7,8 @@
     "lint": "oxlint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "update": "NEXT_BUILD_UPDATE=1 vitest run"
+    "update": "NEXT_BUILD_UPDATE=1 vitest run",
+    "update:ci": "NEXT_BUILD_UPDATE=ci vitest run"
   },
   "devDependencies": {
     "@better-supabase/typescript-config": "workspace:*",

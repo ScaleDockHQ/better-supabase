@@ -112,6 +112,29 @@ const matches = await createAutomationsAdmin({ transport: serviceTransport })
 
 `test(rule, sample)` evaluates a rule on a sample record without running anything and logs it as a test, for a "Try it" button. `evaluations(id)` lists the log, newest first.
 
+## Rules as text
+
+`parseRuleText(text, fields)` reads one rule written as `IF <conditions> THEN <actions>` into the tree and actions that `upsert` takes. The grammar is the same for every subject type; the fields decide which operators apply, and the result passes the same checks as the editor.
+
+```ts
+import { parseRuleText } from "better-supabase/blocks/automations";
+
+const { conditions, actions } = parseRuleText(
+  'IF status in (sent, late) AND (amount > 1000 OR number matches "INV-*") THEN notify(channel="finance")',
+  expenseFields.fields,
+);
+```
+
+- Combine conditions with `AND`, `OR`, `NOT` and parentheses. `AND` binds before `OR`, and `NOT` before a group negates each condition in it and swaps its combinator.
+- Compare with `=`, `!=`, `>`, `>=`, `<`, `<=`, `in (...)`, `not in (...)`, `has all (...)`, `between a and b`, `not between`, `contains`, `not contains`, `starts with`, `ends with`, `is empty` and `is not empty`.
+- `matches` takes a pattern with `*` at the start, the end or both, which becomes ends with, starts with or contains. Another `*` has no form that runs in SQL and is refused.
+- Values are numbers, `true` or `false`, `yyyy-MM-dd` dates, date tokens such as `today+7d`, words, or quoted text.
+- Actions are `kind` or `kind(key=value, ...)`, separated by commas.
+
+A rule that cannot be read throws a `RuleTextError` with the character `offset`.
+
+`importRulesCsv(csv, fieldsOf, { delimiter })` reads a file of rules with the columns `name`, `subject_type`, `trigger` and `rule`, and the optional `description` and `enabled`. It returns `rules`, ready for `upsert`, and `issues`, one per row that could not be read with its line number, so one bad row never stops the import. `fieldsOf(subjectType)` returns the fields of a subject type, or `undefined` for one the app does not know.
+
 ## Transitions
 
 A rule with `fromConditions` also tests the record as it was before the event, so "status from draft to sent" is a rule that matches only when the old record matches `fromConditions` and the new one matches `conditions`. A record that goes from sent to sent does not match, and neither does one that was just created, because it has no old record.

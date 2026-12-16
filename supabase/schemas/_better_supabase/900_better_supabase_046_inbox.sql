@@ -1,6 +1,6 @@
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:0ce1134f6b49c06131898ce230484c5d76a1b67a52d728b978b0fbc8e3706da2
+-- @bsb-hash sha256:c6677fb80a426e60d4e5b31e107ea114211fe20080c423717bfc11d134b9bc16
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3152,7 +3152,9 @@ revoke execute on function "better_supabase"."list_inbox_drafts"(uuid) from publ
 grant execute on function "better_supabase"."list_inbox_drafts"(uuid) to authenticated, service_role;
 
 -- Sends a draft as the caller through send_inbox_message, with input's
--- fields over the draft's, and marks it sent. Returns the message.
+-- fields over the draft's, and marks it sent. Returns the message. An ai draft
+-- records who approved it, when, and whether they changed it, so a supervised
+-- reply goes out under the approver's name with its approval on record.
 create or replace function "better_supabase"."send_inbox_draft"(draft uuid, input jsonb default null)
 returns jsonb
 language plpgsql
@@ -3171,7 +3173,7 @@ begin
     raise exception 'draft not found' using errcode = 'P0002', hint = 'INBOX_DRAFT_NOT_FOUND';
   end if;
   v_message := "better_supabase"."send_inbox_message"(v_row."conversation_id", v_row."input" || (coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller'));
-  update "better_supabase"."inbox_drafts" set "status" = 'sent' where "id" = v_row."id";
+  update "better_supabase"."inbox_drafts" set "status" = 'sent', "metadata" = case when v_row."source" = 'ai' then coalesce(v_row."metadata", '{}'::jsonb) || jsonb_build_object('approvedBy', (select auth.uid()), 'approvedAt', now(), 'edited', coalesce(send_inbox_draft.input, '{}'::jsonb) - 'files' - 'external_id' - 'author_type' - 'delivered_by_caller' <> '{}'::jsonb) else v_row."metadata" end where "id" = v_row."id";
   return v_message;
 end;
 $$;
