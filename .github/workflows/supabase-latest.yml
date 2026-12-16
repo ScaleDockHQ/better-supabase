@@ -6,7 +6,9 @@ name: Supabase latest
 # here before users hit it. `@latest` still respects minimumReleaseAge, so a
 # release joins the run once it is a day old. The `next` job does the same
 # with supabase-js on its `next` dist-tag (the 3.0 pre-releases): it may fail
-# without turning the run red, and its log shows what 3.0 breaks.
+# without turning the run red, and its log shows what 3.0 breaks. It stops after
+# a notice while `next` is older than the stable release the catalog pins,
+# because that pre-release lacks the newer methods the library calls.
 
 on:
   schedule:
@@ -18,9 +20,24 @@ permissions:
   contents: read
 
 jobs:
+  # The library's unit tests take longer than one runner has time for, so they run in shards.
   latest:
+    name: latest (${{ matrix.task }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - task: workspaces
+          - task: unit 1/4
+            shard: 1/4
+          - task: unit 2/4
+            shard: 2/4
+          - task: unit 3/4
+            shard: 3/4
+          - task: unit 4/4
+            shard: 4/4
     permissions:
       contents: read
       # OIDC token for the Vercel Remote Cache. The changed lockfile is part of every task hash,
@@ -36,24 +53,32 @@ jobs:
         with:
           save-cache: "false"
 
-      # Installing outside the lockfile is the point of this workflow.
+      # Installing outside the lockfile is the point of this workflow. The whole workspace moves,
+      # because two copies of supabase-js don't share a SupabaseClient type.
       - name: Install latest Supabase packages
         run: | # zizmor: ignore[adhoc-packages]
-          pnpm --filter better-supabase add -D \
-            @supabase/server@latest @supabase/middleware@latest \
-            @supabase/ssr@latest @supabase/supabase-js@latest \
-            --config.catalogMode=manual
+          pnpm -r update --latest \
+            @supabase/server @supabase/middleware @supabase/ssr @supabase/supabase-js
+          pnpm --filter better-supabase list "@supabase/*"
 
-      - name: Build
-        run: pnpm run build
+      - name: Build and test the other workspaces
+        if: matrix.shard == null
+        run: |
+          pnpm run build
+          pnpm exec turbo run test --filter=!better-supabase
 
-      - name: Test
-        run: pnpm run test
+      - name: Unit tests
+        if: matrix.shard != null
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          pnpm exec turbo run build --filter=better-supabase
+          pnpm exec turbo run test --filter=better-supabase --only -- --shard="$SHARD" --reporter=dot
 
   next:
     name: supabase-js next
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     # A pre-release may break anything; a failure is read from the log, not gated on.
     continue-on-error: true
     permissions:
@@ -70,15 +95,37 @@ jobs:
         with:
           save-cache: "false"
 
-      # The 3.0 line is outside the ^2 peer range, so peers are not checked strictly here.
+      - name: Compare supabase-js next with the pinned release
+        id: next
+        run: |
+          pinned=$(sed -nE 's|^  "@supabase/supabase-js": ([0-9].*)$|\1|p' pnpm-workspace.yaml)
+          next=$(pnpm view @supabase/supabase-js@next version)
+          published=$(pnpm view @supabase/supabase-js time --json)
+          pinned_at=$(jq -r --arg version "$pinned" '.[$version]' <<< "$published")
+          next_at=$(jq -r --arg version "$next" '.[$version]' <<< "$published")
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          if [[ "$next_at" < "$pinned_at" ]]; then
+            echo "::notice::supabase-js $next ($next_at) is older than $pinned ($pinned_at), so there is nothing new to test."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The 3.0 line is outside the ^2 peer range, so peers are not checked strictly here. The
+      # catalog pin changes, so the examples and the library share one copy.
       - name: Install supabase-js next
+        if: steps.next.outputs.stale == 'false'
+        env:
+          NEXT_VERSION: ${{ steps.next.outputs.version }}
         run: | # zizmor: ignore[adhoc-packages]
-          pnpm --filter better-supabase add -D @supabase/supabase-js@next \
-            --config.catalogMode=manual --config.strictPeerDependencies=false
+          sed -i -E "s|^  \"@supabase/supabase-js\": [0-9].*|  \"@supabase/supabase-js\": $NEXT_VERSION|" pnpm-workspace.yaml
+          pnpm install --no-frozen-lockfile --config.strictPeerDependencies=false
           pnpm --filter better-supabase list @supabase/supabase-js @supabase/postgrest-js
 
       - name: Build
+        if: steps.next.outputs.stale == 'false'
         run: pnpm run build
 
       - name: Test
+        if: steps.next.outputs.stale == 'false'
         run: pnpm --filter better-supabase run test
