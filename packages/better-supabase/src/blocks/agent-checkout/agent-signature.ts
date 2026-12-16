@@ -23,7 +23,7 @@ import { temporal } from "../../core/temporal-required.ts";
 import { sha256Hex } from "../shared.ts";
 
 /** The `tag` of a Web Bot Auth signature. */
-export const WEB_BOT_AUTH_TAG = "web-bot-auth";
+const WEB_BOT_AUTH_TAG = "web-bot-auth";
 
 /** An agent whose signature `verifyAgentSignature` checked. */
 export interface VerifiedAgent {

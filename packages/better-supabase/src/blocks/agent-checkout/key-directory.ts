@@ -10,10 +10,9 @@ import { boundedTtlCache } from "../../core/ttl-cache.ts";
 import { createSafeFetch } from "../webhooks/safe-fetch.ts";
 
 /** The well-known path and media type of a Web Bot Auth key directory. */
-export const KEY_DIRECTORY_PATH =
-  "/.well-known/http-message-signatures-directory";
+const KEY_DIRECTORY_PATH = "/.well-known/http-message-signatures-directory";
 
-export const KEY_DIRECTORY_CONTENT_TYPE =
+const KEY_DIRECTORY_CONTENT_TYPE =
   "application/http-message-signatures-directory+json";
 
 /** A `Signature-Agent` member: a claim until its URL has been read. */

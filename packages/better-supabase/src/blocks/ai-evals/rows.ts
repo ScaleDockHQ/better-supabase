@@ -195,7 +195,7 @@ export function runOf(value: unknown): EvalRun {
   };
 }
 
-export function scoresOf(value: unknown): Record<string, EvalScore> {
+function scoresOf(value: unknown): Record<string, EvalScore> {
   if (!isRecord(value)) {
     return {};
   }

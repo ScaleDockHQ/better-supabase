@@ -41,7 +41,7 @@ export interface EvalJobOptions {
   readonly concurrency?: number;
 }
 
-export const messageOf = (error: unknown): string =>
+const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 /** The verdict of every scorer on one answer; a scorer that throws fails it. */
