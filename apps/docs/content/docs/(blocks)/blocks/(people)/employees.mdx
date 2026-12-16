@@ -315,6 +315,9 @@ blocks: [
 
 ## Events
 
+`employee.status_changed` names each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                                     | Data                                                                                                      |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `employee.created`                        | `organizationId`, `employeeId`, `subjectType`, `subjectId`, `name`, `userId`, `managerId`, `status`       |
