@@ -145,6 +145,7 @@ const LAYOUT: BlockSqlLayout = {
     "time-entries": { options: { overlap: "allow" } },
     invoices: { options: { creditedStatus: true } },
     inventory: { options: { closedStatus: true } },
+    quotes: { options: { workingCopy: true } },
   },
 };
 

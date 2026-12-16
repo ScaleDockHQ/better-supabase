@@ -1,9 +1,10 @@
 import type { StateMachineEvents } from "../../blocks/state-machine/events.ts";
 import type { BlockSqlContext, BlockSqlEvents } from "../context.ts";
 import type { BlockSqlUpgrade } from "../module-types.ts";
+import type { Machine } from "./state-machine-options.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { machines } from "./state-machine-options.ts";
+import { machines, otherRecorder } from "./state-machine-options.ts";
 
 const SUBJECT = ["organizationId", "subjectType", "subjectId", "id"] as const;
 
@@ -106,7 +107,7 @@ function endpointsSql(ctx: BlockSqlContext, names: readonly string[]): string {
  * change that the record's own block recorded too is left alone: renamed, it
  * would arrive twice.
  */
-function eventsSql(ctx: BlockSqlContext, names: readonly string[]): string {
+function eventsSql(ctx: BlockSqlContext, list: readonly Machine[]): string {
   if (!managed(ctx, "outbox")) {
     return "";
   }
@@ -125,10 +126,16 @@ function eventsSql(ctx: BlockSqlContext, names: readonly string[]): string {
     ? `(${e("xid")}, ${e("position")}) > (${k("cursorXid")}, ${k("cursor")})`
     : `${e("position")} > ${k("cursor")}`;
 
-  const recorded = ctx.recordedEvents();
+  const names = list.map((item) => item.name);
 
-  const stored = RENAMED.flatMap(([from, verb]) => {
-    const renamed = names.filter((name) => !recorded.has(`${name}.${verb}`));
+  // Only a block's functions recorded a change before version 5, not the trigger
+  // of a machine a block declares.
+  const stored = list
+    .filter((item) => otherRecorder(ctx, item) !== "functions")
+    .map((item) => item.name);
+
+  const updates = RENAMED.flatMap(([from, verb]) => {
+    const renamed = verb === "status_changed" ? stored : names;
 
     if (renamed.length === 0) {
       return [];
@@ -152,7 +159,7 @@ where x.${x("type")} = ${sqlString(from)} and x.${x("event")} #>> '{payload,subj
   });
 
   return [
-    ...stored,
+    ...updates,
     patternsSql(
       names,
       outbox.table("consumers"),
@@ -170,11 +177,12 @@ export const EVENT_NAMES_UPGRADE: BlockSqlUpgrade = {
   description:
     "Renames the events the stored automations, webhook endpoints and outbox consumers name, and the stored events a consumer has yet to pass: status.changed becomes <record>.status_changed. A stored workflow definition with an event trigger keeps the old name: save it again with the new one. Outbox consumers take their types from your code when they register, so change them there too.",
   sql: (ctx) => {
-    const names = machines(ctx).map((item) => item.name);
+    const list = machines(ctx);
+    const names = list.map((item) => item.name);
 
     return names.length === 0
       ? ""
-      : [rulesSql(ctx, names), endpointsSql(ctx, names), eventsSql(ctx, names)]
+      : [rulesSql(ctx, names), endpointsSql(ctx, names), eventsSql(ctx, list)]
           .filter((sql) => sql !== "")
           .join("\n");
   },

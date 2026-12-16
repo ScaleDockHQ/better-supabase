@@ -52,7 +52,12 @@ import {
   workflowState,
 } from "./state-machine-lifecycle.ts";
 import { cascades, lockGate } from "./state-machine-lock.ts";
-import { ACTOR_FIELDS, declared, machines } from "./state-machine-options.ts";
+import {
+  ACTOR_FIELDS,
+  declared,
+  machines,
+  otherRecorder,
+} from "./state-machine-options.ts";
 import {
   idMatches,
   readPolicy,
@@ -289,7 +294,7 @@ function changedRecord(
 ): string {
   const type = `${item.name}.status_changed`;
 
-  if (ctx.recordedEvents().has(type)) {
+  if (otherRecorder(ctx, item) !== undefined) {
     return "null;";
   }
 

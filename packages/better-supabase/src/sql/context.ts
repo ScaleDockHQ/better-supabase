@@ -537,10 +537,12 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
    */
   instanceNamings(): readonly EntityNames[];
   /**
-   * The event types the other installed blocks record, under their configured
-   * names, without the ones they leave to a state machine.
+   * The event types the other installed blocks record about an entity's table,
+   * each with that table as `schema.name`, under their configured names.
+   * Without the ones they leave to a state machine, and without a table that
+   * has no tenant column, whose events no block records.
    */
-  recordedEvents(): ReadonlySet<string>;
+  recordedEvents(): ReadonlyMap<string, string>;
   /**
    * What the installed instances whose `uses` names this instance add to it
    * through `contributes`, in block order. Custom-mode instances add nothing.
@@ -1745,15 +1747,25 @@ export function createModuleContext(
         }),
       ),
     recordedEvents: () =>
-      new Set(
+      new Map(
         [...installed]
           .filter((name) => name !== instance)
-          .flatMap((name) => {
+          .flatMap((name): readonly (readonly [string, string])[] => {
             const other = source.instances?.[name];
             const block = other?.block ?? name;
             const known = namesOf(block);
 
             if (known?.events === undefined) {
+              return [];
+            }
+
+            const own = createModuleContext(
+              block,
+              namesOf,
+              other === undefined ? shared : { ...shared, instance: name },
+            );
+
+            if (own.mode === "custom") {
               return [];
             }
 
@@ -1765,9 +1777,26 @@ export function createModuleContext(
                 : { ...modules, [block]: other.config },
             ).eventNaming;
 
-            return Object.entries(known.events).flatMap(([type, spec]) =>
-              spec?.byMachine === true ? [] : [naming.rename(type)],
-            );
+            return Object.entries(known.events).flatMap(([type, spec]) => {
+              const entity = type.slice(0, type.lastIndexOf("."));
+              const table = known.entities?.[entity]?.table;
+
+              if (
+                spec?.byMachine === true ||
+                table === undefined ||
+                known.tables[table]?.columns["tenant"] === undefined ||
+                !own.hasTable(table) ||
+                !own.has(table, "tenant")
+              ) {
+                return [];
+              }
+
+              const parts = own.tableName(table);
+
+              return [
+                [naming.rename(type), `${parts.schema}.${parts.name}`] as const,
+              ];
+            });
           }),
       ),
     contributions: (block) =>
