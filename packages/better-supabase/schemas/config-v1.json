@@ -5813,7 +5813,8 @@
                   "type": "string"
                 }
               },
-              "lifecycle": {}
+              "lifecycle": {},
+              "links": {}
             }
           }
         }

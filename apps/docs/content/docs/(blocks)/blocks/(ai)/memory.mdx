@@ -206,6 +206,12 @@ stays pending. A wrong number of vectors, mixed lengths or non-finite
 numbers fail with the hint `EMBEDDING_INVALID`. Search sets
 `hnsw.iterative_scan` for its query and puts the caller's value back.
 
+A search over up to 10,000 facts or messages compares every one of them. Above
+that it goes through the vector index, and compares every one after all when the
+index returns too few. So a small organization never misses a fact because a
+large one has more. [Knowledge](/docs/blocks/knowledge#when-the-index-is-used)
+has the limits of the index.
+
 An embedding is always stored with its model: a memory with an embedding needs
 `embedding_model` (a check constraint), `upsert({ embedding })` without
 `embeddingModel` or an embedder fails with `MEMORY_MODEL_REQUIRED`, and

@@ -15,7 +15,11 @@ export interface EvalMonitorScore {
   readonly monitor: EvalMonitor;
   readonly sample: EvalMonitorSample;
   readonly scores: Readonly<Record<string, ScoreResult>>;
-  /** Why the run has no verdict; `undefined` when every scorer gave one. */
+  /**
+   * Why the run has no verdict; `undefined` when every scorer gave one. A judge
+   * that failed can quote the answer here. The database keeps only `<scorer>:
+   * scorer_failed`.
+   */
   readonly error: string | undefined;
 }
 
@@ -54,17 +58,24 @@ export interface EvalMonitorJobResult {
   readonly health: EvalMonitorHealth;
 }
 
-/** Why no verdict stands, or `undefined` when every scorer gave one. */
-const errorOf = (
+/**
+ * Why a run has no verdict: the stored code, and the text for `onScore`. A
+ * failed judge's message can quote the answer, so the text is not stored.
+ */
+function errorOf(
   scores: Readonly<Record<string, ScoreResult>>,
-): string | undefined =>
-  Object.entries(scores)
-    .flatMap(([name, score]) =>
-      score.errored === true
-        ? [`${name}: ${score.reason ?? "no verdict"}`]
-        : [],
-    )
-    .at(0);
+): { readonly code: string; readonly text: string } | undefined {
+  for (const [name, score] of Object.entries(scores)) {
+    if (score.errored === true) {
+      return {
+        code: `${name}: scorer_failed`,
+        text: `${name}: ${score.reason ?? "no verdict"}`,
+      };
+    }
+  }
+
+  return undefined;
+}
 
 /**
  * A handler for a schedule that scores a sample of the finished ai-chat runs
@@ -104,18 +115,26 @@ export function createEvalMonitorJob(
               )
             : {};
 
-        const error = problem ?? errorOf(scores);
+        const error =
+          problem === undefined
+            ? errorOf(scores)
+            : { code: problem, text: problem };
 
         await monitors
           .record({
             monitorId: monitor.id,
             runId: sample.runId,
             scores,
-            ...(error === undefined ? {} : { error }),
+            ...(error === undefined ? {} : { error: error.code }),
           })
           .orThrow();
 
-        await options.onScore?.({ monitor, sample, scores, error });
+        await options.onScore?.({
+          monitor,
+          sample,
+          scores,
+          error: error?.text,
+        });
       };
 
       for (let start = 0; start < samples.length; start += concurrency) {

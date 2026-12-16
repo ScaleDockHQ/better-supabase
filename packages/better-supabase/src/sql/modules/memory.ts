@@ -12,7 +12,7 @@ import {
   userGrant,
   revokeTable,
 } from "../shared.ts";
-import { nearestSql, vectorIndexSql } from "../vector-index.ts";
+import { nearestHitsSql, vectorIndexSql } from "../vector-index.ts";
 import { textSearchConfig } from "./knowledge.ts";
 import { DOCUMENTS, memoryDocumentsSql } from "./memory-documents.ts";
 import { capSql, memoryLimits, purgeSql, SHARED } from "./memory-limits.ts";
@@ -274,6 +274,11 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     return false;
   end if;`
     : "";
+
+  // The messages recall_ai_messages compares.
+  const recalled = `x.${e.user} = v_user and x.${e.tenant} = recall_ai_messages.tenant
+      and x.${e.model} = recall_ai_messages.model
+      and x.${e.chat} is distinct from recall_ai_messages.exclude_chat`;
 
   const memoryJson = (row: string): string =>
     `jsonb_build_object(${MEMORY_JSON.map((key) => `'${MEMORIES[key]}', ${memory(key) ? `${row}.${m[key]}` : key === "createdAt" ? `${row}.${m.updatedAt}` : key === "origin" ? "'user'" : "null"}`).join(", ")})`;
@@ -805,16 +810,15 @@ begin${namespace("memory_search", false)}
     where ${inNamespace("x", "memory_search.tenant")}${fresh("x")} and x.${m.kind} = 'archival'
       and (memory_search.origins is null or ${memory("origin") ? `x.${m.origin}` : "'user'"} = any(memory_search.origins))
   ),
-  vector_hits as materialized (
-    ${nearestSql(embedding.target, {
-      columns: [[`t.${m.id}`, "id"]],
-      from: `${memories} t`,
-      column: `t.${m.embedding}`,
-      query: "memory_search.query_embedding",
-      where: `memory_search.query_embedding is not null and t.${m.embedding} is not null and t.${m.model} = memory_search.model and t.${m.id} in (select scoped.id from scoped)`,
-      limit: "v_candidates",
-    })}
-  ),
+  ${nearestHitsSql(embedding.target, {
+    columns: [[`t.${m.id}`, "id"]],
+    from: `${memories} t`,
+    column: `t.${m.embedding}`,
+    query: "memory_search.query_embedding",
+    where: `memory_search.query_embedding is not null and t.${m.embedding} is not null and t.${m.model} = memory_search.model and t.${m.id} in (select scoped.id from scoped)`,
+    limit: "v_candidates",
+    setSize: "(select count(*) from scoped)",
+  })},
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
   ),
@@ -998,25 +1002,21 @@ begin
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
+  with ${nearestHitsSql(embedding.target, {
+    columns: [
+      [`x.${e.chat}`, "chat_id"],
+      [`x.${e.message}`, "message_id"],
+    ],
+    from: `${messageEmbeddings} x`,
+    column: `x.${e.embedding}`,
+    query: "recall_ai_messages.query_embedding",
+    where: recalled,
+    limit: "least(greatest(recall_ai_messages.k, 1), 50)",
+  })}
   select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when ${SERVICE_CALLER} then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
   into v_rows
   from (
-    select n.*, row_number() over (order by n.distance) as rank
-    from (
-      ${nearestSql(embedding.target, {
-        columns: [
-          [`x.${e.chat}`, "chat_id"],
-          [`x.${e.message}`, "message_id"],
-        ],
-        from: `${messageEmbeddings} x`,
-        column: `x.${e.embedding}`,
-        query: "recall_ai_messages.query_embedding",
-        where: `x.${e.user} = v_user and x.${e.tenant} = recall_ai_messages.tenant
-      and x.${e.model} = recall_ai_messages.model
-      and x.${e.chat} is distinct from recall_ai_messages.exclude_chat`,
-        limit: "least(greatest(recall_ai_messages.k, 1), 50)",
-      }).replaceAll("\n    ", "\n      ")}
-    ) n
+    select h.*, row_number() over (order by h.distance) as rank from vector_hits h
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
@@ -1036,9 +1036,15 @@ export const MEMORY: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "vector-search"],
   integrates: ["ai-chat"],
   target: "schema",
-  version: 6,
+  version: 7,
   names: NAMES,
   upgrades: [
+    {
+      from: 6,
+      description:
+        "memory_search and recall_ai_messages no longer miss rows of a small namespace or user in a large shared table. They compare every vector of a set of up to 10,000, and search a larger one exactly when the index finds fewer rows than it was asked for.",
+      sql: () => "",
+    },
     {
       from: 5,
       description:

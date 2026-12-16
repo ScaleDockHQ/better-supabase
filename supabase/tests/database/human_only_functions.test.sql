@@ -40,7 +40,7 @@ join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'better_supabase'
   and p.prosrc like '%ACTOR_APPROVAL_FORBIDDEN%'
   and has_function_privilege('authenticated', p.oid, 'execute')
-  and p.proname not in ('record_consent', 'transition_contract', 'run_subscription_billing', 'run_rental_billing', 'create_content_entry', 'update_content_entry', 'create_post', 'update_post', 'record_e_invoice_response');
+  and p.proname not in ('record_consent', 'transition_contract', 'run_subscription_billing', 'run_rental_billing', 'create_content_entry', 'update_content_entry', 'create_post', 'update_post', 'record_e_invoice_response', 'reserve_e_invoice_response', 'set_e_invoice_delivery_state');
 grant select on public.human_only to authenticated, service_role;
 
 select cmp_ok((select count(*)::int from public.human_only), '>=', 80, 'the functions with the check are found');

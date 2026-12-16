@@ -67,6 +67,7 @@ export type {
 
 export type {
   AssetLifecycleOption,
+  AssetLinksOption,
   AssetOwnerAccessOption,
   AssetOwnerOption,
   AssetsSqlOptions,

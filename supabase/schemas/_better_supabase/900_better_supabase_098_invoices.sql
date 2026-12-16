@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:81ed8dd71210fe4879fbec5172f8ef0555584e95d01911164f1de5843c9312d5
+-- @bsb-hash sha256:9c2c730b8a9c72a79a65b8082e26d541ad68a4ad9f3b553e864e0ccc68f4cbfe
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -320,6 +320,11 @@ create table "better_supabase"."e_invoice_deliveries" (
   "reason" text constraint bsb_e_invoice_deliveries_reason_check check ("reason" is null or length("reason") <= 2000),
   -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
   "response_code" text constraint bsb_e_invoice_deliveries_response_code_check check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD')),
+  -- The answer of ours that is being sent, or whose sending failed (a null
+  -- time). A retry sends it with the same id.
+  "pending_response_code" text,
+  "pending_response_id" uuid,
+  "pending_response_at" timestamptz,
   "document_hash" text constraint bsb_e_invoice_deliveries_document_hash_check check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   "retention_required" boolean not null default false,
@@ -3929,7 +3934,8 @@ grant execute on function "better_supabase"."record_e_invoice_delivery"(uuid, te
 -- delivered or rejected; pending to delivered or rejected; delivered or
 -- received to approved or rejected by an invoice response; unmatched to
 -- received (with the invoice it became) or unmatched again with a new reason.
--- Needs invoices.send. Returns the delivery.
+-- Needs invoices.send; only a person approves or rejects a received one.
+-- Returns the delivery.
 
 create or replace function "better_supabase"."set_e_invoice_delivery_state"(delivery uuid, state text, reason text default null, invoice uuid default null, message_id text default null)
 returns jsonb
@@ -3952,6 +3958,16 @@ begin
   where x."id" = set_e_invoice_delivery_state.delivery and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false)) for update;
   if v_delivery."id" is null then
     raise exception 'no such delivery you can update' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  if v_delivery."direction" = 'inbound' and v_to in ('approved', 'rejected') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+    if v_delivery."pending_response_code" in ('CA', 'RE', 'AP', 'PD')
+      and (v_delivery."pending_response_code" = 'RE') <> (v_to = 'rejected') then
+      raise exception 'another answer is being sent to the seller, or may have reached them; send it again first' using errcode = 'PT409', hint = 'E_INVOICE_RESPONSE_PENDING';
+    end if;
   end if;
   v_from := v_delivery."state";
   if not (
@@ -4064,7 +4080,8 @@ grant execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid,
 -- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
 -- and UQ leave it open (a sent one is then delivered). A repeated or older
 -- code, and one that contradicts an approval or a rejection, changes nothing.
--- Needs invoices.send. Returns { changed, delivery }.
+-- It ends the reservation of reserve_e_invoice_response. Needs invoices.send.
+-- Returns { changed, delivery }.
 create or replace function "better_supabase"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
 returns jsonb
 language plpgsql
@@ -4078,6 +4095,7 @@ declare
   v_from text;
   v_code text := upper(trim(record_e_invoice_response.response_code));
   v_to text;
+  v_changes boolean;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -4105,14 +4123,21 @@ begin
     when v_code in ('CA', 'AP', 'PD') then 'approved'
     when v_from in ('queued', 'pending') then 'delivered'
     else v_from end;
-  if v_code = v_delivery."response_code"
-    or (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) < (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
-    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+  v_changes := not coalesce(v_code = v_delivery."response_code", false)
+    and (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) >= (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
+    and not (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from));
+  if v_delivery."pending_response_at" > now() - interval '5 minutes' and v_delivery."pending_response_code" <> v_code then
+    raise exception 'the answer % is being sent to the seller', v_delivery."pending_response_code" using errcode = 'PT409', hint = 'E_INVOICE_RESPONSE_PENDING';
+  end if;
+  if not v_changes then
+    update "better_supabase"."e_invoice_deliveries" x set "pending_response_code" = null, "pending_response_id" = null, "pending_response_at" = null
+    where x."id" = v_delivery."id" and x."pending_response_code" = v_code;
     return jsonb_build_object('changed', false, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
   end if;
   update "better_supabase"."e_invoice_deliveries" x set
     "state" = v_to,
     "response_code" = v_code,
+    "pending_response_code" = null, "pending_response_id" = null, "pending_response_at" = null,
     "reason" = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
     "updated_at" = now()
   where x."id" = v_delivery."id"
@@ -4174,6 +4199,127 @@ end;
 $$;
 revoke execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
+
+-- Reserves the answer to a received document before it is sent, with every
+-- check record_e_invoice_response makes, so a caller it would refuse sends
+-- nothing. While one answer is being sent, every other is refused
+-- (E_INVOICE_RESPONSE_PENDING). After a failed or lost send the seller may have
+-- it, so the same code is reserved again with the same id, and another one only
+-- with replace_unsent. Needs invoices.send. Returns { reserved, responseId,
+-- delivery }; reserved is false when the answer would change nothing.
+create or replace function "better_supabase"."reserve_e_invoice_response"(delivery uuid, response_code text, replace_unsent boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery "better_supabase"."e_invoice_deliveries";
+  v_from text;
+  v_code text := upper(trim(reserve_e_invoice_response.response_code));
+  v_to text;
+  v_changes boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_code is null or v_code not in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD') then
+    raise exception 'a response code is AB, IP, UQ, CA, RE, AP or PD' using errcode = '22023', hint = 'E_INVOICE_RESPONSE_INVALID';
+  end if;
+  select * into v_delivery from "better_supabase"."e_invoice_deliveries" x
+  where x."id" = reserve_e_invoice_response.delivery and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false)) for update;
+  if v_delivery."id" is null then
+    raise exception 'no such delivery you can update' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  v_from := v_delivery."state";
+  if v_from in ('ready', 'unmatched') then
+    raise exception 'only a document that was sent or received has a response' using errcode = '55000', hint = 'E_INVOICE_DELIVERY_STATE';
+  end if;
+  if v_delivery."direction" = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  v_changes := not coalesce(v_code = v_delivery."response_code", false)
+    and (case v_code when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end) >= (case v_delivery."response_code" when 'AB' then 1 when 'IP' then 2 when 'UQ' then 2 when 'CA' then 3 when 'AP' then 4 when 'RE' then 4 when 'PD' then 5 else 0 end)
+    and not (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from));
+  if v_delivery."direction" <> 'inbound' then
+    raise exception 'only a received document is answered' using errcode = '22023', hint = 'E_INVOICE_DELIVERY_INVALID';
+  end if;
+  if not v_changes then
+    return jsonb_build_object('reserved', false, 'responseId', null, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+  end if;
+  if v_delivery."pending_response_at" > now() - interval '5 minutes' then
+    raise exception 'the answer % is being sent to the seller', v_delivery."pending_response_code" using errcode = 'PT409', hint = 'E_INVOICE_RESPONSE_PENDING';
+  end if;
+  if v_delivery."pending_response_code" <> v_code and not coalesce(reserve_e_invoice_response.replace_unsent, false) then
+    raise exception 'the answer % failed to send but may have reached the seller; send it again, or replace it when you know it did not', v_delivery."pending_response_code" using errcode = 'PT409', hint = 'E_INVOICE_RESPONSE_PENDING';
+  end if;
+  update "better_supabase"."e_invoice_deliveries" x set
+    "pending_response_id" = case when x."pending_response_code" = v_code then x."pending_response_id" else gen_random_uuid() end,
+    "pending_response_code" = v_code,
+    "pending_response_at" = now()
+  where x."id" = v_delivery."id"
+  returning * into v_delivery;
+  return jsonb_build_object('reserved', true, 'responseId', v_delivery."pending_response_id", 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
+end;
+$$;
+revoke execute on function "better_supabase"."reserve_e_invoice_response"(uuid, text, boolean) from public, anon;
+grant execute on function "better_supabase"."reserve_e_invoice_response"(uuid, text, boolean) to authenticated, service_role;
+
+-- Says the sending of a reserved answer failed, so it can be tried again at
+-- once. Needs invoices.send.
+create or replace function "better_supabase"."release_e_invoice_response"(delivery uuid, response_id uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  select better_supabase.raise_actor_readonly() where not (better_supabase.actor_may_write());
+
+  update "better_supabase"."e_invoice_deliveries" x set "pending_response_at" = null
+  where x."id" = release_e_invoice_response.delivery
+    and x."pending_response_id" = release_e_invoice_response.response_id
+    and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false));
+$$;
+revoke execute on function "better_supabase"."release_e_invoice_response"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."release_e_invoice_response"(uuid, uuid) to authenticated, service_role;
+
+-- Accepts a purchase bill that arrived over the network: issues the draft and
+-- moves its document to approved, both or neither. Needs what issue_invoice and
+-- set_e_invoice_delivery_state need. Returns { invoice, delivery }.
+-- @bsb-human-only
+create or replace function "better_supabase"."accept_e_invoice"(delivery uuid, issued_on date default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_delivery "better_supabase"."e_invoice_deliveries";
+  v_invoice jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  select * into v_delivery from "better_supabase"."e_invoice_deliveries" x
+  where x."id" = accept_e_invoice.delivery and x."direction" = 'inbound' and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false)) for update;
+  if v_delivery."invoice_id" is null then
+    raise exception 'no such received bill you can accept' using errcode = 'P0002', hint = 'E_INVOICE_DELIVERY_NOT_FOUND';
+  end if;
+  v_invoice := "better_supabase"."issue_invoice"(v_delivery."invoice_id", accept_e_invoice.issued_on);
+  return jsonb_build_object('invoice', v_invoice, 'delivery', "better_supabase"."set_e_invoice_delivery_state"(v_delivery."id", 'approved'));
+end;
+$$;
+revoke execute on function "better_supabase"."accept_e_invoice"(uuid, date) from public, anon;
+grant execute on function "better_supabase"."accept_e_invoice"(uuid, date) to authenticated, service_role;
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
@@ -7132,6 +7278,33 @@ set search_path = ''
 as $$ select "better_supabase"."record_e_invoice_response"($1, $2, $3) $$;
 revoke execute on function "api"."record_e_invoice_response"(uuid, text, text) from public, anon;
 grant execute on function "api"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."reserve_e_invoice_response"(delivery uuid, response_code text, replace_unsent boolean default false)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."reserve_e_invoice_response"($1, $2, $3) $$;
+revoke execute on function "api"."reserve_e_invoice_response"(uuid, text, boolean) from public, anon;
+grant execute on function "api"."reserve_e_invoice_response"(uuid, text, boolean) to authenticated, service_role;
+
+create or replace function "api"."release_e_invoice_response"(delivery uuid, response_id uuid)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_e_invoice_response"($1, $2) $$;
+revoke execute on function "api"."release_e_invoice_response"(uuid, uuid) from public, anon;
+grant execute on function "api"."release_e_invoice_response"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."accept_e_invoice"(delivery uuid, issued_on date default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."accept_e_invoice"($1, $2) $$;
+revoke execute on function "api"."accept_e_invoice"(uuid, date) from public, anon;
+grant execute on function "api"."accept_e_invoice"(uuid, date) to authenticated, service_role;
 
 create or replace function "api"."find_e_invoice_delivery"(channel text, message_id text, tenant uuid default null)
 returns jsonb

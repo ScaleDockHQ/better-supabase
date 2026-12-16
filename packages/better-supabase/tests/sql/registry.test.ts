@@ -992,7 +992,9 @@ describe("vector search options", () => {
       order: "t.created_at desc",
     });
 
-    expect(sql.match(/and \(t\.expires_at > now\(\)\)/g)).toHaveLength(4);
+    // Both functions filter the index scan, the count, the exact search and the
+    // text search.
+    expect(sql.match(/and \(t\.expires_at > now\(\)\)/g)).toHaveLength(8);
     expect(sql).toContain("and query is not null");
     expect(sql).toContain(
       "(f.score + coalesce((t.bonus)::double precision, 0))",

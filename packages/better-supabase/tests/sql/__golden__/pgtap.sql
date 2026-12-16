@@ -1,8 +1,8 @@
 -- ==== alone: test supabase/tests/000_better_supabase_pgtap.test.sql
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:81c106231adf59b25bfaa04d31100cda7bc13fc8ff72ed131ce1d4610622dca5
--- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
+-- @bsb-hash sha256:393d1601f96b8f723a4ee453bf37d5cdcd17abe151af9b80997343ee504289cb
+-- tests.create_user, tests.authenticate_as (by id or email), tests.set_claims and tests.set_service_claims (claims without a role switch), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -47,8 +47,10 @@ as $$
   select u.email from auth.users u where u.id = user_id;
 $$;
 
--- Runs the rest of the transaction as this user, like PostgREST does. Extra claims (tenant_id, ...) go in the JWT.
-create or replace function tests.authenticate_as(user_id uuid, claims jsonb default '{}')
+-- Sets this user's JWT claims for the rest of the transaction and keeps the
+-- current role, so a test that runs as the table owner can call a function
+-- that reads auth.uid() or the claims. Extra claims (tenant_id, ...) go in the JWT.
+create or replace function tests.set_claims(user_id uuid, claims jsonb default '{}')
 returns void
 language plpgsql
 set search_path = ''
@@ -62,6 +64,28 @@ begin
     (jsonb_build_object('sub', user_id, 'role', 'authenticated', 'email', user_email, 'aud', 'authenticated') || claims)::text,
     true
   );
+end;
+$$;
+
+-- The service role's JWT claims, keeping the current role.
+create or replace function tests.set_service_claims(claims jsonb default '{}')
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('request.jwt.claims', (jsonb_build_object('role', 'service_role') || claims)::text, true);
+end;
+$$;
+
+-- Runs the rest of the transaction as this user, like PostgREST does. Extra claims (tenant_id, ...) go in the JWT.
+create or replace function tests.authenticate_as(user_id uuid, claims jsonb default '{}')
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform tests.set_claims(user_id, claims);
   set local role authenticated;
 end;
 $$;
@@ -171,7 +195,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  perform tests.set_service_claims();
   set local role service_role;
 end;
 $$;
@@ -444,8 +468,8 @@ select * from extensions.finish();
 -- ==== schema app_private: test supabase/tests/000_better_supabase_pgtap.test.sql
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:175de0811800df4d5015adb54bfe373df5ef96e5605232346e7a0dbdd76ec621
--- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
+-- @bsb-hash sha256:9891dfbe93c74984a5177231a45142b1555ca450a4a24c7b3a9fd39f67e10a5f
+-- tests.create_user, tests.authenticate_as (by id or email), tests.set_claims and tests.set_service_claims (claims without a role switch), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -495,8 +519,10 @@ as $$
   select u.email from auth.users u where u.id = user_id;
 $$;
 
--- Runs the rest of the transaction as this user, like PostgREST does. Extra claims (tenant_id, ...) go in the JWT.
-create or replace function tests.authenticate_as(user_id uuid, claims jsonb default '{}')
+-- Sets this user's JWT claims for the rest of the transaction and keeps the
+-- current role, so a test that runs as the table owner can call a function
+-- that reads auth.uid() or the claims. Extra claims (tenant_id, ...) go in the JWT.
+create or replace function tests.set_claims(user_id uuid, claims jsonb default '{}')
 returns void
 language plpgsql
 set search_path = ''
@@ -510,6 +536,28 @@ begin
     (jsonb_build_object('sub', user_id, 'role', 'authenticated', 'email', user_email, 'aud', 'authenticated') || claims)::text,
     true
   );
+end;
+$$;
+
+-- The service role's JWT claims, keeping the current role.
+create or replace function tests.set_service_claims(claims jsonb default '{}')
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('request.jwt.claims', (jsonb_build_object('role', 'service_role') || claims)::text, true);
+end;
+$$;
+
+-- Runs the rest of the transaction as this user, like PostgREST does. Extra claims (tenant_id, ...) go in the JWT.
+create or replace function tests.authenticate_as(user_id uuid, claims jsonb default '{}')
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform tests.set_claims(user_id, claims);
   set local role authenticated;
 end;
 $$;
@@ -619,7 +667,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  perform tests.set_service_claims();
   set local role service_role;
 end;
 $$;
@@ -892,8 +940,8 @@ select * from extensions.finish();
 -- ==== api schema: test supabase/tests/000_better_supabase_pgtap.test.sql
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:81c106231adf59b25bfaa04d31100cda7bc13fc8ff72ed131ce1d4610622dca5
--- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
+-- @bsb-hash sha256:393d1601f96b8f723a4ee453bf37d5cdcd17abe151af9b80997343ee504289cb
+-- tests.create_user, tests.authenticate_as (by id or email), tests.set_claims and tests.set_service_claims (claims without a role switch), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -938,8 +986,10 @@ as $$
   select u.email from auth.users u where u.id = user_id;
 $$;
 
--- Runs the rest of the transaction as this user, like PostgREST does. Extra claims (tenant_id, ...) go in the JWT.
-create or replace function tests.authenticate_as(user_id uuid, claims jsonb default '{}')
+-- Sets this user's JWT claims for the rest of the transaction and keeps the
+-- current role, so a test that runs as the table owner can call a function
+-- that reads auth.uid() or the claims. Extra claims (tenant_id, ...) go in the JWT.
+create or replace function tests.set_claims(user_id uuid, claims jsonb default '{}')
 returns void
 language plpgsql
 set search_path = ''
@@ -953,6 +1003,28 @@ begin
     (jsonb_build_object('sub', user_id, 'role', 'authenticated', 'email', user_email, 'aud', 'authenticated') || claims)::text,
     true
   );
+end;
+$$;
+
+-- The service role's JWT claims, keeping the current role.
+create or replace function tests.set_service_claims(claims jsonb default '{}')
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('request.jwt.claims', (jsonb_build_object('role', 'service_role') || claims)::text, true);
+end;
+$$;
+
+-- Runs the rest of the transaction as this user, like PostgREST does. Extra claims (tenant_id, ...) go in the JWT.
+create or replace function tests.authenticate_as(user_id uuid, claims jsonb default '{}')
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform tests.set_claims(user_id, claims);
   set local role authenticated;
 end;
 $$;
@@ -1062,7 +1134,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  perform tests.set_service_claims();
   set local role service_role;
 end;
 $$;

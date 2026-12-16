@@ -219,6 +219,23 @@ describe("econnectChannel", () => {
 
     const refused = channel(() => ({ status: 404, body: "no document" }));
 
+    // A repeated id is an answer eConnect already has.
+    const repeated = channel(() => ({ status: 409, body: "duplicate" }));
+
+    await repeated.channel.respond?.(
+      { code: "AP" },
+      { ...CONTEXT, messageId: "doc-1", responseId: "r-1" },
+    );
+    expect(repeated.calls.at(-1)?.headers.get("x-econnect-documentid")).toBe(
+      "r-1",
+    );
+    await expect(
+      repeated.channel.respond?.(
+        { code: "AP" },
+        { ...CONTEXT, messageId: "doc-1" },
+      ),
+    ).rejects.toThrow("HTTP 409");
+
     await expect(
       refused.channel.respond?.(
         { code: "AP" },

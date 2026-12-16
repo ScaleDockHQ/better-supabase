@@ -13,6 +13,11 @@ export interface RentalRows {
   readonly rentalJson: (row: string) => string;
   readonly rateJson: (row: string) => string;
   readonly lineJson: (row: string) => string;
+  /**
+   * A line still to post on the ledger: not posted, not invoiced, and not the
+   * base rent of a rental billed every period.
+   */
+  readonly unposted: (line: string, row: string) => string;
 }
 
 /** The SQL that reads a rental, rate or line as JSON. */
@@ -92,5 +97,7 @@ export function rentalRows(
     rentalJson,
     rateJson,
     lineJson,
+    unposted: (line: string, row: string): string =>
+      `${line}.${n("transaction")} is null and ${line}.${n("invoice")} is null and (${line}.${n("kind")} <> 'base' or ${row}.${r("billingInterval")} = 'on_close')`,
   };
 }

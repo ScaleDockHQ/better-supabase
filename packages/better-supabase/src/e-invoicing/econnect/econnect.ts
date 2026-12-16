@@ -610,11 +610,18 @@ export function econnectChannel(
             ...(answer.note === undefined ? {} : { note: answer.note }),
           }),
           contentType: "application/json",
+          ...(context.responseId === undefined
+            ? {}
+            : { headers: { "x-econnect-documentid": context.responseId } }),
           signal: context.signal,
         },
       );
 
-      if (!response.ok) {
+      // 409 says that eConnect has this document id, so an earlier try arrived.
+      const repeated =
+        response.status === 409 && context.responseId !== undefined;
+
+      if (!response.ok && !repeated) {
         throw await failure(response, `responding to ${context.messageId}`);
       }
     },
