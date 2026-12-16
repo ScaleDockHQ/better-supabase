@@ -48,6 +48,21 @@ await invoices.receiveEInvoices({ organizationId, channel }).orThrow();
 - The delivery log is `e_invoice_deliveries`. Docs:
   `https://bettersupabase.com/docs/concepts/e-invoicing`.
 
+## Factur-X and ordering documents
+
+- `toCii(invoice, { seller, buyer })` writes the invoice as CII and
+  `embedFacturX(pdf, cii, { writer, modifiedAt })` puts it in the PDF through a
+  `FacturXWriter` over the app's PDF library. The writer and the renderer answer
+  for PDF/A-3; don't claim it before a validator such as veraPDF says so.
+  `fromCii(xml)` reads the XML of a received one.
+- `toUblOrder`, `fromUblOrder`, `toUblOrderResponse`, `toUblDespatchAdvice` and
+  `toUblCatalogue` write the Peppol documents around an order. They take the
+  data of the `inventory`, `rfqs`, `shipments` and `catalog` blocks and an `item`
+  callback. Send them with `channel.sendDocument`.
+- A received order is a request from outside: take prices from your own list.
+- Docs: `https://bettersupabase.com/docs/concepts/factur-x` and
+  `https://bettersupabase.com/docs/concepts/ordering-documents`.
+
 ## Audit files (SAF-T)
 
 `better-supabase/audit-files` reads and writes audit files for the books.

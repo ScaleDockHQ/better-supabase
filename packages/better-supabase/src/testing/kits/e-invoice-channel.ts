@@ -3,6 +3,7 @@ import type {
   EInvoiceChannel,
   EInvoiceContext,
   EInvoiceDocument,
+  EInvoiceTradeDocument,
 } from "../../e-invoicing/channel.ts";
 import type { EInvoiceEndpoint } from "../../e-invoicing/party.ts";
 import type { EInvoiceValidator } from "../../e-invoicing/validate.ts";
@@ -27,6 +28,14 @@ export interface TestEInvoiceChannelOptions {
    * test answers with "in process". Without it the kit doesn't send one.
    */
   readonly answerable?: string;
+  /**
+   * For a channel with `sendDocument`: an ordering document, such as the output
+   * of `toUblOrder`, and who sends it. Without it the kit doesn't send one.
+   */
+  readonly tradeDocument?: {
+    readonly document: EInvoiceTradeDocument;
+    readonly sender: EInvoiceEndpoint;
+  };
 }
 
 const states: ReadonlySet<string> = new Set([
@@ -51,7 +60,7 @@ const registrations: ReadonlySet<string> = new Set([
  * participant lookup, a delivery status, a receive that returns readable
  * documents, a validation of the document, a registration state and a webhook
  * that refuses an unsigned request. Run it against an access point's test
- * environment: it sends one document.
+ * environment: it sends one document, and one more with `tradeDocument`.
  */
 export function testEInvoiceChannel(
   channel: EInvoiceChannel,
@@ -85,6 +94,27 @@ export function testEInvoiceChannel(
       "sends a document and returns a message id",
       async () => {
         const id = await sent();
+        expect(id.length > 0, "messageId is empty");
+      },
+    ],
+    [
+      "sends an ordering document and returns a message id",
+      async () => {
+        if (
+          channel.sendDocument === undefined ||
+          options.tradeDocument === undefined
+        ) {
+          return;
+        }
+
+        const { document, sender } = options.tradeDocument;
+
+        const { messageId: id } = await channel.sendDocument(document, {
+          ...context,
+          sender,
+          recipient: options.recipient,
+        });
+
         expect(id.length > 0, "messageId is empty");
       },
     ],

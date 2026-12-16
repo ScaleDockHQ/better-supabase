@@ -11,8 +11,10 @@ offline validator, a webhook handler and two ports: `EInvoiceChannel` for the
 access point and `EInvoiceValidator` for checks. The delivery log, the
 participant ids and their SMP registration live in the invoices block.
 [`better-supabase/e-invoicing/econnect`](/docs/concepts/e-invoicing-econnect)
-is a ready channel for the eConnect access point. It runs on every WinterTC
-runtime. The versions it follows are pinned in `SPEC_PINS.ublEn16931`,
+is a ready channel for the eConnect access point. An invoice for a buyer outside
+these networks can go as a [Factur-X PDF](/docs/concepts/factur-x), and an order
+or a shipment as one of the [ordering documents](/docs/concepts/ordering-documents).
+It runs on every WinterTC runtime. The versions it follows are pinned in `SPEC_PINS.ublEn16931`,
 `SPEC_PINS.en16931`, `SPEC_PINS.peppolBisBilling`,
 `SPEC_PINS.peppolBisArtefacts`, `SPEC_PINS.nlciusArtefacts`,
 `SPEC_PINS.xrechnung` and `SPEC_PINS.xrechnungArtefacts`.
@@ -256,7 +258,8 @@ A line keeps its quantity, price and discount when the block's rounding gives
 the same net amount. A price with more decimals than the currency has, a base
 quantity or a line charge becomes one unit of the line's net amount instead.
 Allowances and charges on the whole document become lines of their own, an
-allowance with a negative amount. Compare `bill.payable` and `bill.taxTotal`
+allowance with a negative amount. `fromUbl` refuses a document with a document
+type declaration and one over 32 million characters. Compare `bill.payable` and `bill.taxTotal`
 with the created bill's totals before you approve it.
 
 ## Participant ids

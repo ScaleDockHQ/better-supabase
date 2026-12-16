@@ -306,6 +306,9 @@ otherwise; `asOf` resolves a price at another instant.
 Every change to an amount emits `catalog.price_changed` with the previous
 amount, when `outbox` is installed.
 
+[`toUblCatalogue`](/docs/concepts/ordering-documents#catalogue) writes a price
+list as a Peppol catalogue for one customer.
+
 ### Prices on the variant
 
 When your variants hold their own price, map `tables.prices` to `null`, and

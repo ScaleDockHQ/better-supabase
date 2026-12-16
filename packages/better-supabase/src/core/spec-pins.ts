@@ -183,6 +183,22 @@ export const SPEC_PINS: {
   /** Peppol BIS Invoice Response major, named in the response's identifiers. */
   readonly peppolInvoiceResponse: "3";
   /**
+   * The OpenPeppol post-award release whose order (T01), order response (T76),
+   * despatch advice (T16) and catalogue (T19) `better-supabase/e-invoicing`
+   * writes.
+   */
+  readonly peppolPostAward: "3.0.17";
+  /**
+   * The Factur-X release `toCii`, `fromCii` and `embedFacturX` follow. ZUGFeRD
+   * 2.6 is the same specification. It applies from 4 January 2027.
+   */
+  readonly facturX: "1.10";
+  /**
+   * The UN/CEFACT release of the Cross Industry Invoice. CEN/TS 16931-3-3 binds
+   * EN 16931 to D16B.
+   */
+  readonly ciiEn16931: "D16B";
+  /**
    * OECD Standard Audit File for Tax (SAF-T) schema that
    * `better-supabase/audit-files` reads and writes.
    */
@@ -507,6 +523,9 @@ export const SPEC_PINS: {
   xrechnung: "3.0",
   xrechnungArtefacts: "2026-08-31",
   peppolInvoiceResponse: "3",
+  peppolPostAward: "3.0.17",
+  facturX: "1.10",
+  ciiEn16931: "D16B",
   saftOecd: "2.00",
   xaf: "3.2",
   xaf4: "4.0",
