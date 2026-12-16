@@ -61,11 +61,13 @@ jobs:
             @supabase/server @supabase/middleware @supabase/ssr @supabase/supabase-js
           pnpm --filter better-supabase list "@supabase/*"
 
+      # next-build compares build sizes with a baseline of the pinned versions, so a newer package
+      # fails it by design. The pull request that takes the bump measures them.
       - name: Build and test the other workspaces
         if: matrix.shard == null
         run: |
           pnpm run build
-          pnpm exec turbo run test --filter=!better-supabase
+          pnpm exec turbo run test --filter=!better-supabase --filter=!@better-supabase/next-build
 
       - name: Unit tests
         if: matrix.shard != null
