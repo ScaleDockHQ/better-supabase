@@ -1,8 +1,33 @@
-import type { BlockSqlContext } from "../context.ts";
+import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { columns, recordAccess } from "./inventory-stock.ts";
+
+/** The entry points `uncheckedAllocations` adds, for the app's own SQL. */
+export const UNCHECKED_ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] =
+  [
+    {
+      name: "release_allocation_unchecked",
+      args: ["uuid", "numeric"],
+      returns: "jsonb",
+    },
+    {
+      name: "transfer_allocation_unchecked",
+      args: ["uuid", "text", "text", "text", "numeric"],
+      returns: "jsonb",
+    },
+    {
+      name: "release_line_allocations_unchecked",
+      args: ["{id}", "text", "text", "numeric"],
+      returns: "numeric",
+    },
+    {
+      name: "transfer_line_allocations_unchecked",
+      args: ["{id}", "text", "text", "text", "text", "text", "numeric"],
+      returns: "numeric",
+    },
+  ];
 
 /** How releases and transfers treat allocations, from the block's options. */
 export interface AllocationMoveOptions {

@@ -218,6 +218,53 @@ export function usageEntries(
   return entries.filter((entry) => (entry.quantity ?? 0) > 0);
 }
 
+/**
+ * A refusal of the app's own limiter or billing service, for `problem429`. The
+ * rate limit client's result fits too.
+ */
+export interface LimitDecision {
+  /** Seconds until the caller may try again, rounded up to at least 1. */
+  readonly retryAfter: number;
+  /**
+   * `rate_limited` (default) for too many requests, `quota_exceeded` for a
+   * quota or allowance that is used up.
+   */
+  readonly kind?: "rate_limited" | "quota_exceeded";
+  /** The problem's `detail`. Defaults to a sentence for the `kind`. */
+  readonly detail?: string;
+  /** The problem's `code`, in upper case with underscores: `CHAT_LIMIT`. */
+  readonly code?: string;
+  /** The policy for the `RateLimit` fields and `violated-policies`. */
+  readonly policy?: string;
+  /** How much the policy allows in `window` seconds. */
+  readonly quota?: number;
+  readonly window?: number;
+}
+
+const LIMIT_DETAIL = {
+  rate_limited: "Too many requests.",
+  quota_exceeded: "The quota is used up.",
+} as const;
+
+function limitError(decision: LimitDecision): DbError {
+  const { kind = "rate_limited", detail, code, policy, quota } = decision;
+  const { retryAfter, window } = decision;
+
+  return dbError(kind, detail ?? LIMIT_DETAIL[kind], {
+    retryAfter: Math.max(1, Math.ceil(retryAfter)),
+    ...(code === undefined ? {} : { code }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(quota === undefined ? {} : { quota }),
+    ...(window === undefined ? {} : { window }),
+  });
+}
+
+function isDbError(
+  decision: DbError | UsageStatus | LimitDecision,
+): decision is DbError {
+  return "kind" in decision && "status" in decision;
+}
+
 /** What `problem429` adds to the response. */
 export interface Problem429Options extends Pick<
   ProblemResponseOptions,
@@ -245,16 +292,21 @@ function responseOptions(options: Problem429Options): ProblemResponseOptions {
 
 /**
  * A 429 Problem Details response for a quota or rate limit: pass the
- * `quota_exceeded` or `rate_limited` error a block returned, or the
- * `UsageStatus` of a meter with nothing left. It carries `Retry-After`.
+ * `quota_exceeded` or `rate_limited` error a block returned, the `UsageStatus`
+ * of a meter with nothing left, or a `LimitDecision` of your own limiter. It
+ * carries `Retry-After`.
  */
 export function problem429(
-  decision: DbError | UsageStatus,
+  decision: DbError | UsageStatus | LimitDecision,
   now: Temporal.Instant = nowInstant(),
   options: Problem429Options = {},
 ): Response {
-  if ("kind" in decision) {
+  if (isDbError(decision)) {
     return problemResponse(decision, responseOptions(options));
+  }
+
+  if (!("resetsAt" in decision)) {
+    return problemResponse(limitError(decision), responseOptions(options));
   }
 
   const retryAfter = Math.max(

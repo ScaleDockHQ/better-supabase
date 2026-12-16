@@ -19,6 +19,10 @@
       ],
       "passThroughEnv": ["AI_GATEWAY_API_KEY"]
     },
+    "test": {
+      "description": "Runs the docs tests, which import the built library",
+      "dependsOn": ["$TURBO_EXTENDS$", "^build"]
+    },
     "typecheck": {
       "inputs": ["$TURBO_DEFAULT$"]
     },

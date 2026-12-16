@@ -22,8 +22,26 @@ export type InventorySqlOptions = {
    * cancel, requisitions and drop ship into an order) for an app that writes
    * its own purchase orders. The mapped tables stay readable, so the invoices
    * block's three-way match and the purchase order document still work.
+   * `"unchecked"` renders the save, place, receive, cancel and close functions
+   * under `_unchecked` names instead, without a permission check and executable
+   * by the service role only, for the app's own security definer functions that
+   * checked the caller first. The requisitions and drop ships that write orders
+   * for a user are left out, as with `false`. ADR 1411. Default `true`.
    */
-  readonly purchaseOrderFunctions?: boolean;
+  readonly purchaseOrderFunctions?: boolean | "unchecked";
+  /**
+   * The one record type every purchase order's supplier has, such as
+   * `"company"`. Map `columns.purchaseOrders.supplierType` to null when your
+   * table has no type column. Another `supplier_type` is refused with
+   * `INVENTORY_SUPPLIER_INVALID`.
+   */
+  readonly purchaseSupplier?: string;
+  /**
+   * `true` lets a purchase order have no location. Its quantities then don't
+   * count as incoming stock, and every received line names the location it went
+   * to. Default `false`.
+   */
+  readonly optionalPurchaseLocation?: boolean;
   /**
    * `true` lets one purchase order carry a variant on several lines: the
    * block's own lines table drops its unique key on order and variant, and
@@ -86,19 +104,22 @@ export type InventorySqlOptions = {
   /**
    * `true` adds the `closed` purchase order status and `close_purchase_order`:
    * a placed order the supplier will not complete is closed short, and what is
-   * still on backorder stops counting as incoming. It records
-   * `purchase_order.closed`. Over your own table, map the label in
-   * `values.purchaseOrders.status` when the app stores another value. Default
-   * `false`.
+   * still on backorder stops counting as incoming and becomes the canceled
+   * quantity of its line. It records `purchase_order.closed`. Over your own
+   * table, map the label in `values.purchaseOrders.status` when the app stores
+   * another value. Default `false`.
    */
   readonly closedStatus?: boolean;
   /**
    * Lets a purchase order line receive more than it still owes: `true` for any
    * amount, or a tolerance in percent of the line's open quantity, such as
    * `10`. The extra units go into stock but never lower incoming stock below
-   * what the order still owes. Default `false`: `INVENTORY_OVER_RECEIPT`.
+   * what the order still owes. `"confirm"` allows any amount on a received line
+   * that says so with `allowOverReceipt`, and refuses the others. With any of
+   * them a fully received order takes a later delivery too. Default `false`:
+   * `INVENTORY_OVER_RECEIPT`.
    */
-  readonly overReceipt?: boolean | number;
+  readonly overReceipt?: boolean | number | "confirm";
   /**
    * `"percent"` when your own purchase order lines table keeps the tax rate as
    * a percentage, such as `vat_rate numeric(5, 2)`: the block writes the
@@ -112,7 +133,9 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     receiptInspection: option.string(),
     templates: option.boolean({ default: false }),
     reorder: option.string({ default: "location" }),
-    purchaseOrderFunctions: option.boolean({ default: true }),
+    purchaseOrderFunctions: option.unknown<boolean | "unchecked">(),
+    purchaseSupplier: option.string(),
+    optionalPurchaseLocation: option.boolean({ default: false }),
     repeatPurchaseVariants: option.boolean({ default: false }),
     defaultCountLocation: option.unknown<{
       readonly code: string;
@@ -126,6 +149,6 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     mergeTransfers: option.boolean({ default: false }),
     reorderChecks: option.boolean({ default: false }),
     closedStatus: option.boolean({ default: false }),
-    overReceipt: option.unknown<boolean | number>(),
+    overReceipt: option.unknown<boolean | number | "confirm">(),
     lineRates: option.string<"bps" | "percent">({ default: "bps" }),
   });

@@ -659,8 +659,9 @@ function receiptFunction(q: ReturnType<typeof warehouseSql>): string {
   const m = (column: string): string => inventory.col("receiptLines", column);
 
   return `
--- Suggests bins for every variant of a goods receipt, at the receipt's
--- location. Lines of one variant are planned together. Variants are planned
+-- Suggests bins for every variant of a goods receipt, at the location each line
+-- went to: its own, else the receipt's. Lines of one variant at one location
+-- are planned together. Variants are planned
 -- one by one, so two variants can be suggested the same bin when it has room
 -- for each but not both. Needs warehouse.read or warehouse.pick.
 create or replace function ${fn("suggest_receipt_putaway")}(receipt_id uuid)
@@ -685,13 +686,13 @@ begin
     ${q.state("the receipt has no location")}
   end if;
   for rec in
-    select x.${m("variant")} as variant, sum(x.${m("quantity")}) as quantity
+    select x.${m("variant")} as variant, coalesce((x.${m("detail")} ->> 'locationId')::uuid, v_receipt.${a("location")}) as location, sum(x.${m("quantity")}) as quantity
     from ${receiptLines} x
     where x.${m("receipt")} = v_receipt.${a("id")} and x.${m("quantity")} > 0
-    group by x.${m("variant")}
-    order by x.${m("variant")}
+    group by 1, 2
+    order by 1, 2
   loop
-    v_out := v_out || ${fn("putaway_plan")}(v_receipt.${a("tenant")}, v_receipt.${a("location")}, rec.variant, rec.quantity);
+    v_out := v_out || ${fn("putaway_plan")}(v_receipt.${a("tenant")}, rec.location, rec.variant, rec.quantity);
   end loop;
   return v_out;
 end;

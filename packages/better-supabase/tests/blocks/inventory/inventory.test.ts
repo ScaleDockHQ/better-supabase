@@ -379,6 +379,62 @@ describe("inventory block", () => {
     ).toMatchObject({ ok: false });
   });
 
+  it("sends an exchange rate, app columns and a location per received line", async () => {
+    const { calls, transport } = recorder(
+      { id: "po1", status: "draft" },
+      { status: "received", backordered: 0 },
+    );
+
+    const inventory = createInventory({ transport });
+    await inventory
+      .savePurchaseOrder({
+        organizationId: "org",
+        input: {
+          currency: "USD",
+          exchangeRate: "0.92",
+          fields: { supplier_reference: "SO-1182" },
+          lines: [
+            {
+              variantId: "v1",
+              quantity: 1,
+              unitCost: money(1000n, "USD"),
+              fields: { title: "Tee" },
+            },
+          ],
+        },
+      })
+      .orThrow();
+    await inventory
+      .receivePurchaseOrder({
+        purchaseOrderId: "po1",
+        lines: [
+          { lineId: "x1", quantity: 1, locationId: "l2" },
+          { lineId: "x1", quantity: 2, allowOverReceipt: true },
+        ],
+      })
+      .orThrow();
+
+    expect(calls[0]?.args).toMatchObject({
+      location: null,
+      exchange_rate: "0.92",
+      fields: { supplier_reference: "SO-1182" },
+      lines: [
+        {
+          variantId: "v1",
+          quantity: 1,
+          unitCost: "1000",
+          fields: { title: "Tee" },
+        },
+      ],
+    });
+    expect(calls[1]?.args).toMatchObject({
+      lines: [
+        { lineId: "x1", quantity: 1, locationId: "l2" },
+        { lineId: "x1", quantity: 2, allowOverReceipt: true },
+      ],
+    });
+  });
+
   it("maps a partial receipt and refuses an unknown status", async () => {
     const { transport } = recorder(
       { status: "partially_received", backordered: 4 },

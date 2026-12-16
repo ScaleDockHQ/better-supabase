@@ -1,5 +1,245 @@
 # better-supabase
 
+## 0.112.0
+
+### Minor Changes
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`0a71bd6`](https://github.com/ScaleDockHQ/better-supabase/commit/0a71bd66c2e1fba025eb82fb2bde11bf0f685a0e) Thanks [@martijn00](https://github.com/martijn00)! - `verify_api_key` returns the key's `limit` when it answers `rate_limited`, so the 429 for an API key sends `RateLimit-Policy`. Run `better-supabase upgrade` for `api-keys`, and apply the new function. No stored value changes.
+
+- [#1445](https://github.com/ScaleDockHQ/better-supabase/pull/1445) [`0d1c1b4`](https://github.com/ScaleDockHQ/better-supabase/commit/0d1c1b457cbb62e87fe665323c340540a60181e2) Thanks [@martijn00](https://github.com/martijn00)! - The assets block keeps the owner's name on each ownership period with `options.owner.name`, records past periods with `recordOwnershipPeriod`, refuses overlapping periods (`ASSETS_OWNERSHIP_OVERLAP`), and lets an owner such as a portal customer read and rename its own assets with `options.ownerAccess`. Run `better-supabase upgrade` to move the block to version 3.
+
+- [#1428](https://github.com/ScaleDockHQ/better-supabase/pull/1428) [`0378d87`](https://github.com/ScaleDockHQ/better-supabase/commit/0378d873d19db77f6b943fe90582df2ba764c460) Thanks [@martijn00](https://github.com/martijn00)! - The attendance block adds a geofence and IP check for clocking, a shared-tablet kiosk plan with a photo path, and a day-close checklist for payroll preparation.
+
+- [#1440](https://github.com/ScaleDockHQ/better-supabase/pull/1440) [`b441c26`](https://github.com/ScaleDockHQ/better-supabase/commit/b441c26e9e4f9afbd0edb8a82d29056a1e5c9bfb) Thanks [@martijn00](https://github.com/martijn00)! - An authorizer now sees what an agent was delegated. For an agent, `context.actor` of an authorization request carries `tools`, the names it may call, and `readOnly`, next to `kind` and `id`. They come from the token's `act` claim, or from the run of `createAgentRuntime`. Without `tools` in the claim the agent may call none, and without `read_only` it is read-only.
+  
+  An in-app run is read-only unless you pass `write: true`. An authorizer that reads `readOnly` may refuse a run's write tools until you do.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`59e03c2`](https://github.com/ScaleDockHQ/better-supabase/commit/59e03c214e826457df36abae5055c093c80d74de) Thanks [@martijn00](https://github.com/martijn00)! - `berlinGroupFeed({ version: "2" })` reads accounts and booked transactions from a bank on the Berlin Group PSD2 Compliance V2 Suite (`/v2/` paths). The default stays NextGenPSD2 1.3.x.
+
+- [#1429](https://github.com/ScaleDockHQ/better-supabase/pull/1429) [`0b4b023`](https://github.com/ScaleDockHQ/better-supabase/commit/0b4b02386411e68b2580a613bead7b1e63541324) Thanks [@martijn00](https://github.com/martijn00)! - The `chat-sdk-state` block takes `storage: "state-pg"`, which lays out its tables like `@chat-adapter/state-pg` so either adapter reads the other's rows, and `tables.installations: null` leaves out the install registry for a bot that serves one workspace.
+
+- [#1426](https://github.com/ScaleDockHQ/better-supabase/pull/1426) [`8b3464a`](https://github.com/ScaleDockHQ/better-supabase/commit/8b3464a14a2265e34535bd519fb99eb7b2f07e8e) Thanks [@martijn00](https://github.com/martijn00)! - The invoices block adds bundled reminders (`planDunningBundles`, one reminder per customer for several overdue invoices), a handover dossier for a collection agency (`buildCollectionDossier`) and debtor portal helpers for payment arrangements, disputes and "pay now". The subscriptions block adds `previewIndexation`, a dated price increase over rates, subscriptions and price lists that never touches time already recorded.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`d512029`](https://github.com/ScaleDockHQ/better-supabase/commit/d512029d5bd55cb2148e69ae88e01d0dca9b491f) Thanks [@martijn00](https://github.com/martijn00)! - The advisories block scores CVSS 4.0 vectors with FIRST's MacroVector lookup, next to 3.0 and 3.1. `parseCvss` now always returns `baseScore` and `severity`. When OSV gives a vulnerability both a 3.x and a 4.0 vector, the block keeps the 3.x one, because a CSAF 2.0 advisory cannot carry a 4.0 score.
+
+- [#1453](https://github.com/ScaleDockHQ/better-supabase/pull/1453) [`e249724`](https://github.com/ScaleDockHQ/better-supabase/commit/e249724b5ade9fd2bfecf64fa3a831764f6488dc) Thanks [@martijn00](https://github.com/martijn00)! - `better-supabase dev keys --if-missing` creates the signing key file only when it is absent and exits 0 without a change when it exists, so a setup script can run it on every start.
+
+- [#1433](https://github.com/ScaleDockHQ/better-supabase/pull/1433) [`a5d5599`](https://github.com/ScaleDockHQ/better-supabase/commit/a5d559966609e3fb9878674ce4bf899cbdb5d3dc) Thanks [@martijn00](https://github.com/martijn00)! - The tax block computes the Dutch VAT return and ICP listing, files them through a versioned submission port and reports corrections to filed periods, and the accounting block adds an RGS mapping, controls before a VAT return or year end, and auto-posting of imported transactions with a daily import report.
+
+- [#1430](https://github.com/ScaleDockHQ/better-supabase/pull/1430) [`46f0fde`](https://github.com/ScaleDockHQ/better-supabase/commit/46f0fde3d1a7ece5caffa5128a1c603b9f33ef83) Thanks [@martijn00](https://github.com/martijn00)! - E-invoicing reads Peppol Invoice Responses and Message Level Responses (`parseApplicationResponse`), builds a status timeline per invoice (`peppolTimeline`), applies a response to its delivery (`applyInvoiceResponse`) and accepts a received bill in one step (`acceptEInvoice`). OIN (scheme 0190) and GLN (scheme 0088) numbers are checked, `routingEndpoint` picks the participant id to route to, and `setEInvoiceEndpoint` refuses a wrong one. The invoices block adds a purchase inbox with signed per-organization addresses, an OCR port whose fields carry page, box and confidence evidence, multi-person approval with payment stages, and Dutch construction helpers for the G account split, man-day statements and the reverse charge text.
+
+- [#1451](https://github.com/ScaleDockHQ/better-supabase/pull/1451) [`b32d4f9`](https://github.com/ScaleDockHQ/better-supabase/commit/b32d4f90d22d2e8ed5329746247eb91a9d757b93) Thanks [@martijn00](https://github.com/martijn00)! - `defineBetterResultErrors` takes `{ rules }` as a fourth argument. Each rule has a `when` test and a `to` error class, runs before the kind classes, and adds its class to the converter's error type, so a state conflict or an upper-case business-rule hint can map to its own error.
+
+- [#1431](https://github.com/ScaleDockHQ/better-supabase/pull/1431) [`0c832e0`](https://github.com/ScaleDockHQ/better-supabase/commit/0c832e01980cb19ffa766195b34311f764d19db3) Thanks [@martijn00](https://github.com/martijn00)! - Add the Exact Online sync adapter (the `@better-supabase/exact-online` workspace package, not yet on npm) with accounts, sales invoices, journal entries, OAuth2 token refresh through an injected provider, division lookup, rate-limit handling and open receivables, and an optional `outstanding` amount on accounting payment status.
+
+- Field service blocks grow: assets get vehicles with plate, VIN and mileage and a vehicle registry port; warehouse stores tyre sets per season; dispatch proposes routes for review; catalog keeps labour times by code; forms get work templates; inspections get WKB checks; procurement gets a supplier catalog port; maintenance plans open work a set number of days early; warranty claims keep labour codes, record manufacturer feedback and credit the work order; SLA policies get a priority matrix, an at-risk flag and single-match auto-linking.
+
+- [#1440](https://github.com/ScaleDockHQ/better-supabase/pull/1440) [`efc11cc`](https://github.com/ScaleDockHQ/better-supabase/commit/efc11ccde4f90440e36a0a1384970c3d781e3d3f) Thanks [@martijn00](https://github.com/martijn00)! - Every error answer is Problem Details, answers that depend on the caller are never cached, and the built-in problem types have a docs page.
+  
+  The routes `gen` writes, `bsb.fetchHandler`, the embeddings worker, the channel, inbox and eve webhooks, the telephony and mail webhooks, the security event receiver and the A2A handler answered some errors as plain text or as `{ error }`. They now answer `application/problem+json`. A validation problem also lists `errors` with the `detail` and the JSON Pointer of each value, next to `issues`. Every built-in `type` URI opens its entry on the new [Problem types](https://bettersupabase.com/docs/problem-types) page.
+  
+  `bsb.route()`, `bsb.handler()`, the REST resources and the other server adapters send `Cache-Control: private, no-store` with data and with errors. A handler that returns its own `Response` keeps its own header.
+  
+  **Breaking.** Check clients that read these answers:
+  
+  | Before                                                                              | After                                                                                                                              |
+  | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+  | `{ "error": "no_organization" }` from a generated list or export route              | A 403 problem with `code: "TENANT_REQUIRED"`                                                                                       |
+  | `{ "issues": [...] }` at 400 from a generated list route                            | A 400 problem with `code: "LIST_QUERY_INVALID"`, and `issues` and `errors` in it                                                   |
+  | Plain text or `{ "error": "..." }` from a webhook, worker or RPC handler            | A problem with the same status. Read `code`, or `detail` for the text                                                              |
+  | A 401 or 405 from `createA2AHandler` as plain text                                  | A problem with the same status and headers                                                                                         |
+  | A 403 from `authorizeSkill` as plain text                                           | HTTP 403 with the JSON-RPC error `-32000`, and `PERMISSION_DENIED` and the skill in its data                                       |
+  | `2026-01-05T09:00:00+00:00` for a `timestamptz` in a JSON answer                    | `2026-01-05T09:00:00Z`. The instant and its fraction digits are the same                                                           |
+  | The read-your-writes cookie `bsb-primary-until`                                     | `__Host-bsb-primary-until`. A pin set before the upgrade is ignored, so a replica may serve one stale read in the seconds after it |
+  | A browser or CDN could cache an answer of `bsb.route()` that had no `Cache-Control` | It can't. Return a `Response` with your own `Cache-Control` from a route whose answer is public                                    |
+  
+  Run `better-supabase gen` to update the generated routes.
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`294576d`](https://github.com/ScaleDockHQ/better-supabase/commit/294576dee68daadd38d88c646ef8579f889bea41) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** functions that sign, confirm, review, pay, post or refund in a person's name refuse agents, OAuth clients and support sessions.
+  
+  An approval already refused a caller with an `act` claim or a `client_id`. The same check now covers 77 more functions, such as `sign_signature`, `confirm_draft_order`, `post_payment_batch`, `create_refund`, `void_invoice` and `close_fiscal_year`. Such a call fails with code `42501` and hint `ACTOR_APPROVAL_FORBIDDEN`. `record_consent` refuses only a granted consent, `transition_contract` only `activate`, and `run_subscription_billing` only a run that is not pro forma.
+  
+  A signed-in person and the service role work as before. If an agent called one of these functions, ask the person to do the step, or run it on the server with the service role after an approval. ADR 1395 lists the functions that stay open to agents.
+  
+  The message of `ACTOR_APPROVAL_FORBIDDEN` is now "Only the user may do this, not an agent or client acting for them".
+
+- [#1440](https://github.com/ScaleDockHQ/better-supabase/pull/1440) [`e21ec30`](https://github.com/ScaleDockHQ/better-supabase/commit/e21ec3001ce3808f46b551054717469b0aa0db0e) Thanks [@martijn00](https://github.com/martijn00)! - Structured data uses one `@graph` per page, published content gets Markdown twins, and your APIs get a catalog.
+  
+  - Each JSON-LD builder gives its node an `@id`: the page's URL with a fragment such as `#article`, `#product`, `#event` or `#job`, or the `id` you pass. `publisher.id` on `articleJsonLd` refers to the site's `Organization` node. `jsonLdGraph(nodes)` returns the nodes of a page as one `@graph`.
+  - `markdownResponse`, `prefersMarkdown` and `markdownAlternateHeaders` from `better-supabase/blocks/content` serve a page as `text/markdown` at its `.md` URL and to clients that ask for it, with `Vary: Accept`.
+  - `apiCatalog` and `apiCatalogResponse` from `better-supabase/spec` serve `/.well-known/api-catalog` (RFC 9727) from your OpenAPI documents.
+  
+  **Breaking.** `jsonLdScript` with a list wrote a JSON array. It now writes one object:
+  
+  | Before                                           | After                                                                           |
+  | ------------------------------------------------ | ------------------------------------------------------------------------------- |
+  | `[{ "@context": ..., "@type": "Article" }, ...]` | `{ "@context": "https://schema.org", "@graph": [{ "@type": "Article" }, ...] }` |
+  
+  Search engines read both forms. Code that parses the script's text reads `@graph`.
+
+- [#1428](https://github.com/ScaleDockHQ/better-supabase/pull/1428) [`e01873b`](https://github.com/ScaleDockHQ/better-supabase/commit/e01873ba104d7d62920fb36d4cddd58dcb12b6d9) Thanks [@martijn00](https://github.com/martijn00)! - The leave block adds age days and ADV days as balance kinds, entitlement helpers for both, and collective closure days charged as leave taken.
+
+- [#1429](https://github.com/ScaleDockHQ/better-supabase/pull/1429) [`31422c2`](https://github.com/ScaleDockHQ/better-supabase/commit/31422c28510060fec8a9d33a9cee11799c03f739) Thanks [@martijn00](https://github.com/martijn00)! - The maintenance block takes `options.workItems: "tasks"` to open a task for each due plan instead of a dispatch work order, with `generateTasks()` and the `maintenance_plan.task_opened` and `maintenance_plan.task_completed` events.
+
+- [#1440](https://github.com/ScaleDockHQ/better-supabase/pull/1440) [`072ded8`](https://github.com/ScaleDockHQ/better-supabase/commit/072ded8550a930fdd0d995f14940d68e966416a5) Thanks [@martijn00](https://github.com/martijn00)! - MCP tool calls that need an approval use the protocol's own flow, and the official SDK adapter decides every tool call.
+  
+  `approval: { elicitation: { url, secret } }` on `createMcp` and `createMcpAuth` answers a held `tools/call` from an MCP 2026-07-28 client with a URL elicitation to your approval page and a signed `requestState`. The state is bound to the approval, the tool, its arguments, the caller, their tenant and actor, the server and an expiry, and a changed or replayed one is refused. `ttlSeconds` sets the lifetime and `seen` makes each state single use. Other clients keep the `APPROVAL_REQUIRED` tool error. `_meta.approval` still resumes a call in this release and is removed in the next.
+  
+  The `authorizer` of `createMcpAuth` now decides every tool. `createMcpAuth` also takes `allowedHosts`, `approval`, `operations`, `onDecision` and `exposeErrors`, and answers a foreign Origin or Host with a JSON-RPC error.
+  
+  **Breaking.** These calls behave differently after the upgrade:
+  
+  | Before                                                                                   | After                                                                                                                                                  |
+  | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `registerTool(name, { description }, cb)` on a `withBetterSupabaseMcp` server            | Add `permission: "<key>"` and an `authorizer` on `createMcpAuth`, or `permission: null` for a tool every caller may run. A tool without the key throws |
+  | `withBetterSupabaseMcp(protect(server), auth)` around an authorization library's wrapper | `withBetterSupabaseMcp(protect(server), auth, { permissions: "server" })`                                                                              |
+  | An agent token (`act.kind: "agent"`) calls any tool of `createMcp` or the SDK adapter    | It calls and lists only the tools in `act.tools`; any other answers `AGENT_TOOL_NOT_DELEGATED`                                                         |
+  | A foreign `Origin` on `auth.serve` answers plain text                                    | The same 403 with a JSON-RPC error body                                                                                                                |
+
+- [#1425](https://github.com/ScaleDockHQ/better-supabase/pull/1425) [`e96bc6c`](https://github.com/ScaleDockHQ/better-supabase/commit/e96bc6c1e37b29590c0920e5db70ea0c081c79a5) Thanks [@martijn00](https://github.com/martijn00)! - Add the Mollie payment adapter (the `@better-supabase/mollie` workspace package, not yet on npm), the first provider package under `packages/<provider>`, with iDEAL, Wero, Bancontact, cards, SEPA Direct Debit mandates and recurring charges, refunds and webhooks.
+
+- [#1431](https://github.com/ScaleDockHQ/better-supabase/pull/1431) [`83a137a`](https://github.com/ScaleDockHQ/better-supabase/commit/83a137a189988a7bd74193e2ee7631fa49f02f3a) Thanks [@martijn00](https://github.com/martijn00)! - Add accounting payloads, readers and an in-memory provider to the sync block, and the Moneybird sync adapter (the `@better-supabase/moneybird` workspace package, not yet on npm) with contacts, sales invoices, journal postings, ledger account mapping and payment status.
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`294576d`](https://github.com/ScaleDockHQ/better-supabase/commit/294576dee68daadd38d88c646ef8579f889bea41) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** a critical observation alerts only once its result is reported.
+  
+  `observation.critical_recorded` and the notification to the record's leads went out for a reading that its source had only `registered` or had `cancelled`. They now go out for `preliminary`, `final`, `amended` and `corrected` readings. `observation.recorded` and `observation.critical_recorded` carry the `status`.
+  
+  `ingest_observations` stores the status with the insert instead of after it. An item that was ingested as `registered` and comes again with a result replaces the registration and alerts; before, it was skipped.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`17249ea`](https://github.com/ScaleDockHQ/better-supabase/commit/17249eaa8b1a5ece0dd499ca0ebe752384b26550) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** OpenAPI documents render as 3.2 when no version is given, in `api.openapi()`, `createOpenApi()`, the Data API document of the Create page and `better-supabase spec emit`. To keep the old output, pass `version: "3.1"` (or set it on the output in `api.specs`). A finished document that an entry exports keeps the version it declares. `SPEC_PINS.openapi` is now the 3.2 release, and `3.3-preview` follows a newer commit of the OpenAPI draft.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`9a2029f`](https://github.com/ScaleDockHQ/better-supabase/commit/9a2029f8a80e180ffdad3f8dd2b5524c4a0b6b81) Thanks [@martijn00](https://github.com/martijn00)! - The `otel` plugin follows the OpenTelemetry semantic conventions 1.46 and the GenAI conventions 0.1, now pinned apart as `SPEC_PINS.otelGenAi`. No attribute changes its name. `db.client.operation.duration` gets the recommended buckets 0.0025, 0.025, 0.25 and 2.5, and a batch of one read is described as that read, without `db.operation.batch.size`. The `otlpLogs()` webhook encoder follows OTLP 1.12 and retries a 408.
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`294576d`](https://github.com/ScaleDockHQ/better-supabase/commit/294576dee68daadd38d88c646ef8579f889bea41) Thanks [@martijn00](https://github.com/martijn00)! - `passes.holder_email` only takes lower case addresses.
+  
+  **Breaking.** `issue_pass` already stored them in lower case. Code that writes the table itself must do the same. Run `better-supabase upgrade` for `passes`, which lowercases the stored addresses and adds the check.
+
+- [#1432](https://github.com/ScaleDockHQ/better-supabase/pull/1432) [`753bdf5`](https://github.com/ScaleDockHQ/better-supabase/commit/753bdf5c603ea23a5728fd4332b484ea4c388edf) Thanks [@martijn00](https://github.com/martijn00)! - The payments block keeps SEPA direct debit mandates per payer (`payment_mandates`) with the MndtId, signing day, FRST or RCUR sequence, revocation, the first online payment that captured it and a retry policy after a reversal (3 days and 3 attempts by default, then a payment request). The banking block gains `planBankMatch` and `autoMatch` for automatic booking with a confidence threshold, several invoices per payment and no booking on the amount alone, and `planVatSavings` for a VAT savings pot held in the ledger or marked for a transfer.
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`294576d`](https://github.com/ScaleDockHQ/better-supabase/commit/294576dee68daadd38d88c646ef8579f889bea41) Thanks [@martijn00](https://github.com/martijn00)! - Percentages in the billable-time, sick-leave, bookings and sla blocks are integers in basis points, where 10000 is 100 percent.
+  
+  **Breaking.** Run `better-supabase upgrade` for `billable-time`, `sick-leave`, `bookings` and `sla`. The steps multiply the stored values by 100 and rename the columns. The billable-time step also rewrites the trigger keys of charges, so a threshold that was billed does not bill again. Multiply the values your code passes by 100 and rename the fields:
+  
+  | Block           | Old                                                        | New                           |
+  | --------------- | ---------------------------------------------------------- | ----------------------------- |
+  | `billable-time` | `percent` on `saveChargeRule`, `fireCharges` and rules     | `thresholdBps`, a number      |
+  | `billable-time` | `billing_charge_rules.percent`, `generate_charges.percent` | `threshold_bps`               |
+  | `sick-leave`    | `percent` on `report`, `update`, cases, updates and events | `absenceBps`                  |
+  | `sick-leave`    | `sick_leave_cases.percent`, `sick_leave_updates.percent`   | `absence_bps`                 |
+  | `bookings`      | `autoConfirmPercent`                                       | `autoConfirmBps`              |
+  | `bookings`      | `booking_policies.auto_confirm_percent`                    | `auto_confirm_bps`            |
+  | `sla`           | `warnAtPercent`, escalation step `at`, event `atPercent`   | `warnAtBps`, `atBps`, `atBps` |
+  | `sla`           | `sla_policies.warn_at_percent`                             | `warn_at_bps`                 |
+  | `sla`           | `sla_escalations.at_percent`                               | `at_bps`                      |
+  
+  If one of these tables is your own, convert its column yourself before you upgrade.
+
+- [#1453](https://github.com/ScaleDockHQ/better-supabase/pull/1453) [`e249724`](https://github.com/ScaleDockHQ/better-supabase/commit/e249724b5ade9fd2bfecf64fa3a831764f6488dc) Thanks [@martijn00](https://github.com/martijn00)! - The pgTAP block adds `tests.authenticate_as_service()`, which switches to `service_role` with its claims for the rest of the transaction.
+
+- [#1434](https://github.com/ScaleDockHQ/better-supabase/pull/1434) [`9f46eaa`](https://github.com/ScaleDockHQ/better-supabase/commit/9f46eaae050195763c6a6d0ed030d1a4138e9ff3) Thanks [@martijn00](https://github.com/martijn00)! - Billable time adds prepaid hours cards with a tracked balance and customer approval of hours before invoicing. Project budgets add billing methods (fixed price, time and materials, hours card, subscription, per phase) with a pure billing planner, change orders with approval, a budget versus actual view and a budget import port for CUF and IBIS parsers. Dispatch adds work order phases and dependencies, an hours-based auto planner, dependency-aware moves (shift, hold or warn) and a workload read model. Bookings add pencil bookings that confirm or release, and loan cars reserved on a planning item.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`d859adf`](https://github.com/ScaleDockHQ/better-supabase/commit/d859adfe8b835ebc799af82fb9392891b1229fb5) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking for clients that parse the header:** the `RateLimit` response field follows draft-ietf-httpapi-ratelimit-headers-12, which renamed its parameters. `RateLimit-Policy`, `Retry-After` and the options of `rateLimitHeader()` are unchanged.
+  
+  | Old           | New           |
+  | ------------- | ------------- |
+  | `r=<units>`   | `a=<units>`   |
+  | `t=<seconds>` | `w=<seconds>` |
+  
+  Several limits under one policy name are reported once, with the least left.
+
+- [#1435](https://github.com/ScaleDockHQ/better-supabase/pull/1435) [`a694ec1`](https://github.com/ScaleDockHQ/better-supabase/commit/a694ec1f4d889609e02f8b7f5bb2355e8162d86f) Thanks [@martijn00](https://github.com/martijn00)! - Signatures take proof of consent (one-time codes, iDIN and voicelog) and a verification status that expires; quotes get line groups, billing methods, tiered and cost-plus prices, line continuation and alternative quotes per deal; commissions get versioned plans, payout plans and clawbacks; enrichment gets business registry and credit score ports with in-memory fakes.
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`294576d`](https://github.com/ScaleDockHQ/better-supabase/commit/294576dee68daadd38d88c646ef8579f889bea41) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** a SCIM group grants the role its organization maps it to, not the role its name matches.
+  
+  Admins map groups with `listGroupRoles` and `updateGroupRole` (`createSso`). `better-supabase upgrade` turns every role a group has now into a mapping, so nobody's role changes. A new group grants `defaultRole` until it is mapped.
+  
+  To keep matching by name, set `groupRolesByName: true`. A config with `groupRoles` needs it: without the flag, generating the SQL fails with a message that says so.
+  
+  | Old                             | New                                 |
+  | ------------------------------- | ----------------------------------- |
+  | `scim_group_role(display_name)` | `scim_group_role(tenant, group_id)` |
+  | `groupRoles: { … }`             | `groupRolesByName: true` with it    |
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`30c36dc`](https://github.com/ScaleDockHQ/better-supabase/commit/30c36dc567130f53c2d3a29ad550d25dbc96c8bf) Thanks [@martijn00](https://github.com/martijn00)! - `verifySdJwt({ vct })` and OpenID4VP requests accept a credential that lists the type in `aka_vcts`, as SD-JWT VC draft-28 defines it, and a presentation that selectively discloses `iss`, `exp`, `cnf`, `vct`, `aka_vcts`, `status` or another claim the draft forbids is refused. The Token Status List pin moves to draft-22.
+
+- [#1450](https://github.com/ScaleDockHQ/better-supabase/pull/1450) [`f654087`](https://github.com/ScaleDockHQ/better-supabase/commit/f6540871d0e4ac18950ec510cf258d642b952556) Thanks [@martijn00](https://github.com/martijn00)! - Payroll export checks a run before export for running or unapproved time and pending leave, compares a run with the previous exported one and flags large changes, and writes the AFAS variable components import next to the CSV. Hiring gets knockout questions that reject an application on a wrong answer, an overdue list from each stage's time limit, blind review that hides who the candidate is, a retention date with consent to keep an application longer and erasure when it expires, and a job publisher port for job boards such as Werk.nl. Knowledge documents get a review date with an interval, a list of stale documents, helpful or not helpful votes with a reason, and an AI readiness score from those signals. Assignment queue members get a capacity, the most open items they hold, which the load strategy fills by share and where 0 only watches. Sending an AI inbox draft records who approved it, when, and whether they edited it. Automation rules can be written as text, `IF status in (sent, late) AND amount > 1000 THEN notify`, with one grammar for every subject type, and imported from a CSV file with an issue per bad row. `decisionAuditSink` writes every MCP, agent or API tool decision to the audit log, and one API key now serves the API, the MCP server and the CLI with the same scopes.
+
+- [#1428](https://github.com/ScaleDockHQ/better-supabase/pull/1428) [`b03f0f1`](https://github.com/ScaleDockHQ/better-supabase/commit/b03f0f106f751e588112aa25371b99747c8642b8) Thanks [@martijn00](https://github.com/martijn00)! - The shifts block adds `autoSchedule`, which proposes a draft roster with cost, balanced or preference strategies, a KPI summary and a list of unassigned slots, and never publishes.
+
+- [#1428](https://github.com/ScaleDockHQ/better-supabase/pull/1428) [`1c02e3b`](https://github.com/ScaleDockHQ/better-supabase/commit/1c02e3bd2f09059532c72cfaa92b8291d78a8804) Thanks [@martijn00](https://github.com/martijn00)! - The shifts block adds working-time rule sets per contract type, a per-shift planning warning and a live violation diff on top of `checkWorkingTime`.
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`294576d`](https://github.com/ScaleDockHQ/better-supabase/commit/294576dee68daadd38d88c646ef8579f889bea41) Thanks [@martijn00](https://github.com/martijn00)! - Each organization can require MFA, a passkey or single sign-on of all its members.
+  
+  Turn on `blocks.mfa.options.signInPolicies`, then use `createMfa` from `better-supabase/blocks/mfa`. `requiredAal: "aal2"` also covers members who never enrolled a factor, and `requireSso` covers members with an address at another domain. `can()` and `tenant_ids_with()` answer no while the session doesn't meet the policy, and `mfa_satisfied(tenant)` and `sign_in_blocked_ids()` are there for your own policies.
+
+- [#1453](https://github.com/ScaleDockHQ/better-supabase/pull/1453) [`e249724`](https://github.com/ScaleDockHQ/better-supabase/commit/e249724b5ade9fd2bfecf64fa3a831764f6488dc) Thanks [@martijn00](https://github.com/martijn00)! - A state machine can lock its status column with `lock: { setting }`, so the status changes only inside functions that set a transaction setting and any other change fails with `STATE_LOCKED`. A machine with `cascade: true` also deletes its history, stages and lifecycle rows when the subject row is deleted.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`cf62548`](https://github.com/ScaleDockHQ/better-supabase/commit/cf625484da4cb23d6155579dc5fce26771a23bc8) Thanks [@martijn00](https://github.com/martijn00)! - The consents block reads the Disclosed Vendors segment of an IAB TCF string, which TCF 2.3 made mandatory, and keeps it in the parsed signal as `disclosedVendors`: a list of `[first, last]` vendor id ranges, or `null` for a string without the segment. Run `better-supabase upgrade` and create a migration to replace `parse_tc_string`. Signals recorded earlier keep what was parsed then.
+
+- [#1455](https://github.com/ScaleDockHQ/better-supabase/pull/1455) [`3a78bc1`](https://github.com/ScaleDockHQ/better-supabase/commit/3a78bc1db6a28a8fa11239924b7bb46b9e13dcdf) Thanks [@martijn00](https://github.com/martijn00)! - Templates: a rows starter that `sync` keeps with a packed body forks without a stored row, because `unpack_template` now builds the rows from the body. The `after_<entity>_clone` hook of tasks, quotes and invoices also gets the source id and the overrides. Template rows get restrictive policies that need `templates.read` to read them and `templates.manage` to write them (`policies: true` for an app type). `instantiate` checks `templates.read`, `templates.apply` and the template's organization before it reads anything else. `pack` and `unpack_template` now check `templates.manage`, and the client gains `pack`.
+  
+  Inventory: `inventory_variant_levels` sums stock per variant over the active locations, with backorders and a status, and `release_line_allocations` and `transfer_line_allocations` release and move stock by document line through `release_allocation` and `transfer_allocation`.
+  
+  Expenses: `expense_self_decides_many` reads the members who hold the approve key once per organization instead of once per member of every expense.
+
+- [#1428](https://github.com/ScaleDockHQ/better-supabase/pull/1428) [`b7fa015`](https://github.com/ScaleDockHQ/better-supabase/commit/b7fa0153a5e583866d92dca6f56a9c82da860c7c) Thanks [@martijn00](https://github.com/martijn00)! - The time-entries block adds `hoursBalance` for the plus-minus hours of a contract per week or day with carry-over limits, and `summarizeHoursBalances` as a dashboard read model.
+
+- [#1428](https://github.com/ScaleDockHQ/better-supabase/pull/1428) [`7a8c9b0`](https://github.com/ScaleDockHQ/better-supabase/commit/7a8c9b031de7dda4a455e27eb72c5eb4e9cbb3bb) Thanks [@martijn00](https://github.com/martijn00)! - The time-entries block adds a suggestion port, `createTimeSuggestions`, with planning and history sources, a confidence label per suggestion and explicit approval before an entry is written.
+
+- [#1428](https://github.com/ScaleDockHQ/better-supabase/pull/1428) [`72aab4b`](https://github.com/ScaleDockHQ/better-supabase/commit/72aab4bed2474f11dadf0b929ea82b1caf5822e5) Thanks [@martijn00](https://github.com/martijn00)! - The time-rules block adds `allowanceRule` for percentage allowances per time window, weekday and public holiday, and `settleAllowances` to pay them out or credit them as time for time.
+
+- [#1452](https://github.com/ScaleDockHQ/better-supabase/pull/1452) [`61ffa38`](https://github.com/ScaleDockHQ/better-supabase/commit/61ffa38b39c81042f8a3d731b6434e67cac420fa) Thanks [@martijn00](https://github.com/martijn00)! - `bsb.route(options, handler)` takes `input` (Standard Schema validators for `params`, `query` and `body`), a `services` factory built per request, a `problem` mapper from domain errors to Problem Details and a success `status`. The handler gets the validated input and services first, and a better-result `Ok` answers with its value. The handler-first form works as before.
+  
+  `bsb.action` takes `permissionFor(input, { tenant, bound, ctx })`, which picks the permission to check from the validated input; a resolver that fails refuses the call with `PERMISSION_UNRESOLVED`. `cacheIdempotency({ store })` from `better-supabase/server` claims action submit keys in a durable cache store, such as the Vercel Runtime Cache, instead of the idempotency block's table, and can wait for a submit that is still running.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`1da9178`](https://github.com/ScaleDockHQ/better-supabase/commit/1da9178125ca912749aff041dfecf1033c5f378f) Thanks [@martijn00](https://github.com/martijn00)! - `SPEC_PINS.ubl` splits in two: `SPEC_PINS.ublEn16931` (2.1) is what `toUbl()` writes for EN 16931, Peppol BIS Billing 3.0 and NLCIUS, and `SPEC_PINS.ubl` (2.5) is the newest release `fromUbl()` reads. Code that read `SPEC_PINS.ubl` as the version of an invoice should read `SPEC_PINS.ublEn16931`. `fromUbl()` also reads the collection lines UBL 2.5 adds.
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`b147b7c`](https://github.com/ScaleDockHQ/better-supabase/commit/b147b7cf6857cbed056e2b0ca4e4ecdc9028b72f) Thanks [@martijn00](https://github.com/martijn00)! - Set `database.sql.postgresMajor` to `18` to give block tables `uuidv7()` ids, which sort by creation time. Without it, ids stay `gen_random_uuid()`.
+
+- [#1445](https://github.com/ScaleDockHQ/better-supabase/pull/1445) [`a59072b`](https://github.com/ScaleDockHQ/better-supabase/commit/a59072b33fe59b460e78a66d96aaffccb8b81ae4) Thanks [@martijn00](https://github.com/martijn00)! - A warranty claim no longer needs an asset, so a part or purchase that is not an asset can be claimed. `createClaim` takes `assetId` as optional, and a claim and the `warranty_claim.*` events now read `assetId: string | null`. Code that reads `claim.assetId` as a string must handle `null`. `better-supabase upgrade` moves an installed `warranty` block to version 2, which drops `not null` from the claim's asset column; stored claims keep their asset.
+  
+  | Before                                   | After                                            |
+  | ---------------------------------------- | ------------------------------------------------ |
+  | `WarrantyClaimInput.assetId: string`     | `WarrantyClaimInput.assetId?: string`            |
+  | `WarrantyClaim.assetId: string`          | `WarrantyClaim.assetId: string \| null`          |
+  | `WarrantyClaimEventData.assetId: string` | `WarrantyClaimEventData.assetId: string \| null` |
+
+- [#1453](https://github.com/ScaleDockHQ/better-supabase/pull/1453) [`e249724`](https://github.com/ScaleDockHQ/better-supabase/commit/e249724b5ade9fd2bfecf64fa3a831764f6488dc) Thanks [@martijn00](https://github.com/martijn00)! - `createWebhookInbox({ onDead })` calls a hook with `{ message, error }` once when a message is marked dead, so an app can react to the last failed attempt without counting attempts in its handler.
+
+- [#1429](https://github.com/ScaleDockHQ/better-supabase/pull/1429) [`6891942`](https://github.com/ScaleDockHQ/better-supabase/commit/689194256f30b998ea67a7421f0d1bf09a45003e) Thanks [@martijn00](https://github.com/martijn00)! - `approvalWaiter.wait` and `approvalWaiter.wake` take a Standard Schema as `schema`, so a decision that does not pass ends the wait as `invalid` or throws `ApprovalDecisionInvalidError` before the run resumes. `startFor` takes a `mirror` and `registerWorkflowLifecycle` takes `runs`, which copy runs on the Vercel World into the workflows module's `workflow_runs`.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`05c9daf`](https://github.com/ScaleDockHQ/better-supabase/commit/05c9daf17259dcfaf846c190566069eb1c932cf6) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** `xafAdapter()` writes the Dutch audit file XAF 4.0 by default and reads both 4.0 and 3.2. The Dutch tax authority takes only 4.0 from 1 January 2027. A 4.0 export needs `company.country` and `company.taxId`; without them it throws an `AuditFileError` with code `AUDIT_FILE_INVALID`. To keep writing the old file, pass `xafAdapter({ version: "3.2" })`.
+  
+  The export takes an RGS release in `rgsVersion` and the RGS codes from the accounting block, and an import that meets RGS codes warns with `AUDIT_RGS_NOT_IMPORTED`. New exports: `XAF_4_NAMESPACE` and `XafVersion`.
+
+### Patch Changes
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`758c356`](https://github.com/ScaleDockHQ/better-supabase/commit/758c35697ad2d459d6f6a912bafbf1efffe66967) Thanks [@martijn00](https://github.com/martijn00)! - An audit log on your own table pages by the type of its id column. Entries with the same time and a `bigint` id came back in text order, with 10 before 9, so a page could skip or repeat one.
+
+- [#1446](https://github.com/ScaleDockHQ/better-supabase/pull/1446) [`3747613`](https://github.com/ScaleDockHQ/better-supabase/commit/3747613ad33c3eee330c49470fbe2a231aab7405) Thanks [@martijn00](https://github.com/martijn00)! - `doctor` reads a call through a `withBetterResult` view, or through a function that returns one, as a call on the client it wraps. BS609, BS634 and BS635 report reads such as `rdb.customers.list()` again, under the same baseline target as `db.customers.list()`.
+
+- [#1440](https://github.com/ScaleDockHQ/better-supabase/pull/1440) [`3cac1dc`](https://github.com/ScaleDockHQ/better-supabase/commit/3cac1dc3a1159b2247983d604999fec686e8af5b) Thanks [@martijn00](https://github.com/martijn00)! - The CLI writes generated files in the same order on every machine. It sorted names with the machine's locale, so `gen --check` could report a difference between two computers. The next `gen` may reorder names once, for example `row-scopes.manage` before `row_scopes.manage`. With `gen.permissionCatalog` and such a pair of keys, that run also writes one permission catalog migration that holds the same keys and grants as the last one.
+
+- [#1442](https://github.com/ScaleDockHQ/better-supabase/pull/1442) [`294576d`](https://github.com/ScaleDockHQ/better-supabase/commit/294576dee68daadd38d88c646ef8579f889bea41) Thanks [@martijn00](https://github.com/martijn00)! - The audit log no longer records an agent or an OAuth client as the impersonator.
+  
+  `audit_event` and the actor triggers fill `impersonated_by`, the reason and the support session only when `act.kind` is `support` or `impersonation`. An agent or OAuth client is stored as the actor, in the event's metadata, and an `act` claim without a kind has actor kind `oauth-client` instead of `impersonation`. Rows written before the upgrade keep their values.
+
+- [#1445](https://github.com/ScaleDockHQ/better-supabase/pull/1445) [`94a731b`](https://github.com/ScaleDockHQ/better-supabase/commit/94a731ba2ac0baf0db1f04e67a9149226fe34826) Thanks [@martijn00](https://github.com/martijn00)! - The memory table's read policy now hides a member's own memory in an organization once the member can no longer read memory there, as the memory functions already did.
+
+- [#1438](https://github.com/ScaleDockHQ/better-supabase/pull/1438) [`64eeeed`](https://github.com/ScaleDockHQ/better-supabase/commit/64eeeedf8ccc6a086977220013c359bce5521fea) Thanks [@martijn00](https://github.com/martijn00)! - `permissionCatalog()` now sorts keys by code point, the order the access token hook uses (`collate "C"`). With a permission key that holds a character outside the Basic Multilingual Plane, such as an emoji, the app computed another catalog hash than the database, so it never read the bitset claim and asked the database on every check.
+
+- [#1438](https://github.com/ScaleDockHQ/better-supabase/pull/1438) [`98f8f9a`](https://github.com/ScaleDockHQ/better-supabase/commit/98f8f9a3934e95eaa96d9f667ab495426ed2a98f) Thanks [@martijn00](https://github.com/martijn00)! - `renderPolicy()` now quotes a policy, schema or role name that is a reserved Postgres keyword, such as `user` or `order`, and keeps the case of a quoted table name instead of lowering it. `readPolicy()` and `getPolicies()` now read a quoted role such as `"Admin"` by its name; before, they returned underscores in its place.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`24532bd`](https://github.com/ScaleDockHQ/better-supabase/commit/24532bd640622e9252f4d0dec1859a4e98a6b1f7) Thanks [@martijn00](https://github.com/martijn00)! - Specification pins move to their current releases: C2PA 2.5 (a `c2pa.ai-disclosure` assertion and `trainedAlgorithmicData` count as AI-generated), UCUM 2.3 (the allergen unit `[UA]`), OSV schema 1.9.3, GS1 General Specifications 26.0, shadcn registry 4.24.1, W3C Server Timing of 2 November 2026, the aipref vocabulary draft-09 and the Supabase SDK capability matrix 3.0.0. `SPEC_PINS.iptcDigitalSourceType` now holds the vocabulary's release date. SCIM discovery says that cursor pagination (RFC 9865) is not supported.
+
+- [#1448](https://github.com/ScaleDockHQ/better-supabase/pull/1448) [`5ad23ea`](https://github.com/ScaleDockHQ/better-supabase/commit/5ad23eaa5debeae95f8f4bbda9a9f68042183150) Thanks [@martijn00](https://github.com/martijn00)! - better-supabase is now tested on Supabase CLI 3.6.0, and doctor (BS710) suggests that version. The lowest supported version stays 3.3.0.
+  
+  - To turn on the native stack on 3.6.0, set `enabled = true` under `[experimental.stack]`, or `SUPABASE_EXPERIMENTAL_STACK_ENABLED=1`. The old names still work and print a warning.
+  - Doctor (BS323) and `db test` now say which of their warnings only apply before 3.6.0.
+  - `db diff` no longer says that its refusal of platform statements waits for an upstream fix. Supabase does not plan one, so write migrations with `supabase db schema declarative sync`.
+
+- [#1441](https://github.com/ScaleDockHQ/better-supabase/pull/1441) [`24532bd`](https://github.com/ScaleDockHQ/better-supabase/commit/24532bd640622e9252f4d0dec1859a4e98a6b1f7) Thanks [@martijn00](https://github.com/martijn00)! - `unitCodeOf("ha")` gives `H18` instead of `HAR`, because the EN 16931 rule BR-CL-23 refuses an invoice line with `HAR`. `HAR` and `NPR` leave `UNECE_REC20`; `unitCodeOf` turns them into `H18` and `PR`, so stored lines keep working.
+
 ## 0.111.0
 
 ### Minor Changes
