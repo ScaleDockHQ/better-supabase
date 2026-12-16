@@ -104,7 +104,8 @@ export function maintenanceSql(ctx: BlockSqlContext): MaintenanceSql {
     history &&
     ctx.has("meters", "assetUnit") &&
     ctx.installed("assets") &&
-    ctx.of("assets").mode !== "custom";
+    ctx.of("assets").mode !== "custom" &&
+    ctx.of("assets").hasTable("meterReadings");
 
   const meterTotal = (row: string): string =>
     ctx.has("meters", "carried")

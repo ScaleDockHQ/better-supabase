@@ -76,6 +76,12 @@ describe("the assets owner option", () => {
       { owners: "public.ids", update: "yes" },
       ".update must be a boolean",
     ],
+    [
+      "an unknown history",
+      { type: "customer" },
+      { owners: "public.ids", history: "mine" },
+      '.history must be "own" or "all"',
+    ],
   ])("refuses ownerAccess %s", (_name, owner, ownerAccess, message) => {
     expect(() =>
       renderBlocks(["assets"], {
@@ -129,5 +135,37 @@ describe("the assets owner option", () => {
 
   it("renders nothing for the history without an owner", () => {
     expect(schemaOf(undefined)).not.toContain("asset_ownerships");
+  });
+
+  it("limits an owner to its own ownership periods unless history is all", () => {
+    const render = (history?: "own" | "all") =>
+      renderBlocks(["assets"], {
+        modules: {
+          assets: {
+            options: {
+              owner: { type: "customer" },
+              ownerAccess: {
+                owners: "portal.customer_ids",
+                ...(history === undefined ? {} : { history }),
+              },
+            },
+          },
+        },
+      })
+        .filter((file) => file.kind === "schema" && file.module === "assets")
+        .map((file) => file.contents)
+        .join("\n");
+
+    const own =
+      'p.owner_id::text = any(array(select o::text from "portal"."customer_ids"() o))';
+
+    const policy =
+      '"owner_id"::text = any(array(select o::text from "portal"."customer_ids"() o))';
+
+    expect(render()).toContain(own);
+    expect(render()).toContain(policy);
+    expect(render("own")).toContain(own);
+    expect(render("all")).not.toContain(own);
+    expect(render("all")).not.toContain(policy);
   });
 });

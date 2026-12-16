@@ -956,7 +956,7 @@ export const INVOICES: BlockSqlDefinition = {
     {
       from: 6,
       description:
-        "e_invoice_deliveries gains response_code, the last invoice response (UNCL4343), which record_e_invoice_response writes. Stored deliveries keep it empty.",
+        "e_invoice_deliveries gains response_code, the last invoice response (UNCL4343), which record_e_invoice_response writes, and the answer that is being sent (pending_response_code, pending_response_id and pending_response_at), which reserve_e_invoice_response and release_e_invoice_response write. Stored deliveries keep them empty. Only a person approves or rejects a received e-invoice, and accept_e_invoice does it together with issuing the bill.",
       sql: () => "",
     },
     {

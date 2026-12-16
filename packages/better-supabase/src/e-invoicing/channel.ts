@@ -170,6 +170,12 @@ export interface EInvoiceRespondContext extends EInvoiceContext {
   /** The channel's id of the received document the answer is about. */
   readonly messageId: string;
   /**
+   * A UUID of this answer, the same when a failed send is tried again. Pass it
+   * to the access point as the idempotency id, so the seller gets the answer
+   * once.
+   */
+  readonly responseId?: string;
+  /**
    * The answer as a UBL document (`toInvoiceResponse`), for an access point
    * that takes the document instead of the code and its reasons.
    */

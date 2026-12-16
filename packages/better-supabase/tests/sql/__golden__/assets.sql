@@ -1,6 +1,6 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
+-- @bsb-block assets@4 managed
 -- @bsb-hash sha256:f85c8ef08f19d210d8388f3f3e6e6ad73bf2ab6ad93b6098b45a710b593a663f
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2423,21 +2423,21 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:3807c5010c196cbcafe6b6bc38ce334c5c74bfefb464fd9565e753244b9026cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
--- @bsb-hash sha256:103a36d8fd4cbbe0f001f6d6b1b8da4a8a033ed523d891b918bbf111d98695fa
+-- @bsb-block assets@4 managed
+-- @bsb-hash sha256:499628cebc7c986a0b2aeffc27b01f170e6a5fa8dae05378e7551b327f037cb3
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3568,7 +3568,7 @@ begin
     )
     select jsonb_agg(jsonb_build_object('id', up.id, 'kind', up.kind, 'name', up.name) order by up.depth desc) from up
   ), '[]'::jsonb) end,
-    'links', jsonb_build_object('bookingResources', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name") order by y."name") from "better_supabase"."booking_resources" y where y.asset_id = v_row."id"), '[]'::jsonb), 'tasks', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'title', z.title) order by z.created_at desc) from (select y."id" as id, y."title" as title, y."created_at" as created_at from "better_supabase"."tasks" y where y.asset_id = v_row."id" and y."closed_at" is null order by y."created_at" desc limit 50) z), '[]'::jsonb), 'orderLines', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y."id" as id, y."order_id" as document from "better_supabase"."order_lines" y where y.asset_id = v_row."id" order by y."id" limit 50) z), '[]'::jsonb), 'invoiceLines', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y."id" as id, y."parent_id" as document from "better_supabase"."invoice_lines" y where y.asset_id = v_row."id" order by y."id" limit 50) z), '[]'::jsonb), 'quoteLines', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y."id" as id, y."parent_id" as document from "better_supabase"."quote_lines" y where y.asset_id = v_row."id" order by y."id" limit 50) z), '[]'::jsonb)),
+    'links', jsonb_build_object('bookingResources', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'name', y."name") order by y."name") from "better_supabase"."booking_resources" y where y."asset_id" = v_row."id"), '[]'::jsonb), 'tasks', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'title', z.title) order by z.created_at desc) from (select y."id" as id, y."title" as title, y."created_at" as created_at from "better_supabase"."tasks" y where y."asset_id" = v_row."id" and y."closed_at" is null order by y."created_at" desc limit 50) z), '[]'::jsonb), 'orderLines', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y."id" as id, y."order_id" as document from "better_supabase"."order_lines" y where y."asset_id" = v_row."id" order by y."id" limit 50) z), '[]'::jsonb), 'invoiceLines', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y."id" as id, y."parent_id" as document from "better_supabase"."invoice_lines" y where y."asset_id" = v_row."id" order by y."id" limit 50) z), '[]'::jsonb), 'quoteLines', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'documentId', z.document)) from (select y."id" as id, y."parent_id" as document from "better_supabase"."quote_lines" y where y."asset_id" = v_row."id" order by y."id" limit 50) z), '[]'::jsonb)),
     'parts', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'locationId', y."location_id", 'parentId', y."parent_id", 'kind', y."kind", 'name', y."name", 'tag', y."tag", 'serialNumber', y."serial_number", 'ownership', y."ownership", 'status', y."status", 'assigneeType', y."assignee_type", 'assigneeId', y."assignee_id", 'latitude', y."latitude", 'longitude', y."longitude", 'metadata', y."metadata", 'retiredAt', y."retired_at", 'createdBy', y."created_by", 'createdAt', y."created_at", 'updatedAt', y."updated_at") || jsonb_build_object('acquisitionCost', y."acquisition_cost"::text, 'currency', y."currency", 'acquiredOn', y."acquired_on", 'usefulLifeMonths', y."useful_life_months", 'residualValue', y."residual_value"::text, 'depreciationMethod', y."depreciation_method", 'depreciationRateBps', y."depreciation_rate_bps", 'disposedOn', y."disposed_on", 'disposalAmount', y."disposal_amount"::text) order by y."name", y."id") from "better_supabase"."assets" y where y."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
@@ -4090,19 +4090,19 @@ begin
     raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';
   end if;
   if set_asset_link.target_type = 'order_line' then
-    update "better_supabase"."order_lines" y set asset_id = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
+    update "better_supabase"."order_lines" y set "asset_id" = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
   end if;
   if set_asset_link.target_type = 'invoice_line' then
-    update "better_supabase"."invoice_lines" y set asset_id = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
+    update "better_supabase"."invoice_lines" y set "asset_id" = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
   end if;
   if set_asset_link.target_type = 'quote_line' then
-    update "better_supabase"."quote_lines" y set asset_id = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
+    update "better_supabase"."quote_lines" y set "asset_id" = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
   end if;
   if set_asset_link.target_type = 'booking_resource' then
-    update "better_supabase"."booking_resources" y set asset_id = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
+    update "better_supabase"."booking_resources" y set "asset_id" = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
   end if;
   if set_asset_link.target_type in ('task') then
-    update "better_supabase"."tasks" y set asset_id = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
+    update "better_supabase"."tasks" y set "asset_id" = set_asset_link.asset_id where y."id" = set_asset_link.target_id;
   end if;
   return jsonb_build_object('targetType', set_asset_link.target_type, 'targetId', set_asset_link.target_id, 'assetId', set_asset_link.asset_id);
 end;
@@ -5113,20 +5113,20 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:3807c5010c196cbcafe6b6bc38ce334c5c74bfefb464fd9565e753244b9026cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
+-- @bsb-block assets@4 managed
 -- @bsb-hash sha256:57d76ed2d565fd15e9156c887880aefc8f361ff236df476a924ec33e478e2aed
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -7554,20 +7554,20 @@ create trigger bsb_updated_at before update on "app_private"."asset_identifiers"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:3807c5010c196cbcafe6b6bc38ce334c5c74bfefb464fd9565e753244b9026cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
+-- @bsb-block assets@4 managed
 -- @bsb-hash sha256:bc560c0cb3e3dad985242a23d8dd23840ad0ae682079e44387cf6d5318f31003
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -10353,20 +10353,20 @@ grant execute on function "api"."asset_identifier_updated_at"(text) to service_r
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:3807c5010c196cbcafe6b6bc38ce334c5c74bfefb464fd9565e753244b9026cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
+-- @bsb-block assets@4 managed
 -- @bsb-hash sha256:83a46641b78d8253ddd30dbe78cfd93a4453077df448cb7c2bc5dc67e5315a87
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -12768,20 +12768,20 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:3807c5010c196cbcafe6b6bc38ce334c5c74bfefb464fd9565e753244b9026cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
--- @bsb-block assets@3 managed
+-- @bsb-block assets@4 managed
 -- @bsb-hash sha256:0b0feceb6118ba50c081521f3c49f96050c0d03dd33eafd27ac3906ecd1bc2fa
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -15204,13 +15204,13 @@ create trigger bsb_updated_at before update on "better_supabase"."asset_identifi
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
--- @bsb-hash sha256:e93953041c1fa75ca673c26fbbb109e9025d63bda8f3ba410ccb17bc20520f70
+-- @bsb-hash sha256:3807c5010c196cbcafe6b6bc38ce334c5c74bfefb464fd9565e753244b9026cf
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('assets', 3, 'managed')
+values ('assets', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

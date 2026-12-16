@@ -279,14 +279,21 @@ customer in a portal can't hold them for its own assets only. The
 `ownerAccess` option grants that access through a function the app supplies
 instead. `owners` names a SQL function that returns the owner ids the
 signed-in user acts for. Those owners read their current assets, through the
-table and every read function, and their ownership history. With `update:
+table and every read function, and their own ownership periods. With `update:
 true` they can also call `update` with `name` and `metadata` only. Transfers,
 assignment and every other change still need the module's permissions.
+
+An owner reads only the periods in which it was the owner, through
+`ownershipHistory`, `ownedBy` and the `asset_ownerships` table. The periods of
+former owners, with their names and notes, and the stock periods stay hidden,
+so a customer who bought a used machine doesn't see who had it before. Set
+`history: "all"` to let owners read the whole history. Members with the
+`read` permission always read every period.
 
 ```ts
 options: {
   owner: { type: "customer", references: "public.customers", name: "name" },
-  ownerAccess: { owners: "portal.customer_ids", update: true },
+  ownerAccess: { owners: "portal.customer_ids", update: true, history: "own" },
 },
 ```
 
@@ -551,6 +558,7 @@ blocks: [
     tables: {
       assets: "public.customer_assets",
       locations: "public.customer_locations",
+      vehicles: null,
     },
     columns: {
       assets: {
@@ -595,7 +603,28 @@ Retiring writes `archived`, `pending` and `declined` read as they are, and
 `ownership` casts to the app's enum. The block keeps `asset_assignments` and
 `asset_ownerships` in its own schema. An optional column you don't map to
 `null`, such as the book value columns, is added to your table, so map every
-one you don't want. The list in
+one you don't want.
+
+The block also adds a nullable `asset_id` to booking resources, work items and
+order, invoice and quote lines when those blocks are installed. An app whose
+tables already name the asset sets `options.links` per target to its own
+column, which the block reads and writes instead, or to `null` to leave the
+target out, so `set_asset_link` refuses it and the asset's links list it as
+empty:
+
+```ts
+options: {
+  links: { tasks: "customer_asset_id", invoiceLines: "customer_asset_id", quoteLines: null },
+},
+```
+
+The tables an app doesn't use can be `null` too: `meterReadings`, `dueChecks`,
+`vehicles` (with `vehicleReports`), `identifiers` and `depreciations`. The
+block then creates neither the table nor its functions and import targets.
+Mapping `depreciations` to `null` turns depreciation off; map the book value
+columns to `null` as well so they aren't added to your table. With
+[rentals](/docs/blocks/rentals) installed and `meterReadings` mapped to
+`null`, a handover stores its meter on the rental only. The list in
 [Tables a block runs over](/docs/blocks/own-schemas#tables-a-block-runs-over)
 names the columns each table needs.
 

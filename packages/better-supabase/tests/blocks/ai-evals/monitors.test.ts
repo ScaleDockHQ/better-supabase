@@ -218,7 +218,7 @@ describe("createEvalMonitorJob", () => {
         monitor: "m1",
         run: "r3",
         scores: { polite: { score: 0, passed: false } },
-        error: "polite: The judge failed: provider down",
+        error: "polite: scorer_failed",
       },
     ]);
     expect(scored.map((entry) => entry.scores["polite"]?.reason)).toEqual([

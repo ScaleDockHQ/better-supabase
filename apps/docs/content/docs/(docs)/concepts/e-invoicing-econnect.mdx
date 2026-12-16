@@ -109,7 +109,9 @@ so store the XML yourself.
 
 `respondToEInvoice` answers the supplier through
 `POST /api/v1/{partyId}/purchaseInvoice/{documentId}/response`, with the code,
-the reasons and the actions. eConnect writes the UBL document. See
+the reasons and the actions. eConnect writes the UBL document. The answer's
+`responseId` goes along as `X-EConnect-DocumentId`, so eConnect refuses a repeat
+with 409 and the channel counts that as sent. See
 [answer a received invoice](/docs/concepts/e-invoicing#answer-a-received-invoice).
 
 ## Register

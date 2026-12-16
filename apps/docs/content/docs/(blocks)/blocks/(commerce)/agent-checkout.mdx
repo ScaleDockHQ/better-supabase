@@ -169,6 +169,13 @@ With `requireSignedAgent: true`, `createSession`, `updateSession`,
 build yourself does not count. `withSignedAgent(handler, options)` wraps a Request
 handler and sends the refusals for you.
 
+<Callout type="warn">
+  `requireSignedAgent` is checked in this TypeScript client. The SQL functions
+  know nothing about the signature, so a caller with a valid access token can
+  call them through PostgREST without one. Use it to recognize agents on your
+  route, and permissions to decide what a token may do.
+</Callout>
+
 | Option         | What it does                                                                                                                   |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `origin`       | The public origin of your server. The signature is checked against it and not against the `Host` header, also behind a proxy   |
@@ -202,13 +209,32 @@ A 403 and a 429 carry `Accept-Signature`, which tells the agent what to sign.
 origin the request names, or a JWK Set URL when the request says
 `type=jwks_uri`. The URL comes from the caller, so a read goes to public HTTPS
 addresses only, follows no redirect, and stops after 3 seconds, 64 KiB or 50 keys.
-Pass `allowAgents` to read the directories of known agents only. DNS can change
-between the check and the connection; send these requests through an egress proxy
-when that matters to you.
+DNS can change between the check and the connection; send these requests through
+an egress proxy when that matters to you.
+
+The agent is the full URL the keys came from, with its query. Two URLs are two
+agents, also on one origin.
+
+Pass `allowAgents` to accept known agents only:
+
+```ts
+const directory = createKeyDirectory({
+  allowAgents: [
+    "https://agent.example.com", // its key directory, and nothing else there
+    "https://keys.example.net/agents/7.json", // this JWK Set URL
+  ],
+});
+```
+
+Without `allowAgents`, anybody can make your server read a URL before you know
+who they are. At most 20 reads run at once, and 4 for one origin. A caller with
+many slow origins can still take all 20, and then a new agent is refused, so put
+a [rate limit](/docs/rate-limit) by IP address in front of the route.
 
 Keys are cached for as long as the directory's `Cache-Control` says, at most a
 day. A directory that can't be read keeps its cached keys for an hour. A directory
-that answers without the key removes it.
+that answers without the key removes it. The `nbf` and `exp` of a key are checked
+on every request, also while it is cached.
 
 ### What is not covered
 

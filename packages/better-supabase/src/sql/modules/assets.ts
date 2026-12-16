@@ -32,7 +32,12 @@ import {
   hasCoordinates,
 } from "./assets-functions.ts";
 import { assetImportSql, assetImportTargets } from "./assets-import.ts";
-import { lineLinks, ownershipCheck } from "./assets-links.ts";
+import {
+  bookingResourceLink,
+  lineLinks,
+  ownershipCheck,
+  taskLink,
+} from "./assets-links.ts";
 import { meterImportTargets, meterReadingsSql } from "./assets-meters.ts";
 import { assetOwner, ownerColumn, ownsAsset } from "./assets-owner-option.ts";
 import { ownershipData, ownershipTablesSql } from "./assets-owner.ts";
@@ -42,7 +47,7 @@ import {
   holdsPair,
   nestsLocations,
 } from "./assets-shape.ts";
-import { vehiclesSql } from "./assets-vehicles.ts";
+import { hasVehicles, vehiclesSql } from "./assets-vehicles.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -129,7 +134,7 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  options: ["postgis", "owner", "ownerAccess", "statuses"],
+  options: ["postgis", "owner", "ownerAccess", "statuses", "links"],
   entities: {
     asset: {
       table: "assets",
@@ -291,6 +296,7 @@ const NAMES: BlockSqlNames = {
     meterReadings: {
       name: "asset_meter_readings",
       app: {},
+      optionalTable: true,
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -305,6 +311,7 @@ const NAMES: BlockSqlNames = {
     dueChecks: {
       name: "asset_due_checks",
       app: {},
+      optionalTable: true,
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -320,6 +327,7 @@ const NAMES: BlockSqlNames = {
     vehicles: {
       name: "asset_vehicles",
       app: {},
+      optionalTable: true,
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
@@ -340,6 +348,8 @@ const NAMES: BlockSqlNames = {
     vehicleReports: {
       name: "asset_vehicle_reports",
       app: {},
+      optionalTable: true,
+      omitWithout: "vehicles",
       lifecycle: { tenant: "tenant", user: "createdBy", export: true },
       columns: {
         id: "id",
@@ -359,6 +369,7 @@ const NAMES: BlockSqlNames = {
     identifiers: {
       name: "asset_identifiers",
       app: {},
+      optionalTable: true,
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -371,6 +382,7 @@ const NAMES: BlockSqlNames = {
     depreciations: {
       name: "asset_depreciations",
       app: {},
+      optionalTable: true,
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
@@ -443,21 +455,31 @@ function build(ctx: BlockSqlContext): string {
   const placed = hasCoordinates(ctx, "locations");
   const tracked = hasCoordinates(ctx, "assets");
 
+  // The asset_id column an installed target gets, unless the app names its
+  // own column in options.links or maps the target to null.
+  const addLink = (table: string, tableName: string): string =>
+    `alter table ${table} add column if not exists asset_id uuid references ${assets} (${s("id")}) on delete set null;
+create index if not exists ${sqlIdent(`${tableName}_asset_idx`)} on ${table} (asset_id) where asset_id is not null;`;
+
+  const bookingLink = bookingResourceLink(ctx);
+  const itemLink = taskLink(ctx);
+
   const links = [
-    ctx.installed("bookings") && ctx.of("bookings").manages
-      ? `alter table ${ctx.of("bookings").table("resources")} add column if not exists asset_id uuid references ${assets} (${s("id")}) on delete set null;
-create index if not exists ${sqlIdent(`${ctx.of("bookings").tableName("resources").name}_asset_idx`)} on ${ctx.of("bookings").table("resources")} (asset_id) where asset_id is not null;`
+    bookingLink?.adds === true
+      ? addLink(
+          bookingLink.own.table("resources"),
+          bookingLink.own.tableName("resources").name,
+        )
       : "",
-    ctx.installed("tasks") && ctx.of("tasks").manages
-      ? `alter table ${ctx.of("tasks").table("items")} add column if not exists asset_id uuid references ${assets} (${s("id")}) on delete set null;
-create index if not exists ${sqlIdent(`${ctx.of("tasks").tableName("items").name}_asset_idx`)} on ${ctx.of("tasks").table("items")} (asset_id) where asset_id is not null;`
+    itemLink?.adds === true
+      ? addLink(
+          itemLink.own.table("items"),
+          itemLink.own.tableName("items").name,
+        )
       : "",
-    ...lineLinks(ctx).map(
-      (
-        line,
-      ) => `alter table ${line.table} add column if not exists asset_id uuid references ${assets} (${s("id")}) on delete set null;
-create index if not exists ${sqlIdent(`${line.name}_asset_idx`)} on ${line.table} (asset_id) where asset_id is not null;`,
-    ),
+    ...lineLinks(ctx)
+      .filter((line) => line.adds)
+      .map((line) => addLink(line.table, line.name)),
   ]
     .filter((part) => part !== "")
     .join("\n");
@@ -766,11 +788,27 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "page_assets", args: [id, "jsonb"], returns: "jsonb" },
-    { name: "save_asset_vehicle", args: [id, "jsonb"], returns: "jsonb" },
-    { name: "get_asset_vehicle", args: [id, "text"], returns: "jsonb" },
-    { name: "list_asset_vehicles", args: [id, "jsonb"], returns: "jsonb" },
-    { name: "record_vehicle_report", args: [id, "jsonb"], returns: "jsonb" },
-    { name: "list_vehicle_reports", args: [id, "jsonb"], returns: "jsonb" },
+    ...(hasVehicles(ctx)
+      ? [
+          { name: "save_asset_vehicle", args: [id, "jsonb"], returns: "jsonb" },
+          { name: "get_asset_vehicle", args: [id, "text"], returns: "jsonb" },
+          {
+            name: "list_asset_vehicles",
+            args: [id, "jsonb"],
+            returns: "jsonb",
+          },
+          {
+            name: "record_vehicle_report",
+            args: [id, "jsonb"],
+            returns: "jsonb",
+          },
+          {
+            name: "list_vehicle_reports",
+            args: [id, "jsonb"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
     { name: "get_asset", args: ["uuid"], returns: "jsonb" },
     {
       name: "assign_asset",
@@ -861,7 +899,7 @@ export const ASSETS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 3,
+  version: 4,
   names: NAMES,
   contract,
   build,
@@ -877,6 +915,12 @@ export const ASSETS: BlockSqlDefinition = {
       from: 2,
       description:
         "asset_ownerships gains the nullable owner_name column, a trigger that refuses overlapping periods of one asset (ASSETS_OWNERSHIP_OVERLAP), and record_asset_ownership_period for backdated periods. Stored periods keep a null owner_name. With options.owner.name the owner's foreign key becomes on delete set null, so a deleted owner's periods stay with its name.",
+      sql: () => "",
+    },
+    {
+      from: 3,
+      description:
+        "With options.ownerAccess, an owner reads only the ownership periods in which it was the owner, through asset_ownership_history, assets_owned_by and the asset_ownerships policy, unless ownerAccess.history is all. Members with the read key still read every period. options.links names an existing link column or turns a link target off, and tables.meterReadings, dueChecks, vehicles, vehicleReports, identifiers and depreciations can be null. Stored rows don't change.",
       sql: () => "",
     },
   ],

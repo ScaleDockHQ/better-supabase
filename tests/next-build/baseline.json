@@ -1087,7 +1087,7 @@
   "/[locale]/(app)/settings/profile/page": {
     "raw": 1327359,
     "gzip": 424639,
-    "brotli": 368746
+    "brotli": 369686
   },
   "/[locale]/(app)/settings/roles/[roleId]/page": {
     "raw": 1330769,
@@ -1117,7 +1117,7 @@
   "/[locale]/(app)/settings/security/page": {
     "raw": 1421437,
     "gzip": 455875,
-    "brotli": 396053
+    "brotli": 397048
   },
   "/[locale]/(app)/settings/signing-keys/page": {
     "raw": 1354758,

@@ -87,6 +87,24 @@ describe("maintenance module", () => {
     expect(sqlOf()).not.toContain("task_id");
   });
 
+  it("follows an asset's readings only when the app keeps that table", () => {
+    const sqlWith = (layout: Layout): string =>
+      renderBlocks([...BASE, "assets"], layout)
+        .filter((file) => file.module === "maintenance")
+        .map((file) => file.contents)
+        .join("\n");
+
+    expect(sqlWith({})).toContain("follow_asset_readings");
+
+    const without = sqlWith({
+      modules: { assets: { tables: { meterReadings: null } } },
+    });
+
+    expect(without).not.toContain("follow_asset_readings");
+    expect(without).not.toContain("asset_meter_readings");
+    expect(without).toContain("correct_meter_reading");
+  });
+
   it("rejects an unknown workItems value and tasks without the tasks block", () => {
     expect(() =>
       sqlOf({ modules: { maintenance: { options: { workItems: "jobs" } } } }),

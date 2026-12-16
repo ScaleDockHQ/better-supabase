@@ -186,6 +186,33 @@ describe("verifyAgentSignature", () => {
     ).toBe("AGENT_SIGNATURE_DEDUPE_FAILED");
   });
 
+  it("refuses a signature that expires while its keys are read", async () => {
+    const agent = await signingAgent();
+    const request = await agent.request(CHECKOUT, post);
+    const seen = vi.fn(() => false);
+    let now = NOW;
+
+    const keys = createKeyDirectory({
+      fetch: () => agent.directory(),
+      allowUrl: () => true,
+      now: () => at(NOW),
+    });
+
+    const { verify } = await shop(agent, {
+      seen,
+      now: () => at(now),
+      directory: (...args) => {
+        now += 60_000;
+
+        return keys(...args);
+      },
+    });
+
+    // The store forgot the first use by now, so it would call this one new.
+    expect((await verify(request)).error?.code).toBe("AGENT_SIGNATURE_EXPIRED");
+    expect(seen).not.toHaveBeenCalled();
+  });
+
   it("records nothing for a signature that does not verify", async () => {
     const agent = await signingAgent();
     const seen = vi.fn(() => false);

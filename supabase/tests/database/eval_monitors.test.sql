@@ -1,7 +1,7 @@
 -- Judge calibrations, dataset splits and monitors that score a sample of
 -- finished ai-chat runs. Acme is …0001 and Globex …0002 (supabase/seed.sql).
 begin;
-select plan(37);
+select plan(38);
 
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, anon, service_role;
@@ -228,6 +228,18 @@ select throws_ok(
   $$select api.get_eval_monitor_health('00000000-0000-4000-8000-00000000dead')$$, 'P0002', null,
   'an unknown monitor is not found'
 );
+
+-- A judge would keep a score of a chat its owner chose not to keep.
+reset role;
+create temporary table kept on commit drop as select jsonb_array_length(api.list_eval_monitor_samples((select id from ids where name = 'all'), 500)) as samples;
+grant select on kept to service_role;
+update better_supabase.ai_chats set is_temporary = true, expires_at = now() + interval '1 day' where id = (select id from ids where name = 'chat');
+set local role service_role;
+select is(
+  array[(select samples > 0 from kept), api.list_eval_monitor_samples((select id from ids where name = 'all'), 500) = '[]'::jsonb], array[true, true],
+  'the runs of a temporary chat are not in the sample'
+);
+
 select api.upsert_eval_monitor('support', 10000, jsonb_build_array(pg_temp.judge()), '00000000-0000-4000-8000-000000000001', enabled => false);
 select is(
   api.list_eval_monitor_samples((select id from ids where name = 'all')), '[]'::jsonb,

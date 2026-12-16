@@ -237,7 +237,8 @@ asset's own readings (`asset_meter_readings`) in the meter's unit. The meter
 starts from the readings the asset already has, an imported reading moves the
 meter and its plans, and a reading, correction or replacement on the meter is
 written to the asset. A lower asset reading with a `reason` counts as a replaced
-meter.
+meter. Without that table (`tables.meterReadings: null` on `assets`), a meter
+keeps only its own readings.
 
 Pass `assetUnit` when the units have different names, or `null` to keep the meter
 on its own. One meter follows each asset and unit, so a second meter in the same

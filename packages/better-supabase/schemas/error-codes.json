@@ -2757,7 +2757,7 @@
   },
   {
     "code": "E_INVOICE_DELIVERY_STATE",
-    "message": "the delivery can"
+    "message": "only a document that was sent or received has a response"
   },
   {
     "code": "E_INVOICE_ENDPOINT_INVALID",
@@ -2774,6 +2774,10 @@
   {
     "code": "E_INVOICE_RESPONSE_INVALID",
     "message": "a response code is AB, IP, UQ, CA, RE, AP or PD"
+  },
+  {
+    "code": "E_INVOICE_RESPONSE_PENDING",
+    "message": "another answer is being sent to the seller, or may have reached them; send it again first"
   },
   {
     "code": "E_PRESCRIBING_NOT_FOUND",

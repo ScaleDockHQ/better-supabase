@@ -1133,7 +1133,8 @@ export function createInvoices<
     ...invoiceEDelivery(
       call,
       (input) => client.create(input),
-      (input) => client.issue(input),
+      (invoiceId) => client.get(invoiceId),
+      (value) => AsyncResult.ok(value).map(invoiceOf).andThen(withFields),
     ),
     ...invoiceSources(call),
     match: (invoiceId) =>
