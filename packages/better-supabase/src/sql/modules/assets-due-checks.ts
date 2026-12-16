@@ -134,6 +134,7 @@ export function dueCheckImportTargets(
         {
           entity: "due_check",
           subjectType: "due_check",
+          table: plain(own.table("dueChecks")),
           write: plain(own.fn("import_due_check")),
           updatedAt: plain(own.fn("due_check_updated_at")),
           refs: { asset: "asset" },

@@ -35,13 +35,13 @@ import { claimMarkerOverrides } from "../authorization.ts";
 import { CliError } from "../core/errors.ts";
 import { isRecord } from "../guards.ts";
 import { toCatalog } from "../introspect/catalog.ts";
+import { domainIndex } from "../introspect/domains.ts";
 import { restrictSchemas, tsTypeOf } from "../introspect/typegen.ts";
 import { moduleRefOf } from "../module-schemas.ts";
 import { commentMeta } from "./comment.ts";
 import {
   columnFields,
   columnResolution,
-  domainIndex,
   recordUnmapped,
 } from "./composites.ts";
 import {

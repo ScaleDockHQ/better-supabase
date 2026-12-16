@@ -1,8 +1,10 @@
-import type { ExtrasDomain, GeneratorMetadata } from "../../config/index.ts";
+import type { CatalogColumn, ExtrasDomain } from "../../config/index.ts";
 import type { ColumnMeta, FieldSpec } from "../../index.ts";
+import type { TypeEntry } from "../introspect/domains.ts";
 
 import { columnField, unmappedType } from "../../core/column-kind.ts";
 import { parseCheckBounds } from "../../generators/index.ts";
+import { baseTypeOf } from "../introspect/domains.ts";
 import { parseCheckNotNull } from "./shared.ts";
 
 export interface ResolvedColumnType {
@@ -21,19 +23,14 @@ export interface ResolvedColumnType {
   readonly fields?: Readonly<Record<string, ColumnMeta>>;
 }
 
-/**
- * The type validators use. A domain becomes its base type, and a NOT NULL
- * domain or a `VALUE IS NOT NULL` check makes the column not null. Simple CHECK
- * bounds (`VALUE >= 0`) are kept. Composite attributes are attached.
- */
+type TypedColumn = Pick<
+  CatalogColumn,
+  "name" | "udt" | "format" | "typeSchema" | "isArray" | "domain"
+>;
+
 /** Resolves a column and records it when the type stays unknown. */
 export function columnResolution(
-  column: {
-    readonly name: string;
-    readonly udt: string;
-    readonly typeSchema: string;
-    readonly isArray: boolean;
-  },
+  column: TypedColumn,
   table: { readonly schema: string; readonly name: string },
   ctx: {
     readonly domains: ReadonlyMap<string, ExtrasDomain>;
@@ -44,7 +41,7 @@ export function columnResolution(
 ): ResolvedColumnType {
   const resolved = resolveColumnType(
     column,
-    ctx.domains.get(`${column.typeSchema}.${column.udt}`),
+    ctx.domains,
     ctx.introspection.types,
   );
 
@@ -58,36 +55,48 @@ export function columnResolution(
   return resolved;
 }
 
+/**
+ * The type validators use. A domain becomes its base type, and a NOT NULL
+ * domain or a `VALUE IS NOT NULL` check makes the column not null. Simple CHECK
+ * bounds (`VALUE >= 0`) are kept. The constraints of an array's element domain
+ * say nothing about the column, so they are left out. Composite attributes are
+ * attached.
+ */
 export function resolveColumnType(
-  column: {
-    readonly name: string;
-    readonly udt: string;
-    readonly typeSchema: string;
-    readonly isArray: boolean;
-  },
-  domain: ExtrasDomain | undefined,
+  column: TypedColumn,
+  domains: ReadonlyMap<string, ExtrasDomain>,
   types: readonly TypeEntry[],
 ): ResolvedColumnType {
-  let type = column.udt;
-  let array = column.isArray;
+  const named = (schema: string, name: string): TypeEntry | undefined => {
+    const found = types.find(
+      (type) => type.schema === schema && type.name === name,
+    );
+
+    return found && baseTypeOf(types, found);
+  };
+
+  // Typegen names a column's base type one domain deep, so a domain over a
+  // domain still needs its base looked up.
+  const base = named(column.typeSchema, column.format);
+
+  const own =
+    column.domain &&
+    (!column.isArray ||
+      named(column.domain.schema, column.domain.name)?.id === base?.id)
+      ? domains.get(`${column.domain.schema}.${column.domain.name}`)
+      : undefined;
+
+  const type = base ? base.name.replace(/^_/, "") : column.udt;
+  const array = column.isArray || (base?.name.startsWith("_") ?? false);
   let notNull = false;
-  let schema = column.typeSchema;
   let bounds: ResolvedColumnType["bounds"];
 
-  if (domain) {
-    notNull = domain.notNull;
-    schema = domain.baseSchema;
-
-    if (domain.baseType.startsWith("_")) {
-      type = domain.baseType.slice(1);
-      array = true;
-    } else {
-      type = domain.baseType;
-    }
+  if (own) {
+    notNull = own.notNull;
 
     const collected: ResolvedColumnType["bounds"] = {};
 
-    for (const check of domain.checks ?? []) {
+    for (const check of own.checks ?? []) {
       const rewritten = check.replaceAll(/\bVALUE\b/gi, column.name);
       const parsed = parseCheckBounds(rewritten).get(column.name);
 
@@ -102,7 +111,11 @@ export function resolveColumnType(
     }
   }
 
-  const fields = compositeFields(types, schema, type);
+  const fields = compositeFields(
+    types,
+    base?.schema ?? column.typeSchema,
+    type,
+  );
 
   return {
     type,
@@ -112,8 +125,6 @@ export function resolveColumnType(
     ...(fields ? { fields } : {}),
   };
 }
-
-type TypeEntry = GeneratorMetadata["types"][number];
 
 /**
  * Attributes of a composite type, keyed by attribute name. Nested attributes
@@ -159,10 +170,12 @@ function attributesOf(
 
 function attributeMeta(
   name: string,
-  type: TypeEntry | undefined,
+  declared: TypeEntry | undefined,
   byId: ReadonlyMap<number, TypeEntry>,
   seen: ReadonlySet<number>,
 ): ColumnMeta {
+  const type = declared && baseTypeOf([...byId.values()], declared);
+
   if (!type || seen.has(type.id)) {
     return { db: name, type: type?.name ?? "unknown", nullable: true };
   }
@@ -229,18 +242,6 @@ export function columnFields(
 ): Record<string, FieldSpec> {
   return Object.fromEntries(
     Object.entries(fields).map(([name, column]) => [name, columnField(column)]),
-  );
-}
-
-/** Domains keyed by `schema.name`, the lookup a column's type uses. */
-export function domainIndex(
-  domains: readonly ExtrasDomain[] | undefined,
-): Map<string, ExtrasDomain> {
-  return new Map(
-    (domains ?? []).map((domain) => [
-      `${domain.schema}.${domain.name}`,
-      domain,
-    ]),
   );
 }
 

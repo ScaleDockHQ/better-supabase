@@ -2,18 +2,17 @@ import type { BlockSqlContext } from "../context.ts";
 import type { MaintenanceSql } from "./maintenance-sql.ts";
 
 import { archiveRestoreFunctions, archivedListFilter } from "../archive-sql.ts";
-import { getFunction } from "../get-template.ts";
 import {
   filterAny,
   filterFirst,
   filterFlag,
   listBody,
   listDeclare,
-  pageFunction,
   searchPattern,
 } from "../list-template.ts";
 import { loadRecordUnguarded } from "../record-guard.ts";
 import { triggerGrant, userGrant } from "../shared.ts";
+import { meterFunctions } from "./maintenance-meters.ts";
 import { maintenanceSql } from "./maintenance-sql.ts";
 import {
   MAINTENANCE_CALIBRATION_RESULTS,
@@ -41,9 +40,26 @@ function dueBy(
       (${row}.${p("kind")} in ('time', 'rrule', 'time_or_meter') and ${row}.${p("nextDueAt")} - ${ctx.has("plans", "leadDays") ? `${row}.${p("leadDays")}` : "0"} * interval '1 day' <= ${at})
       or (${row}.${p("kind")} in ('meter', 'time_or_meter') and exists (
         select 1 from ${meters} z
-        where z.${m("id")} = ${row}.${p("meter")} and z.${m("reading")} + ${margin} >= coalesce(${row}.${p("lastDoneValue")}, 0) + ${row}.${p("everyValue")}
+        where z.${m("id")} = ${row}.${p("meter")} and ${q.meterTotal("z")} + ${margin} >= coalesce(${row}.${p("lastDoneValue")}, 0) + ${row}.${p("everyValue")}
       ))
     ))`;
+}
+
+/**
+ * The reading a meter plan falls due at, as the current meter shows it. The
+ * plan itself counts in lifetime units, so a replaced meter never moves it.
+ */
+function nextDueValue(
+  ctx: BlockSqlContext,
+  q: MaintenanceSql,
+  row: string,
+): string {
+  const { m, p, meters } = q;
+  const due = `coalesce(${row}.${p("lastDoneValue")}, 0) + ${row}.${p("everyValue")}`;
+
+  return ctx.has("meters", "carried")
+    ? `(select (${due} - z.${m("carried")})::text from ${meters} z where z.${m("id")} = ${row}.${p("meter")})`
+    : `(${due})::text`;
 }
 
 /** The plan json with its parts and whether it is due. */
@@ -56,7 +72,7 @@ export function planView(
 
   return `${q.planJson(row)} || jsonb_build_object(
     'due', ${dueBy(ctx, q, row, "now()", "0")},
-    'nextDueValue', case when ${row}.${p("kind")} in ('meter', 'time_or_meter') then (coalesce(${row}.${p("lastDoneValue")}, 0) + ${row}.${p("everyValue")})::text end,
+    'nextDueValue', case when ${row}.${p("kind")} in ('meter', 'time_or_meter') then ${nextDueValue(ctx, q, row)} end,
     'meterReading', (select z.${m("reading")}::text from ${meters} z where z.${m("id")} = ${row}.${p("meter")}),
     'parts', coalesce((
       select jsonb_agg(jsonb_build_object('id', y.${s("id")}, 'name', y.${s("name")}, 'quantity', y.${s("quantity")}::text, 'variantId', y.${s("variant")}) order by y.${s("name")}, y.${s("id")})
@@ -201,7 +217,7 @@ begin
   ${checks("create_maintenance_plan.tenant")}
   if v_meter is not null then
     ${loadRecordUnguarded(
-      `select z.${m("reading")} into v_reading from ${meters} z
+      `select ${q.meterTotal("z")} into v_reading from ${meters} z
     where z.${m("id")} = v_meter and z.${m("tenant")} = create_maintenance_plan.tenant;`,
       q.meterMissing,
       "organization argument",
@@ -373,169 +389,6 @@ end;
 $$;
 ${userGrant(`${fn("purge_maintenance_plan")}(uuid)`)}
 `;
-}
-
-function meterFunctions(ctx: BlockSqlContext, q: MaintenanceSql): string {
-  const { fn, m, r, meters, readings } = q;
-  const idType = ctx.idType;
-
-  const meterPage = {
-    name: "page_maintenance_meters",
-    from: meters,
-    alias: "x",
-    where: [
-      `x.${m("tenant")} = page_maintenance_meters.tenant`,
-      filterAny("unit", `x.${m("unit")}`),
-      filterAny("assetId", `x.${m("asset")}`, "uuid"),
-      `(v_search is null or x.${m("name")} ilike v_search)`,
-    ],
-    keys: [
-      { expr: `lower(x.${m("name")})`, dir: "asc", type: "text" },
-      { expr: `x.${m("id")}`, dir: "asc", type: "uuid" },
-    ],
-    sorts: {
-      name: [
-        { expr: `lower(x.${m("name")})`, dir: "asc", type: "text" },
-        { expr: `x.${m("id")}`, dir: "asc", type: "uuid" },
-      ],
-      readAt: [
-        {
-          expr: `coalesce(x.${m("readAt")}, '-infinity'::timestamptz)`,
-          dir: "desc",
-          type: "timestamptz",
-        },
-        { expr: `x.${m("id")}`, dir: "asc", type: "uuid" },
-      ],
-    },
-    facets: { unit: `x.${m("unit")}`, assetId: `x.${m("asset")}::text` },
-    rowJson: q.meterJson("x"),
-    defaultLimit: 50,
-    maxLimit: 200,
-    invalid: q.invalid,
-  } as const;
-
-  return `
--- Adds a meter, for example hours run or kilometres, optionally on an asset.
--- Needs maintenance.manage.
-create or replace function ${fn("create_maintenance_meter")}(tenant ${idType}, name text, unit text, asset_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_row ${meters};
-begin
-  if not ${q.allowed("create_maintenance_meter.tenant", q.manage)} then
-    ${q.forbidden("not allowed to manage maintenance plans")}
-  end if;
-  begin
-    insert into ${meters} (${m("tenant")}, ${m("name")}, ${m("unit")}, ${m("asset")})
-    values (create_maintenance_meter.tenant, trim(create_maintenance_meter.name), trim(create_maintenance_meter.unit), create_maintenance_meter.asset_id)
-    returning * into v_row;
-  exception when check_violation or not_null_violation then
-    ${q.invalid("a meter needs a name of 1 to 200 characters and a unit of 1 to 30")}
-  end;
-  return ${q.meterJson("v_row")};
-end;
-$$;
-${userGrant(`${fn("create_maintenance_meter")}(${idType}, text, text, uuid)`)}
-
--- Records a reading. A reading never goes below the meter's latest one, and
--- one taken earlier than the latest is kept in the history only. Needs
--- maintenance.record.
-create or replace function ${fn("record_meter_reading")}(meter_id uuid, value numeric, read_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-declare
-  v_row ${meters};
-  v_at timestamptz := coalesce(record_meter_reading.read_at, now());
-begin
-  select * into v_row from ${meters} x where x.${m("id")} = record_meter_reading.meter_id for update;
-  if not found or not ${q.allowed(`v_row.${m("tenant")}`, q.read)} then
-    ${q.meterMissing}
-  end if;
-  if not ${q.allowed(`v_row.${m("tenant")}`, q.record)} then
-    ${q.forbidden("not allowed to record meter readings")}
-  end if;
-  if record_meter_reading.value is null or record_meter_reading.value < 0 then
-    ${q.invalid("a reading is a number of 0 or more")}
-  end if;
-  if (v_row.${m("readAt")} is null or v_at >= v_row.${m("readAt")}) and record_meter_reading.value < v_row.${m("reading")} then
-    ${q.invalid("a reading is not below the previous one")}
-  end if;
-  insert into ${readings} (${r("tenant")}, ${r("meter")}, ${r("value")}, ${r("readAt")}, ${r("readBy")})
-  values (v_row.${m("tenant")}, v_row.${m("id")}, record_meter_reading.value, v_at, auth.uid());
-  if v_row.${m("readAt")} is null or v_at >= v_row.${m("readAt")} then
-    update ${meters} x set ${m("reading")} = record_meter_reading.value, ${m("readAt")} = v_at
-    where x.${m("id")} = v_row.${m("id")}
-    returning * into v_row;
-  end if;
-  ${ctx.record({
-    type: "maintenance_meter_reading.recorded",
-    payload: `jsonb_build_object('organizationId', v_row.${m("tenant")}, 'meterId', v_row.${m("id")}, 'value', record_meter_reading.value::text, 'readAt', v_at)`,
-    subject: `'maintenance-meters/' || v_row.${m("id")}::text`,
-    tenant: `v_row.${m("tenant")}`,
-    audit: false,
-  })}
-  return ${q.meterJson("v_row")};
-end;
-$$;
-${userGrant(`${fn("record_meter_reading")}(uuid, numeric, timestamptz)`)}
-
--- The meters of an organization with their latest reading.
-create or replace function ${fn("list_maintenance_meters")}(tenant ${idType})
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_variable
-begin
-  if not ${q.allowed("list_maintenance_meters.tenant", q.read)} then
-    ${q.forbidden("not allowed to read maintenance")}
-  end if;
-  return coalesce((
-    select jsonb_agg(${q.meterJson("x")} order by x.${m("name")}, x.${m("id")})
-    from ${meters} x where x.${m("tenant")} = list_maintenance_meters.tenant
-  ), '[]'::jsonb);
-end;
-$$;
-${userGrant(`${fn("list_maintenance_meters")}(${idType})`)}
-
--- The meters of an organization as a keyset page, by name unless sort says
--- otherwise (ADR 1077). filters may hold unit and assetId (a value or a
--- list), search, sort (name, readAt), direction, facet, count, limit and
--- after.
-${pageFunction({
-  name: fn("page_maintenance_meters"),
-  idType,
-  list: meterPage,
-  allowed: q.allowed("page_maintenance_meters.tenant", q.read),
-  forbidden: q.forbidden("not allowed to read maintenance"),
-  grant: userGrant(`${fn("page_maintenance_meters")}(${idType}, jsonb)`),
-})}
--- One meter the caller may read, or null.
-${getFunction({
-  name: fn("get_maintenance_meter"),
-  bare: "get_maintenance_meter",
-  arg: "meter_id",
-  from: meters,
-  idColumn: m("id"),
-  tenantColumn: m("tenant"),
-  tenantType: idType,
-  rowJson: q.meterJson("x"),
-  allowed: (tenant) => q.allowed(tenant, q.read),
-  forbidden: q.forbidden("not allowed to read maintenance"),
-  hide: true,
-  grant: userGrant(`${fn("get_maintenance_meter")}(uuid)`),
-})}`;
 }
 
 function calibrationFunctions(ctx: BlockSqlContext, q: MaintenanceSql): string {
@@ -786,6 +639,7 @@ ${userGrant(`${fn("list_maintenance_plans")}(${idType}, jsonb)`)}
   const w = (column: string): string => dispatch.col("workOrders", column);
   const orders = dispatch.table("workOrders");
   const trigger = ctx.naming.rename("bsb_maintenance_work_order");
+  const still = requalify(ctx, q, `new.${w("technician")}`);
 
   return `${plansSql}
 -- Opens a dispatch work order for every active plan that is due and has none
@@ -855,15 +709,15 @@ as $$
 declare
   v_plan ${plans};
   v_done timestamptz;
-  v_reading numeric;
+  v_reading numeric;${still.declare}
 begin
   ${loadRecordUnguarded(`select * into v_plan from ${plans} x where x.${p("workOrder")} = new.${w("id")} for update;`, `return new;`, "row being written")}
   if new.${w("status")}::text = 'cancelled' then
     update ${plans} x set ${p("workOrder")} = null, ${p("updatedAt")} = now() where x.${p("id")} = v_plan.${p("id")};
     return new;
-  end if;
+  end if;${still.check}
   v_done := coalesce(new.${w("completedAt")}, now());
-  select z.${q.m("reading")} into v_reading from ${q.meters} z where z.${q.m("id")} = v_plan.${p("meter")};
+  select ${q.meterTotal("z")} into v_reading from ${q.meters} z where z.${q.m("id")} = v_plan.${p("meter")};
   update ${plans} x set
     ${p("workOrder")} = null,
     ${p("lastDoneAt")} = v_done,
@@ -887,6 +741,34 @@ create trigger ${trigger} after update of ${w("status")} on ${orders}
   for each row when (new.${w("status")}::text in ('done', 'cancelled') and old.${w("status")}::text is distinct from new.${w("status")}::text)
   execute function ${fn("maintenance_work_order_closed")}();
 `;
+}
+
+/**
+ * The plpgsql step of a completion trigger that refuses it unless `holder` (a
+ * uuid expression) holds the qualifications the plan `v_plan` requires today.
+ * Empty without `options.requalifyOnCompletion`.
+ */
+export function requalify(
+  ctx: BlockSqlContext,
+  q: MaintenanceSql,
+  holder: string,
+): { readonly declare: string; readonly check: string } {
+  if (!ctx.flag("requalifyOnCompletion", false)) {
+    return { declare: "", check: "" };
+  }
+
+  if (!ctx.installed("qualifications")) {
+    throw new TypeError(
+      "blocks.maintenance.options.requalifyOnCompletion needs the qualifications block",
+    );
+  }
+
+  return {
+    declare: "\n  v_key text;",
+    check: `
+  -- options.requalifyOnCompletion: the qualifications must still hold today.
+  ${q.holdsQualifications(`v_plan.${q.p("tenant")}`, `v_plan.${q.p("requiredQualifications")}`, holder, "current_date")}`,
+  };
 }
 
 /** A work order's technician must hold the qualifications its plan requires. */

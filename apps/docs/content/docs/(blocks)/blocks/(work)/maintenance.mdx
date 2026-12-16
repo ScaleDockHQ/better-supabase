@@ -37,11 +37,11 @@ the qualifications they need, with `outbox` it records the events, and with `aud
 Members with `maintenance.read` read every table. Writes go through the
 functions below. A plan is a subject of type `maintenance_plan`.
 
-| Permission           | Allows                              | Default roles |
-| -------------------- | ----------------------------------- | ------------- |
-| `maintenance.read`   | reading plans, meters, calibrations | owner, admin  |
-| `maintenance.record` | recording readings and calibrations | owner, admin  |
-| `maintenance.manage` | managing plans and meters           | owner, admin  |
+| Permission           | Allows                                         | Default roles |
+| -------------------- | ---------------------------------------------- | ------------- |
+| `maintenance.read`   | reading plans, meters, calibrations            | owner, admin  |
+| `maintenance.record` | recording readings and calibrations            | owner, admin  |
+| `maintenance.manage` | managing plans and meters, correcting readings | owner, admin  |
 
 ## Plans
 
@@ -108,6 +108,25 @@ holds each required qualification on the date of the assignment. A key that is
 not a qualification type is refused when the plan is saved. `recordCalibration`
 takes `qualifications` the same way and checks the person who performs it.
 
+An assignment can be weeks before the work, and a certificate can expire in
+between. Set `options.requalifyOnCompletion` to check the plan's qualifications
+again on the day the work is completed:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  "dispatch",
+  "qualifications",
+  { block: "maintenance", options: { requalifyOnCompletion: true } },
+],
+```
+
+Moving the work order to `done` then fails with `MAINTENANCE_UNQUALIFIED` when
+its technician no longer holds each one, whoever moves it. With
+`workItems: "tasks"` the check is on the person who completes the task, so the
+service role can't complete it. Cancelling is never checked. For the signature
+under the finished work, require qualifications of the signers with
+[signatures](/docs/blocks/signatures#qualified-signers).
+
 ```ts
 await db.maintenance
   .createPlan({
@@ -158,14 +177,14 @@ other way frees the plan. The default, `"dispatch"`, keeps work orders.
 
 ## Meters and calibrations
 
-`createMeter` adds a meter and `recordReading` records a reading. A reading
-never goes below the latest one, and a reading with an older `readAt` stays in
-the history only. `recordCalibration` records the instrument, the result
-(`pass`, `fail` or `adjusted`) and when it is due again, and `listCalibrations`
-filters by asset and `dueBefore`.
+`createMeter` adds a meter and `recordReading` records a reading. A reading is
+never below the one before it or above the one after it, and a reading with an
+older `readAt` only adds history. `recordCalibration` records the instrument,
+the result (`pass`, `fail` or `adjusted`) and when it is due again, and
+`listCalibrations` filters by asset and `dueBefore`.
 
 ```ts
-await db.maintenance.recordReading(meterId, 1650).orThrow();
+await db.maintenance.recordReading({ meterId, value: 1650 }).orThrow();
 
 await db.maintenance
   .recordCalibration({
@@ -177,15 +196,70 @@ await db.maintenance
   .orThrow();
 ```
 
+### Correct a reading or replace a meter
+
+`correctReading` replaces a wrong reading, or takes it back with `value: null`.
+The wrong one stays in the history with its reason, and later readings are
+checked against what is left, so a typo or a sensor spike stops blocking them. A
+plan that was completed at the wrong reading counts from the corrected one.
+
+`replaceMeter` starts a new or reset meter. `reading` shows what the new meter
+shows, and `total` goes on counting. Plans count in the total, so a service that
+was 11,000 km away stays 11,000 km away. Both need `maintenance.manage`;
+`correctReading` also works with `maintenance.record` for a reading the caller
+recorded.
+
+```ts
+const [latest] = await db.maintenance
+  .listReadings({ meterId, limit: 1 })
+  .orThrow();
+
+await db.maintenance
+  .correctReading({ readingId: latest.id, value: 165_000, reason: "Typo" })
+  .orThrow();
+
+await db.maintenance
+  .replaceMeter({
+    meterId,
+    reason: "Odometer replaced",
+    finalValue: 166_200,
+    startValue: 0,
+  })
+  .orThrow();
+```
+
+`listReadings({ meterId, voided: true })` also returns the corrected readings.
+
+### Readings of an asset
+
+With the [assets](/docs/blocks/assets) block, a meter on an asset follows the
+asset's own readings (`asset_meter_readings`) in the meter's unit. The meter
+starts from the readings the asset already has, an imported reading moves the
+meter and its plans, and a reading, correction or replacement on the meter is
+written to the asset. A lower asset reading with a `reason` counts as a replaced
+meter. When `assets` leaves that table out, a meter keeps only
+its own readings.
+
+Pass `assetUnit` when the units have different names, or `null` to keep the meter
+on its own. One meter follows each asset and unit, so a second meter in the same
+unit does not follow. A meter you made before this existed follows nothing until
+you call `followAsset`:
+
+```ts
+await db.maintenance.followAsset({ meterId, assetUnit: "km" }).orThrow();
+```
+
 ## Events
 
-| Event                                                                              | Data                                                      |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `maintenance_plan.created`, `maintenance_plan.updated`, `maintenance_plan.deleted` | `organizationId`, `id`, `title`, `kind`, `status`         |
-| `maintenance_plan.triggered`, `maintenance_plan.completed`                         | the plan data and `workOrderId`                           |
-| `maintenance_plan.task_opened`, `maintenance_plan.task_completed`                  | the plan data and `taskId`                                |
-| `maintenance_meter_reading.recorded`                                               | `organizationId`, `meterId`, `value`, `readAt`            |
-| `maintenance_calibration.recorded`                                                 | `organizationId`, `id`, `assetId`, `instrument`, `result` |
+| Event                                                                              | Data                                                        |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `maintenance_plan.created`, `maintenance_plan.updated`, `maintenance_plan.deleted` | `organizationId`, `id`, `title`, `kind`, `status`           |
+| `maintenance_plan.triggered`, `maintenance_plan.completed`                         | the plan data and `workOrderId`                             |
+| `maintenance_plan.task_opened`, `maintenance_plan.task_completed`                  | the plan data and `taskId`                                  |
+| `maintenance_meter_reading.recorded`                                               | `organizationId`, `meterId`, `value`, `readAt`              |
+| `maintenance_meter_reading.corrected`                                              | `organizationId`, `meterId`, `readingId`, `value`, `reason` |
+| `maintenance_meter.replaced`                                                       | `organizationId`, `meterId`, `value`, `readAt`, `reason`    |
+| `maintenance_calibration.recorded`                                                 | `organizationId`, `id`, `assetId`, `instrument`, `result`   |
 
 The hooks are `before_maintenance_plan_create` and
 `after_maintenance_plan_create`.
@@ -193,8 +267,9 @@ The hooks are `before_maintenance_plan_create` and
 ## Telemetry ingest
 
 A gateway can post readings instead of a person calling `recordReading`. The
-ingest helpers map devices to meters and write the highest reading per meter.
-A meter still refuses a reading that goes down.
+ingest helpers map devices to meters and write the latest reading per meter.
+A meter still refuses a reading that goes down; `correctReading` takes back a
+wrong high one.
 
 ```ts
 import {
@@ -224,6 +299,20 @@ writes to your maintenance data. Use `ingestTelemetry` to run the same logic
 from a queue, and `parseTelemetryPoints` or `parseOtlpMetrics` on their own.
 A meter's `assetId` ties its readings to an [asset](/docs/blocks/assets), so
 `meterFor` can look a device up from the asset it belongs to.
+
+The meters keep only the latest reading. To keep every point as well, pass `store`. It gets the points and the request's `Idempotency-Key` before the meters are updated, and an error it returns is the response, so the gateway sends the batch again:
+
+```ts
+export const POST = createTelemetryHandler({
+  maintenance,
+  authorize: async (request) => (await deviceKey(request)) !== undefined,
+  meterFor: (device, metric) => meters.get(`${device}:${metric}`),
+  store: (points, { batchKey }) =>
+    observations.telemetry.ingest({ organizationId, points, batchKey }),
+});
+```
+
+`observations.telemetry` is the [raw telemetry](/docs/blocks/observations#raw-telemetry) option of the observations block.
 
 ## Paging a list
 

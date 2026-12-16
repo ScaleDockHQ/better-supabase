@@ -34,7 +34,7 @@ const STACKS = [
   stack({ id: "idle", branch: "refs/heads/feature" }),
 ];
 
-function deps(calls: string[][] = [], code = 0, version = "3.3.0"): StackDeps {
+function deps(calls: string[][] = [], code = 0, version = "3.6.0"): StackDeps {
   return {
     memory: () =>
       Promise.resolve({
@@ -252,7 +252,7 @@ describe("stack edge cases", () => {
     (calls: string[][], stdout = ""): StackDeps["supabase"] =>
     (args) => {
       if (args[0] === "--version") {
-        return Promise.resolve({ code: 0, stdout: "3.3.0", stderr: "" });
+        return Promise.resolve({ code: 0, stdout: "3.6.0", stderr: "" });
       }
 
       calls.push([...args]);
@@ -361,7 +361,7 @@ describe("stack commands through the CLI", () => {
       [
         "#!/bin/sh",
         `if [ "$1 $2" = "stack list" ]; then printf '%s' '${list}'; exit 0; fi`,
-        `if [ "$1" = "--version" ]; then echo 3.3.0; exit 0; fi`,
+        `if [ "$1" = "--version" ]; then echo 3.6.0; exit 0; fi`,
         `echo "$@" >> "${join(dir, "calls.log")}"`,
       ].join("\n"),
     );

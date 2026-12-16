@@ -82,6 +82,41 @@ renamed instance sets `instance` to its key in `blocks`.
 The complete example pack, with tasks, checklists, assets, signature
 requests and the catalog, is `apps/examples/blocks/src/technician-day.ts`.
 
+### Maintenance and inspections
+
+`apps/examples/blocks/src/field-rounds.ts` declares two more packs, and
+`field-rounds-sync.ts` beside it has their upload routes.
+
+- `maintenance_round` holds the technician's jobs between two times, each
+  job's asset, the maintenance plan that opened it with its spare parts, and
+  the asset's meters, readings and calibrations. Readings and calibrations are
+  added on the device.
+- `inspection_visit` holds the inspections still to be done that the user is on
+  the team of or may read through `inspections.read`, with their findings, and
+  the checklists the user fills in with their templates. Findings are added on
+  the device and a checklist changes until it is submitted.
+
+```ts title="src/lib/offline/maintenance-round.ts"
+meters: {
+  table: "maintenance.meters",
+  via: { pack: "jobs", on: { asset: "asset" } },
+},
+readings: {
+  table: "maintenance.readings",
+  where: { voidedAt: { isNull: true } },
+  via: { pack: "meters", on: { meter: "id" } },
+  conflict: { rule: "append-only" },
+},
+```
+
+The maintenance tables need `maintenance.read`, and an uploaded reading needs
+`maintenance.record`. Only owners and admins have them by default, so grant
+them to the technician role. A checklist exists once the inspection starts, so
+start it while the device is online. A reading keeps the time it was read, and
+the same value at the same time counts once, so a reading the device sends again
+after a lost answer isn't recorded twice. Findings and calibrations have no
+such check.
+
 ## Compile it
 
 ```ts title="better-supabase.config.ts"
@@ -132,7 +167,9 @@ builds each table's filter from the table's own select policies instead:
   becomes `tenant_id IN readers_forms_read`, the organizations where the user
   is an active member whose role grants that key under the roles access
   model. `technician_id = (select auth.uid())` becomes
-  `technician_id = auth.user_id()`.
+  `technician_id = auth.user_id()`. A team check such as
+  `inspection_role(id) is not null` becomes `id IN by_inspection_role`, the
+  inspections where the user has a row in `inspection_members`.
 - A branch the stream can't state (a function call, a subject check) is left
   out. That only narrows the rows: the device gets fewer rows than the user
   can read online, never more.
@@ -145,8 +182,9 @@ builds each table's filter from the table's own select policies instead:
 
 A table whose policies leave nothing a stream can state fails the compile
 with the table's name. On the `catalog` permissions model, roles aren't known
-when the stream is written, so only the user's own-row branches remain: a
-work order still syncs to its technician, and its parts fail the compile.
+when the stream is written, so only the user's own-row and team branches
+remain: a work order still syncs to its technician and an inspection to its
+team, and the work order's parts fail the compile.
 
 The membership filter mirrors `tenant_ids_with`: an active membership in an
 organization whose role grants the key. PowerSync can't see the rest of that
@@ -205,8 +243,10 @@ replays a job's status through the dispatch block's `setStatus`.
 The entities a pack needs declare `offline: "pack"` in their manifests:
 `dispatch.work_order` and `work_order_part`, `tasks.task` and
 `checklist_item`, `contacts.company`, `assets.asset`, `forms.form` and
-`form_submission`, `signatures.signature_request` and
-`catalog.product_variant`. `powersync streams` syncs them only as part of a
+`form_submission`, `signatures.signature_request`, `catalog.product_variant`,
+`maintenance.maintenance_plan`, `maintenance_plan_part`, `maintenance_meter`,
+`maintenance_meter_reading` and `maintenance_calibration`, and
+`inspections.inspection` and `inspection_finding`. `powersync streams` syncs them only as part of a
 pack; the blocks that sync on their own are listed on the
 [powersync command](/docs/cli/powersync) page.
 

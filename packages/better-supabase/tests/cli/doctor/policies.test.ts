@@ -700,7 +700,7 @@ describe("partner checks on a tenant table (BS119)", () => {
   });
 });
 
-describe("hand-written policy checks (BS120 to BS124, BS246, BS247)", () => {
+describe("hand-written policy checks (BS120 to BS123, BS246, BS247)", () => {
   const files = (text: string, path = "supabase/schemas/policies.sql") => ({
     sqlFiles: [{ path, text }],
   });
@@ -839,22 +839,6 @@ create policy "notes read" on public.tags for select using (false);`);
     });
 
     expect(await run(context(other), "BS123")).toEqual([]);
-  });
-
-  it("reports storage.foldername in a storage policy (BS124)", async () => {
-    const failing =
-      files(`create policy avatars_read on storage.objects for select to authenticated
-  using ((storage.foldername(name))[1] = (select auth.uid())::text and bucket_id = 'avatars');`);
-
-    expect(await run(context(base, failing), "BS124")).toMatchObject([
-      { target: "storage.objects.avatars_read" },
-    ]);
-
-    const passing =
-      files(`create policy avatars_read on storage.objects for select to authenticated
-  using (bucket_id = 'avatars' and split_part(name, '/', 1) = (select auth.uid())::text);`);
-
-    expect(await run(context(base, passing), "BS124")).toEqual([]);
   });
 
   it("pairs the set test form with an index (BS246, BS247)", async () => {

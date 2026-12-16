@@ -43,8 +43,8 @@ export interface TopicFanOutOptions<
    * statement per batch, instead of one HTTP request per subscriber:
    * `sqlTransport(postgres.asService())`, or `rpcTransport(admin, { schema })`
    * when the function's schema is exposed. Only the service role may call it.
-   * Without it each subscriber gets its own `send`, because realtime-js has no
-   * method for the batch broadcast route (supabase/supabase-js#3045).
+   * Without it each subscriber gets its own `send`: Realtime's HTTP route for
+   * several messages is on its way out (supabase/supabase-js#3045).
    */
   readonly transport?: BlockTransport;
   /** The schema of `broadcast_many`. Defaults to `better_supabase`. */

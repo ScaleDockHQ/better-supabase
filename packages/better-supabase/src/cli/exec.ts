@@ -9,7 +9,6 @@ import type { CliEnv } from "./env.ts";
 
 import { CliError, errorText } from "./core/errors.ts";
 import { EXEC_CHANNEL } from "./core/trace.ts";
-import { versionAtLeast } from "./doctor/cli-advisors.ts";
 import { PROCESS_ENV } from "./env.ts";
 import { findUp } from "./supabase-config.ts";
 
@@ -176,29 +175,6 @@ function localSupabase(cwd: string): string | undefined {
 }
 
 /**
- * The `Warning:` lines CLI 3.6.0 prints on stderr for every command while the
- * project still opts into the stack engine with `[experimental] stack = true`
- * or `$SUPABASE_EXPERIMENTAL_STACK` (supabase/cli#7847). Both forms keep
- * working until v4, and 3.5.0 rejects the new `[experimental.stack]` table, so
- * a project on 3.3.0 to 3.5.0 needs the old form. Remove this once the floor is
- * 3.6.0.
- */
-const STACK_DEPRECATION =
-  /^Warning:.*(?:experimental\.stack|SUPABASE_EXPERIMENTAL_STACK).*deprecated.*$/u;
-
-/** `stderr` without the stack opt-in deprecation lines. */
-export function withoutStackDeprecation(stderr: string): string {
-  if (!stderr.includes("deprecated")) {
-    return stderr;
-  }
-
-  return stderr
-    .split("\n")
-    .filter((line) => !STACK_DEPRECATION.test(line.trim()))
-    .join("\n");
-}
-
-/**
  * Runs the Supabase CLI: `$SUPABASE_BIN`, then the project's
  * `node_modules/.bin/supabase`, then `supabase` on the PATH. It never downloads
  * one; without any it fails with `supabase_cli_missing`.
@@ -220,17 +196,37 @@ export async function supabaseCli(
     );
   }
 
-  return { ...result, stderr: withoutStackDeprecation(result.stderr) };
+  return result;
 }
 
 /**
- * The Supabase CLI release this version of better-supabase is built and tested
- * on.
+ * The oldest Supabase CLI this version of better-supabase supports: 3.6.0 has
+ * `declarative sync --exit-code`, `supabase issues` and the
+ * `[experimental.stack]` table (ADR 1291).
  */
-export const SUPABASE_CLI_FLOOR = "3.3.0";
+export const SUPABASE_CLI_FLOOR = "3.6.0";
 
 /** The release the catalog pins and CI runs, which doctor suggests installing. */
 export const SUPABASE_CLI_TESTED = "3.6.0";
+
+const parts = (version: string): number[] =>
+  version.split(".").map((part) => Math.trunc(Number(part)) || 0);
+
+/** Whether `version` (`2.84.0`) is at least `minimum`. */
+export function versionAtLeast(version: string, minimum: string): boolean {
+  const have = parts(version);
+  const want = parts(minimum);
+
+  for (let index = 0; index < want.length; index += 1) {
+    const difference = (have[index] ?? 0) - (want[index] ?? 0);
+
+    if (difference !== 0) {
+      return difference > 0;
+    }
+  }
+
+  return true;
+}
 
 const SEMVER = /\d+\.\d+\.\d+/u;
 

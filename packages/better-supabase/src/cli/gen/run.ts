@@ -427,7 +427,7 @@ export async function runGen(options: GenOptions): Promise<CommandResult> {
       ? await readFile(options.configFile, "utf-8").catch(() => undefined)
       : undefined;
 
-    const key = typesModuleKey(config, configText, snapshot);
+    const key = await typesModuleKey(config, configText, snapshot);
 
     if (await storeTypesModule(config.root, config.output, key, typesModule)) {
       await writeAtomic(schemaStampPath(config.root, config.output), key).catch(

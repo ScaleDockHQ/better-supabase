@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { loadRecordUnguarded } from "../record-guard.ts";
+import { rowScopeFilter } from "../row-scope-checks.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -89,6 +90,8 @@ export function planningFunctions(ctx: BlockSqlContext): string {
     "no such work order you can change",
     "P0002",
   );
+
+  const scopes = rowScopeFilter(ctx, orders);
 
   const phaseJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${p("id")}, 'workOrderId', ${row}.${p("workOrder")}, 'position', ${row}.${p("position")}, 'label', ${row}.${p("label")}, 'hours', ${row}.${p("hours")}::text, 'resourceId', ${row}.${p("resource")})`;
@@ -207,8 +210,8 @@ begin
     ${fail("DISPATCH_FORBIDDEN", "not allowed to read the dispatch plan")}
   end if;
   return jsonb_build_object(
-    'phases', (select coalesce(jsonb_agg(${phaseJson("y")} order by y.${p("workOrder")}, y.${p("position")}), '[]'::jsonb) from ${phases} y where y.${p("tenant")} = get_work_order_plan_inputs.tenant),
-    'dependencies', (select coalesce(jsonb_agg(${depJson("z")} order by z.${d("workOrder")}, z.${d("dependsOn")}), '[]'::jsonb) from ${deps} z where z.${d("tenant")} = get_work_order_plan_inputs.tenant));
+    'phases', (select coalesce(jsonb_agg(${phaseJson("y")} order by y.${p("workOrder")}, y.${p("position")}), '[]'::jsonb) from ${phases} y where y.${p("tenant")} = get_work_order_plan_inputs.tenant${scopes.visibleId(`y.${p("workOrder")}`)}),
+    'dependencies', (select coalesce(jsonb_agg(${depJson("z")} order by z.${d("workOrder")}, z.${d("dependsOn")}), '[]'::jsonb) from ${deps} z where z.${d("tenant")} = get_work_order_plan_inputs.tenant${scopes.visibleId(`z.${d("workOrder")}`)}${scopes.visibleId(`z.${d("dependsOn")}`)}));
 end;
 $$;
 ${userGrant(`${fn("get_work_order_plan_inputs")}(${ctx.idType})`)}

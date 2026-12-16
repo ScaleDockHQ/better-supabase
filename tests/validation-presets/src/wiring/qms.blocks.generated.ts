@@ -382,6 +382,8 @@ export const blockEvents: Events<BlockEvents> = {
     "lims_sample.rejected",
     "lims_sample.released",
     "maintenance_calibration.recorded",
+    "maintenance_meter.replaced",
+    "maintenance_meter_reading.corrected",
     "maintenance_meter_reading.recorded",
     "maintenance_plan.archived",
     "maintenance_plan.completed",

@@ -1043,6 +1043,7 @@ export function supplyImportTargets(
           {
             entity: "supplier_item",
             subjectType: "supplier_item",
+            table: plain(own.table("supplierItems")),
             write: plain(own.fn("import_supplier_item")),
             refs: { supplier: "supplier", customer: "customer" },
             updatedAt: plain(own.fn("supplier_item_updated_at")),
@@ -1054,6 +1055,7 @@ export function supplyImportTargets(
           {
             entity: "product_identifier",
             subjectType: "product_identifier",
+            table: plain(own.table("identifiers")),
             write: plain(own.fn("import_product_identifier")),
             updatedAt: plain(own.fn("product_identifier_updated_at")),
           },
