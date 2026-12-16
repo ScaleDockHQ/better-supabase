@@ -1,6 +1,6 @@
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:812229dbad0f4fb2346b387a1c316324073a075474286302934735ec6746dcc0
+-- @bsb-hash sha256:ce4fd2a5970f6a1c20d584a3d5ee33d870e4ffabf4b191de664ed198e34036eb
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -77,6 +77,7 @@ begin
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (new."subject_id")::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (new."subject_id")::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (new."subject_id")::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = (new."subject_id")::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (new."subject_id")::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (new."subject_id")::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (new."subject_id")::uuid)
@@ -329,6 +330,7 @@ declare
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (list_record_shares.subject_id)::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (list_record_shares.subject_id)::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (list_record_shares.subject_id)::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = (list_record_shares.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (list_record_shares.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (list_record_shares.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (list_record_shares.subject_id)::uuid)

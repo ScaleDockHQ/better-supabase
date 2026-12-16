@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@10 managed
--- @bsb-hash sha256:163ff4b541408546a70b6307baa269ab36579dbb41451267de5c93723d0a37c6
+-- @bsb-hash sha256:9c15152dbf6a7f5ee0c02e39ce755ddb0047e6498991a3934a28c019397320c6
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2774,7 +2774,10 @@ as $$
     ('organization', 'better_supabase.payment_refunds', '"better_supabase"."payment_refunds"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.payment_disputes', '"better_supabase"."payment_disputes"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.payment_methods', '"better_supabase"."payment_methods"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.payment_mandates', '"better_supabase"."payment_mandates"', 'tenant_id', true, '{}'::text[], true)
+    ('organization', 'better_supabase.payment_mandates', '"better_supabase"."payment_mandates"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_objects', '"better_supabase"."custom_objects"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_fields', '"better_supabase"."custom_object_fields"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_records', '"better_supabase"."custom_object_records"', 'tenant_id', true, '{}'::text[], true)
   ) as t(subject, name, tbl, col, purge, omit, exported)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
@@ -3165,6 +3168,12 @@ begin
       from "better_supabase"."value_wallets" s where s."id" = (request_subject_export.subject_id)::uuid;
       v_name := 'better_supabase.value_wallets';
       v_reveal := 'value_wallets_reveal';
+      v_reveal_schema := 'better_supabase';
+    when 'custom_object_record' then
+      select to_jsonb(s.*), s."tenant_id" into v_record, v_tenant
+      from "better_supabase"."custom_object_records" s where s."id" = (request_subject_export.subject_id)::uuid;
+      v_name := 'better_supabase.custom_object_records';
+      v_reveal := 'custom_object_records_reveal';
       v_reveal_schema := 'better_supabase';
     when 'expense_report' then
       select to_jsonb(s.*), s."tenant_id" into v_record, v_tenant
