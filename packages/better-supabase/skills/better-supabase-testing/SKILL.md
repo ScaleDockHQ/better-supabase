@@ -123,6 +123,10 @@ a nonzero exit. `--json` puts the report, with each finding's code, under `data`
 `tests.authenticate_as(user, claims)`, `tests.clear_authentication()` and
 `tests.rls_enabled('public')` for `supabase test db`. Put
 `select tests.rls_enabled('public');` in a test so tables without RLS fail CI.
+`tests.set_claims(user, claims)` and `tests.set_service_claims(claims)` set the
+same claims as `authenticate_as` and `authenticate_as_service` but keep the
+current role, for a test that reads as the table owner while the code under
+test reads `auth.uid()`; never write `set_config('request.jwt.claims', ...)`.
 `tests.import_run_fixture(source, entities, state)` creates a run in `pending`,
 `running`, `stale` or `canceled`. `tests.age_import_run(run, interval)` moves
 its lease and heartbeat into the past. `tests.bulk_touch_subjects(entity, n)`

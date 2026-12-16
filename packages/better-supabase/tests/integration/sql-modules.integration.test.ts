@@ -5331,6 +5331,85 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     }
   });
 
+  it("pgTAP claim helpers set claims and keep the table owner's role", async () => {
+    const client = await pool.connect();
+
+    try {
+      await client.query("begin");
+      await client.query(moduleBody("pgtap", { rerunnable: true })!);
+
+      const user = await client.query<{ id: string }>(
+        `select tests.create_user($1) as id`,
+        [`claims-${RUN}@example.com`],
+      );
+
+      const id = user.rows[0]!.id;
+
+      const owner = await client.query<{ role: string }>(
+        "select current_user as role",
+      );
+
+      await client.query("select tests.set_claims($1, $2)", [
+        id,
+        JSON.stringify({ tenant_id: ACME }),
+      ]);
+
+      // pgTAP, as a test file under supabase/tests would assert it.
+      const asUser = await client.query<{ line: string }>(
+        `select extensions.is(current_user::text, $1, 'set_claims keeps the role') as line
+         union all
+         select extensions.is(auth.uid(), $2::uuid, 'auth.uid() reads the claims')
+         union all
+         select extensions.is(auth.jwt() ->> 'tenant_id', $3, 'extra claims are kept')
+         union all
+         select extensions.is(auth.role(), 'authenticated', 'the claims carry the authenticated role')`,
+        [owner.rows[0]!.role, id, ACME],
+      );
+
+      expect(asUser.rows.map((row) => row.line)).toEqual(
+        asUser.rows.map(() => expect.stringMatching(/^ok/u)),
+      );
+
+      const authenticated = await client.query<{ claims: string }>(
+        `select current_setting('request.jwt.claims') as claims`,
+      );
+
+      await client.query("savepoint same_claims");
+      await client.query("select tests.authenticate_as($1, $2)", [
+        id,
+        JSON.stringify({ tenant_id: ACME }),
+      ]);
+
+      const switched = await client.query<{ claims: string; role: string }>(
+        `select current_setting('request.jwt.claims') as claims, current_user as role`,
+      );
+
+      expect(JSON.parse(switched.rows[0]!.claims)).toEqual(
+        JSON.parse(authenticated.rows[0]!.claims),
+      );
+      expect(switched.rows[0]!.role).toBe("authenticated");
+      await client.query("rollback to savepoint same_claims");
+
+      await client.query("select tests.set_service_claims()");
+
+      const asService = await client.query<{ line: string }>(
+        `select extensions.is(current_user::text, $1, 'set_service_claims keeps the role') as line
+         union all
+         select extensions.is(auth.role(), 'service_role', 'the claims carry the service role')
+         union all
+         select extensions.ok(auth.uid() is null, 'service claims have no sub')`,
+        [owner.rows[0]!.role],
+      );
+
+      expect(asService.rows.map((row) => row.line)).toEqual(
+        asService.rows.map(() => expect.stringMatching(/^ok/u)),
+      );
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+  });
+
   it("asUser runs PostgREST and SQL as the same user", async () => {
     const betterSupabase = createSupabase(schema);
 
