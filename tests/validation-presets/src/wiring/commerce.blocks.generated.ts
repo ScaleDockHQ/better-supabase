@@ -10,11 +10,13 @@ import type { BillingEvents } from "better-supabase/blocks/billing";
 import type { CatalogEvents } from "better-supabase/blocks/catalog";
 import type { LedgerEvents } from "better-supabase/blocks/ledger";
 import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { InventoryEvents } from "better-supabase/blocks/inventory";
 import type { NotificationsEvents } from "better-supabase/blocks/notifications";
 import type { OrdersEvents } from "better-supabase/blocks/orders";
 import type { OrganizationsEvents } from "better-supabase/blocks/organizations";
 import type { PromotionsEvents } from "better-supabase/blocks/promotions";
+import type { RelationsEvents } from "better-supabase/blocks/relations";
 import type { SettingsEvents } from "better-supabase/blocks/settings";
 import type { TeamsEvents } from "better-supabase/blocks/teams";
 import { saasBlock as saasBlockInstance } from "better-supabase/blocks/saas";
@@ -26,6 +28,7 @@ import { billingBlock as billingBlockInstance } from "better-supabase/blocks/bil
 import { catalogBlock as catalogBlockInstance } from "better-supabase/blocks/catalog";
 import { ledgerBlock as ledgerBlockInstance } from "better-supabase/blocks/ledger";
 import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/blocks/enrollments";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { inventoryBlock as inventoryBlockInstance } from "better-supabase/blocks/inventory";
 import { notificationsBlock as notificationsBlockInstance } from "better-supabase/blocks/notifications";
@@ -35,6 +38,7 @@ import { organizationsBlock as organizationsBlockInstance } from "better-supabas
 import { outboxBlock as outboxBlockInstance } from "better-supabase/blocks/outbox";
 import { profilesBlock as profilesBlockInstance } from "better-supabase/blocks/profiles";
 import { promotionsBlock as promotionsBlockInstance } from "better-supabase/blocks/promotions";
+import { relationsBlock as relationsBlockInstance } from "better-supabase/blocks/relations";
 import { settingsBlock as settingsBlockInstance } from "better-supabase/blocks/settings";
 import { teamsBlock as teamsBlockInstance } from "better-supabase/blocks/teams";
 
@@ -59,6 +63,7 @@ export const blocks = {
   catalog: catalogBlockInstance,
   ledger: ledgerBlockInstance,
   enrollments: enrollmentsBlockInstance,
+  "document-links": documentLinksBlockInstance,
   entitlements: entitlementsBlockInstance,
   inventory: inventoryBlockInstance,
   notifications: notificationsBlockInstance,
@@ -68,6 +73,7 @@ export const blocks = {
   outbox: outboxBlockInstance,
   profiles: profilesBlockInstance,
   promotions: promotionsBlockInstance,
+  relations: relationsBlockInstance,
   settings: settingsBlockInstance,
   teams: teamsBlockInstance,
 } as const;
@@ -76,7 +82,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & AuditEvents & BillingEvents & CatalogEvents & LedgerEvents & EnrollmentsEvents & InventoryEvents & NotificationsEvents & OrdersEvents & OrganizationsEvents & PromotionsEvents & SettingsEvents & TeamsEvents;
+export type BlockEvents = ApiKeysEvents & AuditEvents & BillingEvents & CatalogEvents & LedgerEvents & EnrollmentsEvents & DocumentLinksEvents & InventoryEvents & NotificationsEvents & OrdersEvents & OrganizationsEvents & PromotionsEvents & RelationsEvents & SettingsEvents & TeamsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -101,6 +107,10 @@ export const blockEvents: Events<BlockEvents> = {
     "billing.subscription_deleted",
     "billing.subscription_updated",
     "catalog.price_changed",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "enrollment.cancelled",
     "enrollment.completed",
     "enrollment.created",
@@ -194,6 +204,8 @@ export const blockEvents: Events<BlockEvents> = {
     "stock.reorder_point_reached",
     "storefront.published",
     "storefront.unpublished",
+    "subject.linked",
+    "subject.unlinked",
     "team.archived",
     "team.created",
     "team.purged",

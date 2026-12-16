@@ -1820,7 +1820,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:577a0fb59514b02d9a49d89ab801a402cd89b1b8f84bfea45e0a12f89ead7c93
+-- @bsb-hash sha256:9a8e69fbdc2232a44129ec31a28b065920889c6fea9d85f806e63f7b50713e97
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3652,6 +3652,45 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
 grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
+
+-- The draft contract of an accepted quote: its title, counterparty and total.
+-- attrs overrides any of them and takes the rest of create_contract's keys.
+-- Calling it again returns the contract that exists, unless it was
+-- terminated. Needs the contracts write and the quotes read permission.
+create or replace function "better_supabase"."contract_from_quote"(quote uuid, attrs jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_quote "better_supabase"."quotes";
+  v_contract jsonb;
+  v_id text;
+begin
+  select * into v_quote from "better_supabase"."quotes" x where x."id" = contract_from_quote.quote for update;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_quote."tenant_id", 'quotes.read'), false)) or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_quote."tenant_id", 'contracts.write'), false)) then
+    raise exception 'no such quote you can make a contract from' using errcode = 'P0002', hint = 'CONTRACT_ORIGIN_NOT_FOUND';
+  end if;
+  if v_quote."status" <> 'accepted' then
+    raise exception 'only an accepted quote becomes a contract' using errcode = '55000', hint = 'CONTRACT_QUOTE_NOT_ACCEPTED';
+  end if;
+  select y."target_id" into v_id
+  from "better_supabase"."document_links" y
+  join "better_supabase"."contracts" x on x."id" = better_supabase.try_column_type(y."target_id", (null::"better_supabase"."contracts")."id")
+  where y."tenant_id" = v_quote."tenant_id" and y."source_type" = 'quote' and y."source_id" = v_quote."id"::text
+    and y."target_type" = 'contract' and y."released_at" is null and x."status" <> 'terminated'
+  limit 1;
+  if v_id is not null then
+    return "better_supabase"."get_contract"(v_id::uuid);
+  end if;
+  v_contract := "better_supabase"."create_contract"(v_quote."tenant_id", jsonb_strip_nulls(jsonb_build_object('title', v_quote."title", 'counterpartyType', coalesce(v_quote."company_type", v_quote."contact_type"), 'counterpartyId', coalesce(v_quote."company_id"::text, v_quote."contact_id"::text), 'value', v_quote."total"::text, 'currency', v_quote."currency")) || coalesce(contract_from_quote.attrs, '{}'::jsonb));
+  perform "better_supabase"."record_document_flow"(v_quote."tenant_id", 'quote', v_quote."id"::text, 'contract', v_contract ->> 'id', null, 'copy', v_quote."total");
+  return v_contract;
+end;
+$$;
+revoke execute on function "better_supabase"."contract_from_quote"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."contract_from_quote"(uuid, jsonb) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

@@ -150,6 +150,26 @@ describe("createContracts", () => {
     expect(contract.signedAt?.toString()).toBe(AT);
   });
 
+  it("drafts a contract from a quote, with what the caller overrides", async () => {
+    const t = fieldsTransport({ contract_from_quote: () => MINIMAL });
+    const contracts = createContracts({ transport: t });
+
+    expect((await contracts.fromQuote({ quoteId: "q1" }).orThrow()).id).toBe(
+      "k2",
+    );
+    await contracts
+      .fromQuote({ quoteId: "q1", input: { title: "NDA", noticeDays: 30 } })
+      .orThrow();
+
+    expect(t.calls).toEqual([
+      ["contract_from_quote", { quote: "q1", attrs: {} }],
+      [
+        "contract_from_quote",
+        { quote: "q1", attrs: { title: "NDA", noticeDays: 30 } },
+      ],
+    ]);
+  });
+
   it("leaves out the columns a draft doesn't have", async () => {
     const t = fieldsTransport({ get_contract: () => MINIMAL });
 

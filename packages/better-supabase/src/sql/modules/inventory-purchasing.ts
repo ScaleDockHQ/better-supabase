@@ -3,6 +3,7 @@ import type { PURCHASE_ORDER_TIMES } from "./inventory-purchase-lines.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { isDocumentType, storedType } from "../document-type.ts";
 import { lineRateValue } from "../line-items-sql.ts";
 import {
   extraFieldsArg,
@@ -310,7 +311,7 @@ export function purchaseOrderFunctions(
     checked && linked(ctx, "orders") !== undefined && dropShipReceipts(ctx)
       ? {
           field: `,
-    x.${po("originType")} is not distinct from 'order' and x.${po("originId")} is not null as drop_ship`,
+    coalesce(${isDocumentType(`x.${po("originType")}`, storedType(ctx.of("orders"), "orders", "order"))}, false) and x.${po("originId")} is not null as drop_ship`,
           receive: ctx.of("orders").fn("receive_drop_ship"),
         }
       : undefined;

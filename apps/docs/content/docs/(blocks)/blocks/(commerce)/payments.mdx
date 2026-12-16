@@ -110,7 +110,9 @@ with `sync_payment`. The same `idempotencyKey` returns the payment it opened
 first and creates nothing new at the provider; the same key for another
 record or amount is a `PAYMENT_IDEMPOTENCY_CONFLICT` conflict. Hand
 `clientSecret` or `redirectUrl` to the payer. The payable record must be a
-registered subject of the organization.
+registered subject of the organization. With
+[document links](/docs/blocks/document-links) the payment is linked to what it pays, so
+`trace` leads from the payment back to the invoice, the order, the quote and the deal.
 
 `capture` captures an authorized payment (`capture: "manual"`), `cancel`
 releases one, and `getPayment`, `payments`, `paymentPage`, `paymentFacets` and

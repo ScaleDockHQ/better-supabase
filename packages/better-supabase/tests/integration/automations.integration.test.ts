@@ -412,6 +412,8 @@ describe.skipIf(!live)("rules module", () => {
       ).toEqual([
         "hiring.application_to_employee",
         "inbox.conversation_to_task",
+        "invoices.order_to_invoice",
+        "quotes.deal_to_quote",
         "quotes.quote_to_order",
       ]);
       expect(

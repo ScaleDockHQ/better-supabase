@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 
 import { NEGATIVE } from "../../../src/list/filter-query.ts";
+import { PRESET_CATALOG } from "../../../src/preset/catalog.generated.ts";
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
 
 const body = (modules: AnyBlocksConfig = {}) =>
@@ -71,6 +73,24 @@ describe("automations block", () => {
     expect(sql).toContain("if v_count > 7 then");
     expect(sql).toContain("if depth > 2 then");
     expect(sql).toContain("jsonb_array_length(v_actions) > 3 then");
+  });
+
+  it("ships every default automation a manifest declares", () => {
+    const declared = Object.values(PRESET_CATALOG.manifests).flatMap(
+      ({ name, automations = [] }) => automations.map(({ key }) => [name, key]),
+    );
+
+    // The golden files hold what each block renders with every other installed.
+    const missing = declared.filter(
+      ([name = "", key = ""]) =>
+        !readFileSync(
+          new URL(`../__golden__/${name}.sql`, import.meta.url),
+          "utf-8",
+        ).includes(`values ('${key}'`),
+    );
+
+    expect(declared.length).toBeGreaterThan(3);
+    expect(missing).toEqual([]);
   });
 
   describe("the enable and disable options", () => {

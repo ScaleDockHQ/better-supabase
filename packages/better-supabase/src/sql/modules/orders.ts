@@ -19,6 +19,7 @@ import {
   sourceTemplateColumnSql,
   templateColumnSql,
 } from "../template-rows-sql.ts";
+import { orderDocuments } from "./document-contributions.ts";
 import { afterSaleFunctions } from "./orders-after-sale.ts";
 import { cartFunctions, shippingRateFunctions } from "./orders-carts.ts";
 import { checkoutFunctions } from "./orders-checkout.ts";
@@ -915,6 +916,8 @@ export const ORDERS: BlockSqlDefinition = {
     "Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.",
   requires: ["memberships", "permissions", "catalog"],
   integrates: [
+    "relations",
+    "document-links",
     "outbox",
     "inventory",
     "promotions",
@@ -945,7 +948,10 @@ export const ORDERS: BlockSqlDefinition = {
   names: NAMES,
   contract,
   build,
-  contributes: { imports: orderImportTargets },
+  contributes: {
+    "document-links": orderDocuments,
+    imports: orderImportTargets,
+  },
   topics: (ctx) =>
     kitchenOn(ctx) ? [`${KITCHEN_TOPIC}:{organizationId}`] : [],
 };

@@ -23,6 +23,7 @@ import { watchSql } from "../watch-sql.ts";
 import { registryReadable } from "./attachments-app.ts";
 import { DEAL_COLUMNS, dealFunctions } from "./deals-functions.ts";
 import { DEAL_READS } from "./deals-reads.ts";
+import { dealDocuments } from "./document-contributions.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const DEAL = [
@@ -567,6 +568,7 @@ const dealPipeline = (
 });
 
 const CONTRIBUTES: BlockContributes = {
+  "document-links": dealDocuments,
   pipelines: (own) => {
     const { schema, name } = own.tableName("deals");
 

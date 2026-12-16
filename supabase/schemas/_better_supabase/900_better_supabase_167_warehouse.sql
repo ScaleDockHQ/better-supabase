@@ -1,6 +1,6 @@
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
--- @bsb-hash sha256:d421e3e434478d877ea07f31932e92ab5e27ae90a6d889e9b39a3818ed2a8d7d
+-- @bsb-hash sha256:21d8371fc1161905afef3cc09d8f836dd6c81022acb563360835264e01171530
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -239,7 +239,8 @@ begin
     case when v_row."assignee_id" is null then '{}'::uuid[] else array[v_row."assignee_id"] end
   ) ->> 'id')::uuid;
   update "better_supabase"."pick_lists" x set "task_id" = v_task where x."id" = v_row."id";
-  insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
+  perform "better_supabase"."record_document_flow"(v_row."tenant_id", 'pick_list', v_row."id"::text, 'work_item', v_task::text, null, 'lineage', null);
+    insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "created_by")
     select v_row."tenant_id", 'created_from', 'work_item', v_task::text, 'pick_list', v_row."id"::text, auth.uid()
     where not exists (
       select 1 from "better_supabase"."relations" x

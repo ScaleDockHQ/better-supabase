@@ -17,6 +17,8 @@ export interface DocumentLinkEventData {
   readonly quantity: string | null;
   /** An amount in minor units, as text. */
   readonly amount: string | null;
+  /** `copy` holds the source document, `lineage` only says where it came from. */
+  readonly kind: "copy" | "lineage";
 }
 
 /** What `document_closure.closed` and `document_closure.reopened` carry. */

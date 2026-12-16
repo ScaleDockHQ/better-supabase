@@ -5,6 +5,7 @@ import { entityType } from "../resolved-names.ts";
 
 /** The block whose records a shipped automation's actions create. */
 export interface AutomationTarget {
+  /** Another block, or the one that ships the automation. */
   readonly module: string;
   /** The entity's key, such as `task`. */
   readonly entity: string;
@@ -20,11 +21,14 @@ export function shippedAutomation(
   spec: DefaultAutomation,
   target: AutomationTarget,
 ): string {
-  if (ctx.mode === "custom" || !ctx.installed(target.module)) {
+  const own = target.module === ctx.module;
+
+  if (ctx.mode === "custom" || !(own || ctx.installed(target.module))) {
     return "";
   }
 
-  const targetType = entityType(ctx.of(target.module).resolved, target.entity);
+  const { resolved } = own ? ctx : ctx.of(target.module);
+  const targetType = entityType(resolved, target.entity);
 
   return ctx.automation({
     ...spec,

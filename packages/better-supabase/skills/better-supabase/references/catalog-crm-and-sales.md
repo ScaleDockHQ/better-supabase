@@ -44,7 +44,7 @@ Deals on pipelines: amounts in minor units, a company and contacts, a deal team,
 - Client: `dealsBlock` from `better-supabase/blocks/deals`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `notifications`, `numbering`, `activities`, `custom-fields`, `pipelines`
+- Works with: `outbox`, `notifications`, `numbering`, `activities`, `custom-fields`, `document-links`, `pipelines`
 - Entities: `deal`
 - Tables: `deals`
 - Permission keys: `deals.read`, `deals.write`, `deals.manage`
@@ -59,7 +59,7 @@ Quotes with sections, optional lines, discounts, prices with or without tax, tax
 - Client: `quotesBlock` from `better-supabase/blocks/quotes`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `promotions`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `imports`
+- Works with: `document-links`, `outbox`, `promotions`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `imports`
 - Entities: `quote`
 - Tables: `quotes`
 - Permission keys: `quotes.read`, `quotes.write`, `quotes.manage`
@@ -89,11 +89,12 @@ Contracts with counterparties from draft through review and signature to active,
 - Client: `contractsBlock` from `better-supabase/blocks/contracts`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `versions`, `signatures`, `reminders`
-- Works with: `outbox`, `audit`
+- Works with: `document-links`, `quotes`, `outbox`, `audit`
 - Entities: `contract`, `contract_obligation`, `contract_coverage`
 - Tables: `contracts`, `contract_obligations`, `contract_coverages`
 - Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`, `contracts.revise`, `contracts.override`
 - Events (`ContractsEvents`): `contract.created`, `contract.renewed`, `contract.status_changed`, `contract.updated`, `contract_coverage.activated`, `contract_coverage.override_applied`, `contract_obligation.created`, `contract_obligation.status_changed`, `contract_obligation.updated`
+- Actions: `contracts.from_quote`
 
 ## mail-sync
 

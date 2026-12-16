@@ -2,7 +2,7 @@
 "better-supabase": minor
 ---
 
-**Breaking:** a state machine names its events after its record, so a consumer, a webhook or an automation can ask for the changes of one kind of record. Run `better-supabase upgrade` for `state-machine`, which renames the events in stored automations and webhook endpoints, then rename them in your code:
+**Breaking:** a state machine names its events after its record, so a consumer, a webhook or an automation can ask for the changes of one kind of record. Run `better-supabase upgrade` for `state-machine`, which renames the events in stored automations, webhook endpoints and outbox consumers, and the stored events that are not delivered yet. Then rename them in your code:
 
 | Old              | New                       | Example                |
 | ---------------- | ------------------------- | ---------------------- |

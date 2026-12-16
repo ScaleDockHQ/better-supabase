@@ -1,6 +1,6 @@
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:bc7c86aaf12068c28fba53683116d6cdbcbed1b62cd60258a8a4865de2cbbb38
+-- @bsb-hash sha256:afdd70549179f1afb11571ff2f6af09065e136977862bca61614b3ac17f752ac
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -503,6 +503,7 @@ begin
     open_payment.amount, open_payment.currency, coalesce(open_payment.capture_method, 'automatic'), nullif(trim(open_payment.customer), ''),
     nullif(trim(open_payment.description), ''), coalesce(open_payment.metadata, '{}'::jsonb), auth.uid())
   returning * into v_row;
+  perform "better_supabase"."record_document_flow"(v_row."tenant_id", v_row."subject_type", v_row."subject_id", 'payment', v_row."id"::text, null, 'lineage', null);
   perform "better_supabase".emit_event('payment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'provider', v_row."provider", 'reference', v_row."reference", 'amount', v_row."amount"::text, 'captured', v_row."captured"::text, 'currency', v_row."currency", 'status', v_row."status"), 'payments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/payments');
   perform better_supabase.audit_event(
     event_type => 'payment.created',

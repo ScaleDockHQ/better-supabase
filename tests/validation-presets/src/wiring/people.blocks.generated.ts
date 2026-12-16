@@ -11,6 +11,7 @@ import type { BillingEvents } from "better-supabase/blocks/billing";
 import type { CalendarEvents } from "better-supabase/blocks/calendar";
 import type { DocumentsEvents } from "better-supabase/blocks/documents";
 import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { EmployeesEvents } from "better-supabase/blocks/employees";
 import type { HiringEvents } from "better-supabase/blocks/hiring";
 import type { NotificationsEvents } from "better-supabase/blocks/notifications";
@@ -33,6 +34,7 @@ import { billingBlock as billingBlockInstance } from "better-supabase/blocks/bil
 import { calendarBlock as calendarBlockInstance } from "better-supabase/blocks/calendar";
 import { documentsBlock as documentsBlockInstance } from "better-supabase/blocks/documents";
 import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/blocks/enrollments";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { employeesBlock as employeesBlockInstance } from "better-supabase/blocks/employees";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { hiringBlock as hiringBlockInstance } from "better-supabase/blocks/hiring";
@@ -73,6 +75,7 @@ export const blocks = {
   calendar: calendarBlockInstance,
   documents: documentsBlockInstance,
   enrollments: enrollmentsBlockInstance,
+  "document-links": documentLinksBlockInstance,
   employees: employeesBlockInstance,
   entitlements: entitlementsBlockInstance,
   hiring: hiringBlockInstance,
@@ -96,7 +99,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & ApprovalsEvents & AuditEvents & BillingEvents & CalendarEvents & DocumentsEvents & EnrollmentsEvents & EmployeesEvents & HiringEvents & NotificationsEvents & OrganizationsEvents & PipelinesEvents & RelationsEvents & RemindersEvents & AutomationsEvents & SettingsEvents & SubjectsEvents & TeamsEvents & TimeEntriesEvents;
+export type BlockEvents = ApiKeysEvents & ApprovalsEvents & AuditEvents & BillingEvents & CalendarEvents & DocumentsEvents & EnrollmentsEvents & DocumentLinksEvents & EmployeesEvents & HiringEvents & NotificationsEvents & OrganizationsEvents & PipelinesEvents & RelationsEvents & RemindersEvents & AutomationsEvents & SettingsEvents & SubjectsEvents & TeamsEvents & TimeEntriesEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -146,6 +149,10 @@ export const blockEvents: Events<BlockEvents> = {
     "document.suggested",
     "document.suggestion_accepted",
     "document.suggestion_rejected",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "employee.created",
     "employee.manager_changed",
     "employee.offboarded",

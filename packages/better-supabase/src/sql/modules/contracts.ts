@@ -8,10 +8,15 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import {
+  contractConversions,
+  contractConversionsSql,
+} from "./contracts-conversions.ts";
 import {
   coverageTablesSql,
   entitlementFunctionsSql,
@@ -22,6 +27,7 @@ import {
   CONTRACT_STATUSES,
   keepsContract,
 } from "./contracts-shared.ts";
+import { contractDocuments } from "./document-contributions.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -82,6 +88,16 @@ const EVENTS: BlockSqlEvents<ContractsEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
+  links: [
+    link(
+      "fromQuote",
+      "conversion",
+      "contract",
+      "quotes",
+      "quote",
+      "contract_from_quote",
+    ),
+  ],
   entities: {
     contract: {
       table: "contracts",
@@ -407,7 +423,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Contracts: a lifecycle from draft to signed, renewal terms with reminders
 -- before the notice deadline, and obligations with due dates and owners.
-${tables(ctx)}${coverageTablesSql(ctx)}${contractsFunctions(ctx)}${entitlementFunctionsSql(ctx)}${counterpartyMerges(ctx)}`;
+${tables(ctx)}${coverageTablesSql(ctx)}${contractsFunctions(ctx)}${entitlementFunctionsSql(ctx)}${contractConversionsSql(ctx)}${counterpartyMerges(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -436,6 +452,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "uuid[]", "text", "text"],
       returns: "jsonb",
     },
+    ...contractConversions(ctx),
     { name: "get_contract", args: ["uuid"], returns: "jsonb" },
     {
       name: "list_contracts",
@@ -517,6 +534,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const CONTRACTS: BlockSqlDefinition = {
+  contributes: { "document-links": contractDocuments },
   internal: [
     "contract_apply_status",
     "contract_schedule_renewal",
@@ -535,7 +553,7 @@ export const CONTRACTS: BlockSqlDefinition = {
     "signatures",
     "reminders",
   ],
-  integrates: ["outbox", "audit"],
+  integrates: ["document-links", "quotes", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
   names: NAMES,

@@ -12,6 +12,7 @@ import { whenColumn } from "../codes.ts";
 import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
+import { pickListDocuments } from "./document-contributions.ts";
 import { locationsOf } from "./inventory-stock.ts";
 import { QUANTITY } from "./inventory-tracking.ts";
 import {
@@ -467,13 +468,14 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 export const WAREHOUSE: BlockSqlDefinition = {
+  contributes: { "document-links": pickListDocuments },
   name: "warehouse",
   scopes: ["tenant"],
   title: "Warehouse",
   description:
     "Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.",
   requires: ["memberships", "permissions", "inventory"],
-  integrates: ["tasks", "relations", "outbox", "audit"],
+  integrates: ["document-links", "tasks", "relations", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,

@@ -11,6 +11,7 @@ import { billingBlock } from "better-supabase/blocks/billing";
 import { catalogBlock } from "better-supabase/blocks/catalog";
 import { ledgerBlock } from "better-supabase/blocks/ledger";
 import { enrollmentsBlock } from "better-supabase/blocks/enrollments";
+import { documentLinksBlock } from "better-supabase/blocks/document-links";
 import { entitlementsBlock } from "better-supabase/blocks/entitlements";
 import { invoicesBlock } from "better-supabase/blocks/invoices";
 import { notificationsBlock } from "better-supabase/blocks/notifications";
@@ -39,6 +40,7 @@ export const blockSet = defineBlocks(blockConfig, {
   catalog: catalogBlock,
   ledger: ledgerBlock,
   enrollments: enrollmentsBlock,
+  documentLinks: documentLinksBlock,
   entitlements: entitlementsBlock,
   invoices: invoicesBlock,
   notifications: notificationsBlock,

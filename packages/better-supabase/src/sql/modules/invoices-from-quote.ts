@@ -3,6 +3,7 @@ import type { InvoiceNames } from "./invoices-names.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { tryColumnType } from "../column-type.ts";
+import { isDocumentType, storedType } from "../document-type.ts";
 import { carriedLineValues } from "../line-items-carried-sql.ts";
 import {
   countedLine,
@@ -13,6 +14,7 @@ import {
   lineDiscount,
   lineExtraColumns,
 } from "../line-items-sql.ts";
+import { flowLinesOf } from "../links.ts";
 import { fail, userGrant } from "../shared.ts";
 import { linked } from "./banking-sql.ts";
 import { quoteParty, quotePartyType } from "./quotes-kit.ts";
@@ -78,6 +80,10 @@ export function invoiceFromQuote(
   const { has, row, refuse, st, kd, origin, company, contact } = k;
   const q = (column: string): string => quotes.col("quotes", column);
   const ql = (column: string): string => quotes.col("lines", column);
+  const quoteType = storedType(quotes, "quotes", "quote");
+
+  // The final invoice takes the quote's lines in full; a deposit takes none.
+  const linesOn = origin !== undefined && flowLinesOf(ctx, quotes);
   const kind = n.depositKind;
   const bpsDeposits = kind !== undefined || has("depositBps");
   const amountDeposits = kind !== undefined || has("depositAmount");
@@ -101,7 +107,7 @@ export function invoiceFromQuote(
       : `${alias}.${i("kind")}::text <> ${sqlString(kind)} and `;
 
   const originIs = (alias: string): string =>
-    `${origin === "pair" ? `${alias}.${i("originType")} = 'quote' and ` : ""}${alias}.${i("originId")}::text = v_quote.${q("id")}::text`;
+    `${origin === "pair" ? `${isDocumentType(`${alias}.${i("originType")}`, quoteType)} and ` : ""}${alias}.${i("originId")}::text = v_quote.${q("id")}::text`;
 
   const inclusive =
     has("pricesIncludeTax") && quotes.has("quotes", "pricesIncludeTax")
@@ -361,7 +367,7 @@ export function invoiceFromQuote(
     'title', v_quote.${q("title")}, 'currency', v_quote.${q("currency")}, 'depositBps', ${has("depositBps") ? "invoice_from_quote.deposit_bps" : "null"},${has("depositAmount") ? " 'depositAmount', invoice_from_quote.deposit_amount::text," : ""}${has("pricesIncludeTax") ? ` 'pricesIncludeTax', ${inclusive},` : ""}
     'company', ${party("company")},
     'contact', ${party("contact")},
-    'origin', jsonb_build_object('type', 'quote', 'id', v_quote.${q("id")}::text))${headerDiscount ? " || v_header" : ""}${headerFieldsSql}, v_lines)`;
+    'origin', jsonb_build_object('type', ${sqlString(quoteType.type)}, 'id', v_quote.${q("id")}::text)${linesOn ? " || case when v_taken is null then '{}'::jsonb else jsonb_build_object('lines', v_taken) end" : ""})${headerDiscount ? " || v_header" : ""}${headerFieldsSql}, v_lines)`;
 
   const amountLine = amountDeposits
     ? fixed
@@ -375,6 +381,12 @@ export function invoiceFromQuote(
       'unitAmount', (case when ${inclusive} or v_quote.${q("total")} = 0 then invoice_from_quote.deposit_amount
         else round(invoice_from_quote.deposit_amount::numeric * v_quote.${q("subtotal")} / v_quote.${q("total")})::bigint end)::text,
       'taxRateBps', ${blendedRate}${depositFields}));`
+    : "";
+
+  const taken = linesOn
+    ? `
+    select jsonb_agg(jsonb_build_object('sourceLineId', x.${ql("id")}, 'quantity', x.${ql("quantity")}) order by x.${ql("position")}) into v_taken
+    from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")} and x.${ql("quantity")} > 0;`
     : "";
 
   const body = (): string => `
@@ -391,7 +403,7 @@ export function invoiceFromQuote(
         ${SALES_KEYS.map((key) => `${sqlString(key)}, ${lineColumn(quotes, "lines", "x", key)}`).join(", ")},
         'product', ${product}${lineFieldsSql}
       )${lineKeysSql} order by x.${ql("position")}), '[]'::jsonb) into v_lines
-    from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")};${discount}${
+    from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")};${taken}${discount}${
       deposits && fixed
         ? fixedDeductions
         : deposits
@@ -461,7 +473,7 @@ as $$
 declare
   v_quote ${quotes.table("quotes")};
   v_row ${t("invoices")};
-  v_lines jsonb;${headerDiscount ? "\n  v_header jsonb := '{}'::jsonb;" : ""}${kind === undefined ? "" : "\n  v_made jsonb;"}
+  v_lines jsonb;${linesOn ? "\n  v_taken jsonb;" : ""}${headerDiscount ? "\n  v_header jsonb := '{}'::jsonb;" : ""}${kind === undefined ? "" : "\n  v_made jsonb;"}
 begin
   select * into v_quote from ${quotes.table("quotes")} x where x.${q("id")} = invoice_from_quote.quote;
   if v_quote.${q("id")} is null or not (${n.service} or ${ctx.scope.can(`v_quote.${q("tenant")}`, n.create)}) then
