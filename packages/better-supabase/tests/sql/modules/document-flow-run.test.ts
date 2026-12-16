@@ -55,6 +55,11 @@ const SALES = [
   "payments",
   "contracts",
   "relations",
+  "document-links",
+  "inventory",
+  "dispatch",
+  "time-entries",
+  "billable-time",
 ];
 
 const LAYOUT: BlockSqlLayout = {
@@ -76,11 +81,27 @@ interface Run {
   readonly layout?: BlockSqlLayout;
 }
 
-/** Boots a database with `modules`, then runs the `seed` statements on it. */
-function boot(
-  seed: readonly string[],
-  { modules = [...SALES, "document-links"], layout = LAYOUT }: Run = {},
-): Promise<LiteStack> {
+/**
+ * Runs a check as the owner and undoes its rows, so the sales tests share one
+ * database.
+ */
+const UNDONE = `
+create function public.run_undone(body text) returns void language plpgsql security definer as $$
+begin
+  begin
+    execute body;
+    raise exception using errcode = 'UNDON';
+  exception when sqlstate 'UNDON' then
+    null;
+  end;
+end;
+$$;`;
+
+/** Boots a database with `modules` and `run_undone`. */
+function boot({
+  modules = SALES,
+  layout = LAYOUT,
+}: Run = {}): Promise<LiteStack> {
   const names = resolveBlocks(modules, layout).map((module) => module.name);
   const files = renderBlocks(names, layout);
 
@@ -97,33 +118,10 @@ function boot(
         .filter((file) => file.kind === "data")
         .map((file) => file.contents.replaceAll(GIST, "")),
       ALLOW,
-      ...seed,
+      UNDONE,
     ],
   });
 }
-
-/** Runs `check` as the service role on a fresh database. */
-async function run(check: string, options?: Run): Promise<void> {
-  await using stack = await boot([check], options);
-
-  expect(stack.url).not.toBe("");
-}
-
-/**
- * Runs a check as the owner and undoes its rows, so the sales tests share one
- * database.
- */
-const UNDONE = `
-create function public.run_undone(body text) returns void language plpgsql security definer as $$
-begin
-  begin
-    execute body;
-    raise exception using errcode = 'UNDON';
-  exception when sqlstate 'UNDON' then
-    null;
-  end;
-end;
-$$;`;
 
 /** PL/pgSQL that runs `call` and fails unless it raises with hint `hint`. */
 const refuses = (call: string, hint: string): string => `
@@ -162,9 +160,7 @@ const SETUP = `
 
 /** The document-links upgrade step from version 1, for `SALES`. */
 const UPGRADE = (() => {
-  const installed = resolveBlocks([...SALES, "document-links"], LAYOUT).map(
-    (module) => module.name,
-  );
+  const installed = resolveBlocks(SALES, LAYOUT).map((module) => module.name);
 
   const step = SQL_MODULES["document-links"]?.upgrades?.find(
     (upgrade) => upgrade.from === 1,
@@ -177,20 +173,22 @@ const UPGRADE = (() => {
 const traced = (type: string, id: string, direction: string): string =>
   `(select string_agg(e ->> 'type', '>') from jsonb_array_elements(better_supabase.trace_document('${TENANT}', '${type}', ${id}, '${direction}') -> 'documents') e)`;
 
+async function check(stack: LiteStack, body: string): Promise<void> {
+  const { error } = await stack.admin.rpc("run_undone", { body });
+
+  expect(error).toBeNull();
+}
+
 describe("document flow in Postgres", BOOT, () => {
   let sales: LiteStack;
 
   beforeAll(async () => {
-    sales = await boot([UNDONE]);
+    sales = await boot();
   }, BOOT.timeout);
 
   afterAll(() => sales.close());
 
-  const onSales = async (body: string): Promise<void> => {
-    const { error } = await sales.admin.rpc("run_undone", { body });
-
-    expect(error).toBeNull();
-  };
+  const onSales = (body: string): Promise<void> => check(sales, body);
 
   it("traces a payment back to the deal", async () => {
     await onSales(`do $$
@@ -289,9 +287,7 @@ $$;`);
   });
 
   it("bills a purchase order for what came in and is not billed", async () => {
-    await expect(
-      run(
-        `do $$
+    await onSales(`do $$
 declare${DECLARE}
   v_product uuid;
   v_variant uuid;
@@ -327,16 +323,11 @@ begin
   v_made := better_supabase.invoice_from_purchase_order(v_po);
   if v_made ->> 'subtotal' <> '600' then raise exception 'handed back: %', v_made; end if;
 end;
-$$;`,
-        { modules: ["inventory", "invoices", "document-links"] },
-      ),
-    ).resolves.toBeUndefined();
+$$;`);
   });
 
   it("turns a posted work order into time and one invoice", async () => {
-    await expect(
-      run(
-        `do $$
+    await onSales(`do $$
 declare${DECLARE}
   v_work uuid;
   v_booking uuid;
@@ -368,23 +359,11 @@ begin
   v_made := better_supabase.invoice_from_work_order(v_work, jsonb_build_object('partAmounts', jsonb_build_object(v_part, '0')));
   if v_made ->> 'subtotal' <> '12000' then raise exception 'again: %', v_made; end if;
 end;
-$$;`,
-        {
-          modules: [
-            "dispatch",
-            "time-entries",
-            "invoices",
-            "billable-time",
-            "document-links",
-          ],
-        },
-      ),
-    ).resolves.toBeUndefined();
+$$;`);
   });
 
   it("copies the lineage of an older install without loss", async () => {
-    await expect(
-      run(`do $$
+    await onSales(`do $$
 declare${DECLARE}
   v_task uuid := gen_random_uuid();
   v_links integer;
@@ -434,14 +413,32 @@ begin
   select count(*) into v_count from (select 1 from better_supabase.document_links x group by x.source_type, x.source_id, x.source_line_id, x.target_type, x.target_id having count(*) > 1) d;
   if v_count <> 0 then raise exception 'copied twice: %', v_count; end if;
 end;
-$$;`),
-    ).resolves.toBeUndefined();
+$$;`);
   });
+});
+
+describe("document flow with a renamed quote entity", BOOT, () => {
+  let estimates: LiteStack;
+
+  beforeAll(async () => {
+    estimates = await boot({
+      modules: ["deals", "quotes", "orders", "invoices", "document-links"],
+      layout: {
+        ...LAYOUT,
+        modules: {
+          ...LAYOUT.modules,
+          quotes: { entities: { quote: "estimate" } },
+        },
+      },
+    });
+  }, BOOT.timeout);
+
+  afterAll(() => estimates.close());
 
   it("keeps the chain when the quote entity has another name", async () => {
-    await expect(
-      run(
-        `do $$
+    await check(
+      estimates,
+      `do $$
 declare${DECLARE}
 begin
   ${SERVICE}
@@ -455,17 +452,6 @@ begin
   if better_supabase.order_from_quote((v_quote ->> 'id')::uuid, null) ->> 'id' <> v_order ->> 'id' then raise exception 'ordered twice'; end if;
 end;
 $$;`,
-        {
-          modules: ["deals", "quotes", "orders", "invoices", "document-links"],
-          layout: {
-            ...LAYOUT,
-            modules: {
-              ...LAYOUT.modules,
-              quotes: { entities: { quote: "estimate" } },
-            },
-          },
-        },
-      ),
-    ).resolves.toBeUndefined();
+    );
   });
 });
