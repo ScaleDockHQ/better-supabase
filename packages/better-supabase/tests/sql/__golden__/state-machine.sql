@@ -345,7 +345,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:8311aa769525e9d0abdee0a6d0f5aaa676c56e4cf60b90c41d656ebf7f4e7b23
+-- @bsb-hash sha256:f8a0276e3c1b93a5fc55917e669f0a6ea1583355560ab4fc1a50bb11be418676
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -374,7 +374,7 @@ as $$
 declare
   v_found boolean;
 begin
-  execute format('select exists (select 1 from %s s where s.%I::text = $1)', p_table::regclass, p_column)
+  execute format('select exists (select 1 from %1$s s where s.%2$I = better_supabase.try_column_type($1, (null::%1$s).%2$I))', p_table::regclass, p_column)
     into v_found using p_id;
   return coalesce(v_found, false);
 end;
@@ -391,6 +391,44 @@ create policy bsb_status_history_read on "better_supabase"."status_history"
   using (case "better_supabase"."status_history"."subject_type"
       when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_history"."subject_id")
       when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'purchase_order' then better_supabase.bsb_record_visible('"better_supabase"."purchase_orders"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'purchase_requisition' then better_supabase.bsb_record_visible('"better_supabase"."purchase_requisitions"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'transfer' then better_supabase.bsb_record_visible('"better_supabase"."stock_transfers"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'stock_count' then better_supabase.bsb_record_visible('"better_supabase"."stock_counts"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'order' then better_supabase.bsb_record_visible('"better_supabase"."orders"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'fulfillment' then better_supabase.bsb_record_visible('"better_supabase"."order_fulfillments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'order_payment' then better_supabase.bsb_record_visible('"better_supabase"."order_payments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'order_refund' then better_supabase.bsb_record_visible('"better_supabase"."order_refunds"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'return' then better_supabase.bsb_record_visible('"better_supabase"."order_returns"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'cart' then better_supabase.bsb_record_visible('"better_supabase"."carts"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'quote' then better_supabase.bsb_record_visible('"better_supabase"."quotes"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'invoice' then better_supabase.bsb_record_visible('"better_supabase"."invoices"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'application' then better_supabase.bsb_record_visible('"better_supabase"."applications"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'job_opening' then better_supabase.bsb_record_visible('"better_supabase"."job_openings"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'employee' then better_supabase.bsb_record_visible('"better_supabase"."employees"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'billing_charge' then better_supabase.bsb_record_visible('"better_supabase"."billing_charges"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'hours_approval' then better_supabase.bsb_record_visible('"better_supabase"."hours_approvals"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'work_order' then better_supabase.bsb_record_visible('"better_supabase"."work_orders"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'dispatch_booking' then better_supabase.bsb_record_visible('"better_supabase"."dispatch_bookings"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'shipment' then better_supabase.bsb_record_visible('"better_supabase"."shipments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'contract' then better_supabase.bsb_record_visible('"better_supabase"."contracts"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'contract_obligation' then better_supabase.bsb_record_visible('"better_supabase"."contract_obligations"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'shift' then better_supabase.bsb_record_visible('"better_supabase"."shifts"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'shift_assignment' then better_supabase.bsb_record_visible('"better_supabase"."shift_assignments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'shift_swap' then better_supabase.bsb_record_visible('"better_supabase"."shift_swaps"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'accounting_entry' then better_supabase.bsb_record_visible('"better_supabase"."accounting_entries"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_batch' then better_supabase.bsb_record_visible('"better_supabase"."payment_batches"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_batch_item' then better_supabase.bsb_record_visible('"better_supabase"."payment_batch_items"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'bank_transaction' then better_supabase.bsb_record_visible('"better_supabase"."bank_transactions"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payroll_run' then better_supabase.bsb_record_visible('"better_supabase"."payroll_runs"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'rfq' then better_supabase.bsb_record_visible('"better_supabase"."rfqs"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'rfq_quote' then better_supabase.bsb_record_visible('"better_supabase"."rfq_quotes"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'rfq_supplier' then better_supabase.bsb_record_visible('"better_supabase"."rfq_suppliers"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'time_rule_run' then better_supabase.bsb_record_visible('"better_supabase"."time_rule_runs"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment' then better_supabase.bsb_record_visible('"better_supabase"."payments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_refund' then better_supabase.bsb_record_visible('"better_supabase"."payment_refunds"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_dispute' then better_supabase.bsb_record_visible('"better_supabase"."payment_disputes"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_mandate' then better_supabase.bsb_record_visible('"better_supabase"."payment_mandates"', 'id', "better_supabase"."status_history"."subject_id")
       else false
     end);
 create table "better_supabase"."status_stages" (
@@ -480,7 +518,7 @@ begin
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'warranty_claim', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('warranty_claim.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'warranty_claim', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/warranty_claim/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event('warranty_claim.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'warranty_claim', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'transition', null, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/warranty_claim/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
   return new;
 end;
 $$;
@@ -538,7 +576,7 @@ begin
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'subscription', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
-  perform "better_supabase".emit_event('subscription.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'subscription', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/subscription/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
+  perform "better_supabase".emit_event('subscription.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'subscription', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'transition', case old."status"::text || '>' || new."status"::text when 'draft>active' then 'activate' when 'active>paused' then 'pause' when 'paused>active' then 'resume' when 'draft>closed' then 'close' when 'active>closed' then 'close' when 'paused>closed' then 'close' end, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/subscription/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
   return new;
 end;
 $$;
@@ -792,6 +830,24 @@ security invoker
 set search_path = ''
 as $$
 begin
+  if list_status_history.subject_type in ('purchase_order', 'purchase_requisition', 'transfer', 'stock_count', 'order', 'fulfillment', 'order_payment', 'order_refund', 'return', 'cart', 'quote', 'invoice', 'application', 'job_opening', 'employee', 'billing_charge', 'hours_approval', 'work_order', 'dispatch_booking', 'shipment', 'contract', 'contract_obligation', 'shift', 'shift_assignment', 'shift_swap', 'accounting_entry', 'payment_batch', 'payment_batch_item', 'bank_transaction', 'payroll_run', 'rfq', 'rfq_quote', 'rfq_supplier', 'time_rule_run', 'payment', 'payment_refund', 'payment_dispute', 'payment_mandate') then
+      if not better_supabase.bsb_record_visible(case list_status_history.subject_type when 'purchase_order' then '"better_supabase"."purchase_orders"' when 'purchase_requisition' then '"better_supabase"."purchase_requisitions"' when 'transfer' then '"better_supabase"."stock_transfers"' when 'stock_count' then '"better_supabase"."stock_counts"' when 'order' then '"better_supabase"."orders"' when 'fulfillment' then '"better_supabase"."order_fulfillments"' when 'order_payment' then '"better_supabase"."order_payments"' when 'order_refund' then '"better_supabase"."order_refunds"' when 'return' then '"better_supabase"."order_returns"' when 'cart' then '"better_supabase"."carts"' when 'quote' then '"better_supabase"."quotes"' when 'invoice' then '"better_supabase"."invoices"' when 'application' then '"better_supabase"."applications"' when 'job_opening' then '"better_supabase"."job_openings"' when 'employee' then '"better_supabase"."employees"' when 'billing_charge' then '"better_supabase"."billing_charges"' when 'hours_approval' then '"better_supabase"."hours_approvals"' when 'work_order' then '"better_supabase"."work_orders"' when 'dispatch_booking' then '"better_supabase"."dispatch_bookings"' when 'shipment' then '"better_supabase"."shipments"' when 'contract' then '"better_supabase"."contracts"' when 'contract_obligation' then '"better_supabase"."contract_obligations"' when 'shift' then '"better_supabase"."shifts"' when 'shift_assignment' then '"better_supabase"."shift_assignments"' when 'shift_swap' then '"better_supabase"."shift_swaps"' when 'accounting_entry' then '"better_supabase"."accounting_entries"' when 'payment_batch' then '"better_supabase"."payment_batches"' when 'payment_batch_item' then '"better_supabase"."payment_batch_items"' when 'bank_transaction' then '"better_supabase"."bank_transactions"' when 'payroll_run' then '"better_supabase"."payroll_runs"' when 'rfq' then '"better_supabase"."rfqs"' when 'rfq_quote' then '"better_supabase"."rfq_quotes"' when 'rfq_supplier' then '"better_supabase"."rfq_suppliers"' when 'time_rule_run' then '"better_supabase"."time_rule_runs"' when 'payment' then '"better_supabase"."payments"' when 'payment_refund' then '"better_supabase"."payment_refunds"' when 'payment_dispute' then '"better_supabase"."payment_disputes"' when 'payment_mandate' then '"better_supabase"."payment_mandates"' end, case list_status_history.subject_type when 'purchase_order' then 'id' when 'purchase_requisition' then 'id' when 'transfer' then 'id' when 'stock_count' then 'id' when 'order' then 'id' when 'fulfillment' then 'id' when 'order_payment' then 'id' when 'order_refund' then 'id' when 'return' then 'id' when 'cart' then 'id' when 'quote' then 'id' when 'invoice' then 'id' when 'application' then 'id' when 'job_opening' then 'id' when 'employee' then 'id' when 'billing_charge' then 'id' when 'hours_approval' then 'id' when 'work_order' then 'id' when 'dispatch_booking' then 'id' when 'shipment' then 'id' when 'contract' then 'id' when 'contract_obligation' then 'id' when 'shift' then 'id' when 'shift_assignment' then 'id' when 'shift_swap' then 'id' when 'accounting_entry' then 'id' when 'payment_batch' then 'id' when 'payment_batch_item' then 'id' when 'bank_transaction' then 'id' when 'payroll_run' then 'id' when 'rfq' then 'id' when 'rfq_quote' then 'id' when 'rfq_supplier' then 'id' when 'time_rule_run' then 'id' when 'payment' then 'id' when 'payment_refund' then 'id' when 'payment_dispute' then 'id' when 'payment_mandate' then 'id' end, list_status_history.subject_id) then
+        raise exception 'no such record, or the caller can''t see it' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
+      end if;
+      return coalesce((
+        select jsonb_agg(jsonb_build_object('id', r.id, 'from', r.from_status, 'to', r.to_status,
+          'actorId', r.actor, 'actorName', r."actorName", 'actorEmail', r."actorEmail", 'ip', r.ip, 'userAgent', r."userAgent",
+          'reason', r.reason, 'createdAt', r.created_at) order by r.created_at desc, r.id collate "C" desc)
+        from (select h."id"::text as id, h."from_status" as from_status, h."to_status" as to_status,
+          h."actor_id"::text as actor, h."actor_name"::text as "actorName", h."actor_email"::text as "actorEmail", regexp_replace(h."ip_address"::text, '/(32|128)$', '') as "ip", h."user_agent"::text as "userAgent", h."reason" as reason, h."created_at" as created_at
+        from "better_supabase"."status_history" h
+        where h."subject_type" = list_status_history.subject_type
+          and h."subject_id" = list_status_history.subject_id
+          and (list_status_history.before is null or (h."created_at", h."id"::text collate "C") < (list_status_history.before, coalesce(list_status_history.before_id, '')))
+        order by h."created_at" desc, h."id" desc
+        limit least(greatest(coalesce(list_status_history.max_rows, 50), 1), 500)) r
+      ), '[]'::jsonb);
+  end if;
   case list_status_history.subject_type
     when 'warranty_claim' then
       if not exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (list_status_history.subject_id)::uuid) then
@@ -874,6 +930,44 @@ create policy bsb_tenant_scope_select on "better_supabase"."status_history" as r
     or (case "better_supabase"."status_history"."subject_type"
       when 'warranty_claim' then better_supabase.bsb_record_visible('"better_supabase"."warranty_claims"', 'id', "better_supabase"."status_history"."subject_id")
       when 'subscription' then better_supabase.bsb_record_visible('"better_supabase"."subscriptions"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'purchase_order' then better_supabase.bsb_record_visible('"better_supabase"."purchase_orders"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'purchase_requisition' then better_supabase.bsb_record_visible('"better_supabase"."purchase_requisitions"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'transfer' then better_supabase.bsb_record_visible('"better_supabase"."stock_transfers"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'stock_count' then better_supabase.bsb_record_visible('"better_supabase"."stock_counts"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'order' then better_supabase.bsb_record_visible('"better_supabase"."orders"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'fulfillment' then better_supabase.bsb_record_visible('"better_supabase"."order_fulfillments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'order_payment' then better_supabase.bsb_record_visible('"better_supabase"."order_payments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'order_refund' then better_supabase.bsb_record_visible('"better_supabase"."order_refunds"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'return' then better_supabase.bsb_record_visible('"better_supabase"."order_returns"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'cart' then better_supabase.bsb_record_visible('"better_supabase"."carts"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'quote' then better_supabase.bsb_record_visible('"better_supabase"."quotes"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'invoice' then better_supabase.bsb_record_visible('"better_supabase"."invoices"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'application' then better_supabase.bsb_record_visible('"better_supabase"."applications"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'job_opening' then better_supabase.bsb_record_visible('"better_supabase"."job_openings"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'employee' then better_supabase.bsb_record_visible('"better_supabase"."employees"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'billing_charge' then better_supabase.bsb_record_visible('"better_supabase"."billing_charges"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'hours_approval' then better_supabase.bsb_record_visible('"better_supabase"."hours_approvals"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'work_order' then better_supabase.bsb_record_visible('"better_supabase"."work_orders"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'dispatch_booking' then better_supabase.bsb_record_visible('"better_supabase"."dispatch_bookings"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'shipment' then better_supabase.bsb_record_visible('"better_supabase"."shipments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'contract' then better_supabase.bsb_record_visible('"better_supabase"."contracts"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'contract_obligation' then better_supabase.bsb_record_visible('"better_supabase"."contract_obligations"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'shift' then better_supabase.bsb_record_visible('"better_supabase"."shifts"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'shift_assignment' then better_supabase.bsb_record_visible('"better_supabase"."shift_assignments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'shift_swap' then better_supabase.bsb_record_visible('"better_supabase"."shift_swaps"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'accounting_entry' then better_supabase.bsb_record_visible('"better_supabase"."accounting_entries"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_batch' then better_supabase.bsb_record_visible('"better_supabase"."payment_batches"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_batch_item' then better_supabase.bsb_record_visible('"better_supabase"."payment_batch_items"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'bank_transaction' then better_supabase.bsb_record_visible('"better_supabase"."bank_transactions"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payroll_run' then better_supabase.bsb_record_visible('"better_supabase"."payroll_runs"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'rfq' then better_supabase.bsb_record_visible('"better_supabase"."rfqs"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'rfq_quote' then better_supabase.bsb_record_visible('"better_supabase"."rfq_quotes"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'rfq_supplier' then better_supabase.bsb_record_visible('"better_supabase"."rfq_suppliers"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'time_rule_run' then better_supabase.bsb_record_visible('"better_supabase"."time_rule_runs"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment' then better_supabase.bsb_record_visible('"better_supabase"."payments"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_refund' then better_supabase.bsb_record_visible('"better_supabase"."payment_refunds"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_dispute' then better_supabase.bsb_record_visible('"better_supabase"."payment_disputes"', 'id', "better_supabase"."status_history"."subject_id")
+      when 'payment_mandate' then better_supabase.bsb_record_visible('"better_supabase"."payment_mandates"', 'id', "better_supabase"."status_history"."subject_id")
       else false
     end)
   );

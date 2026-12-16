@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:d645459e1eee8b7086932ebe4adadbdef1f27863e3cba251ada150a6362af512
+-- @bsb-hash sha256:3a2bf564e56f250bb13627c1892f233af0e1f584f3f990eb8ead26fc1dcec12a
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2563,6 +2563,192 @@ as $$
   where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."bank_transactions")."id") and x."status" = 'matched' and y."account_id" is not null
 $$;
 revoke execute on function "better_supabase"."accounting_bank_transaction_lines"(text) from public, anon, authenticated;
+
+-- The payment_batch status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_payment_batch_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reconciled' then 'reconcile' when 'reconciled>posted' then 'unreconcile' when 'draft>cancelled' then 'cancel' when 'posted>cancelled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('post') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the payment batch can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('post', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'banking.manage'), false) when v_move in ('reconcile', 'unreconcile') then coalesce(better_supabase.can('tenant', new."tenant_id", 'banking.reconcile'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_payment_batch_status"() from public, anon, authenticated;
+create trigger "bsb_payment_batch_status_guard" after update on "better_supabase"."payment_batches"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_payment_batch_status"();
+-- Records each payment_batch status change. An import records none.
+create or replace function "better_supabase"."record_payment_batch_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('payment_batch.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_batch', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>posted' then 'post' when 'posted>reconciled' then 'reconcile' when 'reconciled>posted' then 'unreconcile' when 'draft>cancelled' then 'cancel' when 'posted>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-batches/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/banking');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'payment_batch', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_payment_batch_status"() from public, anon, authenticated;
+create trigger "bsb_payment_batch_status_record" after update on "better_supabase"."payment_batches"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_payment_batch_status"();
+
+-- The payment_batch_item status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_payment_batch_item_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>posted' then 'post' when 'posted>paid' then 'pay' when 'paid>posted' then 'unpay' when 'open>cancelled' then 'cancel' when 'posted>cancelled' then 'cancel' end);
+  -- A person makes these moves, whichever function or statement asks.
+  if v_move in ('post') then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+      raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+    end if;
+  end if;
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the payment batch item can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('post', 'cancel') then coalesce(better_supabase.can('tenant', new."tenant_id", 'banking.manage'), false) when v_move in ('pay', 'unpay') then coalesce(better_supabase.can('tenant', new."tenant_id", 'banking.reconcile'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_payment_batch_item_status"() from public, anon, authenticated;
+create trigger "bsb_payment_batch_item_status_guard" after update on "better_supabase"."payment_batch_items"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_payment_batch_item_status"();
+-- Records each payment_batch_item status change. An import records none.
+create or replace function "better_supabase"."record_payment_batch_item_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('payment_batch_item.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_batch_item', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'open>posted' then 'post' when 'posted>paid' then 'pay' when 'paid>posted' then 'unpay' when 'open>cancelled' then 'cancel' when 'posted>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-batch-items/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/banking');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'payment_batch_item', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_payment_batch_item_status"() from public, anon, authenticated;
+create trigger "bsb_payment_batch_item_status_record" after update on "better_supabase"."payment_batch_items"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_payment_batch_item_status"();
+
+-- The bank_transaction status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_bank_transaction_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'unmatched>matched' then 'match' when 'matched>unmatched' then 'unmatch' when 'unmatched>ignored' then 'ignore' when 'ignored>unmatched' then 'restore' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the bank transaction can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(case when v_move in ('match', 'unmatch', 'ignore', 'restore') then coalesce(better_supabase.can('tenant', new."tenant_id", 'banking.reconcile'), false) else false end, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_bank_transaction_status"() from public, anon, authenticated;
+create trigger "bsb_bank_transaction_status_guard" after update on "better_supabase"."bank_transactions"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_bank_transaction_status"();
+-- Records each bank_transaction status change. An import records none.
+create or replace function "better_supabase"."record_bank_transaction_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('bank_transaction.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'bank_transaction', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'unmatched>matched' then 'match' when 'matched>unmatched' then 'unmatch' when 'unmatched>ignored' then 'ignore' when 'ignored>unmatched' then 'restore' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'bank-transactions/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/banking');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'bank_transaction', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_bank_transaction_status"() from public, anon, authenticated;
+create trigger "bsb_bank_transaction_status_record" after update on "better_supabase"."bank_transactions"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_bank_transaction_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

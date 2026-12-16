@@ -1,3 +1,4 @@
+import type { StatusChangedEventData } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -91,6 +92,9 @@ export type ShiftsEvents = {
   readonly "shift_assignment.released": ShiftAssignmentReleasedEventData;
   readonly "shift_swap.requested": ShiftSwapRequestedEventData;
   readonly "shift_swap.decided": ShiftSwapDecidedEventData;
+  readonly "shift.status_changed": StatusChangedEventData;
+  readonly "shift_assignment.status_changed": StatusChangedEventData;
+  readonly "shift_swap.status_changed": StatusChangedEventData;
 };
 
 /** The `shifts` block's event types, for its manifest and `onBlockEvent`. */
@@ -105,4 +109,7 @@ export const shiftsEvents: Events<ShiftsEvents> = defineEvents({
   "shift_assignment.released": event<ShiftAssignmentReleasedEventData>(),
   "shift_swap.requested": event<ShiftSwapRequestedEventData>(),
   "shift_swap.decided": event<ShiftSwapDecidedEventData>(),
+  "shift.status_changed": event<StatusChangedEventData>(),
+  "shift_assignment.status_changed": event<StatusChangedEventData>(),
+  "shift_swap.status_changed": event<StatusChangedEventData>(),
 });

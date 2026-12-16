@@ -1,3 +1,4 @@
+import type { StatusChangedEventData } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -35,6 +36,9 @@ export type RfqsEvents = {
   readonly "rfq.cancelled": RfqEventData;
   readonly "rfq_quote.submitted": RfqQuoteEventData;
   readonly "rfq_quote.withdrawn": RfqQuoteEventData;
+  readonly "rfq.status_changed": StatusChangedEventData;
+  readonly "rfq_quote.status_changed": StatusChangedEventData;
+  readonly "rfq_supplier.status_changed": StatusChangedEventData;
 };
 
 /** The `rfqs` block's event types, for its manifest and `onBlockEvent`. */
@@ -47,4 +51,7 @@ export const rfqsEvents: Events<RfqsEvents> = defineEvents({
   "rfq.cancelled": event<RfqEventData>(),
   "rfq_quote.submitted": event<RfqQuoteEventData>(),
   "rfq_quote.withdrawn": event<RfqQuoteEventData>(),
+  "rfq.status_changed": event<StatusChangedEventData>(),
+  "rfq_quote.status_changed": event<StatusChangedEventData>(),
+  "rfq_supplier.status_changed": event<StatusChangedEventData>(),
 });

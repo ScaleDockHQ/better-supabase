@@ -5,6 +5,7 @@ import { applyActorWriteGuards } from "../actor-guard.ts";
 import { blockNamesOnAppTables } from "../app-table-names.ts";
 import { rangeChecks } from "../emit/check.ts";
 import { withIdDefaults } from "../id-default.ts";
+import { bodyWithMachines } from "../machines.ts";
 import {
   overAppTables,
   overAppViews,
@@ -75,7 +76,7 @@ export function moduleSql(
       applyActorWriteGuards(
         applyTenantScope(
           rangeChecks(
-            `${inOwnSchema(module.build(ctx, layout), ctx)}${seedDefaultsSql(module, ctx)}`,
+            `${inOwnSchema(bodyWithMachines(module, ctx, layout), ctx)}${seedDefaultsSql(module, ctx)}`,
           ),
           ctx,
         ),

@@ -1,3 +1,4 @@
+import type { StatusChangedEventData } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -115,6 +116,7 @@ export type AccountingEvents = {
   readonly "accounting_budget.created": AccountingBudgetEventData;
   readonly "accounting_budget.updated": AccountingBudgetEventData;
   readonly "accounting_interentity.posted": AccountingInterentityPostedEventData;
+  readonly "accounting_entry.status_changed": StatusChangedEventData;
 };
 
 /** The `accounting` block's event types, for its manifest and `onBlockEvent`. */
@@ -132,4 +134,5 @@ export const accountingEvents: Events<AccountingEvents> = defineEvents({
   "accounting_budget.updated": event<AccountingBudgetEventData>(),
   "accounting_interentity.posted":
     event<AccountingInterentityPostedEventData>(),
+  "accounting_entry.status_changed": event<StatusChangedEventData>(),
 });

@@ -3,12 +3,14 @@ import type { ImportTargetContribution } from "../contributions.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { statesCheck } from "../machines.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   BATCH_DECLARE,
   batchRest,
   castOrNull,
 } from "./imports-batch-targets.ts";
+import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import {
   columns,
   guard,
@@ -17,9 +19,6 @@ import {
   recordAccess,
 } from "./inventory-stock.ts";
 import { QUANTITY } from "./inventory-tracking.ts";
-
-/** The states of a stock count document. */
-const COUNT_STATUSES = ["open", "posted", "cancelled"] as const;
 
 const NO_ID = "'00000000-0000-4000-8000-000000000000'::uuid";
 
@@ -98,7 +97,7 @@ create table if not exists ${t("counts")} (
   ${c("id")} uuid primary key default gen_random_uuid(),
   ${c("tenant")} ${ctx.idType} not null,
   ${c("location")} uuid not null references ${loc.table} (${loc.col("id")}) on delete cascade,
-  ${c("status")} text not null default 'open' check (${c("status")} in (${COUNT_STATUSES.map((value) => `'${value}'`).join(", ")})),
+  ${c("status")} text not null default 'open' check (${statesCheck(ctx, INVENTORY_MACHINES, "counts")}),
   ${c("note")} text,
   ${c("openedBy")} uuid default auth.uid(),
   ${c("postedBy")} uuid,

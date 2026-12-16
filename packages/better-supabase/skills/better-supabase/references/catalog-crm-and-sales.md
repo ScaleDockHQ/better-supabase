@@ -59,11 +59,11 @@ Quotes with sections, optional lines, discounts, prices with or without tax, tax
 - Client: `quotesBlock` from `better-supabase/blocks/quotes`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `document-links`, `outbox`, `promotions`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `imports`
+- Works with: `document-links`, `outbox`, `promotions`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `state-machine`, `imports`
 - Entities: `quote`
 - Tables: `quotes`
 - Permission keys: `quotes.read`, `quotes.write`, `quotes.manage`
-- Events (`QuotesEvents`): `quote.accepted`, `quote.changes_requested`, `quote.created`, `quote.expired`, `quote.rejected`, `quote.revised`, `quote.sent`, `quote.updated`, `quote.viewed`, `quote.withdrawn`
+- Events (`QuotesEvents`): `quote.accepted`, `quote.changes_requested`, `quote.created`, `quote.expired`, `quote.rejected`, `quote.revised`, `quote.sent`, `quote.status_changed`, `quote.updated`, `quote.viewed`, `quote.withdrawn`
 - Actions: `quotes.from_deal`
 
 ## goals
@@ -89,7 +89,7 @@ Contracts with counterparties from draft through review and signature to active,
 - Client: `contractsBlock` from `better-supabase/blocks/contracts`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `versions`, `signatures`, `reminders`
-- Works with: `document-links`, `quotes`, `outbox`, `audit`
+- Works with: `document-links`, `quotes`, `outbox`, `audit`, `state-machine`
 - Entities: `contract`, `contract_obligation`, `contract_coverage`
 - Tables: `contracts`, `contract_obligations`, `contract_coverages`
 - Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`, `contracts.revise`, `contracts.override`

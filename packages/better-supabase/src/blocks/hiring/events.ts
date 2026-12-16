@@ -1,6 +1,7 @@
 import type {
   ApplicationEventData,
   JobEventData,
+  StatusChangedEventData,
 } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
@@ -16,6 +17,8 @@ export type HiringEvents = {
   readonly "application.retracted": ApplicationEventData;
   readonly "scorecard.submitted": ApplicationEventData;
   readonly "interview.scheduled": ApplicationEventData;
+  readonly "application.status_changed": StatusChangedEventData;
+  readonly "job_opening.status_changed": StatusChangedEventData;
 };
 
 /** The `hiring` block's event types, for its manifest and `onBlockEvent`. */
@@ -28,4 +31,6 @@ export const hiringEvents: Events<HiringEvents> = defineEvents({
   "application.retracted": event<ApplicationEventData>(),
   "scorecard.submitted": event<ApplicationEventData>(),
   "interview.scheduled": event<ApplicationEventData>(),
+  "application.status_changed": event<StatusChangedEventData>(),
+  "job_opening.status_changed": event<StatusChangedEventData>(),
 });

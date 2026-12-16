@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:4c8a0392194b61877e87920fcb26d578ab2b40f5a21e171926f37afee5d97473
+-- @bsb-hash sha256:d1da6d513cd4762f68febffb9572c9f7cb19c827e4a2f715ed5766de43c15d8f
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1140,6 +1140,8 @@ $$;
 -- with from_conditions also needs old_subject (the record as it was) to match
 -- them: a record that was not there before matches none. Timed rules never
 -- match an event.
+-- The trigger <record>.status_changed:<transition> matches the rules for that
+-- move and the ones for every status change.
 
 create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -1162,7 +1164,7 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (matching_rules.trigger, regexp_replace(matching_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
@@ -1219,7 +1221,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
--- old_subject is the record as it was, for rules with from_conditions.
+-- old_subject is the record as it was, for rules with from_conditions. The
+-- trigger <record>.status_changed:<transition> also runs the rules for every
+-- status change.
 
 create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -1243,7 +1247,7 @@ begin
     select * from "better_supabase"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (run_rules.trigger, regexp_replace(run_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
@@ -1649,7 +1653,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:179bb4392521cee1cc119c010ba1ce859a095a13db0a2db806e54c781a67b95b
+-- @bsb-hash sha256:ec019e17f55a4002dc4c9f6dd89ebb078cbc7a3f5a7ffad553b5b01f52671d7b
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2858,6 +2862,8 @@ $$;
 -- with from_conditions also needs old_subject (the record as it was) to match
 -- them: a record that was not there before matches none. Timed rules never
 -- match an event.
+-- The trigger <record>.status_changed:<transition> matches the rules for that
+-- move and the ones for every status change.
 
 create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -2880,7 +2886,7 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (matching_rules.trigger, regexp_replace(matching_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
@@ -2937,7 +2943,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
--- old_subject is the record as it was, for rules with from_conditions.
+-- old_subject is the record as it was, for rules with from_conditions. The
+-- trigger <record>.status_changed:<transition> also runs the rules for every
+-- status change.
 
 create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -2961,7 +2969,7 @@ begin
     select * from "better_supabase"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (run_rules.trigger, regexp_replace(run_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
@@ -3380,7 +3388,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:6f32431e6cb40d78d18aac92bcfc6925c872a135a55daacf628c90c0ee59effb
+-- @bsb-hash sha256:a18078639f06248558ca452e6f567bdcb6558d7ae35760160ebd43676b50c338
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4524,6 +4532,8 @@ $$;
 -- with from_conditions also needs old_subject (the record as it was) to match
 -- them: a record that was not there before matches none. Timed rules never
 -- match an event.
+-- The trigger <record>.status_changed:<transition> matches the rules for that
+-- move and the ones for every status change.
 
 create or replace function "app_private"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -4546,7 +4556,7 @@ begin
   for v_rule in
     select * from "app_private"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (matching_rules.trigger, regexp_replace(matching_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "app_private"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
@@ -4603,7 +4613,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
--- old_subject is the record as it was, for rules with from_conditions.
+-- old_subject is the record as it was, for rules with from_conditions. The
+-- trigger <record>.status_changed:<transition> also runs the rules for every
+-- status change.
 
 create or replace function "app_private"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -4627,7 +4639,7 @@ begin
     select * from "app_private"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (run_rules.trigger, regexp_replace(run_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
@@ -5033,7 +5045,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:039fc1cbd4a516fdd0aa6ae0ef7af6095a1ccf76311ec43c53363740268fa1bd
+-- @bsb-hash sha256:22a4f2df580b74c3423271e0b296ddc83b1f665441022e427ab9d4a5a6b8ded0
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6172,6 +6184,8 @@ $$;
 -- with from_conditions also needs old_subject (the record as it was) to match
 -- them: a record that was not there before matches none. Timed rules never
 -- match an event.
+-- The trigger <record>.status_changed:<transition> matches the rules for that
+-- move and the ones for every status change.
 
 create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -6194,7 +6208,7 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (matching_rules.trigger, regexp_replace(matching_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
@@ -6251,7 +6265,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
--- old_subject is the record as it was, for rules with from_conditions.
+-- old_subject is the record as it was, for rules with from_conditions. The
+-- trigger <record>.status_changed:<transition> also runs the rules for every
+-- status change.
 
 create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -6275,7 +6291,7 @@ begin
     select * from "better_supabase"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (run_rules.trigger, regexp_replace(run_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
@@ -7024,7 +7040,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:85bc0f01393473e81c74ccd967378481651c9509e7a24b38cff314d36ae91daa
+-- @bsb-hash sha256:94a822029a0f660e456ae21ee8f6c0e9832394790c6b9345e9c81564644eff2a
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8156,6 +8172,8 @@ $$;
 -- with from_conditions also needs old_subject (the record as it was) to match
 -- them: a record that was not there before matches none. Timed rules never
 -- match an event.
+-- The trigger <record>.status_changed:<transition> matches the rules for that
+-- move and the ones for every status change.
 
 create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -8178,7 +8196,7 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."tenant_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (matching_rules.trigger, regexp_replace(matching_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
@@ -8235,7 +8253,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
--- old_subject is the record as it was, for rules with from_conditions.
+-- old_subject is the record as it was, for rules with from_conditions. The
+-- trigger <record>.status_changed:<transition> also runs the rules for every
+-- status change.
 
 create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -8259,7 +8279,7 @@ begin
     select * from "better_supabase"."automations" x
     where x."tenant_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (run_rules.trigger, regexp_replace(run_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then
@@ -8665,7 +8685,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:f0fc19e95003a0005992e189ef70f069c83c9beb05f5ae2aff92092b602441ba
+-- @bsb-hash sha256:f2ec77d3393498c852c4fee619f4f39179116dc1f40313b7f3ec89995a20a1ad
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9804,6 +9824,8 @@ $$;
 -- with from_conditions also needs old_subject (the record as it was) to match
 -- them: a record that was not there before matches none. Timed rules never
 -- match an event.
+-- The trigger <record>.status_changed:<transition> matches the rules for that
+-- move and the ones for every status change.
 
 create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -9826,7 +9848,7 @@ begin
   for v_rule in
     select * from "better_supabase"."automations" x
     where x."org_id" = matching_rules.tenant and x."subject_type" = matching_rules.subject_type
-      and x."trigger" = matching_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (matching_rules.trigger, regexp_replace(matching_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     v_result := "better_supabase"."rule_evaluate"(v_rule."conditions", matching_rules.subject, v_fields, coalesce(matching_rules.time_zone, 'UTC'), now());
@@ -9883,7 +9905,9 @@ $$;
 -- For database triggers and jobs (service role): evaluates the enabled rules for a
 -- trigger, logs each one live and returns the matches as matching_rules does. A null
 -- subject_type tests every rule for the trigger against its own subject type's fields.
--- old_subject is the record as it was, for rules with from_conditions.
+-- old_subject is the record as it was, for rules with from_conditions. The
+-- trigger <record>.status_changed:<transition> also runs the rules for every
+-- status change.
 
 create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
 returns jsonb
@@ -9907,7 +9931,7 @@ begin
     select * from "better_supabase"."automations" x
     where x."org_id" = run_rules.tenant
       and (run_rules.subject_type is null or x."subject_type" = run_rules.subject_type)
-      and x."trigger" = run_rules.trigger and x."enabled" and x."timing" is null
+      and x."trigger" in (run_rules.trigger, regexp_replace(run_rules.trigger, '(\.status_changed):.*$', '\1')) and x."enabled" and x."timing" is null
     order by x."rank" collate "C"
   loop
     if run_rules.subject_type is null then

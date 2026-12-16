@@ -464,6 +464,9 @@ blocks: [
 
 ## Events
 
+`shift.status_changed`, `shift_assignment.status_changed` and `shift_swap.status_changed` name each move of the status in `transition`; see
+[the machines a block declares](/docs/blocks/state-machine#machines-a-block-declares).
+
 | Event                                                | Data                                                                            |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `shift.created`                                      | `organizationId`, `shiftId`, `teamId`, `startsAt`, `endsAt`, `status`           |

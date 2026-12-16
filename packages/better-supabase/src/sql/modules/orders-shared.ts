@@ -3,10 +3,12 @@ import type { BlockSqlScope } from "../scope.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
+import { appGoverns, transitionName } from "../machines.ts";
 import { withFixedNumber } from "../numbering-sql.ts";
 import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import { fail } from "../shared.ts";
 import { amountOf as bareAmountOf } from "./catalog-functions.ts";
+import { ORDER_MACHINES } from "./orders-machines.ts";
 
 export interface OrdersNames {
   /** The block's scope checks. */
@@ -31,19 +33,6 @@ export const columns =
   (ctx: BlockSqlContext, table: string) =>
   (column: string): string =>
     ctx.col(table, column);
-
-/** Order status edges; a state machine on the status column replaces them. */
-const ORDER_STATUS_EDGES: Readonly<Record<string, readonly string[]>> = {
-  draft: ["confirmed", "cancelled"],
-  pending_payment: ["paid", "cancelled", "on_hold"],
-  confirmed: ["paid", "fulfilled", "cancelled", "on_hold"],
-  on_hold: ["pending_payment", "confirmed", "cancelled"],
-  paid: ["fulfilled", "refunded"],
-  fulfilled: ["paid", "completed", "refunded"],
-  completed: ["refunded"],
-  cancelled: [],
-  refunded: [],
-};
 
 /** Minutes a placed order holds its stock for payment. Default 30. */
 export function paymentWindow(ctx: BlockSqlContext): number {
@@ -105,36 +94,6 @@ export function asService(statements: string): string {
   perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
   ${statements}
   perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);`;
-}
-
-/** Whether a `state-machine` machine governs the orders status column. */
-function machineGoverns(ctx: BlockSqlContext): boolean {
-  if (!ctx.installed("state-machine")) {
-    return false;
-  }
-
-  const raw = ctx.of("state-machine").option("machines");
-
-  if (!isRecord(raw)) {
-    return false;
-  }
-
-  const { schema, name } = ctx.tableName("orders");
-  const column = ctx.col("orders", "status").replaceAll('"', "");
-
-  return Object.values(raw).some((entry: unknown) => {
-    if (!isRecord(entry)) {
-      return false;
-    }
-
-    const table = entry["table"];
-
-    return (
-      (table === `${schema}.${name}` ||
-        (schema === "public" && table === name)) &&
-      entry["column"] === column
-    );
-  });
 }
 
 /**
@@ -245,14 +204,7 @@ export function transitionFunction(
   names: OrdersNames,
 ): string {
   const o = columns(ctx, "orders");
-  const governed = machineGoverns(ctx);
-
-  const edges = Object.entries(ORDER_STATUS_EDGES)
-    .map(
-      ([from, to]) =>
-        `    when ${sqlString(from)} then p_to = any (${sqlString(`{${to.join(",")}}`)}::text[])`,
-    )
-    .join("\n");
+  const governed = appGoverns(ctx, ORDER_MACHINES, "orders");
 
   const fn = names.fn("order_transition");
 
@@ -275,9 +227,7 @@ begin
     governed
       ? ""
       : `
-  if not (case v_from
-${edges}
-    else false end) then
+  if ${transitionName(ctx, ORDER_MACHINES, "orders", "v_from", "p_to")} is null then
     ${fail("ORDERS_TRANSITION_INVALID", "the order can't move to this status", "55000")}
   end if;`
   }

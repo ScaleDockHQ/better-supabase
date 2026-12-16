@@ -286,7 +286,11 @@ describe.skipIf(!live)("accounting", () => {
       );
 
       expect(new Set(events.map((row) => row.type))).toEqual(
-        new Set(["accounting_entry.posted", "accounting_entry.reversed"]),
+        new Set([
+          "accounting_entry.posted",
+          "accounting_entry.reversed",
+          "accounting_entry.status_changed",
+        ]),
       );
     } finally {
       await s.close();

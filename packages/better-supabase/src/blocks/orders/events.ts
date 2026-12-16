@@ -1,4 +1,7 @@
-import type { CommerceSubjectEventData } from "../../core/block-events.ts";
+import type {
+  CommerceSubjectEventData,
+  StatusChangedEventData,
+} from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -20,6 +23,12 @@ export type OrdersEvents = {
   readonly "return.received": CommerceSubjectEventData;
   readonly "order.prepared": CommerceSubjectEventData;
   readonly "order.served": CommerceSubjectEventData;
+  readonly "order.status_changed": StatusChangedEventData;
+  readonly "fulfillment.status_changed": StatusChangedEventData;
+  readonly "order_payment.status_changed": StatusChangedEventData;
+  readonly "order_refund.status_changed": StatusChangedEventData;
+  readonly "return.status_changed": StatusChangedEventData;
+  readonly "cart.status_changed": StatusChangedEventData;
 };
 
 /** The `orders` block's event types, for its manifest and `onBlockEvent`. */
@@ -39,4 +48,10 @@ export const ordersEvents: Events<OrdersEvents> = defineEvents({
   "return.received": event<CommerceSubjectEventData>({ public: true }),
   "order.prepared": event<CommerceSubjectEventData>(),
   "order.served": event<CommerceSubjectEventData>(),
+  "order.status_changed": event<StatusChangedEventData>(),
+  "fulfillment.status_changed": event<StatusChangedEventData>(),
+  "order_payment.status_changed": event<StatusChangedEventData>(),
+  "order_refund.status_changed": event<StatusChangedEventData>(),
+  "return.status_changed": event<StatusChangedEventData>(),
+  "cart.status_changed": event<StatusChangedEventData>(),
 });

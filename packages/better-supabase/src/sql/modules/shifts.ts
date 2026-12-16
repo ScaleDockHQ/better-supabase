@@ -8,24 +8,23 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, schemaPreamble } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { shiftAssignmentFunctions } from "./shifts-assignments.ts";
 import { shiftFunctions } from "./shifts-functions.ts";
+import { SHIFT_MACHINES } from "./shifts-machines.ts";
 import { shiftPeople, shiftsByEmployee } from "./shifts-owner.ts";
 import { shiftReportFunctions, timeEntriesTarget } from "./shifts-reports.ts";
 import {
-  ASSIGNMENT_STATUSES,
   AVAILABILITY_KINDS,
   minRestHours,
   qualificationCheck,
   SHIFT_RESERVED,
-  SHIFT_STATUSES,
   shiftTimeZone,
   sqlList,
-  SWAP_STATUSES,
   teamType,
 } from "./shifts-shared.ts";
 
@@ -71,6 +70,9 @@ const EVENTS: BlockSqlEvents<ShiftsEvents> = {
   },
   "shift_swap.requested": { subject: "shifts", payload: SWAP },
   "shift_swap.decided": { subject: "shifts", payload: [...SWAP, "status"] },
+  "shift.status_changed": statusEvent("shifts"),
+  "shift_assignment.status_changed": statusEvent("shift-assignments"),
+  "shift_swap.status_changed": statusEvent("shift-swaps"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -332,7 +334,7 @@ create table if not exists ${shifts} (
   ${s("headcount")} integer not null default 1 check (${s("headcount")} >= 1 and ${s("headcount")} <= 500),
   ${s("requiredQualifications")} text[] not null default '{}',
   -- draft: planners see it; published: everyone with shifts.read does.
-  ${s("status")} text not null default 'draft' check (${s("status")} in ${sqlList(SHIFT_STATUSES)}),${opt("shifts", "note", () => `${s("note")} text check (${s("note")} is null or length(${s("note")}) <= 2000)`)}
+  ${s("status")} text not null default 'draft' check (${statesCheck(ctx, SHIFT_MACHINES, "shifts")}),${opt("shifts", "note", () => `${s("note")} text check (${s("note")} is null or length(${s("note")}) <= 2000)`)}
   ${s("publishedAt")} timestamptz,
   ${s("canceledAt")} timestamptz,${opt("shifts", "createdBy", () => `${s("createdBy")} uuid`)}${stamps("shifts", ["createdAt", "updatedAt"])}
   check (${s("endsAt")} > ${s("startsAt")}),
@@ -352,7 +354,7 @@ create table if not exists ${assignments} (
   ${a("shift")} uuid not null,
   ${person("assignments")},
   -- requested: the member asked for an open shift; released: no longer on it.
-  ${a("status")} text not null default 'assigned' check (${a("status")} in ${sqlList(ASSIGNMENT_STATUSES)}),
+  ${a("status")} text not null default 'assigned' check (${statesCheck(ctx, SHIFT_MACHINES, "assignments")}),
   -- The shift's times, copied so the exclusion constraint can read them.
   ${a("startsAt")} timestamptz not null,
   ${a("endsAt")} timestamptz not null,${opt("assignments", "assignedBy", () => `${a("assignedBy")} uuid`)}${stamps("assignments", ["createdAt", "updatedAt"])}
@@ -376,7 +378,7 @@ create table if not exists ${swaps} (
   ${w("assignment")} uuid not null,
   ${w("fromUser")} uuid not null,
   ${w("toUser")} uuid not null,
-  ${w("status")} text not null default 'pending' check (${w("status")} in ${sqlList(SWAP_STATUSES)}),${opt("swaps", "approval", () => `${w("approval")} uuid${approvalRef}`)}${opt("swaps", "note", () => `${w("note")} text check (${w("note")} is null or length(${w("note")}) <= 2000)`)}${opt("swaps", "decidedBy", () => `${w("decidedBy")} uuid`)}
+  ${w("status")} text not null default 'pending' check (${statesCheck(ctx, SHIFT_MACHINES, "swaps")}),${opt("swaps", "approval", () => `${w("approval")} uuid${approvalRef}`)}${opt("swaps", "note", () => `${w("note")} text check (${w("note")} is null or length(${w("note")}) <= 2000)`)}${opt("swaps", "decidedBy", () => `${w("decidedBy")} uuid`)}
   ${w("decidedAt")} timestamptz,${stamps("swaps", ["createdAt"])}
   check (${w("toUser")} <> ${w("fromUser")}),
   foreign key (${w("tenant")}, ${w("assignment")}) references ${assignments} (${a("tenant")}, ${a("id")}) on delete cascade
@@ -572,6 +574,7 @@ export const SHIFTS: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   names: NAMES,
   contract,
+  machines: SHIFT_MACHINES,
   build,
   internal: ["shift_assignment_check"],
 };
