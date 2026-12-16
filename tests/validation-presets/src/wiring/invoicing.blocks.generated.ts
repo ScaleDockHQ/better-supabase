@@ -9,6 +9,7 @@ import type { AuditEvents } from "better-supabase/blocks/audit";
 import type { BillingEvents } from "better-supabase/blocks/billing";
 import type { LedgerEvents } from "better-supabase/blocks/ledger";
 import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { InvoicesEvents } from "better-supabase/blocks/invoices";
 import type { NotificationsEvents } from "better-supabase/blocks/notifications";
 import type { NumberingEvents } from "better-supabase/blocks/numbering";
@@ -26,6 +27,7 @@ import { auditBlock as auditBlockInstance } from "better-supabase/blocks/audit";
 import { billingBlock as billingBlockInstance } from "better-supabase/blocks/billing";
 import { ledgerBlock as ledgerBlockInstance } from "better-supabase/blocks/ledger";
 import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/blocks/enrollments";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { invoicesBlock as invoicesBlockInstance } from "better-supabase/blocks/invoices";
 import { notificationsBlock as notificationsBlockInstance } from "better-supabase/blocks/notifications";
@@ -60,6 +62,7 @@ export const blocks = {
   billing: billingBlockInstance,
   ledger: ledgerBlockInstance,
   enrollments: enrollmentsBlockInstance,
+  "document-links": documentLinksBlockInstance,
   entitlements: entitlementsBlockInstance,
   invoices: invoicesBlockInstance,
   notifications: notificationsBlockInstance,
@@ -80,7 +83,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & AuditEvents & BillingEvents & LedgerEvents & EnrollmentsEvents & InvoicesEvents & NotificationsEvents & NumberingEvents & OrganizationsEvents & ContactsEvents & QuotesEvents & RelationsEvents & SettingsEvents & SubjectsEvents & TeamsEvents;
+export type BlockEvents = ApiKeysEvents & AuditEvents & BillingEvents & LedgerEvents & EnrollmentsEvents & DocumentLinksEvents & InvoicesEvents & NotificationsEvents & NumberingEvents & OrganizationsEvents & ContactsEvents & QuotesEvents & RelationsEvents & SettingsEvents & SubjectsEvents & TeamsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -108,6 +111,10 @@ export const blockEvents: Events<BlockEvents> = {
     "company.restored",
     "company.supplier_status_changed",
     "company.updated",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "enrollment.cancelled",
     "enrollment.completed",
     "enrollment.created",

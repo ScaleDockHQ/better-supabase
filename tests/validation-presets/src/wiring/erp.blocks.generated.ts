@@ -24,6 +24,7 @@ import type { LegalEntitiesEvents } from "better-supabase/blocks/legal-entities"
 import type { PayrollExportEvents } from "better-supabase/blocks/payroll-export";
 import type { TaxEvents } from "better-supabase/blocks/tax";
 import type { DocumentTemplatesEvents } from "better-supabase/blocks/document-templates";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { EmployeesEvents } from "better-supabase/blocks/employees";
 import type { ImportsEvents } from "better-supabase/blocks/imports";
 import type { InventoryEvents } from "better-supabase/blocks/inventory";
@@ -65,6 +66,7 @@ import { legalEntitiesBlock as legalEntitiesBlockInstance } from "better-supabas
 import { payrollExportBlock as payrollExportBlockInstance } from "better-supabase/blocks/payroll-export";
 import { taxBlock as taxBlockInstance } from "better-supabase/blocks/tax";
 import { documentTemplatesBlock as documentTemplatesBlockInstance } from "better-supabase/blocks/document-templates";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { employeesBlock as employeesBlockInstance } from "better-supabase/blocks/employees";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { importsBlock as importsBlockInstance } from "better-supabase/blocks/imports";
@@ -124,6 +126,7 @@ export const blocks = {
   "payroll-export": payrollExportBlockInstance,
   tax: taxBlockInstance,
   "document-templates": documentTemplatesBlockInstance,
+  "document-links": documentLinksBlockInstance,
   employees: employeesBlockInstance,
   entitlements: entitlementsBlockInstance,
   imports: importsBlockInstance,
@@ -152,7 +155,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AccountingEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & CatalogEvents & CustomFieldsEvents & LeaveEvents & LedgerEvents & AssetsEvents & EnrollmentsEvents & ExpensesEvents & RfqsEvents & PeriodsEvents & BankingEvents & LegalEntitiesEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & EmployeesEvents & ImportsEvents & InventoryEvents & InvoicesEvents & NotificationsEvents & NumberingEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & QuotesEvents & RelationsEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TeamsEvents & TimeEntriesEvents;
+export type BlockEvents = AccountingEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & CatalogEvents & CustomFieldsEvents & LeaveEvents & LedgerEvents & AssetsEvents & EnrollmentsEvents & ExpensesEvents & RfqsEvents & PeriodsEvents & BankingEvents & LegalEntitiesEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLinksEvents & EmployeesEvents & ImportsEvents & InventoryEvents & InvoicesEvents & NotificationsEvents & NumberingEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & QuotesEvents & RelationsEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TeamsEvents & TimeEntriesEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -234,6 +237,10 @@ export const blockEvents: Events<BlockEvents> = {
     "company.restored",
     "company.supplier_status_changed",
     "company.updated",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "document_snapshot.created",
     "document_template.created",
     "document_template.updated",

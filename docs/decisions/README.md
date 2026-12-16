@@ -775,6 +775,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1415](1415-maintenance-meters-follow-the-readings-of-their-asset.md) | A meter on an asset reads and writes the asset's own readings, a wrong reading is voided instead of changed, and plans count in a meter's lifetime total | accepted | 2026-12-16 |
 | [1420](1420-catalog-every-event-with-a-schema-and-a-version.md) | Event schemas are generated from the blocks' TypeScript event maps, and each outbox row carries its version and cause | accepted | 2026-12-15 |
 | [1421](1421-name-status-events-after-the-record.md) | A state machine records `<record>.status_changed` instead of `status.changed` | accepted | 2026-12-15 |
+| [1422](1422-record-every-conversion-in-document-links.md) | document-links is the one store of where a document came from; old lineage is copied into it | accepted | 2026-12-16 |
+| [1423](1423-trace-only-documents-the-caller-can-read.md) | Trace only documents the caller can read | accepted | 2026-12-16 |
+| [1424](1424-test-a-business-flow-in-one-transaction.md) | Test a business flow in one transaction | accepted | 2026-12-16 |
 | [1425](1425-write-xrechnung-as-a-profile-of-the-ubl-writer.md) | `toUbl` takes `profile: "xrechnung-3.0"`; one writer, two specification identifiers | accepted | 2026-12-15 |
 | [1426](1426-keep-the-last-invoice-response-on-the-delivery.md) | `e_invoice_deliveries.response_code` holds the last Peppol response; no separate table | accepted | 2026-12-15 |
 | [1427](1427-mark-generated-text-on-the-row-that-holds-it.md) | `ai_origin` columns on content entries and posts, and a receipt per shown AI notice in a chat | accepted | 2026-12-15 |

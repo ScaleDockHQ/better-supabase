@@ -11,6 +11,7 @@ import type { ActionCall } from "../../../src/core/automation.ts";
 import type { Result } from "../../../src/core/result.ts";
 
 import { defineConversionAction } from "../../../src/blocks/automations/conversion.ts";
+import { contractFromQuoteFactory } from "../../../src/blocks/contracts/actions.ts";
 import { employeeFromApplicationAction } from "../../../src/blocks/employees/actions.ts";
 import { orderFromQuoteAction } from "../../../src/blocks/orders/actions.ts";
 import { taskFromConversationAction } from "../../../src/blocks/tasks/actions.ts";
@@ -70,6 +71,54 @@ describe("defineConversionAction", () => {
       target: { type: "thing", id: "t1" },
       input: { kind: "created_from" },
     });
+  });
+
+  it("links the two documents as lineage with a documentLinks client", async () => {
+    const link = vi.fn<(input: unknown) => Promise<Result<unknown>>>(async () =>
+      ok([]),
+    );
+
+    const convert = (linksItself: boolean) =>
+      defineConversionAction<ConversionClients>({
+        kind: "convert",
+        title: "Convert",
+        targetType: "widget",
+        clients: () => ({ relations: relations(), documentLinks: { link } }),
+        map: () => null,
+        linksItself,
+        create: async () => ok({ id: "w1" }),
+      }).run(call());
+
+    expect((await convert(true)).ok).toBe(true);
+    expect(link).not.toHaveBeenCalled();
+
+    expect((await convert(false)).ok).toBe(true);
+    expect(link).toHaveBeenCalledExactlyOnceWith({
+      source: { type: "thing", id: "t1" },
+      target: { type: "widget", id: "w1" },
+      kind: "lineage",
+    });
+
+    link.mockResolvedValueOnce(err(dbError("forbidden", "no")));
+    expect((await convert(false)).ok).toBe(false);
+  });
+
+  it("drafts a contract for an accepted quote", async () => {
+    const fromQuote = vi.fn<
+      (input: { quoteId: string }) => Promise<Result<{ id: string }>>
+    >(async () => ok({ id: "k1" }));
+
+    const action = contractFromQuoteFactory({
+      clients: () => ({ relations: relations(), contracts: { fromQuote } }),
+    });
+
+    expect(await action.run(call())).toEqual(
+      ok({ status: "created", target: { type: "contract", id: "k1" } }),
+    );
+    expect(fromQuote).toHaveBeenCalledWith({ quoteId: "t1" });
+
+    fromQuote.mockResolvedValueOnce(err(dbError("forbidden", "no")));
+    expect((await action.run(call())).ok).toBe(false);
   });
 
   it("uses the renamed target type from the automation's config", async () => {

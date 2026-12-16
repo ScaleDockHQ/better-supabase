@@ -32,8 +32,15 @@ event.
 
 The upgrade step of version 5 renames the event in stored automations, by the
 record type each names, and in webhook endpoints, which get the event of every
-machine in place of the old one. Outbox consumers take their types from code
-when they register, so the app changes those.
+machine in place of the old one. It does the same for the type patterns of
+registered outbox consumers, which the app's code sets again when it registers
+them, so the app changes those in code too.
+
+It also renames the stored events that a consumer has yet to pass, and the dead
+letters. An app may upgrade with events waiting, and under the old name they
+would reach no rule, endpoint or consumer. Events that every consumer passed keep
+the name they were sent with. A change that the record's own block recorded too
+stays as it is, so that it does not arrive twice.
 
 `purchase_order.created`, `purchase_order.updated`, `shift.updated` and
 `rfq.updated` are recorded.
@@ -48,6 +55,6 @@ when they register, so the app changes those.
 ## Consequences
 
 A handler written for `status.changed` receives nothing until it is renamed; the
-changeset lists the names. Stored outbox rows keep their old name, and the
-timeline still recognises them. A workflow definition with a `status.changed`
+changeset lists the names. Delivered outbox rows keep their old name, and
+the timeline still recognises them. A workflow definition with a `status.changed`
 trigger keeps it until it is saved again.

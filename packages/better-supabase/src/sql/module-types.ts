@@ -98,8 +98,8 @@ export interface BlockSql {
   /**
    * A module this one renders and is numbered ahead of, for a module that owns
    * a subject table the `case` checks of `comments` or `attachments` name, or
-   * that `search` puts its index trigger on. The file takes the number before
-   * it, so later files keep theirs.
+   * that `search` or `document-links` puts a trigger on. The file takes the
+   * number before it, so later files keep theirs.
    */
   readonly before?: string;
   /** What it needs instead when an authorization provider supplies memberships. */

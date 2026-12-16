@@ -490,8 +490,9 @@ technician and kind of billable time (`labor`, `travel`) and a line per part.
 Posting again returns the same posting with `created: false` and writes
 nothing, so the lines are never duplicated. After posting, bookings, journal
 entries and parts of the work order no longer change (`DISPATCH_POSTED`).
-`work_order.posted` carries the posting id, so a billing step can turn the lines
-into an invoice, and `posting(workOrderId)` reads them.
+`work_order.posted` carries the posting id, and `posting(workOrderId)` reads
+the lines. [`billableTime.invoiceWorkOrder`](/docs/blocks/billable-time#bill-a-work-order)
+turns them into time entries and a draft invoice.
 
 ## Order home-care visits within a shift
 

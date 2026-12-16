@@ -13,6 +13,7 @@ export interface BlockContributions {
   readonly approvals: ApprovalContribution;
   readonly "bulk-actions": BulkActionContribution;
   readonly consents: ConsentPurposeContribution;
+  readonly "document-links": DocumentContribution;
   readonly "field-encryption": FieldCipherContribution;
   readonly housekeeping: HousekeepingContribution;
   readonly imports: ImportTargetContribution;
@@ -53,6 +54,45 @@ export interface ConsentPurposeContribution {
     | "vital_interest"
     | "public_task"
     | "legitimate_interest";
+}
+
+/**
+ * A document type the contributing block owns (ADR 1422): where its rows and
+ * lines are, what reading one needs, which statuses cancel it, and the lineage
+ * the block kept before `document-links` was the store. The `document-links`
+ * block links these types without an entry in `blocks.document-links.on`, whose
+ * settings win over these.
+ */
+export interface DocumentContribution {
+  /** The document type, after the instance's entity names. */
+  readonly type: string;
+  /** The type before any rename, when lineage was stored under it. */
+  readonly was?: string;
+  /** `"schema"."table"`, quoted. */
+  readonly table: string;
+  /** Column names, unquoted. */
+  readonly id: string;
+  readonly tenant: string;
+  /** The permission key that reads the type, as a SQL literal. */
+  readonly read: string;
+  readonly lines?: {
+    /** `"schema"."table"`, quoted. */
+    readonly table: string;
+    readonly id: string;
+    readonly parent: string;
+    readonly quantity: string;
+  };
+  /** The statuses that cancel the document. */
+  readonly cancel?: {
+    readonly column: string;
+    readonly values: readonly string[];
+  };
+  /**
+   * Queries over the lineage the block's own columns hold, copied into
+   * `document_links` once. Each returns the columns of `STORED_LINK_COLUMNS`,
+   * in that order.
+   */
+  readonly stored?: readonly string[];
 }
 
 /**

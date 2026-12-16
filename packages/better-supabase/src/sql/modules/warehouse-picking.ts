@@ -3,7 +3,7 @@ import type { WarehouseSql } from "./warehouse-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { getFunction } from "../get-template.ts";
-import { createdFromLink } from "../links.ts";
+import { flowLink } from "../links.ts";
 import {
   filterAny,
   filterFlag,
@@ -88,12 +88,11 @@ revoke execute on function ${fn("pick_list_task")}(uuid) from public, anon, auth
 `;
   }
 
-  const link = createdFromLink(ctx, {
+  const link = flowLink(ctx, {
     tenant: `v_row.${p("tenant")}`,
-    sourceType: sqlString(q.taskType),
-    sourceId: "v_task::text",
-    originType: q.subject,
-    originId: `v_row.${p("id")}::text`,
+    from: { type: q.subject, id: `v_row.${p("id")}::text` },
+    to: { type: sqlString(q.taskType), id: "v_task::text" },
+    relation: true,
   });
 
   return `

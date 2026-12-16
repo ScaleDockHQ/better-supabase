@@ -56,14 +56,38 @@ insert into better_supabase.webhook_endpoints (tenant_id, name, url, event_types
   ('${TENANT}', 'a', 'https://a.example.com', '{status.changed,deal.won}'),
   ('${TENANT}', 'b', 'https://b.example.com', '{status.*}'),
   ('${TENANT}', 'c', 'https://c.example.com', '{deal.won}'),
-  ('${TENANT}', 'd', 'https://d.example.com', '{*}');`;
+  ('${TENANT}', 'd', 'https://d.example.com', '{*}');
+insert into better_supabase.outbox_events (type, payload) values
+  ('status.changed', '{"subjectType": "deal", "subjectId": "passed", "to": "done"}'),
+  ('status.changed', '{"subjectType": "deal", "subjectId": "1", "to": "done"}'),
+  ('status.paused', '{"subjectType": "quote", "subjectId": "2"}'),
+  ('status.changed', '{"subjectType": "task", "subjectId": "3"}'),
+  ('deal.won', '{"id": "1"}');
+insert into better_supabase.outbox_consumers (name, types, cursor_xid, cursor_position)
+select 'late', '{status.changed,deal.won}'::text[], e.xid, e.position from better_supabase.outbox_events e where e.payload ->> 'subjectId' = 'passed';
+insert into better_supabase.outbox_consumers (name, types, cursor_xid, cursor_position)
+select 'done', null, e.xid, e.position from better_supabase.outbox_events e order by e.position desc limit 1;
+insert into better_supabase.outbox_dead_letters (consumer, position, event_id, type, event, attempts) values
+  ('late', 0, 'x', 'status.changed', '{"type": "status.changed", "payload": {"subjectType": "quote", "subjectId": "4"}}', 10);`;
 
 const AFTER = `
 do $$
 declare
   v_rules text := (select string_agg(r.name || '=' || r.trigger, ' ' order by r.name) from better_supabase.automations r);
   v_types text := (select string_agg(array_to_string(e.event_types, ','), ' ' order by e.url) from better_supabase.webhook_endpoints e);
+  v_events text := (select string_agg(e.type || '/' || coalesce(e.payload ->> 'id', '-'), ' ' order by e.position) from better_supabase.outbox_events e);
+  v_waiting text := (select string_agg(array_to_string(k.types, ','), ' ') from better_supabase.outbox_consumers k);
+  v_dead text := (select x.type || ' ' || (x.event ->> 'type') || ' ' || (x.event #>> '{payload,id}') from better_supabase.outbox_dead_letters x);
 begin
+  if v_events <> 'status.changed/- deal.status_changed/1 quote.status_paused/2 status.changed/- deal.won/1' then
+    raise exception 'events: %', v_events;
+  end if;
+  if v_waiting <> 'deal.status_changed,deal.won,quote.status_changed' then
+    raise exception 'consumers: %', v_waiting;
+  end if;
+  if v_dead <> 'quote.status_changed quote.status_changed 4' then
+    raise exception 'dead letters: %', v_dead;
+  end if;
   if v_rules <> 'deal=deal.status_changed other=deal.won paused=quote.status_paused unmachined=status.changed' then
     raise exception 'rules: %', v_rules;
   end if;
@@ -76,7 +100,7 @@ end;
 $$;`;
 
 describe("the state-machine upgrade from 4", { timeout: 60_000 }, () => {
-  it("renames the events stored automations and webhook endpoints name, and can run twice", async () => {
+  it("renames the events the stored rows name and the ones not delivered yet, and can run twice", async () => {
     const files = renderBlocks(INSTALLED, { modules });
 
     await using stack = await liteStack({
@@ -91,6 +115,28 @@ describe("the state-machine upgrade from 4", { timeout: 60_000 }, () => {
     });
 
     expect(stack.url).not.toBe("");
+  });
+
+  it("leaves a stored change that the record's own block recorded too", () => {
+    const sql = upgradePlan(
+      ["outbox", "dispatch", "state-machine"].map((module) => ({
+        module,
+        version: module === "state-machine" ? 4 : 99,
+      })),
+      {
+        modules: {
+          "state-machine": {
+            options: { machines: { work_order: machine("work_orders") } },
+          },
+        },
+      },
+    )
+      .find((plan) => plan.module === "state-machine")
+      ?.steps.map((each) => each.sql)
+      .join("\n");
+
+    expect(sql).toContain("'.status_paused'");
+    expect(sql).not.toContain("'.status_changed'");
   });
 
   it("has nothing to run without machines", () => {

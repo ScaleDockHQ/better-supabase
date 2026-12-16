@@ -208,7 +208,7 @@ export const PRESETS: Readonly<Record<PresetName, NamedPreset>> = {
     description:
       "SaaS plus a product catalog, inventory, orders and promotions.",
     group: "products",
-    blocks: [...SAAS, "commerce"],
+    blocks: [...SAAS_LINKED, "commerce"],
   },
   cms: {
     name: "cms",
@@ -617,7 +617,7 @@ export const PRESETS: Readonly<Record<PresetName, NamedPreset>> = {
       "SaaS plus a menu in the catalog, orders with a kitchen board, inventory, table bookings, promotions, loyalty points on the ledger, and till sessions with cash counts.",
     group: "verticals",
     blocks: [
-      ...SAAS,
+      ...SAAS_LINKED,
       "catalog",
       "orders",
       "inventory",

@@ -9163,6 +9163,13 @@
             "null"
           ],
           "description": "An amount in minor units, as text."
+        },
+        "kind": {
+          "enum": [
+            "copy",
+            "lineage"
+          ],
+          "description": "`copy` holds the source document, `lineage` only says where it came from."
         }
       },
       "required": [
@@ -9175,7 +9182,8 @@
         "targetId",
         "targetLineId",
         "quantity",
-        "amount"
+        "amount",
+        "kind"
       ]
     },
     "DocumentSnapshotEventData": {

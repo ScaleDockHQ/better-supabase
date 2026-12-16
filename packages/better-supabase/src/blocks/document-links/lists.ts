@@ -7,6 +7,6 @@ import type { EntityListSurface } from "../../core/entity-list.ts";
 export const documentLinkListSurface: EntityListSurface = {
   sorts: ["createdAt"],
   facets: ["sourceType", "targetType"],
-  filters: ["sourceType", "sourceId", "targetType", "targetId", "live"],
+  filters: ["sourceType", "sourceId", "targetType", "targetId", "live", "kind"],
   search: ["sourceId", "targetId"],
 };
