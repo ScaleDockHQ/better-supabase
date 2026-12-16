@@ -125,7 +125,7 @@
     "brotli": 435391
   },
   "/[locale]/(app)/assistant/guardrails/page": {
-    "raw": 1602708,
+    "raw": 1602475,
     "gzip": 512797,
     "brotli": 445915
   },
@@ -430,12 +430,12 @@
     "brotli": 443369
   },
   "/[locale]/(app)/customers/[id]/page": {
-    "raw": 1591545,
+    "raw": 1591700,
     "gzip": 517934,
     "brotli": 446320
   },
   "/[locale]/(app)/customers/page": {
-    "raw": 1694905,
+    "raw": 1695065,
     "gzip": 544525,
     "brotli": 474303
   },
