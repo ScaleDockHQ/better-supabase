@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   defaultPartition,
   defaultPartitionName,
@@ -715,14 +716,14 @@ as $$
 declare
   c ${n.c};
 begin
-  update ${n.c} k
+  ${requireTouched(
+    `update ${n.c} k
   set ${n.k("attempts")} = k.${n.k("attempts")} + 1, ${n.k("lastError")} = left(error, 4000),
     ${n.k("leaseOwner")} = null, ${n.k("leaseUntil")} = null, ${n.k("updatedAt")} = now()
   where k.${n.k("name")} = consumer and k.${n.k("leaseOwner")} = owner
-  returning k.* into c;
-  if not found then
-    return null;
-  end if;
+  returning k.* into c;`,
+    "return null;",
+  )}
   if failed is not null and c.${n.k("attempts")} >= greatest(coalesce(max_attempts, 10), 1) then
     insert into ${n.d} (${n.x("consumer")}, ${n.x("position")}, ${n.x("eventId")}, ${n.x("type")}, ${n.x("event")}, ${n.x("attempts")}, ${n.x("error")})
     select consumer, ${pos("e")}, e.${n.e("id")}::text, e.${n.e("type")}, ${eventJson(n, "e")}, c.${n.k("attempts")}, c.${n.k("lastError")}

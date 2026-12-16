@@ -3,6 +3,7 @@ import type { AiChatNames } from "./ai-chat.ts";
 
 import { SUBJECT_TYPE_PATTERN } from "../../core/subject-type.ts";
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { conflict, raise, SERVICE_CALLER, serviceGrant } from "../shared.ts";
 import { asText, columnOr, rowJson } from "./ai-chat-tables.ts";
 import { tenantPoliciesOn } from "./approvals-tenant.ts";
@@ -244,10 +245,7 @@ begin
   end if;${
     ctx.has("approvals", "consumedAt") && ctx.has("approvals", "input")
       ? `
-  select * into v_row from ${t.approvals} x where x.${a.id} = consume_ai_tool_approval.approval_id for update;
-  if not found then
-    ${raise("No approval %", "P0002", "AI_APPROVAL_NOT_FOUND", "consume_ai_tool_approval.approval_id")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${t.approvals} x where x.${a.id} = consume_ai_tool_approval.approval_id for update;`, raise("No approval %", "P0002", "AI_APPROVAL_NOT_FOUND", "consume_ai_tool_approval.approval_id"), "service caller")}
   if ${asText(ctx, "approvals", `v_row.${a.decision}`)} is distinct from 'approved' then
     ${raise("Approval % is not approved", "22023", "AI_APPROVAL_NOT_APPROVED", `v_row.${a.id}`)}
   end if;

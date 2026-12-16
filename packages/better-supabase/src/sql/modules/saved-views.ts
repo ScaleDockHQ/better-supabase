@@ -18,6 +18,7 @@ import {
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
 import { declareRead } from "../reads.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -373,10 +374,7 @@ begin
     end if;
   end if;
   if v_id is not null then
-    select * into v_row from ${views} where ${id} = v_id and ${tenant} = upsert_view.tenant for update;
-    if not found then
-      ${fail("SAVED_VIEW_NOT_FOUND", "saved view not found", "P0002")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${views} where ${id} = v_id and ${tenant} = upsert_view.tenant for update;`, fail("SAVED_VIEW_NOT_FOUND", "saved view not found", "P0002"), "organization argument", 4)}
     if not ${mayEdit("v_row")} then
       ${fail("SAVED_VIEW_FORBIDDEN", "not allowed to change this view")}
     end if;${publishing?.guard ?? ""}

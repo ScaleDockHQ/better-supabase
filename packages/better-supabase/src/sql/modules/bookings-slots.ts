@@ -1,6 +1,6 @@
 import type { Parts } from "./bookings-public.ts";
 
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import { AUTH_ROLE_SERVICE, loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { hostBusy, slotsJson } from "./bookings-public.ts";
 
@@ -165,11 +165,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = available_slots.service;
-  if not found then
-    ${serviceMissing}
-  end if;
-  ${seen(p, "v_tenant", serviceMissing)}
+  ${loadRecord(`select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = available_slots.service;`, serviceMissing, seen(p, "v_tenant", serviceMissing))}
   if available_slots.tz is not null and not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = available_slots.tz) then
     ${fail("BOOKING_TZ_INVALID", "tz must be an IANA time zone", "22023")}
   end if;

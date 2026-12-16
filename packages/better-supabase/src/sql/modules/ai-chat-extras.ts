@@ -4,6 +4,7 @@ import type { AiChatNames } from "./ai-chat.ts";
 import type { ApproverCheck } from "./approver.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   CALLER_IS_PRINCIPAL,
@@ -234,10 +235,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  select * into v_chat from ${t.chats} x where x.${ch.id} = record_ai_tool_approval.chat;
-  if not found then
-    ${raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "record_ai_tool_approval.chat")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = record_ai_tool_approval.chat;`, raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "record_ai_tool_approval.chat"), "service caller")}
   insert into ${t.approvals} (${approvalColumns})
   values (${approvalValues}
   )
@@ -278,10 +276,7 @@ declare
   v_row ${t.approvals};
   v_decision text := case when apply_ai_tool_approval.approved then 'approved' else 'denied' end;
 begin
-  select * into v_row from ${t.approvals} x where x.${a.id} = apply_ai_tool_approval.approval_id for update;
-  if not found then
-    ${raise("No approval %", "P0002", "AI_APPROVAL_NOT_FOUND", "apply_ai_tool_approval.approval_id")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${t.approvals} x where x.${a.id} = apply_ai_tool_approval.approval_id for update;`, raise("No approval %", "P0002", "AI_APPROVAL_NOT_FOUND", "apply_ai_tool_approval.approval_id"), "internal function")}
   if apply_ai_tool_approval.approved is null then
     ${raise("Approve or deny", "22023", "AI_APPROVAL_INVALID")}
   end if;
@@ -471,10 +466,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  select * into v_chat from ${t.chats} x where x.${ch.id} = open_ai_pending_input.chat;
-  if not found then
-    ${raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "open_ai_pending_input.chat")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = open_ai_pending_input.chat;`, raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "open_ai_pending_input.chat"), "service caller")}
   insert into ${t.inputs} (${inputColumns})
   values (${inputValues}
   )
@@ -700,11 +692,12 @@ begin
   if get_shared_ai_chat.token is null or get_shared_ai_chat.token !~ '^[0-9a-f]{64}$' then
     return null;
   end if;
-  select * into v_share from ${t.shares} x
-  where x.${sh.tokenHash} = ${hash("get_shared_ai_chat.token")} and x.${sh.revokedAt} is null;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_share from ${t.shares} x
+  where x.${sh.tokenHash} = ${hash("get_shared_ai_chat.token")} and x.${sh.revokedAt} is null;`,
+    "return null;",
+    "internal function",
+  )}
   select * into v_chat from ${t.chats} x where x.${ch.id} = v_share.${sh.chat};
   return jsonb_build_object(
     'chat', jsonb_build_object('id', v_chat.${ch.id}, 'title', v_chat.${ch.title}, 'model', v_chat.${ch.model}, 'created_at', ${columnOr(ctx, "chats", "v_chat", "createdAt")}),

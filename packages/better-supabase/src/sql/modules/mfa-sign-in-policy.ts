@@ -8,6 +8,7 @@ import type {
 
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -111,18 +112,18 @@ declare
   v_jwt jsonb := auth.jwt();
   v_policy record;
 begin
-  select x.${c("requiredAal")} as required_aal, x.${c("phishingResistant")} as phishing_resistant, x.${c("requireSso")} as require_sso
+  ${loadRecord(
+    `select x.${c("requiredAal")} as required_aal, x.${c("phishingResistant")} as phishing_resistant, x.${c("requireSso")} as require_sso
     into v_policy
   from ${t} x
-  where x.${c("tenant")} = sign_in_satisfied.tenant;
-  if not found then
-    return true;
-  end if;
-  if ${SERVICE_CALLER}
+  where x.${c("tenant")} = sign_in_satisfied.tenant;`,
+    "return true;",
+    `if ${SERVICE_CALLER}
     or jsonb_typeof(v_jwt -> 'api_key') = 'object'
     or coalesce(v_jwt -> 'act' ->> 'kind', '') in ('support', 'impersonation') then
     return true;
-  end if;
+  end if;`,
+  )}
   if (v_policy.required_aal <> 'aal2' or coalesce(v_jwt ->> 'aal', 'aal1') = 'aal2')
     and (not v_policy.phishing_resistant or better_supabase.mfa_satisfied(true, null::interval))
     and (not v_policy.require_sso or ${viaSso}) then

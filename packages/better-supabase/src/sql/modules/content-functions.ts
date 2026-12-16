@@ -3,6 +3,7 @@ import type { ContentSql } from "./content-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { contentSql, MAX_BODY, SLUG } from "./content-sql.ts";
 
@@ -88,10 +89,7 @@ function entryWrites(ctx: BlockSqlContext): string {
 
   const load = (
     func: string,
-  ): string => `select * into v_row from ${entries} x where x.${e("id")} = ${func}.entry_id for update;
-  if not found then
-    ${missing}
-  end if;
+  ): string => `${loadRecordUnguarded(`select * into v_row from ${entries} x where x.${e("id")} = ${func}.entry_id for update;`, missing, "guard in function")}
   ${q.hidden("v_row")}`;
 
   const clearApproval = has("approval")
@@ -145,12 +143,14 @@ begin
   end if;
   ${validate(q, "create_content_entry.tenant")}
   if nullif(create_content_entry.attrs ->> 'translationOf', '') is not null then
-    select * into v_source from ${entries} x
+    ${loadRecordUnguarded(
+      `select * into v_source from ${entries} x
     where x.${e("id")} = (create_content_entry.attrs ->> 'translationOf')::uuid
-      and x.${e("tenant")} = create_content_entry.tenant;
-    if not found then
-      ${missing}
-    end if;
+      and x.${e("tenant")} = create_content_entry.tenant;`,
+      missing,
+      "organization argument",
+      4,
+    )}
     if v_source.${e("type")} <> ${q.cast("type", "v_type", "null")} then
       ${invalid("a translation has the type of the entry it translates")}
     end if;

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { InspectionsSql } from "./inspections-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { inspectionsSql } from "./inspections-sql.ts";
 
@@ -81,10 +82,7 @@ function controlCheck(
 function getFinding(q: InspectionsSql, func: string, what: string): string {
   const { i, f, inspections, findings } = q;
 
-  return `select * into v_row from ${findings} x where x.${f("id")} = ${func}.finding_id for update;
-  if not found then
-    ${q.findingMissing}
-  end if;
+  return `${loadRecordUnguarded(`select * into v_row from ${findings} x where x.${f("id")} = ${func}.finding_id for update;`, q.findingMissing, "guard in function")}
   select * into v_inspection from ${inspections} x where x.${i("id")} = v_row.${f("inspection")} for update;
   if not ${q.sees(`v_inspection.${i("tenant")}`, `v_inspection.${i("id")}`)} then
     ${q.findingMissing}

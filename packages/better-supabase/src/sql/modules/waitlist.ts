@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -516,10 +517,7 @@ declare
   v_tenant ${id};
   v_code ${k};
 begin
-  select x.${ck("tenant")} into v_tenant from ${k} x where x.${ck("id")} = revoke_invite_code.id;
-  if not found then
-    return false;
-  end if;
+  ${loadRecordUnguarded(`select x.${ck("tenant")} into v_tenant from ${k} x where x.${ck("id")} = revoke_invite_code.id;`, `return false;`, "guard in function")}
   -- Only an inviter of the code's organization sees its codes; anyone else
   -- gets the answer of a code that doesn't exist.
   if not ${inviter("v_tenant")} then
@@ -581,11 +579,11 @@ begin
   if v_code.${ck("id")} is null or not (${usable("v_code")}) then
     ${fail("WAITLIST_CODE_INVALID", "This invite code is not valid", "22023")}
   end if;
-  insert into ${r} (${cr("code")}, ${cr("user")}) values (v_code.${ck("id")}, redeem_for.member)
-  on conflict do nothing;
-  if not found then
-    ${fail("WAITLIST_CODE_USED", "You already used this invite code", "23505")}
-  end if;
+  ${requireTouched(
+    `insert into ${r} (${cr("code")}, ${cr("user")}) values (v_code.${ck("id")}, redeem_for.member)
+  on conflict do nothing;`,
+    fail("WAITLIST_CODE_USED", "You already used this invite code", "23505"),
+  )}
   update ${k} x set ${ck("uses")} = x.${ck("uses")} + 1 where x.${ck("id")} = v_code.${ck("id")};
   if v_code.${ck("tenant")} is not null then
     v_role := coalesce(${role("v_code")}, ${sqlString(defaultRole)});

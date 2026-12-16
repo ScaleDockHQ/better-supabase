@@ -11,7 +11,12 @@ import type { Subject } from "../subjects.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
-import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+} from "../record-guard.ts";
 import {
   addCheck,
   columnsObject,
@@ -487,14 +492,21 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select r.${ctx.col("reminders", "tenant")} into v_tenant
+  ${loadRecord(
+    `select r.${ctx.col("reminders", "tenant")} into v_tenant
     from ${reminders} r
     where r.${ctx.col("reminders", "id")} = delete_reminder.reminder
-      and (auth.role() = 'service_role' or r.${ctx.col("reminders", "user")} = auth.uid());
-  if not found then
-    return false;
-  end if;
-  ${recordGuard({ scope: ctx.scope, tenant: "v_tenant", read: manage, missing: "return false;", forbidden: "", service: AUTH_ROLE_SERVICE })}
+      and (auth.role() = 'service_role' or r.${ctx.col("reminders", "user")} = auth.uid());`,
+    "return false;",
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_tenant",
+      read: manage,
+      missing: "return false;",
+      forbidden: "",
+      service: AUTH_ROLE_SERVICE,
+    }),
+  )}
   delete from ${reminders} r where r.${ctx.col("reminders", "id")} = delete_reminder.reminder;
   return true;
 end;
@@ -514,12 +526,13 @@ declare
   v_subject_id text;
   v_user uuid;
 begin
-  select ${ctx.col("reminders", "tenant")}, ${ctx.col("reminders", "subjectType")}, ${ctx.col("reminders", "subjectId")}, ${ctx.col("reminders", "user")}
+  ${loadRecordUnguarded(
+    `select ${ctx.col("reminders", "tenant")}, ${ctx.col("reminders", "subjectType")}, ${ctx.col("reminders", "subjectId")}, ${ctx.col("reminders", "user")}
     into v_tenant, v_subject_type, v_subject_id, v_user
-    from ${reminders} where ${ctx.col("reminders", "id")} = mark_reminder_sent.reminder;
-  if not found then
-    ${fail("REMINDER_NOT_FOUND", "reminder not found", "P0002")}
-  end if;
+    from ${reminders} where ${ctx.col("reminders", "id")} = mark_reminder_sent.reminder;`,
+    fail("REMINDER_NOT_FOUND", "reminder not found", "P0002"),
+    "internal function",
+  )}
   insert into ${deliveries} (${ctx.col("deliveries", "reminder")}, ${ctx.col("deliveries", "occurrenceAt")}, ${ctx.col("deliveries", "sentAt")})
   values (mark_reminder_sent.reminder, mark_reminder_sent.occurrence_at, now())
   on conflict (${ctx.col("deliveries", "reminder")}, ${ctx.col("deliveries", "occurrenceAt")}) do nothing;

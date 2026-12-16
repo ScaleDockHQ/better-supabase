@@ -10,7 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecordUnguarded, recordGuard } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -451,10 +451,7 @@ function build(ctx: BlockSqlContext): string {
   );
 
   const getRun = (arg: string, permission: string, lock: boolean): string => `
-  select * into v_run from ${runs} x where x.${r("id")} = ${arg}${lock ? " for update" : ""};
-  if not found then
-    ${missing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} x where x.${r("id")} = ${arg}${lock ? " for update" : ""};`, missing, "guard in function")}
   ${recordGuard({ scope: ctx.scope, tenant: `v_run.${r("tenant")}`, read, write: permission, missing, forbidden, service: SERVICE_CALLER })}`;
 
   const draftOnly = (action: string): string => `

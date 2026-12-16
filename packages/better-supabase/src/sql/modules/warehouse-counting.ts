@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { getFunction } from "../get-template.ts";
 import { filterAny, pageFunction } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, pageSize, userGrant } from "../shared.ts";
 import { warehouseSql } from "./warehouse-sql.ts";
 
@@ -202,10 +203,7 @@ declare
   v_row ${plans};
   v_count uuid;
 begin
-  select * into v_row from ${plans} x where x.${n("id")} = count_plan_run.plan_id for update;
-  if not found then
-    ${q.planMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${plans} x where x.${n("id")} = count_plan_run.plan_id for update;`, q.planMissing, "internal function")}
   if not v_row.${n("active")} then
     ${q.state("the plan is switched off")}
   end if;
@@ -241,11 +239,7 @@ as $$
 declare
   v_tenant ${idType};
 begin
-  select x.${n("tenant")} into v_tenant from ${plans} x where x.${n("id")} = run_count_plan.plan_id;
-  if not found then
-    ${q.planMissing}
-  end if;
-  ${q.hide("v_tenant", q.planMissing)}
+  ${loadRecord(`select x.${n("tenant")} into v_tenant from ${plans} x where x.${n("id")} = run_count_plan.plan_id;`, q.planMissing, q.hide("v_tenant", q.planMissing))}
   if not ${q.allowed("v_tenant", q.manage)} then
     ${q.forbidden("not allowed to manage count plans")}
   end if;
@@ -305,11 +299,7 @@ declare
   v_lines jsonb;
   v_max numeric;
 begin
-  select x.${c("tenant")} into v_tenant from ${counts} x where x.${c("id")} = get_cycle_count_variance.count_id;
-  if not found then
-    ${countMissing}
-  end if;
-  ${q.hide("v_tenant", countMissing)}
+  ${loadRecord(`select x.${c("tenant")} into v_tenant from ${counts} x where x.${c("id")} = get_cycle_count_variance.count_id;`, countMissing, q.hide("v_tenant", countMissing))}
   select p.${n("id")}, p.${n("varianceLimit")} into v_plan, v_limit
   from ${plans} p where p.${n("lastCount")} = get_cycle_count_variance.count_id;
   v_limit := coalesce(v_limit, ${String(DEFAULT_VARIANCE_LIMIT_BPS)});
@@ -345,11 +335,7 @@ declare
   v_variance jsonb;
   v_over boolean;
 begin
-  select x.${c("tenant")} into v_tenant from ${counts} x where x.${c("id")} = post_cycle_count.count_id;
-  if not found then
-    ${countMissing}
-  end if;
-  ${q.hide("v_tenant", countMissing)}
+  ${loadRecord(`select x.${c("tenant")} into v_tenant from ${counts} x where x.${c("id")} = post_cycle_count.count_id;`, countMissing, q.hide("v_tenant", countMissing))}
   if not ${q.allowed("v_tenant", q.manage)} then
     ${q.forbidden("not allowed to post counts")}
   end if;

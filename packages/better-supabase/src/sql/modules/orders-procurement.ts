@@ -1,6 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { purchaseOrderWrites } from "./inventory-purchase-lines.ts";
 import { locationsOf } from "./inventory-stock.ts";
@@ -317,14 +318,15 @@ declare
   v_fulfillment uuid;
   v_claims text;
 begin
-  select ${orderFields(ctx, "x")} into v_order
+  ${loadRecordUnguarded(
+    `select ${orderFields(ctx, "x")} into v_order
   from ${inventory.table("purchaseOrders")} p
   join ${ctx.table("orders")} x on x.${o("id")} = better_supabase.try_column_type(p.${po("originId")}, (null::${ctx.table("orders")}).${o("id")}) and x.${o("tenant")} = p.${po("tenant")}
   where p.${po("id")} = receive_drop_ship.purchase_order and p.${po("originType")} = 'order'
-  for update of x;
-  if not found then
-    return null;
-  end if;
+  for update of x;`,
+    "return null;",
+    "internal function",
+  )}
   if v_order.status::text not in ('paid', 'confirmed') then
     ${fail("ORDERS_NOT_PAID", "a drop-ship receipt fulfills only a paid or confirmed order", "55000")}
   end if;

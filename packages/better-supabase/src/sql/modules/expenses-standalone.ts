@@ -9,6 +9,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -262,10 +263,7 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
     }) as const;
 
   const load = (id: string): string => `
-  select * into v_row from ${table} x where x.${e("id")} = ${id} for update;
-  if not found then
-    ${fail("EXPENSE_NOT_FOUND", "no such expense", "P0002")}
-  end if;`;
+  ${loadRecordUnguarded(`select * into v_row from ${table} x where x.${e("id")} = ${id} for update;`, fail("EXPENSE_NOT_FOUND", "no such expense", "P0002"), "guard in function")}`;
 
   const mine = (row: string): string =>
     `(coalesce(${owner.requester(row)} = auth.uid(), false) and ${ctx.can("tenant", `${row}.${e("tenant")}`, submit)})`;

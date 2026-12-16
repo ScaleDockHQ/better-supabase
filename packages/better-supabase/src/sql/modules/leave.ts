@@ -12,7 +12,12 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -525,13 +530,13 @@ as $$
 declare
   v_row ${requests}%rowtype;
 begin
-  select * into v_row from ${requests} x where x.${q("id")} = decide_leave_request.request_id for update;
-  if not found then
-    ${fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ((${ctx.can("tenant", `v_row.${q("tenant")}`, approve)}${manager}${decider}) and ${owner.requester("v_row")} is distinct from auth.uid())${self}) or (decide_leave_request.decided_by is not null and (not ${SERVICE_CALLER} and decide_leave_request.decided_by is distinct from auth.uid() or decide_leave_request.decided_by = ${owner.requester("v_row")})) then
+  ${loadRecord(
+    `select * into v_row from ${requests} x where x.${q("id")} = decide_leave_request.request_id for update;`,
+    fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002"),
+    `if not (${SERVICE_CALLER} or ((${ctx.can("tenant", `v_row.${q("tenant")}`, approve)}${manager}${decider}) and ${owner.requester("v_row")} is distinct from auth.uid())${self}) or (decide_leave_request.decided_by is not null and (not ${SERVICE_CALLER} and decide_leave_request.decided_by is distinct from auth.uid() or decide_leave_request.decided_by = ${owner.requester("v_row")})) then
     ${forbidden("not allowed to decide this leave request; only the service role decides for another user, never for the requester")}
-  end if;
+  end if;`,
+  )}
   if not (${pendingIn("v_row", "")}) then
     ${conflict("LEAVE_REQUEST_CLOSED", "this leave request was already decided or cancelled")}
   end if;
@@ -867,11 +872,7 @@ declare
   v_starts date;
   v_ends date;${approvalVar}${approvals === undefined ? "" : "\n  v_request jsonb;"}${atOnceVar}
 begin
-  select * into v_row from ${requests} x where x.${q("id")} = update_leave_request.request_id for update;
-  if not found then
-    ${fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002")}
-  end if;
-  ${hideRequest("v_row")}${loadApproval}
+  ${loadRecord(`select * into v_row from ${requests} x where x.${q("id")} = update_leave_request.request_id for update;`, fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002"), `${hideRequest("v_row")}${loadApproval}`)}
   v_old := v_row;
   v_manager := ${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${q("tenant")}`, manage)}${owner.employee ? ` or ${owner.manages(`v_row.${q("tenant")}`, `v_row.${q("employee")}`)}` : ""};
 ${reapproves ? `  v_holder := ${reapproveHolder};\n` : ""}  if not (v_manager${reapproves ? " or v_holder" : ""} or coalesce(${owner.requester("v_row")} = auth.uid(), false)) then
@@ -1225,11 +1226,12 @@ ${
     ${forbidden("not allowed to request leave here")}
   end if;`
 }
-  select * into v_type from ${types} x
-    where x.${ty("id")} = request_leave.type_id and x.${ty("tenant")} = request_leave.tenant and x.${ty("archivedAt")} is null;
-  if not found then
-    ${fail("LEAVE_TYPE_NOT_FOUND", "leave type not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_type from ${types} x
+    where x.${ty("id")} = request_leave.type_id and x.${ty("tenant")} = request_leave.tenant and x.${ty("archivedAt")} is null;`,
+    fail("LEAVE_TYPE_NOT_FOUND", "leave type not found", "P0002"),
+    "organization argument",
+  )}
   if request_leave.starts_on is null or request_leave.ends_on is null or request_leave.ends_on < request_leave.starts_on then
     ${invalid("ends_on must be on or after starts_on")}
   end if;
@@ -1285,12 +1287,12 @@ as $$
 declare
   v_row ${requests}%rowtype;
 begin
-  update ${requests} x set ${q("approvedAt")} = now(), ${q("updatedAt")} = now()
+  ${requireTouched(
+    `update ${requests} x set ${q("approvedAt")} = now(), ${q("updatedAt")} = now()
     where x.${q("id")} = approve_leave_request.request_id and x.${q("approvedAt")} is null and x.${q("cancelledAt")} is null
-    returning * into v_row;
-  if not found then
-    return;
-  end if;
+    returning * into v_row;`,
+    "return;",
+  )}
   perform ${fn("leave_post")}(v_row.${q("tenant")}, v_row.${owner.column}, v_row.${q("type")}, 'taken', -v_row.${q("amount")}, ${period("v_row")}, v_row.${q("id")})
   from ${types} t where t.${ty("id")} = v_row.${q("type")} and t.${ty("tracked")};
   ${requestRecord("leave_request.approved", "v_row", "approved leave")}

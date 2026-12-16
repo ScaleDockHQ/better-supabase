@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { BuilderSql } from "./workflow-editor-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { SERVICE_CALLER, fail } from "../shared.ts";
 import { asText } from "./over-app.ts";
 
@@ -78,10 +78,7 @@ export function builderStartsSql(ctx: BlockSqlContext, s: BuilderSql): string {
   if ${scoped ? `v_src.${cd("scope")} = 'tenant' and ` : ""}not ${granted("source", "tenant", "edit")} then
     ${forbidden("You may not fork this workflow")}
   end if;
-  select * into v_version from ${v} x where x.${cv("definition")} = source and x.${cv("status")} = 'published';
-  if not found then
-    ${fail("WORKFLOW_NOT_PUBLISHED", "This workflow has no published version", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_version from ${v} x where x.${cv("definition")} = source and x.${cv("status")} = 'published';`, fail("WORKFLOW_NOT_PUBLISHED", "This workflow has no published version", "P0002"), "guard in function")}
   insert into ${d} (${cd("tenant")}, ${cd("slug")}, ${cd("name")}, ${cd("description")}${subjectTyped ? `, ${cd("subjectTypes")}` : ""}, ${cd("forkedFrom")}, ${cd("forkedFromVersion")}, ${cd("createdBy")})
   values (tenant, slug, v_src.${cd("name")}, v_src.${cd("description")}${subjectTyped ? `, v_src.${cd("subjectTypes")}` : ""}, v_src.${cd("id")}, v_version.${cv("version")}, (select auth.uid()))
   returning * into v_row;
@@ -127,10 +124,7 @@ ${
   end if;
 `
     : ""
-}  select * into v_row from ${v} x where x.${cv("definition")} = definition and x.${cv("status")} = 'published';
-  if not found then
-    ${fail("WORKFLOW_NOT_PUBLISHED", "This workflow has no published version", "P0002")}
-  end if;
+}  ${loadRecordUnguarded(`select * into v_row from ${v} x where x.${cv("definition")} = definition and x.${cv("status")} = 'published';`, fail("WORKFLOW_NOT_PUBLISHED", "This workflow has no published version", "P0002"), "guard in function")}
   return jsonb_build_object('definition', ${definitionJson("v_def")}, 'version', ${versionJson("v_row", true)}, 'tenant', v_tenant);
 end;
 $$;
@@ -163,10 +157,7 @@ begin${
   if subject_type is null or subject_id is null or length(subject_type) not between 1 and 100 or length(subject_id) not between 1 and 200 then
     ${fail("WORKFLOW_SUBJECT_INVALID", "A subject has a type of 1 to 100 and an id of 1 to 200 characters", "22023")}
   end if;
-  select ${subjectTyped ? `x.${cd("subjectTypes")}` : "'{}'::text[]"} into v_types from ${d} x where x.${cd("id")} = definition;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select ${subjectTyped ? `x.${cd("subjectTypes")}` : "'{}'::text[]"} into v_types from ${d} x where x.${cd("id")} = definition;`, fail("WORKFLOW_NOT_FOUND", "No such workflow", "P0002"), "guard in function")}
   if not (subject_type = any (v_types)) then
     ${fail("WORKFLOW_SUBJECT_TYPE", "This workflow doesn't run on that subject type", "22023")}
   end if;${
@@ -222,14 +213,15 @@ begin${
   if stubs is not null and jsonb_typeof(stubs) <> 'object' then
     ${fail("WORKFLOW_STUBS_INVALID", "stubs is an object keyed by node id", "22023")}
   end if;
-  select * into v_row from ${v} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${v} x
   where x.${cv("definition")} = definition
     and (case when version is null then x.${cv("status")} in ('draft', 'published') else x.${cv("id")} = version end)
   order by x.${cv("status")} = 'draft' desc
-  limit 1;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such workflow version", "P0002")}
-  end if;
+  limit 1;`,
+    fail("WORKFLOW_NOT_FOUND", "No such workflow version", "P0002"),
+    "guard in function",
+  )}
   v_errors := ${fn("validate_workflow_graph")}(v_row.${cv("graph")});
   if jsonb_array_length(v_errors) > 0 then
     raise exception '%', (select string_agg(value, '; ') from jsonb_array_elements_text(v_errors))

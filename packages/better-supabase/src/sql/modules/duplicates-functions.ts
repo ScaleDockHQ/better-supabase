@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { DuplicateRule } from "./duplicates-rules.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { requireRow } from "../record-guard.ts";
 import {
   conflict,
   fail,
@@ -194,11 +195,12 @@ export function duplicateFunctions(ctx: BlockSqlContext): string {
     if v_snapshot is null then
       ${notFound("the record to merge away doesn't exist")}
     end if;
-    perform 1 from ${table(rule)} s
-      where ${subjectIdMatches(rule.subject, "merge_duplicates.keep")} and ${tenantIs(rule, "merge_duplicates.tenant")} for update;
-    if not found then
-      ${notFound("the record to keep doesn't exist")}
-    end if;${fill}${references}
+    ${requireRow(
+      `perform 1 from ${table(rule)} s
+      where ${subjectIdMatches(rule.subject, "merge_duplicates.keep")} and ${tenantIs(rule, "merge_duplicates.tenant")} for update;`,
+      notFound("the record to keep doesn't exist"),
+      4,
+    )}${fill}${references}
     perform better_supabase.merge_subject_refs(${sqlString(subjectTableKey(rule.subject.table))}, merge_duplicates.keep, merge_duplicates.drop);${remove}
   end if;`;
   };

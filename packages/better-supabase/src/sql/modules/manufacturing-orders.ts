@@ -9,6 +9,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant, writeExtraColumns } from "../shared.ts";
 import { movementLots } from "./inventory-ledger.ts";
 import { locationsOf, moveStock } from "./inventory-stock.ts";
@@ -114,10 +115,7 @@ export function productionFunctions(ctx: BlockSqlContext): string {
   const load = (
     name: string,
     param: string,
-  ): string => `select * into v_row from ${q.orders} x where x.${po("id")} = ${name}.${param} for update;
-  if not found then
-    ${q.orderMissing}
-  end if;
+  ): string => `${loadRecordUnguarded(`select * into v_row from ${q.orders} x where x.${po("id")} = ${name}.${param} for update;`, q.orderMissing, "guard in function")}
   ${q.hide(`v_row.${po("tenant")}`, q.orderMissing)}`;
 
   const releaseAllocations = (row: string): string =>
@@ -344,10 +342,7 @@ declare
   v_inspection uuid;
   v_claims text;
 begin
-  select * into v_row from ${q.orderOperations} x where x.${op("id")} = start_production_operation.operation_id for update;
-  if not found then
-    ${q.operationMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${q.orderOperations} x where x.${op("id")} = start_production_operation.operation_id for update;`, q.operationMissing, "guard in function")}
   select * into v_order from ${q.orders} x where x.${po("id")} = v_row.${op("order")} for update;
   ${q.hide(`v_order.${po("tenant")}`, q.operationMissing)}
   if not ${q.allowed(`v_order.${po("tenant")}`, q.produce)} then
@@ -387,10 +382,7 @@ declare
   v_row ${q.orderOperations};
   v_order ${q.orders};
 begin
-  select * into v_row from ${q.orderOperations} x where x.${op("id")} = finish_production_operation.operation_id for update;
-  if not found then
-    ${q.operationMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${q.orderOperations} x where x.${op("id")} = finish_production_operation.operation_id for update;`, q.operationMissing, "guard in function")}
   select * into v_order from ${q.orders} x where x.${po("id")} = v_row.${op("order")} for update;
   ${q.hide(`v_order.${po("tenant")}`, q.operationMissing)}
   if not ${q.allowed(`v_order.${po("tenant")}`, q.produce)} then

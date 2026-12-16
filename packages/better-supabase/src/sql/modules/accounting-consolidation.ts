@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, whenUntouched } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import { accountingSql, sqlList } from "./accounting-shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
@@ -404,10 +405,7 @@ begin
   if not ${sql.allowed("get_accounting_consolidation.tenant", sql.read)} then
     ${sql.forbidden("ACCOUNTING_CONSOLIDATION", "not allowed to read accounting")}
   end if;
-  select * into v_row from ${cs} z where z.${k("tenant")} = get_accounting_consolidation.tenant;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${cs} z where z.${k("tenant")} = get_accounting_consolidation.tenant;`, "return null;", "organization argument")}
   return ${settingsJson("v_row")};
 end;
 $$;
@@ -490,17 +488,17 @@ begin
     and z.${a("archivedAt")} is null) <> (case when set_accounting_interentity_accounts.due_from_account_id = set_accounting_interentity_accounts.due_to_account_id then 1 else 2 end) then
     ${sql.notFound("ACCOUNTING_ACCOUNT", "an inter-entity account doesn't exist here or is archived")}
   end if;
-  update ${ia} z set ${x("dueFromAccount")} = set_accounting_interentity_accounts.due_from_account_id,
+  ${whenUntouched(
+    `update ${ia} z set ${x("dueFromAccount")} = set_accounting_interentity_accounts.due_from_account_id,
     ${x("dueToAccount")} = set_accounting_interentity_accounts.due_to_account_id, ${x("updatedAt")} = now()
   where z.${x("tenant")} = set_accounting_interentity_accounts.tenant and z.${x("entity")} = set_accounting_interentity_accounts.entity
     and z.${x("counterparty")} is not distinct from set_accounting_interentity_accounts.counterparty
-  returning * into v_row;
-  if not found then
-    insert into ${ia} (${x("tenant")}, ${x("entity")}, ${x("counterparty")}, ${x("dueFromAccount")}, ${x("dueToAccount")})
+  returning * into v_row;`,
+    `insert into ${ia} (${x("tenant")}, ${x("entity")}, ${x("counterparty")}, ${x("dueFromAccount")}, ${x("dueToAccount")})
     values (set_accounting_interentity_accounts.tenant, set_accounting_interentity_accounts.entity, set_accounting_interentity_accounts.counterparty,
       set_accounting_interentity_accounts.due_from_account_id, set_accounting_interentity_accounts.due_to_account_id)
-    returning * into v_row;
-  end if;
+    returning * into v_row;`,
+  )}
   return jsonb_build_object('organizationId', v_row.${x("tenant")}, 'entity', v_row.${x("entity")}, 'counterparty', v_row.${x("counterparty")},
     'dueFromAccountId', v_row.${x("dueFromAccount")}, 'dueToAccountId', v_row.${x("dueToAccount")});
 end;

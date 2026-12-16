@@ -17,6 +17,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -601,13 +602,13 @@ declare
   v_root ${items}%rowtype;
   v_count integer;
 begin
-  select r.* into v_root from ${items} i
+  ${loadRecord(
+    `select r.* into v_root from ${items} i
     join ${items} r on r.${c("batch")} = i.${c("batch")} and r.${c("depth")} = 0
-    where i.${c("id")} = restore_trash.item_id;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(`v_root.${c("tenant")}`, notFound)}
+    where i.${c("id")} = restore_trash.item_id;`,
+    notFound,
+    hidden(`v_root.${c("tenant")}`, notFound),
+  )}
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", `v_root.${c("tenant")}`, restore)} and ${subjectWritable(ctx, subjects, { type: `v_root.${c("subjectType")}`, tenant: `v_root.${c("tenant")}` })})) then
     ${fail("TRASH_FORBIDDEN", "not allowed to restore this record")}
   end if;

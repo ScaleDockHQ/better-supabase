@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { SequenceEntity } from "./numbering-entities.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, lockTable, serviceGrant } from "../shared.ts";
 
 /** The rules table: priority-ordered filters and patterns per entity. */
@@ -93,7 +94,8 @@ declare
   v_value text;
   v_values text := '';
 begin
-  select r.${c("id")} as id, r.${c("format")} as format, r.${c("period")} as period
+  ${loadRecordUnguarded(
+    `select r.${c("id")} as id, r.${c("format")} as format, r.${c("period")} as period
   into v_rule
   from ${rules} r
   where r.${c("tenant")} = p_tenant
@@ -102,10 +104,10 @@ begin
     and (r.${c("scope")} is null or r.${c("scope")} = coalesce(p_scope, ''))
     and p_row @> r.${c("conditions")}
   order by r.${c("priority")}, r.${c("id")}
-  limit 1;
-  if not found then
-    return;
-  end if;
+  limit 1;`,
+    "return;",
+    "service caller",
+  )}
   v_format := v_rule.format;
   for v_key in select (regexp_matches(v_rule.format, '\\{field:([a-z_][a-z0-9_]*)\\}', 'g'))[1] loop
     v_value := p_row ->> v_key;

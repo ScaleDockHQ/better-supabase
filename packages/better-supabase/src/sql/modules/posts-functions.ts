@@ -5,6 +5,7 @@ import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { keysetPredicate } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   pageSize,
   SERVICE_CALLER,
@@ -190,10 +191,7 @@ function postWrites(ctx: BlockSqlContext): string {
   const load = (
     func: string,
     arg: string,
-  ): string => `select * into v_row from ${posts} x where x.${p("id")} = ${func}.${arg} for update;
-  if not found then
-    ${postMissing}
-  end if;
+  ): string => `${loadRecordUnguarded(`select * into v_row from ${posts} x where x.${p("id")} = ${func}.${arg} for update;`, postMissing, "guard in function")}
   ${q.hidePost("v_row")}`;
 
   return `-- A post the caller writes on a board: post is { title, body, fields }. It is
@@ -213,11 +211,7 @@ declare
   v_title text := trim(create_post.post ->> 'title');
   v_body text := coalesce(create_post.post ->> 'body', '');
 begin
-  select * into v_board from ${boards} x where x.${b("id")} = create_post.board_id;
-  if not found then
-    ${q.boardMissing}
-  end if;
-  ${q.hideBoard("v_board")}
+  ${loadRecord(`select * into v_board from ${boards} x where x.${b("id")} = create_post.board_id;`, q.boardMissing, q.hideBoard("v_board"))}
   if not ${q.allowed(`v_board.${b("tenant")}`, q.write)} or (v_me is null and not (${SERVICE_CALLER})) then
     ${forbidden("not allowed to post on this board")}
   end if;
@@ -570,14 +564,16 @@ begin
     if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
       ${invalid("after is the id of the last post of the previous page")}
     end if;
-    select case v_sort ${sorts.map((sort) => `when '${sort}' then ${cursorOf(sortKeys[sort])}`).join(" ")} end
+    ${loadRecordUnguarded(
+      `select case v_sort ${sorts.map((sort) => `when '${sort}' then ${cursorOf(sortKeys[sort])}`).join(" ")} end
     into v_cursor
     from ${posts} x
     ${scoreJoin("x")}
-    where x.${p("tenant")} = list_posts.tenant and x.${p("id")} = (v_filter ->> 'after')::uuid;
-    if not found then
-      ${invalid("after is the id of a post of the organization")}
-    end if;
+    where x.${p("tenant")} = list_posts.tenant and x.${p("id")} = (v_filter ->> 'after')::uuid;`,
+      invalid("after is the id of a post of the organization"),
+      "row security",
+      4,
+    )}
   end if;
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
@@ -620,14 +616,14 @@ declare
   v_tenant ${ctx.idType};
   v_merged uuid;${q.hasPost("archivedAt") ? "\n  v_archived timestamptz;" : ""}
 begin
-  select x.${p("tenant")}, x.${p("mergedInto")}${q.hasPost("archivedAt") ? `, x.${p("archivedAt")}` : ""} into v_tenant, v_merged${q.hasPost("archivedAt") ? ", v_archived" : ""}
-  from ${posts} x where x.${p("id")} = vote_on_post.post_id and x.${p("moderation")} = 'visible';
-  if not found then
-    ${postMissing}
-  end if;
-  if v_merged is not null then
+  ${loadRecord(
+    `select x.${p("tenant")}, x.${p("mergedInto")}${q.hasPost("archivedAt") ? `, x.${p("archivedAt")}` : ""} into v_tenant, v_merged${q.hasPost("archivedAt") ? ", v_archived" : ""}
+  from ${posts} x where x.${p("id")} = vote_on_post.post_id and x.${p("moderation")} = 'visible';`,
+    postMissing,
+    `if v_merged is not null then
     ${forbidden("the post was merged; vote on the post it was merged into")}
-  end if;
+  end if;`,
+  )}
 ${
   q.hasPost("archivedAt")
     ? `  if v_archived is not null then

@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   fail,
@@ -167,15 +168,15 @@ as $$
 declare
   v_row ${purposes};
 begin
-  select * into v_row from ${purposes} x where x.${p("id")} = archive_consent_purpose.purpose_id for update;
-  if not found then
-    ${q.purposeMissing}
-  end if;
-  if v_row.${p("tenant")} is not null then
+  ${loadRecord(
+    `select * into v_row from ${purposes} x where x.${p("id")} = archive_consent_purpose.purpose_id for update;`,
+    q.purposeMissing,
+    `if v_row.${p("tenant")} is not null then
     ${q.purposeGuard(`v_row.${p("tenant")}`, q.purposeMissing, q.manage, "not allowed to manage consent purposes")}
   elsif not ${SERVICE_CALLER} then
     ${q.forbidden("only the service role archives a system purpose")}
-  end if;
+  end if;`,
+  )}
   if v_row.${p("archivedAt")} is not null then
     return ${purposeJson("v_row")};
   end if;
@@ -200,15 +201,15 @@ as $$
 declare
   v_row ${purposes};
 begin
-  select * into v_row from ${purposes} x where x.${p("id")} = restore_consent_purpose.purpose_id for update;
-  if not found then
-    ${q.purposeMissing}
-  end if;
-  if v_row.${p("tenant")} is not null then
+  ${loadRecord(
+    `select * into v_row from ${purposes} x where x.${p("id")} = restore_consent_purpose.purpose_id for update;`,
+    q.purposeMissing,
+    `if v_row.${p("tenant")} is not null then
     ${q.purposeGuard(`v_row.${p("tenant")}`, q.purposeMissing, q.manage, "not allowed to manage consent purposes")}
   elsif not ${SERVICE_CALLER} then
     ${q.forbidden("only the service role restores a system purpose")}
-  end if;
+  end if;`,
+  )}
   if v_row.${p("archivedAt")} is null then
     return ${purposeJson("v_row")};
   end if;
@@ -280,10 +281,7 @@ as $$
 declare
   v_row ${purposes}%rowtype;
 begin
-  select * into v_row from ${purposes} x where x.${p("id")} = get_consent_purpose.purpose_id;
-  if not found then
-    ${fail("CONSENT_PURPOSE_NOT_FOUND", "consent purpose not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${purposes} x where x.${p("id")} = get_consent_purpose.purpose_id;`, fail("CONSENT_PURPOSE_NOT_FOUND", "consent purpose not found", "P0002"), "guard in function")}
   if v_row.${p("tenant")} is not null then
     ${q.purposeGuard(`v_row.${p("tenant")}`, fail("CONSENT_PURPOSE_NOT_FOUND", "consent purpose not found", "P0002"))}
   end if;
@@ -523,16 +521,16 @@ declare
   v_purpose ${purposes};
   v_reason text := nullif(trim(withdraw_consent.reason), '');
 begin
-  select * into v_row from ${consents} x where x.${c("id")} = withdraw_consent.consent_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  if not (${q.recordable(`v_row.${c("tenant")}`, type, id)} or coalesce(v_row.${c("givenByUser")} = auth.uid(), false)) then
+  ${loadRecord(
+    `select * into v_row from ${consents} x where x.${c("id")} = withdraw_consent.consent_id for update;`,
+    q.missing,
+    `if not (${q.recordable(`v_row.${c("tenant")}`, type, id)} or coalesce(v_row.${c("givenByUser")} = auth.uid(), false)) then
     if ${q.readable(`v_row.${c("tenant")}`, type, id)} then
       ${forbidden("not allowed to withdraw this consent")}
     end if;
     ${q.missing}
-  end if;
+  end if;`,
+  )}
   if v_row.${c("status")} = 'withdrawn' then
     ${fail("CONSENT_ALREADY_WITHDRAWN", "the consent is already withdrawn", "22023")}
   end if;

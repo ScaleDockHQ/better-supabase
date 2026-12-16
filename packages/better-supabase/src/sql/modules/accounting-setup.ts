@@ -8,6 +8,11 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import { seedFunctionName } from "../seeds.ts";
 import { fail, misconfigured, userGrant } from "../shared.ts";
 import { ACCOUNTING_VARIANTS, CHART_VARIANTS } from "./accounting-seeds.ts";
@@ -58,10 +63,15 @@ export function requireSettings(
   tenant: string,
   into = "v_settings",
 ): string {
-  return `select * into ${into} from ${ctx.table("settings")} st where st.${ctx.col("settings", "tenant")} = ${tenant};
-  if not found then
-    ${fail("ACCOUNTING_SETTING_NOT_FOUND", "accounting isn't set up for this organization; call setup_accounting first", "P0002")}
-  end if;`;
+  return loadRecordUnguarded(
+    `select * into ${into} from ${ctx.table("settings")} st where st.${ctx.col("settings", "tenant")} = ${tenant};`,
+    fail(
+      "ACCOUNTING_SETTING_NOT_FOUND",
+      "accounting isn't set up for this organization; call setup_accounting first",
+      "P0002",
+    ),
+    "guard in function",
+  );
 }
 
 /**
@@ -454,10 +464,7 @@ begin
       v_side, upsert_accounting_account.default_tax_code_id, coalesce(upsert_accounting_account.active, true))
     returning * into v_row;
   else
-    select * into v_row from ${accounts} y where y.${a("id")} = v_id and y.${a("tenant")} = upsert_accounting_account.tenant for update;
-    if not found then
-      ${notFound("ACCOUNTING_ACCOUNT", "account")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${accounts} y where y.${a("id")} = v_id and y.${a("tenant")} = upsert_accounting_account.tenant for update;`, notFound("ACCOUNTING_ACCOUNT", "account"), "organization argument", 4)}
     if exists (
       select 1 from ${lines} y join ${entries} z on z.${e("id")} = y.${l("entry")}
       where y.${l("account")} = v_id and z.${e("status")} <> 'draft'
@@ -491,11 +498,7 @@ declare
   v_row ${accounts}%rowtype;
   v_was timestamptz;
 begin
-  select * into v_row from ${accounts} y where y.${a("id")} = archive_accounting_account.account_id for update;
-  if not found then
-    ${notFound("ACCOUNTING_ACCOUNT", "account")}
-  end if;
-  ${sql.hidden(`v_row.${a("tenant")}`, notFound("ACCOUNTING_ACCOUNT", "account"), "ACCOUNTING_ACCOUNT", sql.manage, "not allowed to manage the chart of accounts")}
+  ${loadRecord(`select * into v_row from ${accounts} y where y.${a("id")} = archive_accounting_account.account_id for update;`, notFound("ACCOUNTING_ACCOUNT", "account"), sql.hidden(`v_row.${a("tenant")}`, notFound("ACCOUNTING_ACCOUNT", "account"), "ACCOUNTING_ACCOUNT", sql.manage, "not allowed to manage the chart of accounts"))}
   if coalesce(archive_accounting_account.archived, true)
     and exists (select 1 from ${roles} y where y.${r("account")} = v_row.${a("id")} and y.${r("role")} = 'suspense') then
     ${misconfigured("ACCOUNTING_SUSPENSE_REQUIRED", "the account plays suspense; map suspense to another account first")}
@@ -644,14 +647,15 @@ begin
       upsert_accounting_journal.contra_account_id, upsert_accounting_journal.bank_account_id)
     returning * into v_row;
   else
-    update ${journals} y set ${j("code")} = v_code, ${j("name")} = trim(upsert_accounting_journal.name), ${j("type")} = upsert_accounting_journal.type,
+    ${requireTouched(
+      `update ${journals} y set ${j("code")} = v_code, ${j("name")} = trim(upsert_accounting_journal.name), ${j("type")} = upsert_accounting_journal.type,
       ${j("defaultAccount")} = upsert_accounting_journal.default_account_id, ${j("currency")} = v_currency,
       ${j("contraAccount")} = upsert_accounting_journal.contra_account_id, ${j("bankAccount")} = upsert_accounting_journal.bank_account_id, ${j("updatedAt")} = now()
     where y.${j("id")} = v_id and y.${j("tenant")} = upsert_accounting_journal.tenant
-    returning * into v_row;
-    if not found then
-      ${notFound("ACCOUNTING_JOURNAL", "journal")}
-    end if;
+    returning * into v_row;`,
+      notFound("ACCOUNTING_JOURNAL", "journal"),
+      4,
+    )}
   end if;
   return ${json.journal("v_row")};
 end;
@@ -757,11 +761,7 @@ as $$
 declare
   v_dimension ${dimensions}%rowtype;
 begin
-  select * into v_dimension from ${dimensions} y where y.${d("id")} = upsert_accounting_dimension_value.dimension_id;
-  if not found then
-    ${notFound("ACCOUNTING_DIMENSION", "dimension")}
-  end if;
-  ${sql.hidden(`v_dimension.${d("tenant")}`, notFound("ACCOUNTING_DIMENSION", "dimension"), "ACCOUNTING_DIMENSION", sql.manage, "not allowed to manage dimensions")}
+  ${loadRecord(`select * into v_dimension from ${dimensions} y where y.${d("id")} = upsert_accounting_dimension_value.dimension_id;`, notFound("ACCOUNTING_DIMENSION", "dimension"), sql.hidden(`v_dimension.${d("tenant")}`, notFound("ACCOUNTING_DIMENSION", "dimension"), "ACCOUNTING_DIMENSION", sql.manage, "not allowed to manage dimensions"))}
   if nullif(trim(upsert_accounting_dimension_value.code), '') is null or nullif(trim(upsert_accounting_dimension_value.name), '') is null then
     ${sql.invalid("ACCOUNTING_DIMENSION", "a dimension value needs a code and a name")}
   end if;

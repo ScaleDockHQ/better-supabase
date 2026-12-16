@@ -4,6 +4,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   schemaPreamble,
   SERVICE_CALLER,
@@ -564,11 +565,15 @@ declare
   v_at ${createdType};
 begin
   if list_incoming_webhooks.after is not null then
-    select ${created} into v_at from ${t} e
-    where ${e("tenant")} = list_incoming_webhooks.tenant and ${e("id")} = list_incoming_webhooks.after;
-    if not found then
-      ${cursorInvalid("after is the id of the last endpoint of the previous page")}
-    end if;
+    ${loadRecordUnguarded(
+      `select ${created} into v_at from ${t} e
+    where ${e("tenant")} = list_incoming_webhooks.tenant and ${e("id")} = list_incoming_webhooks.after;`,
+      cursorInvalid(
+        "after is the id of the last endpoint of the previous page",
+      ),
+      "internal function",
+      4,
+    )}
   end if;
   return (select coalesce(jsonb_agg(page.item order by page.n), '[]'::jsonb)
   from (

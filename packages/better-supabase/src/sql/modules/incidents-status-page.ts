@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import {
   asText,
@@ -136,10 +137,7 @@ declare
   v_days integer := least(greatest(coalesce(public_status_page.days, 90), 1), 90);
   v_from timestamptz;
 begin
-  select * into v_page from ${pages} x where x.${g("slug")} = public_status_page.slug and x.${g("published")};
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_page from ${pages} x where x.${g("slug")} = public_status_page.slug and x.${g("published")};`, `return null;`, "public by design")}
   v_from := (current_date - (v_days - 1))::timestamp at time zone 'UTC';
   return jsonb_build_object(
     'slug', v_page.${g("slug")},

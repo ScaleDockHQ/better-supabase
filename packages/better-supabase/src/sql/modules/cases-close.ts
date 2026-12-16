@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { CasesSql } from "./cases-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, triggerGrant, userGrant } from "../shared.ts";
 import { casesSql } from "./cases-sql.ts";
 import { driveControl } from "./drive-documents.ts";
@@ -170,11 +171,7 @@ as $$
 declare
   v_row ${cases};
 begin
-  select * into v_row from ${cases} x where x.${c("id")} = case_close_blockers.case_id;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
+  ${loadRecord(`select * into v_row from ${cases} x where x.${c("id")} = case_close_blockers.case_id;`, q.missing, q.hidden(`v_row.${c("tenant")}`, q.missing))}
   return ${fn("case_blockers_of")}(v_row);
 end;
 $$;
@@ -246,10 +243,7 @@ function transitions(ctx: BlockSqlContext, q: CasesSql): string {
   const kindKey = `(select y.${k("key")} from ${q.kinds} y where y.${k("id")} = v_row.${c("kind")})`;
 
   const load = (name: string): string =>
-    `select * into v_row from ${cases} x where x.${c("id")} = ${name}.case_id for update;
-  if not found then
-    ${q.missing}
-  end if;
+    `${loadRecordUnguarded(`select * into v_row from ${cases} x where x.${c("id")} = ${name}.case_id for update;`, q.missing, "guard in function")}
   ${q.hidden(`v_row.${c("tenant")}`, q.missing, q.close, "not allowed to close, cancel or reopen cases")}`;
 
   const reason = (name: string, arg: string): string =>
@@ -272,11 +266,7 @@ declare
   v_row ${cases};
   v_stage uuid;
 begin
-  select * into v_row from ${cases} x where x.${c("id")} = close_case.case_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
+  ${loadRecord(`select * into v_row from ${cases} x where x.${c("id")} = close_case.case_id for update;`, q.missing, q.hidden(`v_row.${c("tenant")}`, q.missing))}
   if not ${q.ownerOr("v_row", q.close)} then
     ${q.forbidden("not allowed to close this case")}
   end if;

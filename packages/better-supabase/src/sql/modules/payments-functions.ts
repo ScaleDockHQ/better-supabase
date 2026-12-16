@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -497,10 +498,7 @@ declare
   v_settle boolean;
   v_mandate ${ctx.table("mandates")}%rowtype;
 begin
-  select * into v_old from ${payments} x where x.${p("id")} = payment_apply.payment_id for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_old from ${payments} x where x.${p("id")} = payment_apply.payment_id for update;`, notFound, "internal function")}
   if v_status is not null and v_status not in ${STATUSES} then
     ${invalid("PAYMENT_STATUS_INVALID", "unknown payment status")}
   end if;
@@ -684,10 +682,7 @@ declare
   v_status text := case payment_refund_apply.status when 'canceled' then 'cancelled' else payment_refund_apply.status end;
   v_settle boolean;
 begin
-  select * into v_old from ${refunds} x where x.${r("id")} = payment_refund_apply.refund_id for update;
-  if not found then
-    ${fail("PAYMENT_REFUND_NOT_FOUND", "no such refund", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_old from ${refunds} x where x.${r("id")} = payment_refund_apply.refund_id for update;`, fail("PAYMENT_REFUND_NOT_FOUND", "no such refund", "P0002"), "internal function")}
   if v_status not in ('pending', 'succeeded', 'failed', 'cancelled') then
     ${invalid("PAYMENT_STATUS_INVALID", "unknown refund status")}
   end if;
@@ -925,12 +920,12 @@ begin
     when invalid_text_representation or numeric_value_out_of_range then
       ${invalid("PAYMENT_EVENT_INVALID", "amount is whole minor units")}
   end;
-  insert into ${events} (${e("provider")}, ${e("eventId")}, ${e("type")}, ${e("outcome")})
+  ${requireTouched(
+    `insert into ${events} (${e("provider")}, ${e("eventId")}, ${e("type")}, ${e("outcome")})
   values (apply_payment_event.provider, v_id, v_type, 'applied')
-  on conflict do nothing;
-  if not found then
-    return jsonb_build_object('outcome', 'duplicate', 'eventId', v_id, 'type', v_type);
-  end if;
+  on conflict do nothing;`,
+    `return jsonb_build_object('outcome', 'duplicate', 'eventId', v_id, 'type', v_type);`,
+  )}
 
   if v_type = 'account.updated' then
     select * into v_old_account from ${accounts} x

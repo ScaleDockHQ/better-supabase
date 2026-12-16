@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, lockTable, SERVICE_CALLER, userGrant } from "../shared.ts";
 
 /** What a vehicle report is for: an APK inspection or an OKR registration. */
@@ -206,12 +207,13 @@ begin
   if not ${allowed("get_asset_vehicle.tenant", read)} then
     ${forbidden("not allowed to read assets")}
   end if;
-  select * into v_row from ${vehicles} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${vehicles} x
   where x.${v("tenant")} = get_asset_vehicle.tenant
-    and x.${v("plate")} = upper(regexp_replace(coalesce(get_asset_vehicle.plate, ''), '[\\s-]', '', 'g'));
-  if not found then
-    return null;
-  end if;
+    and x.${v("plate")} = upper(regexp_replace(coalesce(get_asset_vehicle.plate, ''), '[\\s-]', '', 'g'));`,
+    "return null;",
+    "organization argument",
+  )}
   return ${vehicleJson("v_row")};
 end;
 $$;

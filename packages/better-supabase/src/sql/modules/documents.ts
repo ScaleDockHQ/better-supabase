@@ -9,6 +9,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -494,13 +495,13 @@ as $$
 declare
   v_doc ${documents}%rowtype;
 begin
-  select * into v_doc from ${documents} d where d.${c("id")} = document_access.document_id;
-  if not found then
-    return false;
-  end if;
-  if ${SERVICE_CALLER} then
+  ${loadRecord(
+    `select * into v_doc from ${documents} d where d.${c("id")} = document_access.document_id;`,
+    "return false;",
+    `if ${SERVICE_CALLER} then
     return true;
-  end if;
+  end if;`,
+  )}
   if document_access.write then
     return ${canWrite("v_doc")};
   end if;

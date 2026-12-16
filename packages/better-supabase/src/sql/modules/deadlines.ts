@@ -13,6 +13,7 @@ import type {
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -573,10 +574,7 @@ declare
   v_from date;
 begin
   ${serviceOnly("approve rule set versions")}
-  select * into v_row from ${versions} x where x.${v("id")} = approve_rule_version.version_id for update;
-  if not found then
-    ${fail("DEADLINE_RULES_NOT_FOUND", "no such rule set version", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${versions} x where x.${v("id")} = approve_rule_version.version_id for update;`, fail("DEADLINE_RULES_NOT_FOUND", "no such rule set version", "P0002"), "service caller")}
   if v_row.${v("status")} = 'approved' then
     return ${versionJson("v_row")};
   end if;
@@ -611,14 +609,15 @@ as $$
 declare
   v_row ${versions};
 begin
-  select x.* into v_row from ${versions} x
+  ${loadRecordUnguarded(
+    `select x.* into v_row from ${versions} x
   join ${sets} z on z.${s("id")} = x.${v("ruleSet")}
   where z.${s("jurisdiction")} = rule_version_at.jurisdiction and z.${s("kind")} = rule_version_at.kind
     and x.${v("status")} = 'approved' and x.${v("effectiveFrom")} <= rule_version_at.on_date
-  order by x.${v("effectiveFrom")} desc, x.${v("version")} desc limit 1;
-  if not found then
-    return null;
-  end if;
+  order by x.${v("effectiveFrom")} desc, x.${v("version")} desc limit 1;`,
+    "return null;",
+    "guard in function",
+  )}
   return ${versionJson("v_row")};
 end;
 $$;

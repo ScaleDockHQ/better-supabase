@@ -8,7 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, requireTouched } from "../record-guard.ts";
 import { entityType } from "../resolved-names.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { ALL_MEMBERS } from "./acknowledgements-shared.ts";
@@ -221,13 +221,14 @@ ${
         ${p("requiresAck")} = excluded.${p("requiresAck")}${touch}
     returning * into v_row;
   else
-    update ${policies} x set ${p("key")} = upsert_compliance_policy.key, ${p("title")} = trim(upsert_compliance_policy.title)${owner ? `, ${p("owner")} = upsert_compliance_policy.owner_id` : ""},
+    ${requireTouched(
+      `update ${policies} x set ${p("key")} = upsert_compliance_policy.key, ${p("title")} = trim(upsert_compliance_policy.title)${owner ? `, ${p("owner")} = upsert_compliance_policy.owner_id` : ""},
       ${p("requiresAck")} = coalesce(upsert_compliance_policy.requires_acknowledgement, true)${touch}
       where x.${p("id")} = upsert_compliance_policy.policy_id and x.${p("tenant")} = upsert_compliance_policy.tenant
-      returning * into v_row;
-    if not found then
-      ${notFound}
-    end if;
+      returning * into v_row;`,
+      notFound,
+      4,
+    )}
   end if;
   if v_row.${p("requiresAck")} and v_row.${p("archivedAt")} is null and v_required is distinct from true then
     perform ${assignment("place_acknowledgement_assignment", ", null")};

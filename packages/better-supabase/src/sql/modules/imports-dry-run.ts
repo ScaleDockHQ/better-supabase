@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { conflict, fail, lockTable, serviceGrant } from "../shared.ts";
 import { ISSUES } from "./imports-issues.ts";
 
@@ -253,10 +254,7 @@ declare
   v_failed integer := 0;
   v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = v_run_id for update;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = v_run_id for update;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if not v_run.${r("dryRun")} then
     ${fail("IMPORT_NOT_DRY_RUN", "only a dry run writes its chunks in one rolled-back transaction", "22023")}
   end if;
@@ -325,12 +323,13 @@ begin
     end if;
     v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
     v_result := v_result - 'keys';
-    update ${chunks} x set ${c("status")} = 'done', ${c("doneAt")} = now(), ${c("result")} = v_result, ${c("items")} = null, ${c("claimedAt")} = null
+    ${requireTouched(
+      `update ${chunks} x set ${c("status")} = 'done', ${c("doneAt")} = now(), ${c("result")} = v_result, ${c("items")} = null, ${c("claimedAt")} = null
     where x.${c("run")} = v_run_id and x.${c("entity")} = v_entity and x.${c("chunk")} = (v_entry ->> 'chunk')::integer
-      and x.${c("status")} in ('pending', 'claimed');
-    if not found then
-      continue;
-    end if;
+      and x.${c("status")} in ('pending', 'claimed');`,
+      `continue;`,
+      4,
+    )}
     ${dryRunKeep(ctx)}
 ${dryRunIssues(ctx)}
     ${mergeCounts}

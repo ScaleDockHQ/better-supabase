@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -149,10 +150,7 @@ begin
   if not found or not ${can(`v_order.${w("tenant")}`, manage)} then
     ${missing}
   end if;
-  select * into v_other from ${orders} x where x.${w("id")} = set_work_order_dependency.blocker_id and x.${w("tenant")} = v_order.${w("tenant")};
-  if not found then
-    ${missing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_other from ${orders} x where x.${w("id")} = set_work_order_dependency.blocker_id and x.${w("tenant")} = v_order.${w("tenant")};`, missing, "parent record")}
   if coalesce(set_work_order_dependency.behavior, 'warn') not in ('shift', 'hold', 'warn') then
     ${fail("DISPATCH_WORK_ORDER_DEPENDENCY_INVALID", "behavior is shift, hold or warn", "22023")}
   end if;

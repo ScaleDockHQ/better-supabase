@@ -3,6 +3,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   raise,
   schemaPreamble,
@@ -554,12 +555,13 @@ declare${declare}
   v_row ${memories}%rowtype;
   v_matches integer;
 begin${namespace("memory_str_replace", true)}${checkPath("memory_str_replace.path")}${checkOrigin("memory_str_replace")}
-  select * into v_row from ${memories} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${memories} x
   where ${inNamespace("x", "memory_str_replace.tenant")} and x.${m.path} = memory_str_replace.path
-  for update;
-  if not found then
-    ${fileNotFound("memory_str_replace.path")}
-  end if;
+  for update;`,
+    fileNotFound("memory_str_replace.path"),
+    "guard in function",
+  )}
   if coalesce(length(memory_str_replace.old_text), 0) = 0 then
     ${raise("old_text is empty", "22023", "MEMORY_NO_MATCH")}
   end if;
@@ -592,12 +594,13 @@ declare${declare}
   v_lines text[];
   v_content text;
 begin${namespace("memory_insert", true)}${checkPath("memory_insert.path")}${checkOrigin("memory_insert")}
-  select * into v_row from ${memories} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${memories} x
   where ${inNamespace("x", "memory_insert.tenant")} and x.${m.path} = memory_insert.path
-  for update;
-  if not found then
-    ${fileNotFound("memory_insert.path")}
-  end if;
+  for update;`,
+    fileNotFound("memory_insert.path"),
+    "guard in function",
+  )}
   v_lines := case when v_row.${m.content} = '' then '{}'::text[] else string_to_array(v_row.${m.content}, E'\\n') end;
   if memory_insert.insert_line < 0 or memory_insert.insert_line > coalesce(array_length(v_lines, 1), 0) then
     ${raise("line % is outside the file", "22023", "MEMORY_LINE", "memory_insert.insert_line")}

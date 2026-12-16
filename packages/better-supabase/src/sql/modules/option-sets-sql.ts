@@ -15,7 +15,13 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
-import { AUTH_ROLE_SERVICE, loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { byField, templateRows } from "./option-sets-bindings.ts";
 
@@ -242,7 +248,8 @@ begin
     return new;
   end if;
   if new.${option} is not null and (tg_op = 'INSERT' or new.${option} is distinct from old.${option}) then
-    select x.${i("level")} into v_level
+    ${loadRecordUnguarded(
+      `select x.${i("level")} into v_level
     from ${t("items")} x
     join ${t("sets")} y on y.${s("id")} = x.${i("set")}
     where x.${i("id")} = new.${option}
@@ -251,10 +258,15 @@ begin
       and y.${s("tenant")}::text = ${tenant}::text
       and y.${s("subjectType")} = ${sqlString(binding.type)}
       and y.${s("field")} = ${sqlString(binding.field)}
-      and y.${s("scope")} is not distinct from ${scope};
-    if not found then
-      ${fail("OPTION_SET_ITEM_INVALID", "the item is not an active item of this record's option set", "22023")}
-    end if;
+      and y.${s("scope")} is not distinct from ${scope};`,
+      fail(
+        "OPTION_SET_ITEM_INVALID",
+        "the item is not an active item of this record's option set",
+        "22023",
+      ),
+      "row being written",
+      4,
+    )}
     new.${level} := v_level;${follow}
   end if;
   return new;
@@ -570,13 +582,14 @@ begin
             and x.${s("scope")} is not distinct from upsert_option_set.scope_id and x.${s("archivedAt")} is null))
       returning ${s("id")} into v_set;
     else
-      update ${t("sets")} x set ${s("key")} = upsert_option_set.key, ${s("name")} = upsert_option_set.name,
+      ${requireTouched(
+        `update ${t("sets")} x set ${s("key")} = upsert_option_set.key, ${s("name")} = upsert_option_set.name,
         ${s("isDefault")} = coalesce(upsert_option_set.is_default, x.${s("isDefault")}), ${s("updatedAt")} = now()
       where x.${s("id")} = upsert_option_set.option_set and x.${s("tenant")} = upsert_option_set.tenant
-        and x.${s("subjectType")} = upsert_option_set.subject_type and x.${s("field")} = upsert_option_set.field;
-      if not found then
-        ${fail("OPTION_SET_NOT_FOUND", "option set not found", "P0002")}
-      end if;
+        and x.${s("subjectType")} = upsert_option_set.subject_type and x.${s("field")} = upsert_option_set.field;`,
+        fail("OPTION_SET_NOT_FOUND", "option set not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("OPTION_SET_KEY_TAKEN", "another option set of this field has this key", "23505")}
@@ -623,13 +636,14 @@ begin
         ${rankAfter(`(select max(x.${i("rank")} collate "C") from ${t("items")} x where x.${i("set")} = upsert_option_set_item.option_set)`)})
       returning ${i("id")} into v_item;
     else
-      update ${t("items")} x set ${i("key")} = upsert_option_set_item.key, ${i("label")} = upsert_option_set_item.label,
+      ${requireTouched(
+        `update ${t("items")} x set ${i("key")} = upsert_option_set_item.key, ${i("label")} = upsert_option_set_item.label,
         ${i("level")} = upsert_option_set_item.level, ${i("color")} = upsert_option_set_item.color, ${i("icon")} = upsert_option_set_item.icon,
         ${i("description")} = upsert_option_set_item.description, ${i("updatedAt")} = now()
-      where x.${i("id")} = v_item and x.${i("set")} = upsert_option_set_item.option_set;
-      if not found then
-        ${fail("OPTION_SET_ITEM_NOT_FOUND", "item not found", "P0002")}
-      end if;
+      where x.${i("id")} = v_item and x.${i("set")} = upsert_option_set_item.option_set;`,
+        fail("OPTION_SET_ITEM_NOT_FOUND", "item not found", "P0002"),
+        6,
+      )}
       ${relevel}
     end if;
   exception when unique_violation then

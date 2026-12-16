@@ -2,6 +2,11 @@ import type { DriveKit } from "./drive-kit.ts";
 
 import { sqlString } from "../../core/template.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   activeMembership,
   fail,
   pageSize,
@@ -37,12 +42,14 @@ export function nodeListKeyset(kit: DriveKit): {
   v_folder boolean;${ranked ? '\n  v_rank text collate "C";' : ""}
   v_name text;`,
     lookup: `if drive_list.after is not null then
-    select x.${n("kind")} = 'folder', ${rank}lower(x.${n("name")}) into v_folder, ${ranked ? "v_rank, " : ""}v_name
+    ${loadRecordUnguarded(
+      `select x.${n("kind")} = 'folder', ${rank}lower(x.${n("name")}) into v_folder, ${ranked ? "v_rank, " : ""}v_name
     from ${T} x
-    where x.${n("id")} = drive_list.after and x.${n("tenant")} = drive_list.tenant;
-    if not found then
-      ${cursorInvalid("after is the id of the last item of the previous page")}
-    end if;
+    where x.${n("id")} = drive_list.after and x.${n("tenant")} = drive_list.tenant;`,
+      cursorInvalid("after is the id of the last item of the previous page"),
+      "guard in function",
+      4,
+    )}
   end if;`,
     predicate: `(drive_list.after is null
           or (x.${n("kind")} = 'folder') < v_folder
@@ -199,14 +206,15 @@ begin
     ${fail("DRIVE_KIND_INVALID", `kind must be one of ${driveKinds.join(", ")}`, "22023")}
   end if;
   if drive_create_drive.connection is not null then
-    select * into v_connection from ${C} c
-    where c.${c("id")} = drive_create_drive.connection and c.${c("tenant")} = drive_create_drive.tenant;
-    if not found then
-      ${fail("DRIVE_CONNECTION_NOT_FOUND", "connection not found", "P0002")}
-    end if;
-    if not (${SERVICE_CALLER} or v_connection.${c("user")} = auth.uid()) then
+    ${loadRecord(
+      `select * into v_connection from ${C} c
+    where c.${c("id")} = drive_create_drive.connection and c.${c("tenant")} = drive_create_drive.tenant;`,
+      fail("DRIVE_CONNECTION_NOT_FOUND", "connection not found", "P0002"),
+      `if not (${SERVICE_CALLER} or v_connection.${c("user")} = auth.uid()) then
       ${forbidden("use this connection")}
-    end if;
+    end if;`,
+      4,
+    )}
     v_owner := v_connection.${c("user")};
   else
     if v_owner is null then
@@ -273,11 +281,13 @@ begin
     ${forbidden("read this organization's drives")}
   end if;
   if drive_list_drives.after is not null then
-    select lower(dd.${d("name")}) into v_name from ${D} dd
-    where dd.${d("id")} = drive_list_drives.after and dd.${d("tenant")} = drive_list_drives.tenant;
-    if not found then
-      ${cursorInvalid("after is the id of the last drive of the previous page")}
-    end if;
+    ${loadRecordUnguarded(
+      `select lower(dd.${d("name")}) into v_name from ${D} dd
+    where dd.${d("id")} = drive_list_drives.after and dd.${d("tenant")} = drive_list_drives.tenant;`,
+      cursorInvalid("after is the id of the last drive of the previous page"),
+      "organization argument",
+      4,
+    )}
   end if;
   return (
     with page as (
@@ -437,11 +447,11 @@ begin
     ${forbidden("change who this drive is shared with")}
   end if;
   ${READ_ONLY_GUARD}
-  delete from ${DG} dg where dg.${dg("drive")} = v_drive.${d("id")}
-    and ${drivePrincipalType("dg")} = v_type and ${drivePrincipalId("dg")} = drive_unshare_drive.principal_id;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(
+    `delete from ${DG} dg where dg.${dg("drive")} = v_drive.${d("id")}
+    and ${drivePrincipalType("dg")} = v_type and ${drivePrincipalId("dg")} = drive_unshare_drive.principal_id;`,
+    "return false;",
+  )}
   ${recordDrive("drive.unshared", "v_drive", ", 'principalType', v_type, 'principalId', drive_unshare_drive.principal_id", driveAudit("v_drive", "unshared"))}
   return true;
 end;

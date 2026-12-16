@@ -98,6 +98,54 @@ export function recordGuard(options: RecordGuardOptions): string {
   return `${hidden}\n  ${refused}`;
 }
 
+const pad = (width: number): string => " ".repeat(width);
+
+/**
+ * The reasons a lookup keeps no guard of its own. Each names what already
+ * settled the caller's access, so a reader can check the claim against the
+ * function around it.
+ *
+ * - `organization argument`: the lookup filters on the organization the caller
+ *   named, and the function checked the caller's access to it first.
+ * - `own row`: the lookup is of a row of the calling user.
+ * - `parent record`: the lookup is keyed by a record the function loaded and
+ *   guarded earlier.
+ * - `row being written`: a trigger looks up a row related to the row it
+ *   validates, which the write's own policy already covered.
+ * - `public by design`: the function reads published content for any caller.
+ * - `guard in function`: the function checks the caller in other statements,
+ *   after a second lookup or a helper that the guard slot of `loadRecord` can't
+ *   hold, or before the lookup.
+ * - `row security`: the function is `security invoker`, so the caller's own
+ *   row-level security decides what the lookup finds.
+ * - `internal function`: a trigger or helper that no API role can call.
+ * - `service caller`: only the service caller reaches the function.
+ * - `claimed or matched by secret`: the row is found by a secret or a lease the
+ *   caller holds, not by an id.
+ */
+export type UnguardedBecause =
+  | "organization argument"
+  | "own row"
+  | "row security"
+  | "guard in function"
+  | "parent record"
+  | "row being written"
+  | "public by design"
+  | "internal function"
+  | "service caller"
+  | "claimed or matched by secret";
+
+function notFoundBranch(
+  statement: string,
+  missing: string,
+  indent: number,
+): string {
+  return `${statement}
+${pad(indent)}if not found then
+${pad(indent + 2)}${missing}
+${pad(indent)}end if;`;
+}
+
 /**
  * A lookup of a record by id, the PL/pgSQL that runs when no row matched, and
  * the guard that follows, as one block: a function that loads a record can't
@@ -105,17 +153,78 @@ export function recordGuard(options: RecordGuardOptions): string {
  * record from answering differently than a missing id. `lookup` is the whole
  * `select ... into ...;` statement, `missing` what the function runs for an id
  * that doesn't exist, and `guard` a `recordGuard` result or a block helper that
- * returns one. A lookup that needs no guard, such as a row the function just
- * wrote, keeps its own `if not found then`.
+ * returns one. `indent` is the column of the statement, 2 inside a function
+ * body. A lookup that needs no guard by design uses `loadRecordUnguarded`, and
+ * a check after a write uses `requireTouched`.
  */
 export function loadRecord(
   lookup: string,
   missing: string,
   guard: string,
+  indent = 2,
 ): string {
-  return `${lookup}
-  if not found then
-    ${missing}
-  end if;
-  ${guard}`;
+  return `${notFoundBranch(lookup, missing, indent)}
+${pad(indent)}${guard}`;
+}
+
+/**
+ * A lookup that has no guard by design. `because` says why none is needed (see
+ * `UnguardedBecause`), so a lookup of a record by id can't pass for one of
+ * these: that one goes through `loadRecord`. The reason renders nothing, so the
+ * argument is named with an underscore.
+ */
+export function loadRecordUnguarded(
+  lookup: string,
+  missing: string,
+  _because: UnguardedBecause,
+  indent = 2,
+): string {
+  return notFoundBranch(lookup, missing, indent);
+}
+
+/**
+ * A write (an `update`, `delete`, `insert ... on conflict do nothing` or
+ * `perform`) that must have touched a row, and the PL/pgSQL that runs when it
+ * touched none: the row isn't there, or isn't in the state the write's `where`
+ * clause requires.
+ */
+export function requireTouched(
+  write: string,
+  missing: string,
+  indent = 2,
+): string {
+  return notFoundBranch(write, missing, indent);
+}
+
+/**
+ * A write that falls back to `otherwise` when it touched no row: the
+ * update-then-insert upsert, or an update that retries as an insert.
+ */
+export function whenUntouched(
+  write: string,
+  otherwise: string,
+  indent = 2,
+): string {
+  return notFoundBranch(write, otherwise, indent);
+}
+
+/**
+ * A lookup whose answer may be nothing: `otherwise` creates the record, or
+ * takes the other path, when no row matched. A lookup that must find a row uses
+ * `loadRecord`, `loadRecordUnguarded` or `requireRow`.
+ */
+export function whenAbsent(
+  lookup: string,
+  otherwise: string,
+  indent = 2,
+): string {
+  return notFoundBranch(lookup, otherwise, indent);
+}
+
+/**
+ * A `perform` that locks or probes a row the function needs, and the PL/pgSQL
+ * that runs when there is none. It loads nothing, so no guard follows.
+ */
+export function requireRow(probe: string, missing: string, indent = 2): string {
+  return notFoundBranch(probe, missing, indent);
 }

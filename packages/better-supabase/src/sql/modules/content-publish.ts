@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { ContentSql } from "./content-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   pageSize,
   SERVICE_CALLER,
@@ -49,13 +50,8 @@ function publishing(ctx: BlockSqlContext): string {
 
   // The caller's functions hide an entry the caller can't read; go-live runs
   // for the approval and the scheduler, which have settled access already.
-  const load = (
-    func: string,
-    hide = true,
-  ): string => `select * into v_row from ${entries} x where x.${e("id")} = ${func}.entry_id for update;
-  if not found then
-    ${missing}
-  end if;${hide ? `\n  ${q.hidden("v_row")}` : ""}`;
+  const load = (func: string, hide = true): string =>
+    `${loadRecordUnguarded(`select * into v_row from ${entries} x where x.${e("id")} = ${func}.entry_id for update;`, missing, "guard in function")}${hide ? `\n  ${q.hidden("v_row")}` : ""}`;
 
   const publisher = q.allowed(`v_row.${e("tenant")}`, q.publish);
 
@@ -276,17 +272,18 @@ declare
   v_locale text := coalesce(nullif(public_content_entry.locale, ''), ${q.defaultLocale});
   v_row ${entries};
 begin
-  select * into v_row from ${entries} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${entries} x
   where x.${e("tenant")} = public_content_entry.tenant
     and x.${e("type")} = ${q.cast("type", "public_content_entry.type", "null")}
     and x.${e("slug")} = public_content_entry.slug
     and x.${e("locale")} in (${q.cast("locale", "v_locale", "null")}, ${q.defaultLocale})
     and ${live("x")}
   order by (x.${e("locale")} = ${q.cast("locale", "v_locale", "null")}) desc
-  limit 1;
-  if not found then
-    return null;
-  end if;
+  limit 1;`,
+    `return null;`,
+    "public by design",
+  )}
   return ${item("v_row")} || jsonb_build_object(
     'body', v_row.${e("body")},
     'translations', (

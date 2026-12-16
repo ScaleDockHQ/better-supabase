@@ -15,6 +15,7 @@ import {
   listDeclare,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   SERVICE_CALLER,
   revokeTable,
@@ -496,10 +497,7 @@ begin
       ${fail("IMPERSONATION_FORBIDDEN", "Not allowed to approve a support session")}
     end if;
   end if;
-  select * into v_row from ${requests} x where x.${c("id")} = request_id for update;
-  if not found then
-    ${raise("No support request %", "P0002", "IMPERSONATION_REQUEST_MISSING", "request_id")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${requests} x where x.${c("id")} = request_id for update;`, raise("No support request %", "P0002", "IMPERSONATION_REQUEST_MISSING", "request_id"), "guard in function")}
   if v_row.${c("admin")} = approver then
     ${fail("IMPERSONATION_SELF_APPROVAL", "An admin cannot approve their own support session")}
   end if;
@@ -521,13 +519,18 @@ as $$
 declare
   v_row ${requests};
 begin
-  select * into v_row from ${requests} x where x.${c("id")} = request_id for update;
-  if not found then
-    ${raise("No support request %", "P0002", "IMPERSONATION_REQUEST_MISSING", "request_id")}
-  end if;
-  if approver is null then
+  ${loadRecord(
+    `select * into v_row from ${requests} x where x.${c("id")} = request_id for update;`,
+    raise(
+      "No support request %",
+      "P0002",
+      "IMPERSONATION_REQUEST_MISSING",
+      "request_id",
+    ),
+    `if approver is null then
     ${fail("IMPERSONATION_FORBIDDEN", "Not allowed to approve a support session")}
-  end if;
+  end if;`,
+  )}
   if v_row.${c("admin")} = approver then
     ${fail("IMPERSONATION_SELF_APPROVAL", "An admin cannot approve their own support session")}
   end if;
@@ -1060,10 +1063,7 @@ begin
       or ${isPlatform}(${ctx.permission("read", OPERATIONS["impersonation.read"])})) then
     ${fail("IMPERSONATION_FORBIDDEN", "not allowed to read support sessions")}
   end if;
-  select * into v_row from ${sessions} s where s.${c("id")} = get_support_session.session_id;
-  if not found then
-    ${fail("IMPERSONATION_SESSION_NOT_FOUND", "support session not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${sessions} s where s.${c("id")} = get_support_session.session_id;`, fail("IMPERSONATION_SESSION_NOT_FOUND", "support session not found", "P0002"), "guard in function")}
   return ${sessionJson(ctx, "v_row")};
 end;
 $$;`;

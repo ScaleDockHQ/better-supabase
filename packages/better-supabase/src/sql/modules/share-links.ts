@@ -10,6 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { uniqueContributions } from "../contributions.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -781,14 +782,15 @@ as $$
 declare
   v_link ${links}%rowtype;${protectedLink && ctx.installed("rate-limit") ? "\n  v_retry integer;" : ""}
 begin
-  select * into v_link
+  ${loadRecordUnguarded(
+    `select * into v_link
   from ${links} l
   where l.${ctx.col("links", "tokenHash")} = ${sha256HexSql("convert_to(resolve_share_link.token, 'utf8')")}
     and ${unspentShareLink(ctx, "l")}
-  for update;
-  if not found then
-    return null;
-  end if;${passwordGate(ctx)}${
+  for update;`,
+    `return null;`,
+    "guard in function",
+  )}${passwordGate(ctx)}${
     touchShareLink(ctx, `v_link.${ctx.col("links", "id")}`) === ""
       ? ""
       : `

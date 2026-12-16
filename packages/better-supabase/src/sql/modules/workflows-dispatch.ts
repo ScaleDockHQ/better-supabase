@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { serviceGrant } from "../shared.ts";
 import { asText } from "./over-app.ts";
 import { PENDING_EXTERNAL_PREFIX } from "./workflows-record.ts";
@@ -34,15 +35,15 @@ as $$
 declare
   v_row ${r}%rowtype;
 begin
-  update ${r} x set ${cr("dispatchUntil")} = now() + make_interval(secs => greatest(coalesce(lease, 60), 1)), ${cr("updatedAt")} = now()
+  ${requireTouched(
+    `update ${r} x set ${cr("dispatchUntil")} = now() + make_interval(secs => greatest(coalesce(lease, 60), 1)), ${cr("updatedAt")} = now()
   where x.${cr("id")} = run
     and ${asText(ctx, "runs", `x.${cr("status")}`)} = 'queued'
     and starts_with(x.${cr("externalId")}, ${sqlString(PENDING_EXTERNAL_PREFIX)})
     and (x.${cr("dispatchUntil")} is null or x.${cr("dispatchUntil")} < now())
-  returning * into v_row;
-  if not found then
-    return null;
-  end if;
+  returning * into v_row;`,
+    "return null;",
+  )}
   return ${runJson("v_row")};
 end;
 $$;
@@ -83,10 +84,7 @@ declare
   v_row ${r}%rowtype;
   v_other ${r}%rowtype;
 begin
-  select * into v_row from ${r} x where x.${cr("id")} = run for update;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${r} x where x.${cr("id")} = run for update;`, "return null;", "service caller")}
   select * into v_other from ${r} x
   where x.${cr("engine")} = engine and x.${cr("externalId")} = external_id and x.${cr("id")} <> run
   for update;

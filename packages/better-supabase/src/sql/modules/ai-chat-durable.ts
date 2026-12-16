@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   raise,
   SERVICE_CALLER,
@@ -326,10 +327,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  select * into v_run from ${t.runs} x where x.${r.id} = record_ai_run_step.run;
-  if not found then
-    ${noRun("record_ai_run_step.run")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${t.runs} x where x.${r.id} = record_ai_run_step.run;`, noRun("record_ai_run_step.run"), "service caller")}
   if nullif(record_ai_run_step.step ->> 'key', '') is null
     or v_status not in ('running', 'done', 'error', 'skipped')
     or jsonb_typeof(v_detail) <> 'object' then
@@ -445,11 +443,12 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  select * into v_row from ${t.harness} x
-  where x.${h.chat} = get_ai_harness_session.chat and x.${h.harness} = get_ai_harness_session.harness;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${t.harness} x
+  where x.${h.chat} = get_ai_harness_session.chat and x.${h.harness} = get_ai_harness_session.harness;`,
+    "return null;",
+    "service caller",
+  )}
   return ${harnessJson(ctx, names, "v_row")};
 end;
 $$;

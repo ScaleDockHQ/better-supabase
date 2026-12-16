@@ -8,6 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -211,11 +212,15 @@ begin
   if not ${can("create_lease.tenant", manage)} then
     ${forbidden("not allowed to manage leases")}
   end if;
-  select u.${as("name")} into v_unit from ${assets.table("assets")} u
-    where u.${as("id")} = create_lease.unit_id and u.${as("tenant")} = create_lease.tenant and u.${as("retiredAt")} is null;
-  if not found then
-    ${invalid("LEASE_UNIT_INVALID", "the unit is unknown, retired or not in this organization")}
-  end if;
+  ${loadRecordUnguarded(
+    `select u.${as("name")} into v_unit from ${assets.table("assets")} u
+    where u.${as("id")} = create_lease.unit_id and u.${as("tenant")} = create_lease.tenant and u.${as("retiredAt")} is null;`,
+    invalid(
+      "LEASE_UNIT_INVALID",
+      "the unit is unknown, retired or not in this organization",
+    ),
+    "organization argument",
+  )}
   if create_lease.party_type is null or create_lease.party_id is null
     or not ${subjectInTenant(ctx, "create_lease.party_type", "create_lease.party_id", "create_lease.tenant")} then
     ${invalid("LEASE_PARTY_INVALID", "the party is unknown or not in this organization")}

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   lockTable,
   pageSize,
@@ -214,10 +215,7 @@ export function runEvidenceFunctions(
   const parentCheck = ctx.has("runs", "parent")
     ? `
   if ${field("parent_run_id")} is not null then
-    select * into v_parent from ${t.runs} x where x.${r.id} = (${field("parent_run_id")})::uuid;
-    if not found then
-      ${noRun(field("parent_run_id"))}
-    end if;${
+    ${loadRecordUnguarded(`select * into v_parent from ${t.runs} x where x.${r.id} = (${field("parent_run_id")})::uuid;`, noRun(field("parent_run_id")), "guard in function", 4)}${
       ctx.has("runs", "tenant")
         ? `
     if v_parent.${r.tenant} is distinct from v_run.${r.tenant} then
@@ -312,10 +310,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  select * into v_run from ${t.runs} x where x.${r.id} = update_ai_run.run for update;
-  if not found then
-    ${noRun("update_ai_run.run")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${t.runs} x where x.${r.id} = update_ai_run.run for update;`, noRun("update_ai_run.run"), "service caller")}
   if jsonb_typeof(update_ai_run.fields) is distinct from 'object' then
     ${raise("fields must be an object", "22023", "AI_RUN_INVALID")}
   end if;${parentCheck}${actorCheck}
@@ -355,10 +350,7 @@ begin
     ${serviceOnly}
   end if;
   -- The lock on the run orders its events.
-  select * into v_run from ${t.runs} x where x.${r.id} = record_ai_run_event.run for update;
-  if not found then
-    ${noRun("record_ai_run_event.run")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${t.runs} x where x.${r.id} = record_ai_run_event.run for update;`, noRun("record_ai_run_event.run"), "service caller")}
   if v_kind is null or v_kind !~ '${EVENT_KIND}' or jsonb_typeof(v_payload) <> 'object' then
     ${raise("An event needs a lowercase kind and an object payload", "22023", "AI_RUN_EVENT_INVALID")}
   end if;${keyedRetry}
@@ -425,10 +417,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  select * into v_run from ${t.runs} x where x.${r.id} = record_ai_run_handoff.run;
-  if not found then
-    ${noRun("record_ai_run_handoff.run")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${t.runs} x where x.${r.id} = record_ai_run_handoff.run;`, noRun("record_ai_run_handoff.run"), "service caller")}
   v_from := ${from};
   if nullif(${handoffField("to_agent_id")}, '') is null or jsonb_typeof(v_metadata) <> 'object'
     or ${handoffField("to_agent_id")} is not distinct from v_from then

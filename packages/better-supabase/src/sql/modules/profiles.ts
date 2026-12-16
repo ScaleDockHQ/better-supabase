@@ -14,6 +14,7 @@ import {
   validLocale,
 } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   schemaPreamble,
   SERVICE_CALLER,
@@ -956,10 +957,7 @@ declare
   created boolean := false;
   attempt integer := 0;
 begin
-  select * into u from auth.users where id = user_id;
-  if not found then
-    return false;
-  end if;
+  ${loadRecordUnguarded(`select * into u from auth.users where id = user_id;`, "return false;", "internal function")}
   meta := coalesce(u.raw_user_meta_data, '{}');
   if not exists (select 1 from ${t} p where p.${key} = user_id) then
     loop

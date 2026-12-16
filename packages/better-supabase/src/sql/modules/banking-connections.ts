@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -89,10 +90,7 @@ export function bankingConnectionFunctions(ctx: BlockSqlContext): string {
     `jsonb_build_object('id', ${row}.${c("id")}, 'organizationId', ${row}.${c("tenant")}, 'accountId', ${row}.${c("account")}, 'provider', ${row}.${c("provider")}, 'providerRef', ${row}.${c("providerRef")}, 'credentialRef', ${row}.${c("credentialRef")}, 'consentExpiresAt', ${row}.${c("consentExpiresAt")}, 'renewalNotifiedAt', ${row}.${c("renewalNotifiedAt")}, 'cursor', ${row}.${c("cursor")}, 'lastSyncedAt', ${row}.${c("lastSyncedAt")}, 'status', ${row}.${c("status")}, 'createdAt', ${row}.${c("createdAt")}, 'updatedAt', ${row}.${c("updatedAt")})`;
 
   const accountOf = (arg: string): string => `
-  select * into v_account from ${q.accounts} x where x.${a("id")} = ${arg};
-  if not found then
-    ${q.accountMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_account from ${q.accounts} x where x.${a("id")} = ${arg};`, q.accountMissing, "guard in function")}
   ${q.hidden(`v_account.${a("tenant")}`, q.accountMissing, q.import, "not allowed to manage bank connections")}`;
 
   const eventPayload = `jsonb_build_object('organizationId', v_row.${c("tenant")}, 'id', v_row.${c("id")}, 'accountId', v_row.${c("account")}, 'provider', v_row.${c("provider")}, 'consentExpiresAt', v_row.${c("consentExpiresAt")}, 'expired', v_row.${c("status")} = 'expired')`;
@@ -181,10 +179,7 @@ declare
   v_account ${q.accounts}%rowtype;
   v_row ${connections}%rowtype;
 begin${accountOf("get_bank_connection.account_id")}
-  select * into v_row from ${connections} x where x.${c("account")} = v_account.${a("id")};
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${connections} x where x.${c("account")} = v_account.${a("id")};`, `return null;`, "parent record")}
   return ${json("v_row")};
 end;
 $$;
@@ -202,10 +197,7 @@ as $$
 declare
   v_account ${q.accounts}%rowtype;
 begin${accountOf("delete_bank_connection.account_id")}
-  delete from ${connections} x where x.${c("account")} = v_account.${a("id")};
-  if not found then
-    ${connectionMissing}
-  end if;
+  ${requireTouched(`delete from ${connections} x where x.${c("account")} = v_account.${a("id")};`, connectionMissing)}
 end;
 $$;
 ${userGrant(`${fn("delete_bank_connection")}(uuid)`)}

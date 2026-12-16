@@ -6,7 +6,7 @@ import type {
 
 import { sqlString } from "../../core/template.ts";
 import { subjectUuid } from "../contributions.ts";
-import { recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard, requireTouched } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -253,11 +253,7 @@ declare
   v_sheet ${timesheets}%rowtype;
   v_approval ${ar}%rowtype;
 begin
-  select * into v_sheet from ${timesheets} s where s.${t("id")} = reopen_timesheet.timesheet_id for update;
-  if not found then
-    ${timesheetNotFound}
-  end if;
-  ${hidden}
+  ${loadRecord(`select * into v_sheet from ${timesheets} s where s.${t("id")} = reopen_timesheet.timesheet_id for update;`, timesheetNotFound, hidden)}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}) then
     ${forbidden("not allowed to reopen timesheets")}
   end if;
@@ -286,20 +282,20 @@ declare
   v_sheet ${timesheets}%rowtype;
   v_approval ${ar}%rowtype;
 begin
-  select * into v_sheet from ${timesheets} s where s.${t("id")} = withdraw_timesheet.timesheet_id for update;
-  if not found then
-    ${timesheetNotFound}
-  end if;
-  ${hidden}
+  ${loadRecord(`select * into v_sheet from ${timesheets} s where s.${t("id")} = withdraw_timesheet.timesheet_id for update;`, timesheetNotFound, hidden)}
   if not (${SERVICE_CALLER} or coalesce(v_sheet.${t("user")} = auth.uid(), false) or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}${deciderCall(ctx, "blocks.time-entries.options", `v_sheet.${t("id")}`, { requester: `v_sheet.${t("user")}`, tenant: `v_sheet.${t("tenant")}` })}${writerCall(ctx, "blocks.time-entries.options", `v_sheet.${t("tenant")}`, `v_sheet.${t("user")}`)}) then
     ${forbidden("not allowed to withdraw this timesheet")}
   end if;
-  update ${ar} x set ${a("status")} = 'cancelled'
+  ${requireTouched(
+    `update ${ar} x set ${a("status")} = 'cancelled'
     where x.${a("id")} = v_sheet.${t("approval")} and x.${a("status")} = 'pending'
-    returning * into v_approval;
-  if not found then
-    ${fail("TIME_ENTRIES_TIMESHEET_NOT_SUBMITTED", "only a submitted week can be withdrawn", "55000")}
-  end if;
+    returning * into v_approval;`,
+    fail(
+      "TIME_ENTRIES_TIMESHEET_NOT_SUBMITTED",
+      "only a submitted week can be withdrawn",
+      "55000",
+    ),
+  )}
   update ${timesheets} s set ${t("submittedAt")} = null
     where s.${t("id")} = v_sheet.${t("id")}
     returning * into v_sheet;

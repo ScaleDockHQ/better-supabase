@@ -10,6 +10,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   fail,
   withExtraFields,
@@ -305,14 +306,15 @@ begin
   if jsonb_typeof(mirror_ai_task.fields) is distinct from 'object' then
     ${raise("fields must be an object", "22023", "AI_TASK_INVALID")}
   end if;
-  select * into v_row from ${tasks} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${tasks} x
   where x.${t.tenant} = mirror_ai_task.tenant and x.${t.source} = mirror_ai_task.source and x.${t.externalId} = mirror_ai_task.external_id
-  for update;
-  if not found then
-    insert into ${tasks} (${t.tenant}, ${t.user}, ${t.title}, ${t.prompt}, ${t.cron}, ${t.source}, ${t.externalId})
+  for update;`,
+    `insert into ${tasks} (${t.tenant}, ${t.user}, ${t.title}, ${t.prompt}, ${t.cron}, ${t.source}, ${t.externalId})
     values (mirror_ai_task.tenant, mirror_ai_task.user_id, mirror_ai_task.fields ->> 'title', mirror_ai_task.fields ->> 'prompt', mirror_ai_task.fields ->> 'cron', mirror_ai_task.source, mirror_ai_task.external_id)
-    returning * into v_row;
-  end if;
+    returning * into v_row;`,
+    "service caller",
+  )}
   update ${tasks} x set
     ${t.title} = coalesce(mirror_ai_task.fields ->> 'title', x.${t.title}),
     ${t.prompt} = coalesce(mirror_ai_task.fields ->> 'prompt', x.${t.prompt}),
@@ -359,19 +361,21 @@ begin
   if record_ai_task_run.status not in (${RUN_STATES}) then
     ${raise("% is not a run status", "22023", "AI_TASK_INVALID", "record_ai_task_run.status")}
   end if;
-  select * into v_task from ${tasks} x
+  ${loadRecordUnguarded(
+    `select * into v_task from ${tasks} x
   where x.${t.tenant} = record_ai_task_run.tenant and x.${t.source} = record_ai_task_run.source
     and x.${t.externalId} = record_ai_task_run.external_id and x.${t.source} <> '${SELF_SOURCE}'
-  for update;
-  if not found then
-    return null;
-  end if;
-  select * into v_run from ${runs} y where y.${r.task} = v_task.${t.id} and y.${r.scheduledFor} = record_ai_task_run.scheduled_for for update;
-  if not found then
-    insert into ${runs} (${r.task}, ${r.tenant}, ${r.user}, ${r.scheduledFor}, ${r.status})
+  for update;`,
+    "return null;",
+    "service caller",
+  )}
+  ${loadRecordUnguarded(
+    `select * into v_run from ${runs} y where y.${r.task} = v_task.${t.id} and y.${r.scheduledFor} = record_ai_task_run.scheduled_for for update;`,
+    `insert into ${runs} (${r.task}, ${r.tenant}, ${r.user}, ${r.scheduledFor}, ${r.status})
     values (v_task.${t.id}, v_task.${t.tenant}, v_task.${t.user}, record_ai_task_run.scheduled_for, ${status("record_ai_task_run.status")})
-    returning * into v_run;
-  end if;
+    returning * into v_run;`,
+    "parent record",
+  )}
   update ${runs} y set ${[
     `${r.status} = ${status("record_ai_task_run.status")}`,
     `${r.startedAt} = case when record_ai_task_run.status = 'queued' then y.${r.startedAt} else coalesce(y.${r.startedAt}, now()) end`,
@@ -685,12 +689,12 @@ declare
   v_run ${runs}%rowtype;
   v_task ${tasks}%rowtype;
 begin
-  update ${runs} y set ${r.status} = ${status("'running'")}, ${r.startedAt} = now()
+  ${requireTouched(
+    `update ${runs} y set ${r.status} = ${status("'running'")}, ${r.startedAt} = now()
   where y.${r.id} = start_ai_task_run.id and y.${r.status} = 'queued'
-  returning * into v_run;
-  if not found then
-    return null;
-  end if;
+  returning * into v_run;`,
+    "return null;",
+  )}
   select * into v_task from ${tasks} x where x.${t.id} = v_run.${r.task};
   return ${runJson("v_run")} || jsonb_build_object('task', ${taskJson("v_task")});
 end;
@@ -707,7 +711,8 @@ as $$
 declare
   v_task uuid;
 begin
-  update ${runs} y set
+  ${requireTouched(
+    `update ${runs} y set
     ${[
       `${r.status} = ${status("case when finish_ai_task_run.succeeded then 'completed' else 'failed' end")}`,
       ...(run("error")
@@ -719,10 +724,9 @@ begin
       ...(run("finishedAt") ? [`${r.finishedAt} = now()`] : []),
     ].join(",\n    ")}
   where y.${r.id} = finish_ai_task_run.id and y.${r.status} = 'running'
-  returning y.${r.task} into v_task;
-  if not found then
-    return false;
-  end if;${
+  returning y.${r.task} into v_task;`,
+    `return false;`,
+  )}${
     task("chat")
       ? `
   if finish_ai_task_run.chat_id is not null then

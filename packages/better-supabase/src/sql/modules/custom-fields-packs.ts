@@ -5,6 +5,7 @@ import { CUSTOM_FIELD_TYPES } from "../../core/contracts/field-formats.ts";
 import { sqlString } from "../../core/template.ts";
 import { customFieldValueCheck } from "../format-checks.ts";
 import { rankAfter } from "../rank-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { fieldSubjects } from "./custom-fields-keyed.ts";
 
@@ -340,27 +341,38 @@ begin
     if jsonb_typeof(v_reference) is distinct from 'object' then
       ${fail("IMPORT_ITEM_INVALID", "subject is { entity, key }", "22023")}
     end if;
-    select x.${x("subjectType")}, x.${x("subjectId")} into v_type, v_subject
+    ${loadRecordUnguarded(
+      `select x.${x("subjectType")}, x.${x("subjectId")} into v_type, v_subject
     from ${records} x
     join ${runs} u on u.${r("id")} = import_field_value.run
     where x.${x("tenant")} = v_tenant and x.${x("source")} = u.${r("source")}
       and x.${x("scope")} = v_scope
       and x.${x("entity")} = v_reference ->> 'entity' and x.${x("externalKey")} = v_reference ->> 'key'
-      and x.${x("role")} = 'primary';
-    if not found then
-      ${fail("IMPORT_ITEM_INVALID", "the record isn't in the import record map; import it first", "22023")}
-    end if;
+      and x.${x("role")} = 'primary';`,
+      fail(
+        "IMPORT_ITEM_INVALID",
+        "the record isn't in the import record map; import it first",
+        "22023",
+      ),
+      "service caller",
+      4,
+    )}
   end if;
   if v_type is null or v_subject is null then
     ${fail("IMPORT_ITEM_INVALID", "a field value needs a subject: { entity, key }, or subjectType and subjectId", "22023")}
   end if;
   ${entityCheck(ctx, "v_type")}
-  select d.${d("id")}, d.${d("type")} into v_definition, v_field_type
+  ${loadRecordUnguarded(
+    `select d.${d("id")}, d.${d("type")} into v_definition, v_field_type
   from ${definitions} d
-  where d.${d("tenant")} = v_tenant and d.${d("entity")} = v_type and d.${d("key")} = v_field;
-  if not found then
-    ${fail("IMPORT_ITEM_INVALID", "no field definition with this key on the subject type", "22023")}
-  end if;
+  where d.${d("tenant")} = v_tenant and d.${d("entity")} = v_type and d.${d("key")} = v_field;`,
+    fail(
+      "IMPORT_ITEM_INVALID",
+      "no field definition with this key on the subject type",
+      "22023",
+    ),
+    "service caller",
+  )}
   if not (${customFieldValueCheck("v_field_type", "v_value", ctx.schemaName)}) then
     ${fail("IMPORT_ITEM_INVALID", "the value doesn't match the field's format", "22023")}
   end if;

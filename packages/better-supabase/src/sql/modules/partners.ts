@@ -9,6 +9,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import { fillTemplate } from "../../core/access-sql.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -430,10 +431,7 @@ begin
   if not (${SERVICE_CALLER} or ${isPlatform}(${assign})) then
     ${fail("PARTNERS_FORBIDDEN", "Not allowed to assign a partner")}
   end if;
-  select t.partner_id into previous from ${tenant.table} t where t.${tenant.column} = assign_tenant_partner.tenant for update;
-  if not found then
-    ${fail("PARTNERS_TENANT_MISSING", "No such tenant")}
-  end if;
+  ${loadRecordUnguarded(`select t.partner_id into previous from ${tenant.table} t where t.${tenant.column} = assign_tenant_partner.tenant for update;`, fail("PARTNERS_TENANT_MISSING", "No such tenant"), "guard in function")}
   if not exists (select 1 from ${partners} p where p.${pc("id")} = assign_tenant_partner.partner and p.${pc("disabledAt")} is null) then
     ${fail("PARTNERS_MISSING", "No such partner")}
   end if;
@@ -513,12 +511,12 @@ begin
   if not (${SERVICE_CALLER} or ${isPlatform}(${ctx.permission("disable", OPERATIONS["partners.disable"])})) then
     ${fail("PARTNERS_FORBIDDEN", "Not allowed to disable a partner")}
   end if;
-  update ${partners}
+  ${requireTouched(
+    `update ${partners}
   set ${pc("disabledAt")} = now()
-  where ${pc("id")} = disable_partner.partner and ${pc("disabledAt")} is null;
-  if not found then
-    return;
-  end if;
+  where ${pc("id")} = disable_partner.partner and ${pc("disabledAt")} is null;`,
+    "return;",
+  )}
   ${grantEnd(ctx, "'partners/' || disable_partner.partner::text")}
   ${ctx.record({
     type: "partner.disabled",

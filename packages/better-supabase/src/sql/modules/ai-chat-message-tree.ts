@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { raise, userGrant, writeExtraColumns } from "../shared.ts";
 
 /** What the message functions share with `aiChatMessages`. */
@@ -90,11 +91,17 @@ export function messagePaths(
   ) up;`;
 
   const siblings = tree
-    ? `  select x.${m.parent} into v_parent from ${t.messages} x
-  where x.${m.chat} = ai_message_siblings.chat and x.${m.id} = ${key("ai_message_siblings.message_id")};
-  if not found then
-    ${raise("No message %", "P0002", "AI_MESSAGE_NOT_FOUND", "ai_message_siblings.message_id")}
-  end if;
+    ? `  ${loadRecordUnguarded(
+        `select x.${m.parent} into v_parent from ${t.messages} x
+  where x.${m.chat} = ai_message_siblings.chat and x.${m.id} = ${key("ai_message_siblings.message_id")};`,
+        raise(
+          "No message %",
+          "P0002",
+          "AI_MESSAGE_NOT_FOUND",
+          "ai_message_siblings.message_id",
+        ),
+        "guard in function",
+      )}
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x.${m.id}, 'role', x.${m.role}, 'created_at', x.${m.createdAt}) order by x.${m.seq}), '[]'::jsonb)
     from ${t.messages} x
@@ -262,16 +269,30 @@ export function appendUserMessage(
     return jsonb_build_object('message_id', v_id, 'parent_id', v_parent, 'created', true);`;
 
   const version = mode.tree
-    ? `    select x.${m.parent} into v_parent from ${t.messages} x
-    where x.${m.chat} = v_chat.${ch.id} and x.${m.id} = ${key("append_ai_user_message.message_id")};
-    if not found then
-      ${raise("No message %", "P0002", "AI_MESSAGE_NOT_FOUND", "append_ai_user_message.message_id")}
-    end if;`
-    : `    select * into v_existing from ${t.messages} x
-    where x.${m.chat} = v_chat.${ch.id} and x.${m.id} = ${key("append_ai_user_message.message_id")};
-    if not found then
-      ${raise("No message %", "P0002", "AI_MESSAGE_NOT_FOUND", "append_ai_user_message.message_id")}
-    end if;
+    ? `    ${loadRecordUnguarded(
+        `select x.${m.parent} into v_parent from ${t.messages} x
+    where x.${m.chat} = v_chat.${ch.id} and x.${m.id} = ${key("append_ai_user_message.message_id")};`,
+        raise(
+          "No message %",
+          "P0002",
+          "AI_MESSAGE_NOT_FOUND",
+          "append_ai_user_message.message_id",
+        ),
+        "guard in function",
+        4,
+      )}`
+    : `    ${loadRecordUnguarded(
+        `select * into v_existing from ${t.messages} x
+    where x.${m.chat} = v_chat.${ch.id} and x.${m.id} = ${key("append_ai_user_message.message_id")};`,
+        raise(
+          "No message %",
+          "P0002",
+          "AI_MESSAGE_NOT_FOUND",
+          "append_ai_user_message.message_id",
+        ),
+        "parent record",
+        4,
+      )}
     v_parent := ${previous("v_existing")};
     delete from ${t.messages} x where x.${m.chat} = v_chat.${ch.id} and x.${m.seq} >= v_existing.${m.seq};`;
 
@@ -302,10 +323,7 @@ declare
 begin${parts.ownChat("append_ai_user_message")}
   if coalesce(append_ai_user_message.trigger, 'submit-message') = 'regenerate-message' then
     v_target := coalesce(${key("append_ai_user_message.message_id")}, v_chat.${ch.leaf});
-    select * into v_existing from ${t.messages} x where x.${m.chat} = v_chat.${ch.id} and x.${m.id} = v_target;
-    if not found then
-      ${raise("No message % to regenerate", "P0002", "AI_MESSAGE_NOT_FOUND", "v_target")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_existing from ${t.messages} x where x.${m.chat} = v_chat.${ch.id} and x.${m.id} = v_target;`, raise("No message % to regenerate", "P0002", "AI_MESSAGE_NOT_FOUND", "v_target"), "parent record", 4)}
 ${regenerate}
     update ${t.chats} x set ${ch.leaf} = v_parent, ${ch.updatedAt} = now() where x.${ch.id} = v_chat.${ch.id};
     perform ${fn("ai_chat_notify")}(v_chat.${ch.id}, null, 'leaf.changed', jsonb_build_object('leafId', v_parent), false);

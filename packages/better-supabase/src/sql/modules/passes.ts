@@ -21,6 +21,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   addForeignKey,
   fail,
@@ -480,11 +481,17 @@ function functions(ctx: BlockSqlContext): string {
     ${fail("PASS_BOOKINGS_MISSING", "install the bookings block to tie passes to bookings or resources", "22023")}
   end if;`
       : `  if issue_pass.booking_id is not null then
-    select * into v_booking from ${bookings.table("bookings")} bk
-      where bk.${b("id")} = issue_pass.booking_id and bk.${b("tenant")} = issue_pass.tenant;
-    if not found then
-      ${fail("PASS_BOOKING_NOT_FOUND", "the booking does not exist in this organization", "P0002")}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_booking from ${bookings.table("bookings")} bk
+      where bk.${b("id")} = issue_pass.booking_id and bk.${b("tenant")} = issue_pass.tenant;`,
+      fail(
+        "PASS_BOOKING_NOT_FOUND",
+        "the booking does not exist in this organization",
+        "P0002",
+      ),
+      "organization argument",
+      4,
+    )}
     if v_booking.${b("status")} = 'cancelled' then
       ${fail("PASS_BOOKING_CANCELLED", "the booking is cancelled", "55000")}
     end if;

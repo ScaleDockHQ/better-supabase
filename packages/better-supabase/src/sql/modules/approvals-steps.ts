@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { ApprovalPolicy } from "./approvals-policies.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   fail,
@@ -120,10 +121,7 @@ begin
   if decide_approval.decided_by is not null and not v_service and decide_approval.decided_by is distinct from auth.uid() then
     ${fail("APPROVAL_FORBIDDEN", "only the service role decides for another user")}
   end if;
-  select * into v_req from ${requests} r where r.${c("id")} = decide_approval.request_id for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} r where r.${c("id")} = decide_approval.request_id for update;`, notFound, "guard in function")}
   if v_req.${c("status")} <> 'pending' then
     ${fail("APPROVAL_CLOSED", "this request is no longer pending", "22023")}
   end if;${
@@ -323,13 +321,14 @@ as $$
 declare
   v_req ${requests}%rowtype;
 begin
-  select * into v_req from ${requests} r
+  ${loadRecordUnguarded(
+    `select * into v_req from ${requests} r
   where r.${c("subjectType")} = approval_settle.subject_type and r.${c("subjectId")} = approval_settle.subject_id
     and r.${c("action")} = approval_settle.action and r.${c("status")} = 'pending'
-  for update;
-  if not found then
-    return;
-  end if;
+  for update;`,
+    "return;",
+    "internal function",
+  )}
   ${ctx.hook("before_approval_decide", [
     ["uuid", `v_req.${c("id")}`],
     ["text", "approval_settle.decision"],

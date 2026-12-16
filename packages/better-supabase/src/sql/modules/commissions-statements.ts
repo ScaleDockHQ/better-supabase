@@ -7,6 +7,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { commissionAccount } from "./commissions-accrual.ts";
 import { commissionJson } from "./commissions-tables.ts";
@@ -245,10 +246,7 @@ as $$
 declare
   v_statement ${statements};
 begin
-  select * into v_statement from ${statements} x where x.${s("id")} = commission_statement_finalize.statement_id for update;
-  if not found then
-    ${missing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_statement from ${statements} x where x.${s("id")} = commission_statement_finalize.statement_id for update;`, missing, "service caller")}
   if v_statement.${s("status")} <> 'open' then
     return ${json.statement("v_statement")};
   end if;

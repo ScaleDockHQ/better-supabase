@@ -4,6 +4,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { getIfAny } from "../read-if-any.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   ensureCheck,
   extraFieldsArg,
@@ -299,11 +300,17 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const documentAssign = documents
     ? `
   if create_attachment.document_type is not null then
-    select y.${ctx.col("documentTypes", "id")} into v_row.${c("documentType")} from ${ctx.table("documentTypes")} y
-    where y.${ctx.col("documentTypes", "tenant")} = create_attachment.tenant and y.${ctx.col("documentTypes", "key")} = create_attachment.document_type;
-    if not found then
-      ${fail("ATTACHMENT_DOCUMENT_TYPE_UNKNOWN", "the document type doesn't exist in this organization", "22023")}
-    end if;
+    ${loadRecordUnguarded(
+      `select y.${ctx.col("documentTypes", "id")} into v_row.${c("documentType")} from ${ctx.table("documentTypes")} y
+    where y.${ctx.col("documentTypes", "tenant")} = create_attachment.tenant and y.${ctx.col("documentTypes", "key")} = create_attachment.document_type;`,
+      fail(
+        "ATTACHMENT_DOCUMENT_TYPE_UNKNOWN",
+        "the document type doesn't exist in this organization",
+        "22023",
+      ),
+      "guard in function",
+      4,
+    )}
   end if;
   v_row.${c("source")} := create_attachment.source;
   v_row.${c("externalId")} := create_attachment.external_id;
@@ -732,11 +739,12 @@ begin
   if v_row.${c("uploadedAt")} is not null then
     return ${json("v_row")};
   end if;
-  select o.metadata into v_meta from storage.objects o
-  where o.bucket_id = v_row.${c("bucket")} and o.name = ${current("v_row")};
-  if not found then
-    ${externalObjectSql(`v_row.${c("bucket")}`)}
-  end if;
+  ${loadRecordUnguarded(
+    `select o.metadata into v_meta from storage.objects o
+  where o.bucket_id = v_row.${c("bucket")} and o.name = ${current("v_row")};`,
+    externalObjectSql(`v_row.${c("bucket")}`),
+    "parent record",
+  )}
   update ${t} a set
     ${c("uploadedAt")} = now(),
     ${c("size")} = coalesce((v_meta ->> 'size')::bigint, a.${c("size")}),

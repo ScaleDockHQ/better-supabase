@@ -1,7 +1,11 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -345,10 +349,7 @@ declare
   v_recipients jsonb;
   v_claims text;
 begin
-  select * into v_def from ${definitions} d where d.${d("id")} = p_definition;
-  if not found then
-    ${fail("OBSERVATION_DEFINITION_NOT_FOUND", "observation definition not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_def from ${definitions} d where d.${d("id")} = p_definition;`, fail("OBSERVATION_DEFINITION_NOT_FOUND", "observation definition not found", "P0002"), "internal function")}
   if v_def.${d("archivedAt")} is not null then
     ${fail("OBSERVATION_DEFINITION_ARCHIVED", "the observation definition is archived", "22023")}
   end if;
@@ -743,15 +744,15 @@ as $$
 declare
   v_row ${definitions}%rowtype;
 begin
-  select * into v_row from ${definitions} x where x.${d("id")} = archive_observation_definition.definition_id;
-  if not found then
-    ${definitionNotFound}
-  end if;
-  if v_row.${d("tenant")} is not null then
+  ${loadRecord(
+    `select * into v_row from ${definitions} x where x.${d("id")} = archive_observation_definition.definition_id;`,
+    definitionNotFound,
+    `if v_row.${d("tenant")} is not null then
     ${hidden(`v_row.${d("tenant")}`, definitionNotFound, manage, "not allowed to manage observation definitions")}
   elsif not ${SERVICE_CALLER} then
     ${forbidden("only the service role archives system definitions")}
-  end if;
+  end if;`,
+  )}
   if v_row.${d("archivedAt")} is null then
     update ${definitions} x set ${d("archivedAt")} = now()${touch}
     where x.${d("id")} = v_row.${d("id")}
@@ -774,15 +775,15 @@ as $$
 declare
   v_row ${definitions}%rowtype;
 begin
-  select * into v_row from ${definitions} x where x.${d("id")} = restore_observation_definition.definition_id;
-  if not found then
-    ${definitionNotFound}
-  end if;
-  if v_row.${d("tenant")} is not null then
+  ${loadRecord(
+    `select * into v_row from ${definitions} x where x.${d("id")} = restore_observation_definition.definition_id;`,
+    definitionNotFound,
+    `if v_row.${d("tenant")} is not null then
     ${hidden(`v_row.${d("tenant")}`, definitionNotFound, manage, "not allowed to manage observation definitions")}
   elsif not ${SERVICE_CALLER} then
     ${forbidden("only the service role restores system definitions")}
-  end if;
+  end if;`,
+  )}
   if v_row.${d("archivedAt")} is not null then
     update ${definitions} x set ${d("archivedAt")} = null${touch}
     where x.${d("id")} = v_row.${d("id")}

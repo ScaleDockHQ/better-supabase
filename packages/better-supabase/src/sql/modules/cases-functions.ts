@@ -5,6 +5,11 @@ import { sqlString } from "../../core/template.ts";
 import { createdFromLink } from "../links.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import { fail, serviceGrant, userGrant, writeExtraColumns } from "../shared.ts";
 import { casesSql } from "./cases-sql.ts";
 import { CASE_ACTION_TYPES } from "./cases-values.ts";
@@ -113,7 +118,8 @@ begin
     returning * into v_row;
     ${q.recordKind("case_kind.created", "v_row", "case kind created")}
   else
-    update ${kinds} x set
+    ${requireTouched(
+      `update ${kinds} x set
       ${k("key")} = upsert_case_kind.key,
       ${k("name")} = trim(upsert_case_kind.name),
       ${k("prefix")} = upsert_case_kind.prefix,
@@ -126,10 +132,10 @@ begin
       ${k("requiresRevisions")} = coalesce(upsert_case_kind.requires_revisions, false),
       ${k("updatedAt")} = now()
     where x.${k("id")} = upsert_case_kind.kind_id and x.${k("tenant")} = upsert_case_kind.tenant
-    returning * into v_row;
-    if not found then
-      ${q.kindMissing}
-    end if;
+    returning * into v_row;`,
+      q.kindMissing,
+      4,
+    )}
     ${q.recordKind("case_kind.updated", "v_row", "case kind updated")}
   end if;
   return ${kindJson("v_row")};
@@ -150,11 +156,7 @@ as $$
 declare
   v_row ${kinds};
 begin
-  select * into v_row from ${kinds} x where x.${k("id")} = archive_case_kind.kind_id for update;
-  if not found then
-    ${q.kindMissing}
-  end if;
-  ${q.hidden(`v_row.${k("tenant")}`, q.kindMissing, q.manage, "not allowed to manage case kinds")}
+  ${loadRecord(`select * into v_row from ${kinds} x where x.${k("id")} = archive_case_kind.kind_id for update;`, q.kindMissing, q.hidden(`v_row.${k("tenant")}`, q.kindMissing, q.manage, "not allowed to manage case kinds"))}
   if v_row.${k("archivedAt")} is null then
     update ${kinds} x set ${k("archivedAt")} = now(), ${k("updatedAt")} = now()
     where x.${k("id")} = v_row.${k("id")}
@@ -177,11 +179,7 @@ as $$
 declare
   v_row ${kinds};
 begin
-  select * into v_row from ${kinds} x where x.${k("id")} = restore_case_kind.kind_id for update;
-  if not found then
-    ${q.kindMissing}
-  end if;
-  ${q.hidden(`v_row.${k("tenant")}`, q.kindMissing, q.manage, "not allowed to manage case kinds")}
+  ${loadRecord(`select * into v_row from ${kinds} x where x.${k("id")} = restore_case_kind.kind_id for update;`, q.kindMissing, q.hidden(`v_row.${k("tenant")}`, q.kindMissing, q.manage, "not allowed to manage case kinds"))}
   if v_row.${k("archivedAt")} is not null then
     update ${kinds} x set ${k("archivedAt")} = null, ${k("updatedAt")} = now()
     where x.${k("id")} = v_row.${k("id")}
@@ -291,20 +289,22 @@ function openFunctions(ctx: BlockSqlContext, q: CasesSql): string {
           "install the forms block to open cases from submissions",
           "55000",
         )
-      : `select x.${forms.col("submissions", "tenant")}, x.${forms.col("submissions", "respondent")}, coalesce(x.${forms.col("submissions", "answers")}, '{}'::jsonb)
+      : `${loadRecordUnguarded(
+          `select x.${forms.col("submissions", "tenant")}, x.${forms.col("submissions", "respondent")}, coalesce(x.${forms.col("submissions", "answers")}, '{}'::jsonb)
     into v_tenant, v_respondent, v_answers
   from ${forms.table("submissions")} x
-  where x.${forms.col("submissions", "id")} = case_from_submission.submission_id;
-  if not found then
-    ${fail("CASE_INVALID", "no such form submission", "P0002")}
-  end if;
+  where x.${forms.col("submissions", "id")} = case_from_submission.submission_id;`,
+          fail("CASE_INVALID", "no such form submission", "P0002"),
+          "guard in function",
+        )}
   v_key := coalesce(nullif(v_answers ->> 'kind', ''), ${sqlString(q.intakeKind)});
   perform ${fn("ensure_case_kinds")}(v_tenant);
-  select * into v_kind from ${kinds} x
-  where x.${k("tenant")} = v_tenant and x.${k("key")} = v_key and x.${k("archivedAt")} is null;
-  if not found then
-    ${q.kindMissing}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_kind from ${kinds} x
+  where x.${k("tenant")} = v_tenant and x.${k("key")} = v_key and x.${k("archivedAt")} is null;`,
+    q.kindMissing,
+    "guard in function",
+  )}
   v_input := jsonb_strip_nulls(jsonb_build_object(
     'title', coalesce(nullif(trim(v_answers ->> 'title'), ''), v_kind.${k("name")} || ' from a form'),
     'description', nullif(trim(v_answers ->> 'description'), ''),
@@ -347,10 +347,7 @@ declare
   v_last text;
   v_rank text;
 begin
-  select * into v_kind from ${kinds} x where x.${k("id")} = open_case_as.kind_id;
-  if not found then
-    ${q.kindMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_kind from ${kinds} x where x.${k("id")} = open_case_as.kind_id;`, q.kindMissing, "service caller")}
   if v_kind.${k("archivedAt")} is not null then
     ${q.kindArchived}
   end if;
@@ -409,11 +406,12 @@ begin
     ${q.invalid("fields must be an object")}
   end if;
   perform ${fn("ensure_case_kinds")}(open_case.tenant);
-  select x.${k("id")} into v_kind from ${kinds} x
-  where x.${k("tenant")} = open_case.tenant and x.${k("key")} = open_case.kind;
-  if not found then
-    ${q.kindMissing}
-  end if;
+  ${loadRecordUnguarded(
+    `select x.${k("id")} into v_kind from ${kinds} x
+  where x.${k("tenant")} = open_case.tenant and x.${k("key")} = open_case.kind;`,
+    q.kindMissing,
+    "organization argument",
+  )}
   v_row := ${fn("open_case_as")}(v_kind, jsonb_strip_nulls(jsonb_build_object(
     'title', open_case.title,
     'description', open_case.description,
@@ -472,11 +470,7 @@ function changeFunctions(q: CasesSql): string {
     `(select y.${q.k("key")} from ${q.kinds} y where y.${q.k("id")} = ${row}.${c("kind")})`;
 
   const editable = (name: string): string => `
-  select * into v_row from ${cases} x where x.${c("id")} = ${name}.case_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
+  ${loadRecord(`select * into v_row from ${cases} x where x.${c("id")} = ${name}.case_id for update;`, q.missing, q.hidden(`v_row.${c("tenant")}`, q.missing))}
   if not ${q.ownerOr("v_row", q.write)} then
     ${q.forbidden("not allowed to change this case")}
   end if;
@@ -515,11 +509,7 @@ declare
   v_changed text[];
   v_edited boolean;
 begin
-  select * into v_row from ${cases} x where x.${c("id")} = update_case.case_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
+  ${loadRecord(`select * into v_row from ${cases} x where x.${c("id")} = update_case.case_id for update;`, q.missing, q.hidden(`v_row.${c("tenant")}`, q.missing))}
   v_old := v_row;
   if not ${q.ownerOr("v_row", q.write)} then
     ${q.forbidden("not allowed to change this case")}
@@ -651,11 +641,7 @@ function actionFunctions(ctx: BlockSqlContext, q: CasesSql): string {
   );
 
   const load = (name: string): string => `
-  select * into v_row from ${cases} x where x.${c("id")} = ${name}.case_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${c("tenant")}`, q.missing)}
+  ${loadRecord(`select * into v_row from ${cases} x where x.${c("id")} = ${name}.case_id for update;`, q.missing, q.hidden(`v_row.${c("tenant")}`, q.missing))}
   if not ${q.ownerOr("v_row", q.write)} then
     ${q.forbidden("not allowed to change this case")}
   end if;
@@ -774,10 +760,7 @@ declare
   v_action ${actions};
   v_row ${cases};
 begin
-  select * into v_action from ${actions} x where x.${a("id")} = delete_case_action.action_id;
-  if not found then
-    ${fail("CASE_ACTION_NOT_FOUND", "no such case action", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_action from ${actions} x where x.${a("id")} = delete_case_action.action_id;`, fail("CASE_ACTION_NOT_FOUND", "no such case action", "P0002"), "guard in function")}
   select * into v_row from ${cases} x where x.${c("id")} = v_action.${a("case")} for update;
   ${q.hidden(`v_row.${c("tenant")}`, fail("CASE_ACTION_NOT_FOUND", "no such case action", "P0002"))}
   if not ${q.ownerOr("v_row", q.write)} then

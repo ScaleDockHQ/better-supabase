@@ -18,6 +18,7 @@ import {
   listDeclare,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -568,10 +569,7 @@ as $$
 declare
   v_row ${requests}%rowtype;
 begin
-  select * into v_row from ${requests} r where r.${c("id")} = end_access.request_id for update;
-  if not found then
-    ${fail("ACCESS_REQUEST_NOT_FOUND", "access request not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${requests} r where r.${c("id")} = end_access.request_id for update;`, fail("ACCESS_REQUEST_NOT_FOUND", "access request not found", "P0002"), "guard in function")}
   -- A request the caller can't read answers as missing (access_requests_read).
   if not (${SERVICE_CALLER} or coalesce(v_row.${c("user")} = auth.uid(), false) or ${ctx.can("tenant", `v_row.${c("tenant")}`, read)}) then
     ${fail("ACCESS_REQUEST_NOT_FOUND", "access request not found", "P0002")}
