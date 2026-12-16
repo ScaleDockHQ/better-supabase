@@ -7,7 +7,7 @@ import type {
 } from "./catalog-types.ts";
 import type { Preset, PresetFieldKey, PresetInstance } from "./fields.ts";
 
-import { linkNeedsRelations } from "../sql/links.ts";
+import { linkStores } from "../sql/links.ts";
 import { PRESET_CATALOG } from "./catalog.generated.ts";
 
 /** One block in a resolved preset, with why it is there. */
@@ -428,7 +428,7 @@ export function resolvePreset(
   }
 
   // A declared conversion or relation between two installed blocks needs the
-  // relations block to record it, so it is added like a required block.
+  // block that records it, so that block is added like a required one.
   const linkNeeds = new Map<string, string[]>();
 
   for (const block of catalog.blocks) {
@@ -437,16 +437,20 @@ export function resolvePreset(
     }
 
     for (const link of block.links ?? []) {
-      if (linkNeedsRelations(link) && installed.has(link.target.block)) {
-        linkNeeds.set("relations", [
-          ...new Set([...(linkNeeds.get("relations") ?? []), block.name]),
+      if (!installed.has(link.target.block)) {
+        continue;
+      }
+
+      for (const store of linkStores(link)) {
+        linkNeeds.set(store, [
+          ...new Set([...(linkNeeds.get(store) ?? []), block.name]),
         ]);
       }
     }
   }
 
-  if (linkNeeds.has("relations") && !installed.has("relations")) {
-    for (const each of closureOf("relations", preset, byName)) {
+  for (const store of linkNeeds.keys()) {
+    for (const each of closureOf(store, preset, byName)) {
       installed.add(each);
     }
   }

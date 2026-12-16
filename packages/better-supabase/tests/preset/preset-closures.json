@@ -995,6 +995,7 @@
     "audit",
     "billing",
     "contacts",
+    "document-links",
     "enrollments",
     "entitlements",
     "invitations",

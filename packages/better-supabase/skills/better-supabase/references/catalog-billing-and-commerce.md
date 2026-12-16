@@ -64,7 +64,7 @@ Stock per catalog variant and location in a unit with decimals: movements posted
 - Client: `inventoryBlock` from `better-supabase/blocks/inventory`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `catalog`, `ledger`
-- Works with: `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `imports`
+- Works with: `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `imports`
 - Entities: `inventory_location`, `purchase_order`, `purchase_requisition`, `inventory_receipt`
 - Tables: `inventory_locations`, `purchase_orders`, `purchase_requisitions`, `inventory_receipts`
 - Permission keys: `inventory.manage`, `inventory.read`, `inventory.reserve`, `inventory.purchase`
@@ -79,7 +79,7 @@ Carts on anonymous or signed-in users, checkout priced from the catalog, confirm
 - Client: `ordersBlock` from `better-supabase/blocks/orders`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `catalog`
-- Works with: `outbox`, `inventory`, `promotions`, `numbering`, `legal-entities`, `state-machine`, `invoices`, `quotes`, `contacts`, `templates`, `imports`
+- Works with: `relations`, `document-links`, `outbox`, `inventory`, `promotions`, `numbering`, `legal-entities`, `state-machine`, `invoices`, `quotes`, `contacts`, `templates`, `imports`
 - Entities: `order`, `cart`
 - Tables: `orders`, `carts`
 - Permission keys: `orders.manage`, `orders.read`, `orders.prepare`, `orders.override_credit`
@@ -111,11 +111,12 @@ Invoices an organization sends its own customers and bills from its suppliers: d
 - Client: `invoicesBlock` from `better-supabase/blocks/invoices`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `ledger`
-- Works with: `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `templates`, `tasks`, `imports`
+- Works with: `automations`, `document-links`, `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `contracts`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `time-entries`, `templates`, `tasks`, `imports`
 - Entities: `invoice`
 - Tables: `invoices`
 - Permission keys: `invoices.read`, `invoices.write`, `invoices.manage`, `invoices.purchase`, `invoices.override_match`, `invoices.collect`, `invoices.approve`, `invoices.send`
 - Events (`InvoicesEvents`): `invoice.allocated`, `invoice.approved`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_approved`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_responded`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
+- Actions: `invoices.from_order`
 
 ## reviews
 
@@ -156,7 +157,7 @@ A rate card for time entries, by member, record or organization with effective d
 - Client: `billableTimeBlock` from `better-supabase/blocks/billable-time`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `time-entries`, `invoices`
-- Works with: `outbox`, `audit`, `tasks`, `accounting`
+- Works with: `document-links`, `dispatch`, `outbox`, `audit`, `tasks`, `accounting`
 - Entities: `time_rate`, `billing_charge_rule`, `billing_charge`
 - Tables: `time_rates`, `billing_charge_rules`, `billing_charges`
 - Permission keys: `billable_time.read`, `billable_time.manage`, `billable_time.invoice`, `billable_time.approve`
@@ -217,7 +218,7 @@ Shipments with packages and addresses, labels bought through a versioned carrier
 - Client: `shipmentsBlock` from `better-supabase/blocks/shipments`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `assets`, `inventory`, `data-lifecycle`
+- Works with: `outbox`, `audit`, `assets`, `inventory`, `data-lifecycle`, `document-links`
 - Entities: `shipment`, `shipment_package`, `shipment_tracking_event`, `shipment_line`
 - Tables: `shipments`, `shipment_packages`, `shipment_tracking_events`, `shipment_lines`
 - Permission keys: `shipments.read`, `shipments.manage`
@@ -308,7 +309,7 @@ Warehouse work over inventory: pick waves and pick lists made from stock allocat
 - Client: `warehouseBlock` from `better-supabase/blocks/warehouse`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `inventory`
-- Works with: `tasks`, `relations`, `outbox`, `audit`
+- Works with: `document-links`, `tasks`, `relations`, `outbox`, `audit`
 - Entities: `pick_list`, `pick_wave`, `pick_line`, `count_plan`, `putaway_rule`, `bin_slot`, `variant_size`, `tyre_set`
 - Tables: `pick_lists`, `pick_waves`, `pick_lines`, `count_plans`, `putaway_rules`, `bin_slots`, `variant_sizes`, `tyre_sets`
 - Permission keys: `warehouse.read`, `warehouse.pick`, `warehouse.manage`
@@ -323,7 +324,7 @@ Requests for quotation to invited suppliers, their quotes per line, a side by si
 - Client: `rfqsBlock` from `better-supabase/blocks/rfqs`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `contacts`, `inventory`, `numbering`, `outbox`, `audit`
+- Works with: `document-links`, `contacts`, `inventory`, `numbering`, `outbox`, `audit`
 - Entities: `rfq`, `rfq_line`, `rfq_supplier`, `rfq_quote`, `rfq_quote_line`
 - Tables: `rfqs`, `rfq_lines`, `rfq_suppliers`, `rfq_quotes`, `rfq_quote_lines`
 - Permission keys: `rfqs.read`, `rfqs.write`, `rfqs.manage`
@@ -433,18 +434,3 @@ Loans, hire purchase, and finance and operating leases of assets to parties: mon
 - Tables: `financing_agreements`
 - Permission keys: `financing.read`, `financing.manage`
 - Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.ended`, `financing_agreement.paid`, `financing_agreement.settled`
-
-## subscriptions
-
-Subscriptions for a tenant's own customers: plans billed every N weeks, months or years, one invoice per period through the invoices block, saved methods and mandates charged through the payments provider with retries, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception with dunning hooks, and MRR and retention.
-
-- Title: Subscriptions
-- Docs: https://bettersupabase.com/docs/blocks/subscriptions
-- Client: `subscriptionsBlock` from `better-supabase/blocks/subscriptions`
-- Modes: `managed`, `custom`
-- Requires: `memberships`, `permissions`, `subjects`, `state-machine`, `invoices`
-- Works with: `outbox`, `audit`, `state-machine`
-- Entities: `subscription`, `subscription_plan`
-- Tables: `subscriptions`, `subscription_plans`
-- Permission keys: `subscriptions.read`, `subscriptions.manage`, `subscriptions.collect`
-- Events (`SubscriptionsEvents`): `subscription.activated`, `subscription.changed`, `subscription.charge_failed`, `subscription.charged`, `subscription.closed`, `subscription.created`, `subscription.end_scheduled`, `subscription.exception_cleared`, `subscription.expanded`, `subscription.invoiced`, `subscription.paused`, `subscription.renewed`, `subscription.resumed`, `subscription_plan.created`, `subscription_plan.updated`

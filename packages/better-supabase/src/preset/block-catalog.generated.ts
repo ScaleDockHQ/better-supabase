@@ -2122,6 +2122,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "ledger"
       ],
       "integrates": [
+        "document-links",
         "outbox",
         "assets",
         "accounting",
@@ -2259,6 +2260,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "catalog"
       ],
       "integrates": [
+        "relations",
+        "document-links",
         "outbox",
         "inventory",
         "promotions",
@@ -2413,7 +2416,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "audit",
         "employees",
-        "approvals"
+        "approvals",
+        "document-links"
       ],
       "modes": [
         "managed",
@@ -2641,6 +2645,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "activities",
         "custom-fields",
         "imports",
+        "document-links",
         "pipelines"
       ],
       "modes": [
@@ -2689,6 +2694,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rank",
         "messaging",
         "housekeeping",
+        "document-links",
         "pipelines",
         "subjects"
       ],
@@ -2742,6 +2748,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "subjects"
       ],
       "integrates": [
+        "document-links",
         "outbox",
         "promotions",
         "notifications",
@@ -2789,6 +2796,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "ledger"
       ],
       "integrates": [
+        "automations",
+        "document-links",
         "outbox",
         "promotions",
         "audit",
@@ -2797,6 +2806,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "numbering",
         "legal-entities",
         "quotes",
+        "contracts",
         "relations",
         "accounting",
         "tax",
@@ -2805,6 +2815,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "orders",
         "shipments",
         "billable-time",
+        "time-entries",
         "templates",
         "tasks",
         "imports"
@@ -2915,6 +2926,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "automations",
         "employees",
+        "document-links",
         "pipelines"
       ],
       "modes": [
@@ -2945,6 +2957,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "permissions"
       ],
       "integrates": [
+        "document-links",
         "outbox",
         "relations",
         "hiring",
@@ -3466,6 +3479,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invoices"
       ],
       "integrates": [
+        "document-links",
+        "dispatch",
         "outbox",
         "audit",
         "tasks",
@@ -3611,7 +3626,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "bookings",
         "catalog",
         "inventory",
-        "contracts"
+        "contracts",
+        "document-links"
       ],
       "modes": [
         "managed",
@@ -3647,7 +3663,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "audit",
         "assets",
         "inventory",
-        "data-lifecycle"
+        "data-lifecycle",
+        "document-links"
       ],
       "modes": [
         "managed",
@@ -3680,6 +3697,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "reminders"
       ],
       "integrates": [
+        "document-links",
+        "quotes",
         "outbox",
         "audit"
       ],
@@ -4564,6 +4583,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "pipelines"
       ],
       "integrates": [
+        "document-links",
         "tasks",
         "numbering",
         "forms",
@@ -5114,6 +5134,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "inventory"
       ],
       "integrates": [
+        "document-links",
         "tasks",
         "relations",
         "outbox",
@@ -5147,6 +5168,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "subjects"
       ],
       "integrates": [
+        "document-links",
         "contacts",
         "inventory",
         "numbering",
@@ -5885,9 +5907,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "audit",
         "approvals",
-        "orders",
-        "invoices",
-        "quotes",
+        "subjects",
+        "relations",
         "document-lifecycle"
       ],
       "modes": [
@@ -6320,6 +6341,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "subjects"
       ],
       "integrates": [
+        "document-links",
         "outbox",
         "audit",
         "invoices",
@@ -6497,7 +6519,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "sequences",
         "lead-scoring",
         "housekeeping",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -6583,7 +6606,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "messaging",
         "timeline",
         "housekeeping",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -6639,13 +6663,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "billing",
         "onboarding",
         "teams",
+        "relations",
         "catalog",
         "inventory",
         "orders",
         "promotions",
         "ledger",
         "enrollments",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -6740,7 +6766,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rfqs",
         "periods",
         "housekeeping",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -6804,7 +6831,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rfqs",
         "periods",
         "housekeeping",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -6876,7 +6904,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invoices",
         "ledger",
         "enrollments",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -6946,7 +6975,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "enrollments",
         "recurrence",
         "housekeeping",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -7001,7 +7031,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "shifts",
         "recurrence",
         "housekeeping",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -7100,7 +7131,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "timeline",
         "recurrence",
         "housekeeping",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -7250,7 +7282,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invoices",
         "ledger",
         "enrollments",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -7369,7 +7402,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "cases",
         "maintenance",
         "recurrence",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {
@@ -7750,7 +7784,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "assets",
         "enrollments",
         "seeds",
-        "rentals"
+        "rentals",
+        "document-links"
       ]
     },
     {
@@ -7776,6 +7811,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "onboarding",
         "teams",
         "subjects",
+        "relations",
         "bookings",
         "catalog",
         "inventory",
@@ -7785,7 +7821,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "enrollments",
         "tills",
         "recurrence",
-        "seeds"
+        "seeds",
+        "document-links"
       ]
     },
     {

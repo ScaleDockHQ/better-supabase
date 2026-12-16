@@ -1200,7 +1200,7 @@
     "brotli": 462423
   },
   "/[locale]/(app)/shop/inventory/[variantId]/page": {
-    "raw": 1435340,
+    "raw": 1435614,
     "gzip": 463351,
     "brotli": 403127
   },
@@ -1377,7 +1377,7 @@
   "/[locale]/(auth)/invite/[token]/page": {
     "raw": 836840,
     "gzip": 278861,
-    "brotli": 243859
+    "brotli": 244471
   },
   "/[locale]/(auth)/login/page": {
     "raw": 674960,
@@ -1407,7 +1407,7 @@
   "/[locale]/(auth)/send/[token]/page": {
     "raw": 838311,
     "gzip": 276626,
-    "brotli": 241800
+    "brotli": 242407
   },
   "/[locale]/(auth)/share/[token]/page": {
     "raw": 650299,

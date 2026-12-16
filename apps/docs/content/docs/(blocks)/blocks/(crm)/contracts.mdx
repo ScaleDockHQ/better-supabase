@@ -79,6 +79,7 @@ only its description, owner and renewal terms; anything else fails with
 | ------------------------------------- | --------------------------------------------------- |
 | `create(organizationId, input)`       | the draft                                           |
 | `update(contractId, changes)`         | the contract                                        |
+| `fromQuote({ quoteId, input })`       | the draft made from an accepted quote               |
 | `transition(contractId, action)`      | the contract in its new status                      |
 | `sendForSignature(contractId, input)` | the contract, `out_for_signature`                   |
 | `get(contractId)`                     | the contract                                        |
@@ -89,6 +90,25 @@ only its description, owner and renewal terms; anything else fails with
 | `setObligationStatus(id, status)`     | the obligation                                      |
 | `deleteObligation(id)`                | the deleted obligation                              |
 | `obligationPage(options)`             | one page of the obligations, the earliest due first |
+
+## From a quote
+
+`fromQuote({ quoteId })` drafts a contract from an accepted
+[quote](/docs/blocks/quotes), with its title, customer and total. `input`
+overrides any of them. A second call returns the contract that exists. It needs the
+[document links](/docs/blocks/document-links) block, which finds that contract and
+puts it on the quote's trace, and the `contracts.write` and `quotes.read`
+permissions.
+
+```ts
+const contract = await db.contracts
+  .fromQuote({ quoteId, input: { autoRenew: true, noticeDays: 60 } })
+  .orThrow();
+```
+
+`contractFromQuoteAction` runs the same from an [automation](/docs/blocks/automations)
+on `quote.accepted`, as the action `contracts.from_quote`. Bill an active contract
+with [`invoices.fromContract`](/docs/blocks/invoices#from-a-contract).
 
 ## Lifecycle
 
@@ -255,6 +275,8 @@ their OpenAPI document and MCP tools, all as the caller.
 | `CONTRACT_NOT_FOUND`            | no contract with this id in an organization the caller reads                                |
 | `CONTRACT_LOCKED`               | the contract is past review and the change isn't to its description, owner or renewal terms |
 | `CONTRACT_TRANSITION_INVALID`   | the action doesn't apply to the contract's status                                           |
+| `CONTRACT_ORIGIN_NOT_FOUND`     | no quote the caller can make a contract from                                                |
+| `CONTRACT_QUOTE_NOT_ACCEPTED`   | the quote isn't accepted                                                                    |
 | `CONTRACT_OBLIGATION_NOT_FOUND` | no obligation with this id                                                                  |
 | `COVERAGE_INVALID`              | a coverage is incomplete, or `line`, `override`, a price or a warranty term is invalid      |
 | `COVERAGE_NOT_FOUND`            | no coverage with this id that the caller can change                                         |

@@ -163,7 +163,7 @@ if (!checked.ok) {
 }
 
 await credits
-  .spend(actions, { idempotencyKey: `run:${runId}`, source: "report" })
+  .spend({ actions, idempotencyKey: `run:${runId}`, source: "report" })
   .orThrow();
 ```
 

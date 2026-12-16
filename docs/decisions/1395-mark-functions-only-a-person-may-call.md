@@ -71,9 +71,12 @@ an entry in `OPEN_TO_AGENTS`. Each entry must be named in the list below.
 
 The test does not flag these, and they stay open for the reasons given:
 closing, locking and reopening an accounting period (reopening undoes it),
-`consume_approval` (it uses a decision a person made), `credit_invoice` (it
-writes a draft) and the moderation functions (an app uses an agent for a first
-pass, and every action has a reversal and an appeal).
+`consume_approval` (it uses a decision a person made), the functions that write
+a draft which a person or `issue_invoice` takes further (`credit_invoice`,
+`contract_from_quote`, `invoice_from_order`, `invoice_from_contract`,
+`invoice_from_purchase_order` and `invoice_from_work_order`) and the moderation
+functions (an app uses an agent for a first pass, and every action has a
+reversal and an appeal).
 
 ## Alternatives considered
 

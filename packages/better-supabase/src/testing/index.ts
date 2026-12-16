@@ -40,6 +40,16 @@ export type {
   ScopedTenant,
 } from "./scope.ts";
 
+export { testFlow } from "./flow.ts";
+
+export type {
+  Flow,
+  FlowBlocks,
+  FlowConnection,
+  FlowDrain,
+  FlowOptions,
+} from "./flow.ts";
+
 export { defineFactory, factoryPath, factoryTime } from "./factory.ts";
 
 export type {

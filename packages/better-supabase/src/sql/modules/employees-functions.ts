@@ -1,7 +1,8 @@
 import type { ExtraColumn, BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { createdFromLink } from "../links.ts";
+import { documentType, isDocumentType, storedType } from "../document-type.ts";
+import { flowLink } from "../links.ts";
 import {
   filterAny,
   listBody,
@@ -278,7 +279,7 @@ export function employeeFunctions(
   const link = origin
     ? `
   if v_row.${e("originId")} is not null then
-    ${createdFromLink(ctx, { tenant: `v_row.${e("tenant")}`, sourceType: "'employee'", sourceId: `v_row.${e("id")}::text`, originType: `v_row.${e("originType")}`, originId: `v_row.${e("originId")}` })}
+    ${flowLink(ctx, { tenant: `v_row.${e("tenant")}`, from: { type: `v_row.${e("originType")}`, id: `v_row.${e("originId")}` }, to: { type: sqlString(documentType(ctx, "employees", "employee")), id: `v_row.${e("id")}::text` }, relation: true })}
   end if;`
     : "";
 
@@ -756,6 +757,8 @@ function fromApplication(ctx: BlockSqlContext, n: EmployeeNames): string {
   const e = (column: string): string => n.c("employees", column);
   const candidate = hiringCandidate(hiring, "v_application");
 
+  const application = storedType(hiring, "applications", "application");
+
   const jobType = asText(
     hiring,
     "jobs",
@@ -784,7 +787,7 @@ begin
     ${fail("EMPLOYEE_ORIGIN_NOT_FOUND", "no such application you can turn into an employee", "P0002")}
   end if;
   select * into v_existing from ${n.t("employees")} x
-  where x.${e("tenant")} = v_application.${a("tenant")} and x.${e("originType")} = 'application' and x.${e("originId")} = v_application.${a("id")}::text;
+  where x.${e("tenant")} = v_application.${a("tenant")} and ${isDocumentType(`x.${e("originType")}`, application)} and x.${e("originId")} = v_application.${a("id")}::text;
   if v_existing.${e("id")} is not null then
     return ${n.json("v_existing")};
   end if;

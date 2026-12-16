@@ -218,8 +218,9 @@ export type CreditAdjustResult<F extends object = Record<never, never>> =
   | CreditGrantResult<F>
   | { readonly transaction: CreditTransaction; readonly balance: number };
 
-/** What `spend` takes besides the actions. */
-export interface CreditSpendOptions {
+/** What `spend` takes: the actions to pay for, and how to record them. */
+export interface CreditSpendInput {
+  readonly actions: readonly CreditAction[];
   /** Per call: a repeat records and charges nothing. */
   readonly idempotencyKey?: string;
   /** What used the credits, kept in usage history. */
@@ -263,10 +264,7 @@ export interface Credits<F extends object = Record<never, never>> {
    * Fails with `quota_exceeded` when the balance is short and the module
    * enforces it. Needs `usage.record`.
    */
-  spend(
-    actions: readonly CreditAction[],
-    options?: CreditSpendOptions,
-  ): AsyncResult<CreditSpend>;
+  spend(input: CreditSpendInput): AsyncResult<CreditSpend>;
   /** Grants credits. Service role or platform staff with `credits.grant`. */
   grant(input: CreditGrantInput<F>): AsyncResult<CreditGrantResult<F>>;
   /**

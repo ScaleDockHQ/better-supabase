@@ -12,6 +12,7 @@ import type { DealsEvents } from "better-supabase/blocks/deals";
 import type { ScoresEvents } from "better-supabase/blocks/scores";
 import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
 import type { SequencesEvents } from "better-supabase/blocks/sequences";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { ActivitiesEvents } from "better-supabase/blocks/activities";
 import type { MessagingEvents } from "better-supabase/blocks/messaging";
 import type { MailSyncEvents } from "better-supabase/blocks/mail-sync";
@@ -42,6 +43,7 @@ import { scoresBlock as scoresBlockInstance } from "better-supabase/blocks/score
 import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/blocks/enrollments";
 import { sequencesBlock as sequencesBlockInstance } from "better-supabase/blocks/sequences";
 import { leadScoringBlock as leadScoringBlockInstance } from "better-supabase/blocks/lead-scoring";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { activitiesBlock as activitiesBlockInstance } from "better-supabase/blocks/activities";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { queueBlock as queueBlockInstance } from "better-supabase/blocks/queue";
@@ -95,6 +97,7 @@ export const blocks = {
   enrollments: enrollmentsBlockInstance,
   sequences: sequencesBlockInstance,
   "lead-scoring": leadScoringBlockInstance,
+  "document-links": documentLinksBlockInstance,
   activities: activitiesBlockInstance,
   entitlements: entitlementsBlockInstance,
   queue: queueBlockInstance,
@@ -128,7 +131,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & AuditEvents & BillingEvents & CustomFieldsEvents & DealsEvents & ScoresEvents & EnrollmentsEvents & SequencesEvents & ActivitiesEvents & MessagingEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & NotificationsEvents & OrganizationsEvents & ContactsEvents & PipelinesEvents & QuotesEvents & RelationsEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TagsEvents & TeamsEvents;
+export type BlockEvents = ApiKeysEvents & AuditEvents & BillingEvents & CustomFieldsEvents & DealsEvents & ScoresEvents & EnrollmentsEvents & SequencesEvents & DocumentLinksEvents & ActivitiesEvents & MessagingEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & NotificationsEvents & OrganizationsEvents & ContactsEvents & PipelinesEvents & QuotesEvents & RelationsEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SubjectsEvents & TagsEvents & TeamsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -187,6 +190,10 @@ export const blockEvents: Events<BlockEvents> = {
     "deal.reopened",
     "deal.restored",
     "deal.updated",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "enrollment.cancelled",
     "enrollment.completed",
     "enrollment.created",

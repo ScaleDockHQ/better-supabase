@@ -139,7 +139,7 @@ Issues and tasks on pipelines: identifiers, parents without cycles, several assi
 - Client: `tasksBlock` from `better-supabase/blocks/tasks`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `sla`, `approvals`, `outbox`, `notifications`, `numbering`, `attachments`, `reminders`, `accounting`, `option-sets`, `templates`, `tags`, `catalog`, `relations`, `rank`, `messaging`, `housekeeping`, `pipelines`, `subjects`
+- Works with: `sla`, `approvals`, `outbox`, `notifications`, `numbering`, `attachments`, `reminders`, `accounting`, `option-sets`, `templates`, `tags`, `catalog`, `relations`, `rank`, `messaging`, `housekeeping`, `document-links`, `pipelines`, `subjects`
 - Entities: `task`, `project`, `iteration`, `project_milestone`, `checklist_item`
 - Tables: `tasks`, `projects`, `iterations`, `milestones`, `task_checklist_items`
 - Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`, `tasks.share`
@@ -203,7 +203,7 @@ Field service work orders at asset locations: a schedule board of technicians' s
 - Client: `dispatchBlock` from `better-supabase/blocks/dispatch`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`
+- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`, `document-links`
 - Entities: `work_order`, `dispatch_route`, `work_order_part`
 - Tables: `work_orders`, `dispatch_routes`, `work_order_parts`
 - Permission keys: `dispatch.read`, `dispatch.manage`, `dispatch.work`
@@ -263,7 +263,7 @@ Cases per organization: nonconformities, complaints, incidents, near misses, obs
 - Client: `casesBlock` from `better-supabase/blocks/cases`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `tasks`, `numbering`, `forms`, `relations`, `drive`, `approvals`, `versions`, `notifications`, `outbox`, `audit`, `pipelines`, `subjects`
+- Works with: `document-links`, `tasks`, `numbering`, `forms`, `relations`, `drive`, `approvals`, `versions`, `notifications`, `outbox`, `audit`, `pipelines`, `subjects`
 - Entities: `case`, `case_kind`, `case_action`
 - Tables: `cases`, `case_kinds`, `case_actions`
 - Permission keys: `cases.read`, `cases.create`, `cases.write`, `cases.close`, `cases.manage`

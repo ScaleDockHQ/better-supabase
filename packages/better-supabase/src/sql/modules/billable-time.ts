@@ -9,6 +9,8 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { documentType } from "../document-type.ts";
+import { flowLink, flowStore } from "../links.ts";
 import {
   filterAny,
   listBody,
@@ -43,6 +45,10 @@ import {
   hoursFunctionsSql,
   hoursTablesSql,
 } from "./billable-time-hours.ts";
+import {
+  workOrderConversions,
+  workOrderConversionsSql,
+} from "./billable-time-work-orders.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
@@ -385,6 +391,33 @@ function functions(ctx: BlockSqlContext): string {
         .filter((logical) => ctx.has("billed", logical))
         .map((logical) => `d.${b(logical)}`)
         .join(", ");
+
+  const linked = flowStore(ctx) !== undefined;
+  const entryVariable = linked ? "\n  v_entry text;" : "";
+
+  // Links each entry in `entries` (a set of ids as text) to the invoice.
+  const linkTime = (
+    variable: string,
+    list: string,
+    tenant: string,
+    target: string,
+  ): string =>
+    linked
+      ? `
+  for ${variable} in select ${list} loop
+    ${flowLink(ctx, {
+      tenant,
+      from: {
+        type: sqlString(documentType(time, "entries", "time_entry")),
+        id: variable,
+      },
+      to: {
+        type: sqlString(documentType(invoices, "invoices", "invoice")),
+        id: target,
+      },
+    })}
+  end loop;`
+      : "\n";
 
   const groupings = GROUPINGS.map((each) => sqlString(each)).join(", ");
 
@@ -786,7 +819,7 @@ declare
   v_lines jsonb;
   v_entries jsonb;
   v_total bigint;
-  v_invoice jsonb;
+  v_invoice jsonb;${entryVariable}
 begin
   if not ${can("invoice_from_time.tenant", invoice)} then
     ${forbidden("not allowed to invoice time")}
@@ -822,7 +855,7 @@ begin
   insert into ${billed} (${b("entry")}, ${b("tenant")}, ${b("invoice")}, ${b("rate")}, ${b("currency")}, ${b("seconds")})
   select u.id, invoice_from_time.tenant, (v_invoice ->> 'id')::uuid, u.rate, u.currency, round(u.seconds)::bigint
   from (${unbilled("invoice_from_time.tenant", "v_scope")}) u
-  where u.id::text in (select jsonb_array_elements_text(v_entries));
+  where u.id::text in (select jsonb_array_elements_text(v_entries));${linkTime("v_entry", "jsonb_array_elements_text(v_entries)", "invoice_from_time.tenant", "v_invoice ->> 'id'")}
   ${ctx.record({
     type: "time_entry.invoiced",
     payload: `jsonb_build_object('organizationId', invoice_from_time.tenant, 'invoiceId', v_invoice ->> 'id', 'entryIds', v_entries, 'currency', v_currency, 'total', v_total::text)`,
@@ -872,7 +905,7 @@ set search_path = ''
 as $$
 declare
   v_claimed jsonb;
-  v_expected integer := jsonb_array_length(claim_time_for_invoice.entry_ids);
+  v_expected integer := jsonb_array_length(claim_time_for_invoice.entry_ids);${entryVariable}
 begin
   perform pg_advisory_xact_lock(hashtextextended('billable_time:' || claim_time_for_invoice.tenant::text, 0));
   with claimed as (
@@ -885,6 +918,7 @@ begin
   if jsonb_array_length(v_claimed) <> v_expected then
     ${fail("BILLABLE_TIME_STALE", "some time entries were billed in the meantime", "55000")}
   end if;
+${linkTime("v_entry", "jsonb_array_elements_text(claim_time_for_invoice.entry_ids)", "claim_time_for_invoice.tenant", "claim_time_for_invoice.invoice::text").slice(1)}
   return v_claimed;
 end;
 $$;
@@ -968,7 +1002,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Billable time: a rate card for time entries and invoices drafted from
 -- unbilled time, in bigint minor units.
-${tables(ctx)}${chargeTablesSql(ctx)}${hoursTablesSql(ctx)}${functions(ctx)}${chargeFunctionsSql(ctx)}${hoursFunctionsSql(ctx)}${rateMerges(ctx)}${projectCostsSql(ctx, weekZone(ctx))}${wipValuationSql(ctx, weekZone(ctx))}`;
+${tables(ctx)}${chargeTablesSql(ctx)}${hoursTablesSql(ctx)}${functions(ctx)}${chargeFunctionsSql(ctx)}${hoursFunctionsSql(ctx)}${workOrderConversionsSql(ctx)}${rateMerges(ctx)}${projectCostsSql(ctx, weekZone(ctx))}${wipValuationSql(ctx, weekZone(ctx))}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -996,6 +1030,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["{id}", "uuid", "text", "text", "integer"],
       returns: "jsonb",
     },
+    ...workOrderConversions(ctx),
     { name: "page_time_rates", args: ["{id}", "jsonb"], returns: "jsonb" },
     { name: "get_time_rate", args: ["uuid"], returns: "jsonb" },
     {
@@ -1089,7 +1124,14 @@ export const BILLABLE_TIME: BlockSqlDefinition = {
     "time-entries",
     "invoices",
   ],
-  integrates: ["outbox", "audit", "tasks", "accounting"],
+  integrates: [
+    "document-links",
+    "dispatch",
+    "outbox",
+    "audit",
+    "tasks",
+    "accounting",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,

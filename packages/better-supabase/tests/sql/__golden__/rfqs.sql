@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:c5975f2272caf933e6bb824a942545bd7b43e0e4ac427b5eb24e3c8c3ee0b144
+-- @bsb-hash sha256:2a595380e7a6f4c56c0f1d026651594a6f6b737910e9a01f713c1d21a44fccff
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1005,6 +1005,7 @@ begin
   update "better_supabase"."rfqs" x set "status" = 'awarded', "awarded_quote_id" = v_quote."id", "purchase_order_id" = v_order,
     "awarded_at" = now(), "closed_at" = coalesce(x."closed_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
+
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_rfq_award"(uuid)');
@@ -1135,7 +1136,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:003f79c3909f4f857d5773af07d5170061bf7d2f1ee5c7c9302493b839dacf89
+-- @bsb-hash sha256:f0c6be9f5dfe4e0fd9632fcbbac0db1f2e5c4d95d539f81907b4e8d7f9c6693a
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2223,6 +2224,10 @@ begin
   update "better_supabase"."rfqs" x set "status" = 'awarded', "awarded_quote_id" = v_quote."id", "purchase_order_id" = v_order,
     "awarded_at" = now(), "closed_at" = coalesce(x."closed_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
+
+  if v_order is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", 'rfq', v_row."id"::text, 'purchase_order', v_order::text, null, 'lineage', null);
+  end if;
   perform "better_supabase".emit_event('rfq.awarded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status", 'quoteId', v_row."awarded_quote_id", 'purchaseOrderId', v_row."purchase_order_id"), 'rfqs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rfqs');
   perform better_supabase.audit_event(
     event_type => 'rfq.awarded',
@@ -2370,7 +2375,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:0d94ee205bd7708ffad1a09c545cc60ba2364993f6876561d3b2e8468edf9181
+-- @bsb-hash sha256:d126bf3c66c8417a44a456967eda9b9e8ad162f17296988a93c798affcce4780
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3379,6 +3384,7 @@ begin
   update "app_private"."rfqs" x set "status" = 'awarded', "awarded_quote_id" = v_quote."id", "purchase_order_id" = v_order,
     "awarded_at" = now(), "closed_at" = coalesce(x."closed_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
+
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_rfq_award"(uuid)');
@@ -3509,7 +3515,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:502fba5a63fc7cdc67f2b409005f8a8be8e2551e4f7177ee2b51500689950839
+-- @bsb-hash sha256:3e4bdcfa005ac3eb1dfa37e53fadebac434ff19ba404cdaa03d0112b858cfa33
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4513,6 +4519,7 @@ begin
   update "better_supabase"."rfqs" x set "status" = 'awarded', "awarded_quote_id" = v_quote."id", "purchase_order_id" = v_order,
     "awarded_at" = now(), "closed_at" = coalesce(x."closed_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
+
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_rfq_award"(uuid)');
@@ -4767,7 +4774,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:d33b92559a1a3087f550dba531ba220bc58e74306d8edf0c9e2b2b1520b9b3e9
+-- @bsb-hash sha256:9f75d503c13c6d2fe4dab485cb2f8513d155586686e69212b7e3496e02333bb5
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5766,6 +5773,7 @@ begin
   update "better_supabase"."rfqs" x set "status" = 'awarded', "awarded_quote_id" = v_quote."id", "purchase_order_id" = v_order,
     "awarded_at" = now(), "closed_at" = coalesce(x."closed_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
+
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_rfq_award"(uuid)');
@@ -5889,7 +5897,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:0546bd6e018c4caa8ef164080bbbfd352788ea35a9331f62dae802b4c86e327d
+-- @bsb-hash sha256:5166ddaf7747b940529aac84f593402f5282ddc37764c65617ed00a2d1000432
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6893,6 +6901,7 @@ begin
   update "better_supabase"."rfqs" x set "status" = 'awarded', "awarded_quote_id" = v_quote."id", "purchase_order_id" = v_order,
     "awarded_at" = now(), "closed_at" = coalesce(x."closed_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
+
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_rfq_award"(uuid)');

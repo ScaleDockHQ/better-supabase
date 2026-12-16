@@ -13,12 +13,14 @@ import {
   accountingContributions,
   accountingSourcesSql,
 } from "../accounting-sources-sql.ts";
+import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import {
   sourceTemplateColumnSql,
   templateColumnSql,
 } from "../template-rows-sql.ts";
+import { purchaseDocuments } from "./document-contributions.ts";
 import { inventoryAccountingSources } from "./inventory-accounting.ts";
 import {
   addressColumn,
@@ -245,6 +247,16 @@ const EVENTS: BlockSqlEvents<InventoryEvents> = {
 const tenantExport = { tenant: "tenant", export: true } as const;
 
 const NAMES: BlockSqlNames = {
+  links: [
+    link(
+      "fromOrder",
+      "conversion",
+      "purchase_order",
+      "orders",
+      "order",
+      "purchase_order_from_order",
+    ),
+  ],
   reads: INVENTORY_READS,
   entities: {
     inventory_location: {
@@ -950,6 +962,7 @@ export const INVENTORY: BlockSqlDefinition = {
       ? [...REQUIRES, "assets"]
       : [...REQUIRES],
   integrates: [
+    "document-links",
     "outbox",
     "assets",
     "accounting",
@@ -964,6 +977,7 @@ export const INVENTORY: BlockSqlDefinition = {
   version: 6,
   names: NAMES,
   contributes: {
+    "document-links": purchaseDocuments,
     accounting: (own) =>
       accountingContributions(own, inventoryAccountingSources(own)),
     approvals: procurementApprovals,

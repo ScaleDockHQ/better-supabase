@@ -1,6 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { documentType } from "../document-type.ts";
+import { flowLink } from "../links.ts";
 import {
   filterAny,
   listBody,
@@ -18,7 +20,6 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
-import { registeredSubjects } from "../subject-registry.ts";
 import { activateMandate } from "./payments-mandates.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -30,27 +31,6 @@ const STATUSES =
 
 const UUID =
   "'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'";
-
-/**
- * The subject type `module` registers its `logical` table under: the registered
- * subject on that table, else the entity's singular.
- */
-function subjectTypeOf(
-  ctx: BlockSqlContext,
-  module: string,
-  logical: string,
-  entity: string,
-): string {
-  const other = ctx.of(module);
-  const table = other.tableName(logical);
-
-  const found = registeredSubjects(ctx.subjects, ctx.naming).find(
-    (subject) =>
-      subject.schema === table.schema && subject.table === table.name,
-  );
-
-  return found?.type ?? other.resolved.entities[entity]?.to.singular ?? entity;
-}
 
 /** The payments module's functions. */
 export function paymentsFunctions(ctx: BlockSqlContext): string {
@@ -93,14 +73,14 @@ export function paymentsFunctions(ctx: BlockSqlContext): string {
 
   const invoices = ctx.installed("invoices")
     ? {
-        type: subjectTypeOf(ctx, "invoices", "invoices", "invoice"),
+        type: documentType(ctx.of("invoices"), "invoices", "invoice"),
         record: ctx.of("invoices").fn("record_invoice_payment"),
       }
     : undefined;
 
   const orders = ctx.installed("orders")
     ? {
-        type: subjectTypeOf(ctx, "orders", "orders", "order"),
+        type: documentType(ctx.of("orders"), "orders", "order"),
         record: ctx.of("orders").fn("record_payment"),
       }
     : undefined;
@@ -468,6 +448,14 @@ begin
     open_payment.amount, open_payment.currency, coalesce(open_payment.capture_method, 'automatic'), nullif(trim(open_payment.customer), ''),
     nullif(trim(open_payment.description), ''), coalesce(open_payment.metadata, '{}'::jsonb), auth.uid())
   returning * into v_row;${writeExtraColumns(payments, extras, "open_payment.fields", `x.${p("id")} = v_row.${p("id")}`, "v_row")}
+  ${flowLink(ctx, {
+    tenant: `v_row.${p("tenant")}`,
+    from: { type: `v_row.${p("subjectType")}`, id: `v_row.${p("subjectId")}` },
+    to: {
+      type: sqlString(documentType(ctx, "payments", "payment")),
+      id: `v_row.${p("id")}::text`,
+    },
+  })}
   ${paymentRecord("payment.created", "v_row", true)}
   return ${paymentJson("v_row")};
 end;

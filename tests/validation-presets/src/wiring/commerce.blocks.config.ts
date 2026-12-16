@@ -48,6 +48,10 @@ export const blockConfig = {
     schema: "better_supabase",
     options: {},
   },
+  "document-links": {
+    schema: "better_supabase",
+    options: {},
+  },
   entitlements: {
     schema: "better_supabase",
     options: {},
@@ -83,6 +87,10 @@ export const blockConfig = {
     options: {},
   },
   promotions: {
+    schema: "better_supabase",
+    options: {},
+  },
+  relations: {
     schema: "better_supabase",
     options: {},
   },
@@ -130,6 +138,11 @@ export const permissions = {
   catalog: {
     manage: "catalog.manage",
     read: "catalog.read",
+  },
+  "document-links": {
+    read: "document_links.read",
+    link: "document_links.link",
+    close: "document_links.close",
   },
   enrollments: {
     read: "enrollments.read",
@@ -198,6 +211,10 @@ export const permissions = {
     manage: "promotions.manage",
     read: "promotions.read",
   },
+  relations: {
+    read: "relations.read",
+    manage: "relations.manage",
+  },
   settings: {
     read: "settings.read",
     update: "settings.update",
@@ -214,4 +231,4 @@ export const permissions = {
  * the `permission` of actions and routes.
  * @public
  */
-export type PermissionKey = "api_keys.manage" | "api_keys.own" | "audit.read" | "audit.revert" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "catalog.manage" | "catalog.read" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "inventory.manage" | "inventory.purchase" | "inventory.read" | "inventory.reserve" | "ledger.manage" | "ledger.post" | "ledger.read" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "orders.manage" | "orders.override_credit" | "orders.prepare" | "orders.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "promotions.manage" | "promotions.read" | "settings.manage" | "settings.read" | "settings.update" | "teams.manage" | "teams.read";
+export type PermissionKey = "api_keys.manage" | "api_keys.own" | "audit.read" | "audit.revert" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "catalog.manage" | "catalog.read" | "document_links.close" | "document_links.link" | "document_links.read" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "inventory.manage" | "inventory.purchase" | "inventory.read" | "inventory.reserve" | "ledger.manage" | "ledger.post" | "ledger.read" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "orders.manage" | "orders.override_credit" | "orders.prepare" | "orders.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "promotions.manage" | "promotions.read" | "relations.manage" | "relations.read" | "settings.manage" | "settings.read" | "settings.update" | "teams.manage" | "teams.read";

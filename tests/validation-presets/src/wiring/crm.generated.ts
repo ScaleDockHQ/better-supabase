@@ -16,6 +16,7 @@ import { scoresBlock } from "better-supabase/blocks/scores";
 import { enrollmentsBlock } from "better-supabase/blocks/enrollments";
 import { sequencesBlock } from "better-supabase/blocks/sequences";
 import { leadScoringBlock } from "better-supabase/blocks/lead-scoring";
+import { documentLinksBlock } from "better-supabase/blocks/document-links";
 import { activitiesBlock } from "better-supabase/blocks/activities";
 import { entitlementsBlock } from "better-supabase/blocks/entitlements";
 import { queueBlock } from "better-supabase/blocks/queue";
@@ -61,6 +62,7 @@ export const blockSet = defineBlocks(blockConfig, {
   enrollments: enrollmentsBlock,
   sequences: sequencesBlock,
   leadScoring: leadScoringBlock,
+  documentLinks: documentLinksBlock,
   activities: activitiesBlock,
   entitlements: entitlementsBlock,
   queue: queueBlock,

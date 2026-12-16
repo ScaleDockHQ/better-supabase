@@ -1,6 +1,6 @@
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:4fdffe123171adab92a4ec617d88ab22c8bc5b2feefd64bb2d61053d0aa93eb8
+-- @bsb-hash sha256:9b5673bda56d9468b46483031486e97b681aca986c34acc4e3ac4a168a2e5d98
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1088,6 +1088,10 @@ begin
   update "better_supabase"."rfqs" x set "status" = 'awarded', "awarded_quote_id" = v_quote."id", "purchase_order_id" = v_order,
     "awarded_at" = now(), "closed_at" = coalesce(x."closed_at", now()), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
+
+  if v_order is not null then
+    perform "better_supabase"."record_document_flow"(v_row."tenant_id", 'rfq', v_row."id"::text, 'purchase_order', v_order::text, null, 'lineage', null);
+  end if;
   perform "better_supabase".emit_event('rfq.awarded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'number', v_row."number", 'status', v_row."status", 'quoteId', v_row."awarded_quote_id", 'purchaseOrderId', v_row."purchase_order_id"), 'rfqs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rfqs');
   perform better_supabase.audit_event(
     event_type => 'rfq.awarded',

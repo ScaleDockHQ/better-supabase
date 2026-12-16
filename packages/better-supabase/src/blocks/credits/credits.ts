@@ -105,17 +105,17 @@ export function createCredits<
             )
           : AsyncResult.ok(estimated),
       ),
-    spend: (actions, spendOptions = {}) =>
+    spend: (input) =>
       tenant().andThen((organizationId) =>
         call(
           "spend_credits",
           {
             tenant: organizationId,
-            actions: actionsArg(actions),
-            idempotency_key: spendOptions.idempotencyKey ?? null,
-            source: spendOptions.source ?? null,
-            metadata: spendOptions.metadata ?? null,
-            actor: spendOptions.actor ?? null,
+            actions: actionsArg(input.actions),
+            idempotency_key: input.idempotencyKey ?? null,
+            source: input.source ?? null,
+            metadata: input.metadata ?? null,
+            actor: input.actor ?? null,
           },
           (value) => spendOf(value, "spend_credits"),
         ),

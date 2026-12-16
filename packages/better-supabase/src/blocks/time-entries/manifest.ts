@@ -34,7 +34,17 @@ export const timeEntriesBlock: BlockOf<
     },
     timesheet: { mutability: "state-machine", emits: { create: true } },
   },
-  links: [blockLink("task", "reference", "time_entry", "tasks", "task")],
+  links: [
+    blockLink("task", "reference", "time_entry", "tasks", "task"),
+    blockLink(
+      "fromWorkOrder",
+      "conversion",
+      "time_entry",
+      "dispatch",
+      "work_order",
+      "time_from_work_order",
+    ),
+  ],
   concerns: ["lifecycle"],
   description:
     "Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.",

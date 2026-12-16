@@ -55,7 +55,10 @@ describe.skipIf(!live)("credits", () => {
       expect(estimate).toMatchObject({ total: 10, balance: 110, status: "ok" });
 
       const spent = await credits
-        .spend([{ meter: "exports", quantity: 3 }], { idempotencyKey: "run-1" })
+        .spend({
+          actions: [{ meter: "exports", quantity: 3 }],
+          idempotencyKey: "run-1",
+        })
         .orThrow();
 
       expect(spent).toMatchObject({ total: 15, recorded: true, balance: 95 });
@@ -83,9 +86,9 @@ describe.skipIf(!live)("credits", () => {
         )?.status,
       ).toBe("exhausted");
 
-      const refused = await credits.spend([
-        { meter: "exports", quantity: 100 },
-      ]);
+      const refused = await credits.spend({
+        actions: [{ meter: "exports", quantity: 100 }],
+      });
 
       expect(refused).toMatchObject({
         ok: false,

@@ -210,7 +210,7 @@ export const PRESETS: Readonly<Record<PresetName, NamedPreset>> = {
     description:
       "SaaS plus a product catalog, inventory, orders and promotions.",
     group: "products",
-    blocks: [...SAAS, "commerce"],
+    blocks: [...SAAS_LINKED, "commerce"],
   },
   cms: {
     name: "cms",
@@ -619,7 +619,7 @@ export const PRESETS: Readonly<Record<PresetName, NamedPreset>> = {
       "SaaS plus vehicles in assets with a trading lifecycle from purchase to delivery, showroom, lot and storage locations, storage rentals billed every month, quotes to invoices, buyers and sellers as parties, and photos and papers as attachments.",
     group: "verticals",
     blocks: [
-      ...SAAS,
+      ...SAAS_LINKED,
       "contacts",
       "assets",
       "state-machine",
@@ -637,7 +637,7 @@ export const PRESETS: Readonly<Record<PresetName, NamedPreset>> = {
       "SaaS plus a menu in the catalog, orders with a kitchen board, inventory, table bookings, promotions, loyalty points on the ledger, and till sessions with cash counts.",
     group: "verticals",
     blocks: [
-      ...SAAS,
+      ...SAAS_LINKED,
       "catalog",
       "orders",
       "inventory",

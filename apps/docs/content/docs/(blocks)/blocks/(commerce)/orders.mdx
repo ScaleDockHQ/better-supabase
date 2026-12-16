@@ -286,6 +286,13 @@ are in its `discountTotal`; a code redeemed on the quote isn't redeemed
 again. Orders themselves take promotions through the cart, and staff orders
 take `orderDiscount`.
 
+With [document links](/docs/blocks/document-links) installed, `fromQuote` links
+each order line to the quote line it took, and the quote can't be withdrawn while
+the order is live. `fromLines` links the order to its `origin`. Cancelling the order
+gives the quantities back to the quote. Bill the order with
+[`invoices.fromOrder`](/docs/blocks/invoices#from-an-order). An order with a live
+invoice can't be cancelled (`DOCUMENT_LINKS_LIVE`): void the invoice first.
+
 `orderFromQuoteAction` from `better-supabase/blocks/orders` is the quotes
 conversion action: without a `create`, it calls `orders.fromQuote` on the
 `orders` client in the action's clients.

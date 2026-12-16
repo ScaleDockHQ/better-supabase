@@ -426,6 +426,63 @@ it("keeps organizations apart", async () => {
 [`doctor`](/docs/cli/doctor#bs107) reports tenant tables whose policies skip
 a command before a test has to.
 
+## Business flows
+
+A step that works alone can still break the chain: an automation that isn't
+installed, a conversion the service role may not run, an invoice nobody can follow
+back to its deal. `testFlow` runs the whole chain through the real blocks, in one
+transaction that always rolls back:
+
+```ts title="order-to-cash.test.ts"
+import { blockActions } from "better-supabase/blocks/automations";
+import { createBlocks } from "better-supabase/blocks";
+import { createPostgres } from "better-supabase/postgres";
+import { testFlow } from "better-supabase/testing";
+
+const postgres = createPostgres({ connectionString });
+
+await testFlow(
+  {
+    postgres,
+    tenant: acme,
+    users: { seller: { sub: aliceId } },
+    blocks: ({ transport, tenant }) =>
+      createBlocks({ transport, tenant: () => tenant, config }, blocks),
+    actions: (clients) => blockActions(blocks, { clients }),
+  },
+  async (t) => {
+    const seller = t.as("seller");
+    await seller.quotes.decide({ quoteId, decision: "accepted" }).orThrow();
+    await t.drain(); // the automation orders the quote
+
+    const [order] = (await t.trace({ type: "quote", id: quoteId }, "targets"))
+      .documents;
+    await t.expectTrace({ type: "order", id: order.id }, ["quote", "deal"]);
+    await t.expectEvents(["quote.accepted", "order.placed"]);
+  },
+);
+```
+
+| Member                       | Does                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------ |
+| `as(user)`                   | the block clients of a named user, under row level security              |
+| `service`                    | the block clients of the service role, for a webhook your route applies  |
+| `sql(user?)`                 | plain SQL as a user, or as the connection's own role                     |
+| `drain()`                    | runs the automations on new events, and on the events those write        |
+| `events()`                   | the organization's events since the flow started                         |
+| `trace(document, way?)`      | the document's [trace](/docs/blocks/document-links#trace-a-document)     |
+| `expectTrace(document, […])` | fails unless the trace has exactly these types, nearest first            |
+| `expectEvents([…])`          | fails unless these events happened in this order, with others in between |
+
+The clients need the `outbox` block, and `documentLinks` for a trace.
+`seed` creates rows before the flow, without row level security, and `tenant`
+defaults to a new id for it to fill. A call a policy refuses returns its error and the
+flow goes on, so a test can check that too.
+
+`drain` reads the events from the outbox history, so your relay and its consumers do
+not run. The flow is one transaction, so `now()` stands still and a deadline can't
+pass. Deferred constraints are checked at the end.
+
 ## Services in a shared fill
 
 `inTenantFill(ctx, tables, body)` runs `body` with the context a

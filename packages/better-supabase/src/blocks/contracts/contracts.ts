@@ -275,6 +275,16 @@ export interface Contracts<F extends object = Record<never, never>> {
     organizationId: string;
     input: ContractInput<F>;
   }): AsyncResult<Contract<F>>;
+  /**
+   * A draft from an accepted quote, with its title, customer and total; `input`
+   * overrides any of them. A second call returns the contract that exists. With
+   * the quotes and document-links blocks. Needs `contracts.write` and
+   * `quotes.read`.
+   */
+  fromQuote(input: {
+    quoteId: string;
+    input?: Partial<Omit<ContractInput<F>, "fields">> | undefined;
+  }): AsyncResult<Contract<F>>;
   /** Needs `contracts.write`; fails with `CONTRACT_LOCKED` past review. */
   update(input: {
     contractId: string;
@@ -656,6 +666,12 @@ export function createContracts<
             one("create_contract"),
           ).andThen(fields.row),
         ),
+    fromQuote: ({ quoteId, input = {} }) =>
+      call(
+        "contract_from_quote",
+        { quote: quoteId, attrs: attrsOf(input) },
+        one("contract_from_quote"),
+      ).andThen(fields.row),
     update: ({ contractId, changes }) =>
       fields
         .args(changes.fields)

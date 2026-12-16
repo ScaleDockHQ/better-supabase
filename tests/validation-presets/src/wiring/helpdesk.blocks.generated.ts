@@ -42,6 +42,7 @@ import type { AttachmentsEvents } from "better-supabase/blocks/attachments";
 import type { AuditEvents } from "better-supabase/blocks/audit";
 import type { BillingEvents } from "better-supabase/blocks/billing";
 import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
 import type { InboxEvents } from "better-supabase/blocks/inbox";
 import type { MessagingEvents } from "better-supabase/blocks/messaging";
 import type { NotificationsEvents } from "better-supabase/blocks/notifications";
@@ -65,6 +66,7 @@ import { auditBlock as auditBlockInstance } from "better-supabase/blocks/audit";
 import { billingBlock as billingBlockInstance } from "better-supabase/blocks/billing";
 import { commentsBlock as commentsBlockInstance } from "better-supabase/blocks/comments";
 import { enrollmentsBlock as enrollmentsBlockInstance } from "better-supabase/blocks/enrollments";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
 import { entitlementsBlock as entitlementsBlockInstance } from "better-supabase/blocks/entitlements";
 import { inboxBlock as inboxBlockInstance } from "better-supabase/blocks/inbox";
 import { queueBlock as queueBlockInstance } from "better-supabase/blocks/queue";
@@ -196,6 +198,7 @@ export const blocks = {
   billing: billingBlockInstance,
   comments: commentsBlockInstance,
   enrollments: enrollmentsBlockInstance,
+  "document-links": documentLinksBlockInstance,
   entitlements: entitlementsBlockInstance,
   inbox: inboxBlockInstance,
   queue: queueBlockInstance,
@@ -225,7 +228,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & AttachmentsEvents & AuditEvents & BillingEvents & EnrollmentsEvents & InboxEvents & MessagingEvents & NotificationsEvents & OrganizationsEvents & ContactsEvents & PipelinesEvents & RelationsEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SlaEvents & SubjectsEvents & TagsEvents & TeamsEvents & TicketsEvents;
+export type BlockEvents = ApiKeysEvents & AttachmentsEvents & AuditEvents & BillingEvents & EnrollmentsEvents & DocumentLinksEvents & InboxEvents & MessagingEvents & NotificationsEvents & OrganizationsEvents & ContactsEvents & PipelinesEvents & RelationsEvents & AutomationsEvents & SavedViewsEvents & SettingsEvents & SlaEvents & SubjectsEvents & TagsEvents & TeamsEvents & TicketsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -268,6 +271,10 @@ export const blockEvents: Events<BlockEvents> = {
     "conversation.member_added",
     "conversation.member_removed",
     "conversation.restored",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "enrollment.cancelled",
     "enrollment.completed",
     "enrollment.created",

@@ -2,7 +2,8 @@ import type { BlockSqlContext } from "../context.ts";
 import type { QuoteNames } from "./quotes-functions.ts";
 import type { QuoteKit } from "./quotes-kit.ts";
 
-import { sqlIdent } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
+import { documentType } from "../document-type.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, transitionReasonSql, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
@@ -111,9 +112,12 @@ export function alternativeFunctions(
       : `
   perform ${deals.fn("mark_deal_won")}(v_set.${s("deal")}, 'Quote accepted: ' || v_row.${q("identifier")});`;
 
+  const dealType =
+    deals === undefined ? "deal" : documentType(deals, "deals", "deal");
+
   const origin =
     has("originType") && has("originId")
-      ? `, ${q("originType")} = coalesce(x.${q("originType")}, 'deal'), ${q("originId")} = coalesce(x.${q("originId")}, create_quote_alternatives.deal::text)`
+      ? `, ${q("originType")} = coalesce(x.${q("originType")}, ${sqlString(dealType)}), ${q("originId")} = coalesce(x.${q("originId")}, create_quote_alternatives.deal::text)`
       : "";
 
   const json = `jsonb_build_object('id', v_set.${s("id")}, 'deal', v_set.${s("deal")}, 'acceptedQuote', v_set.${s("acceptedQuote")}, 'quotes', coalesce((

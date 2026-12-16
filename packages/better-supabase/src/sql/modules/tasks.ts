@@ -24,6 +24,7 @@ import {
   templateColumnSql,
   templateGuardSql,
 } from "../template-rows-sql.ts";
+import { taskDocuments } from "./document-contributions.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { myWorkTenant } from "./subjects.ts";
@@ -1141,6 +1142,7 @@ const PRIORITY_ITEMS = [
 ] as const;
 
 const CONTRIBUTES: BlockContributes = {
+  "document-links": taskDocuments,
   approvals: (own) =>
     holdApprovalContribution(
       own,

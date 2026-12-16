@@ -142,7 +142,8 @@ describe("createCredits", () => {
     });
 
     const spent = await credits
-      .spend([{ meter: "ai_tokens", quantity: 1500 }], {
+      .spend({
+        actions: [{ meter: "ai_tokens", quantity: 1500 }],
         idempotencyKey: "run-1",
         source: "assistant",
       })

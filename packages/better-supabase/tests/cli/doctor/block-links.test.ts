@@ -2,53 +2,38 @@ import { describe, expect, it } from "vitest";
 
 import type { DoctorContext } from "../../../src/cli/doctor/rules.ts";
 
-import { linksWithoutRelations } from "../../../src/cli/doctor/block-links.ts";
-import { PRESET_CATALOG } from "../../../src/preset/index.ts";
-
-const linked = PRESET_CATALOG.blocks.find((block) =>
-  (block.links ?? []).some(
-    (link) => link.kind === "conversion" || link.kind === "relation",
-  ),
-);
-
-const link = linked?.links?.find(
-  (candidate) =>
-    candidate.kind === "conversion" || candidate.kind === "relation",
-);
+import { linksWithoutStore } from "../../../src/cli/doctor/block-links.ts";
 
 const context = (blocks: Record<string, unknown>): DoctorContext =>
   // SAFETY: BS353 reads only the installed blocks of the config.
   ({ config: { blocks } }) as unknown as DoctorContext;
 
-describe("linksWithoutRelations", () => {
-  it("names a link whose lineage is not recorded", () => {
-    expect(linked).toBeDefined();
-
-    const findings = linksWithoutRelations(
-      context({
-        [linked?.name ?? ""]: true,
-        [link?.target.block ?? ""]: { block: link?.target.block },
-      }),
+describe("linksWithoutStore", () => {
+  it("names a conversion whose link is not recorded", () => {
+    const [finding, ...rest] = linksWithoutStore(
+      context({ orders: true, quotes: true }),
     );
 
-    expect(findings.map((finding) => finding.target)).toContain(
-      `blocks.${linked?.name ?? ""}`,
+    expect(rest).toEqual([]);
+    expect(finding?.target).toBe("blocks.orders");
+    expect(finding?.message).toContain("document-links is not installed");
+  });
+
+  it("names a relation kind that relations would record", () => {
+    const findings = linksWithoutStore(
+      context({ cases: true, tasks: true, "document-links": true }),
     );
+
+    expect(findings.map((finding) => finding.target)).toEqual(["blocks.cases"]);
     expect(findings[0]?.message).toContain("relations is not installed");
   });
 
-  it("stays quiet once relations is installed or no target is", () => {
+  it("stays quiet once the store is installed or no target is", () => {
     expect(
-      linksWithoutRelations(
-        context({ [linked?.name ?? ""]: true, relations: true }),
+      linksWithoutStore(
+        context({ orders: true, quotes: true, "document-links": true }),
       ),
     ).toEqual([]);
-    expect(
-      linksWithoutRelations(context({ [linked?.name ?? ""]: true })),
-    ).toEqual(
-      expect.not.arrayContaining([
-        expect.objectContaining({ target: `blocks.${link?.key ?? ""}` }),
-      ]),
-    );
+    expect(linksWithoutStore(context({ orders: true }))).toEqual([]);
   });
 });

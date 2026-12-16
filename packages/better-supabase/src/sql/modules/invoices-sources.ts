@@ -6,6 +6,8 @@ import type {
 import type { InvoiceNames } from "./invoices-names.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { documentType } from "../document-type.ts";
+import { flowLink, flowStore } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
@@ -41,7 +43,7 @@ export const LINE_SOURCES_TABLE: BlockSqlTableSpec = {
 };
 
 /** Whether this invoices layout can invoice sources. */
-function hasSources(ctx: BlockSqlContext): boolean {
+export function hasSources(ctx: BlockSqlContext): boolean {
   return ctx.hasTable("lineSources") && ctx.installed("orders");
 }
 
@@ -310,6 +312,55 @@ export function sourceFunctions(ctx: BlockSqlContext, n: InvoiceNames): string {
       where g.value ->> 'sourceType' = 'time';
     end if;`;
 
+  const invoiceId = `(v_invoice ->> ${sqlString(ctx.colName("invoices", "id"))})`;
+
+  const invoiced = {
+    type: sqlString(documentType(ctx, "invoices", "invoice")),
+    id: invoiceId,
+  };
+
+  // Each order gives the invoice a quantity of its lines, a shipment's lines
+  // through the order lines they deliver. claim_time_for_invoice links time.
+  const links =
+    flowStore(ctx) === undefined
+      ? ""
+      : `
+    for v_link in
+      select y.${l("order")}::text as id, jsonb_agg(jsonb_build_object('sourceLineId', z.line, 'quantity', z.quantity) order by y.${l("position")}) as lines
+      from (
+        select (g.value ->> 'orderLine')::uuid as line, sum((g.value ->> 'qty')::numeric) as quantity
+        from jsonb_array_elements(v_group_rows) g(value) where g.value ->> 'sourceType' <> 'time' group by 1
+      ) z join ${orders.table("orderLines")} y on y.${l("id")} = z.line
+      group by 1 order by 1
+    loop
+      ${flowLink(ctx, {
+        tenant: "invoice_from_sources.tenant",
+        from: {
+          type: sqlString(documentType(orders, "orders", "order")),
+          id: "v_link.id",
+        },
+        to: invoiced,
+        lines: "v_link.lines",
+        kind: "copy",
+      })}
+    end loop;${
+      shipments === undefined
+        ? ""
+        : `
+    for v_link in
+      select distinct g.value ->> 'sourceId' as id from jsonb_array_elements(v_group_rows) g(value) where g.value ->> 'sourceType' = 'shipment' order by 1
+    loop
+      ${flowLink(ctx, {
+        tenant: "invoice_from_sources.tenant",
+        from: {
+          type: sqlString(documentType(shipments, "shipments", "shipment")),
+          id: "v_link.id",
+        },
+        to: invoiced,
+      })}
+    end loop;`
+    }`;
+
   const timeGather =
     time === undefined
       ? ""
@@ -405,7 +456,7 @@ declare
   v_company jsonb;
   v_invoice jsonb;
   v_invoices jsonb := '[]'::jsonb;
-  v_skipped jsonb := '[]'::jsonb;
+  v_skipped jsonb := '[]'::jsonb;${flowStore(ctx) === undefined ? "" : "\n  v_link record;"}
 begin
   if ${ctx.importing()} then
     ${fail("INVOICE_SOURCES_IMPORTING", "sources are not invoiced in import mode; import the invoices instead", "55000")}
@@ -465,7 +516,7 @@ begin
     insert into ${t("lineSources")} (${s("tenant")}, ${s("invoice")}, ${s("position")}, ${s("source")}, ${s("sourceId")}${ctx.has("lineSources", "sourceLine") ? `, ${s("sourceLine")}` : ""}${ctx.has("lineSources", "orderLine") ? `, ${s("orderLine")}` : ""}, ${s("quantity")})
     select invoice_from_sources.tenant, (v_invoice ->> ${sqlString(ctx.colName("invoices", "id"))})::uuid, g.ordinality, g.value ->> 'sourceType', (g.value ->> 'sourceId')::uuid${ctx.has("lineSources", "sourceLine") ? ", (g.value ->> 'sourceLine')::uuid" : ""}${ctx.has("lineSources", "orderLine") ? ", (g.value ->> 'orderLine')::uuid" : ""}, (g.value ->> 'qty')::numeric
     from jsonb_array_elements(v_group_rows) with ordinality g(value, ordinality)
-    where g.value ->> 'sourceType' <> 'time';${claimTime}
+    where g.value ->> 'sourceType' <> 'time';${links}${claimTime}
     v_invoices := v_invoices || jsonb_build_array(v_invoice);
   end loop;
   return jsonb_build_object('invoices', v_invoices, 'skipped', v_skipped);
