@@ -8,7 +8,7 @@ export const PGTAP: BlockSqlDefinition = {
   name: "pgtap",
   title: "pgTAP helpers",
   description:
-    "tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.",
+    "tests.create_user, tests.authenticate_as (by id or email), tests.set_claims and tests.set_service_claims (claims without a role switch), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.",
   requires: [],
   integrates: ["imports"],
   target: "test",
@@ -56,8 +56,10 @@ as $$
   select u.email from auth.users u where u.id = user_id;
 $$;
 
--- Runs the rest of the transaction as this user, like PostgREST does. Extra claims (tenant_id, ...) go in the JWT.
-create or replace function tests.authenticate_as(user_id uuid, claims jsonb default '{}')
+-- Sets this user's JWT claims for the rest of the transaction and keeps the
+-- current role, so a test that runs as the table owner can call a function
+-- that reads auth.uid() or the claims. Extra claims (tenant_id, ...) go in the JWT.
+create or replace function tests.set_claims(user_id uuid, claims jsonb default '{}')
 returns void
 language plpgsql
 set search_path = ''
@@ -71,6 +73,28 @@ begin
     (jsonb_build_object('sub', user_id, 'role', 'authenticated', 'email', user_email, 'aud', 'authenticated') || claims)::text,
     true
   );
+end;
+$$;
+
+-- The service role's JWT claims, keeping the current role.
+create or replace function tests.set_service_claims(claims jsonb default '{}')
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('request.jwt.claims', (jsonb_build_object('role', 'service_role') || claims)::text, true);
+end;
+$$;
+
+-- Runs the rest of the transaction as this user, like PostgREST does. Extra claims (tenant_id, ...) go in the JWT.
+create or replace function tests.authenticate_as(user_id uuid, claims jsonb default '{}')
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform tests.set_claims(user_id, claims);
   set local role authenticated;
 end;
 $$;
@@ -180,7 +204,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  perform tests.set_service_claims();
   set local role service_role;
 end;
 $$;

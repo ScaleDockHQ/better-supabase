@@ -239,3 +239,95 @@ describe("defineBetterResultErrors rules", () => {
     >();
   });
 });
+
+describe("defineBetterResultErrors factories", () => {
+  class NotFoundError extends Error {
+    readonly _tag = "NotFoundError";
+    readonly code: string | undefined;
+    constructor(message: string, code: string | undefined) {
+      super(message);
+      this.code = code;
+    }
+  }
+
+  class UnexpectedError extends Error {
+    readonly _tag = "UnexpectedError";
+  }
+
+  class RuleError extends Error {
+    readonly _tag = "RuleError";
+  }
+
+  class RuleConflict2 {
+    readonly conflict = true;
+  }
+
+  const converter = defineBetterResultErrors(
+    Br,
+    {
+      not_found: ({ message, error }) => {
+        expectTypeOf(error).toEqualTypeOf<DbErrorOf<"not_found">>();
+
+        return new NotFoundError(message, error.hint);
+      },
+      conflict: Conflict,
+    },
+    ({ message }) => new UnexpectedError(message),
+    {
+      rules: [
+        { when: () => true, to: ({ message }) => new RuleError(message) },
+      ],
+    },
+  );
+
+  it("types each kind's error from the factory's return type", () => {
+    expectTypeOf(converter.map({} as DbErrorOf<"not_found">)).toEqualTypeOf<
+      NotFoundError | RuleError
+    >();
+    expectTypeOf(converter.map({} as DbErrorOf<"conflict">)).toEqualTypeOf<
+      Conflict | RuleError
+    >();
+    expectTypeOf(converter.map({} as DbErrorOf<"forbidden">)).toEqualTypeOf<
+      UnexpectedError | RuleError
+    >();
+  });
+
+  it("puts the factories' return types in the error union", () => {
+    expectTypeOf(converter(result)).toEqualTypeOf<
+      BetterResultValue<
+        { id: string },
+        NotFoundError | Conflict | UnexpectedError | RuleError
+      >
+    >();
+  });
+
+  it("adds rule classes of different shapes and rule factories to the union", () => {
+    class Other {
+      readonly other = true;
+    }
+
+    const mixed = defineBetterResultErrors(Br, {}, DbFailure, {
+      rules: [
+        { when: (e) => e.code === "55000", to: RuleConflict2 },
+        { when: (e) => e.hint === "OTHER", to: Other },
+        {
+          when: (e: DbError) => e.hint === "RULE",
+          to: ({ message }) => new RuleError(message),
+        },
+      ],
+    });
+
+    expectTypeOf(mixed.map({} as DbError)).toEqualTypeOf<
+      DbFailure | RuleConflict2 | Other | RuleError
+    >();
+  });
+
+  it("rejects a factory that takes another input", () => {
+    defineBetterResultErrors(
+      Br,
+      // @ts-expect-error the factory must take { message, error }
+      { not_found: (input: { id: number }) => input.id },
+      DbFailure,
+    );
+  });
+});

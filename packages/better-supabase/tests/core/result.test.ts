@@ -360,6 +360,85 @@ describe("defineBetterResultErrors rules", () => {
   });
 });
 
+describe("defineBetterResultErrors factories", () => {
+  // A domain error whose constructor takes (message, code), not { message, error }.
+  class DomainError extends Error {
+    readonly code: string | undefined;
+    constructor(message: string, code: string | undefined) {
+      super(message);
+      this.code = code;
+    }
+  }
+
+  class Conflict {
+    readonly message: string;
+    constructor(props: { message: string }) {
+      this.message = props.message;
+    }
+  }
+
+  function legacyFactory(input: { message: string }): DomainError {
+    return new DomainError(input.message, "LEGACY");
+  }
+
+  const errors = {
+    notFound: (message: string, code?: string) =>
+      new DomainError(message, code ?? "NOT_FOUND"),
+  };
+
+  const toResult = defineBetterResultErrors(
+    Result,
+    {
+      not_found: ({ message, error }) => errors.notFound(message, error.hint),
+      forbidden: legacyFactory,
+      conflict: Conflict,
+    },
+    ({ message, error }) => new DomainError(message, error.code),
+    {
+      rules: [
+        {
+          when: (error) => error.hint === "OUT_OF_STOCK",
+          to: ({ message, error }) => new DomainError(message, error.hint),
+        },
+      ],
+    },
+  );
+
+  it("calls a factory with the message and the DbError", () => {
+    const mapped = toResult.map({
+      ...dbError("not_found", "No customer c1"),
+      hint: "CUSTOMER_NOT_FOUND",
+    });
+
+    expect(mapped).toBeInstanceOf(DomainError);
+    expect(mapped).toMatchObject({
+      message: "No customer c1",
+      code: "CUSTOMER_NOT_FOUND",
+    });
+  });
+
+  it("uses a factory fallback and a factory rule", () => {
+    expect(
+      toResult.map({ ...dbError("raised", "x"), code: "P0001" }),
+    ).toMatchObject({ code: "P0001" });
+    expect(
+      toResult.map({ ...dbError("not_found", "x"), hint: "OUT_OF_STOCK" }),
+    ).toMatchObject({ code: "OUT_OF_STOCK" });
+  });
+
+  it("still constructs classes and function declarations with new", () => {
+    expect(toResult.map(dbError("conflict", "dup"))).toBeInstanceOf(Conflict);
+    expect(toResult.map(dbError("forbidden", "no"))).toMatchObject({
+      code: "LEGACY",
+    });
+  });
+
+  it("converts results with factory errors", async () => {
+    const later = await toResult(AsyncResult.err(dbError("not_found", "gone")));
+    expect((later as StandInErr<unknown>).error).toBeInstanceOf(DomainError);
+  });
+});
+
 describe("AsyncResult.unwrapOr", () => {
   it("resolves with the data, or the fallback on an error", async () => {
     expect(await AsyncResult.ok(1).unwrapOr(0)).toBe(1);
