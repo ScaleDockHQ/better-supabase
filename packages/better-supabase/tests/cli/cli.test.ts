@@ -487,20 +487,13 @@ describe("function result nullability", () => {
   it("types a returns table column of a NOT NULL domain as non-null", async () => {
     const fixture = await getFixtureSnapshot();
     const domainId = 9_999_001;
+    const uuid = fixture.generator.types.find((type) => type.name === "uuid")!;
 
     const snapshot = {
       ...fixture,
       extras: {
         ...fixture.extras,
-        domains: [
-          {
-            schema: "public",
-            name: "customer_ref",
-            baseType: "uuid",
-            baseSchema: "pg_catalog",
-            notNull: true,
-          },
-        ],
+        domains: [{ schema: "public", name: "customer_ref", notNull: true }],
       },
       generator: {
         ...fixture.generator,
@@ -510,11 +503,12 @@ describe("function result nullability", () => {
             id: domainId,
             name: "customer_ref",
             schema: "public",
-            format: "uuid",
+            format: "customer_ref",
             enums: [],
             attributes: [],
             comment: null,
             type_relation_id: null,
+            base_type_id: uuid.id,
           },
         ],
         functions: fixture.generator.functions.map((fn) =>

@@ -6,9 +6,9 @@ import {
   supabaseCli,
   SUPABASE_CLI_FLOOR,
   SUPABASE_CLI_TESTED,
+  versionAtLeast,
 } from "../exec.ts";
-import { tomlGet } from "../supabase-config.ts";
-import { versionAtLeast } from "./cli-advisors.ts";
+import { oldStackOptIn, tomlGet } from "../supabase-config.ts";
 
 /** One problem `supabase config validate` reports. */
 export interface ConfigProblem {
@@ -33,7 +33,7 @@ export interface ConfigValidation {
 export type SupabaseCliCheck =
   | {
       readonly version: string;
-      /** Absent when the CLI is older than the floor, which has no such command. */
+      /** Absent when the CLI is older than the floor. */
       readonly validation?: ConfigValidation;
     }
   | { readonly skipped: string };
@@ -142,7 +142,7 @@ function belowFloor(context: DoctorContext): FindingInput[] {
 
   return [
     {
-      message: `The project runs Supabase CLI ${check.version}. This release of better-supabase is built and tested on ${SUPABASE_CLI_FLOOR}: it reads config.json and config.jsonc, runs \`config validate\` and \`stack prune\`, selects stacks with \`--stack <id>\`, and writes migrations that the older CLI names differently. Update it: pnpm add -D supabase@${SUPABASE_CLI_TESTED}`,
+      message: `The project runs Supabase CLI ${check.version}. This release of better-supabase needs ${SUPABASE_CLI_FLOOR}: it prints diffs with \`declarative sync --exit-code\`, reads the advisors from \`supabase issues\`, reads the stack engine from \`[experimental.stack]\`, and expects a scoped sync to keep event triggers. Update it: pnpm add -D supabase@${SUPABASE_CLI_TESTED}`,
       target: "supabase",
     },
   ];
@@ -195,12 +195,45 @@ function majorVersion(context: DoctorContext): FindingInput[] {
   ];
 }
 
+/** `stack` as the new form writes it, in the syntax of the config file. */
+const stackTable = (format: string, enabled: string): string =>
+  format === "toml"
+    ? `\`[experimental.stack]\` with \`enabled = ${enabled}\``
+    : `\`"stack": { "enabled": ${enabled} }\` under \`"experimental"\``;
+
+/** The stack engine chosen with the names from before CLI 3.6.0 (BS717). */
+function oldStackNames(context: DoctorContext): FindingInput[] {
+  const config = context.configToml;
+  const old = oldStackOptIn(config, context.shellEnv);
+  const findings: FindingInput[] = [];
+
+  if (config !== undefined && old.config !== undefined) {
+    const at = config.locate(["experimental", "stack"]);
+    const value = String(old.config);
+
+    findings.push({
+      message: `${config.path}: experimental.stack is ${value}, the form from before Supabase CLI 3.6.0. The CLI reads it with a warning until version 4, and better-supabase does not read it. Write ${stackTable(config.format, value)} instead; the stack and its data stay as they are.`,
+      target: `${config.path}:experimental.stack`,
+      location: { file: config.path, line: at?.line ?? 1 },
+    });
+  }
+
+  if (old.variable !== undefined) {
+    findings.push({
+      message: `The shell sets SUPABASE_EXPERIMENTAL_STACK=${old.variable}, the name from before Supabase CLI 3.6.0. The CLI reads it with a warning until version 4, and better-supabase does not read it. Set SUPABASE_EXPERIMENTAL_STACK_ENABLED=${old.variable} instead.`,
+      target: "SUPABASE_EXPERIMENTAL_STACK",
+    });
+  }
+
+  return findings;
+}
+
 export const SUPABASE_CLI_RULES: readonly Rule[] = [
   {
     code: "BS710",
     severity: "warning",
-    title: "Supabase CLI older than 3.3.0",
-    description: `The project's Supabase CLI (\`$SUPABASE_BIN\`, \`node_modules/.bin/supabase\` or the one on the PATH) is older than ${SUPABASE_CLI_FLOOR}. better-supabase reads \`config.json\` and \`config.jsonc\`, runs \`config validate\` and \`stack prune\`, selects stacks with \`--stack <id>\` (3.3.0 removed \`--stack-id\`), and expects the multi-file migrations of ${SUPABASE_CLI_FLOOR}. Update it with \`pnpm add -D supabase@${SUPABASE_CLI_TESTED}\`.`,
+    title: "Supabase CLI older than 3.6.0",
+    description: `The project's Supabase CLI (\`$SUPABASE_BIN\`, \`node_modules/.bin/supabase\` or the one on the PATH) is older than ${SUPABASE_CLI_FLOOR}. better-supabase prints diffs with \`declarative sync --exit-code\`, reads the advisors from \`supabase issues\`, reads the stack engine from \`[experimental.stack]\`, and expects a scoped sync to keep event triggers. Doctor does not run \`config validate\` (BS711) on an older CLI. Update it with \`pnpm add -D supabase@${SUPABASE_CLI_TESTED}\`.`,
     check: belowFloor,
   },
   {
@@ -218,5 +251,13 @@ export const SUPABASE_CLI_RULES: readonly Rule[] = [
     description:
       "`db.major_version` is 13 (an error: Supabase CLI 3.2 refuses it) or 14 (a warning: the next version to go). Upgrade the project to Postgres 17 and set `db.major_version = 17`.",
     check: majorVersion,
+  },
+  {
+    code: "BS717",
+    severity: "warning",
+    title: "Stack engine chosen with its old name",
+    description:
+      "The project chooses the Supabase CLI's stack engine with `stack = true` (or `false`) under `[experimental]`, or with `$SUPABASE_EXPERIMENTAL_STACK`. Supabase CLI 3.6.0 renamed them to `enabled` under `[experimental.stack]` and `$SUPABASE_EXPERIMENTAL_STACK_ENABLED`. The CLI reads the old names with a warning until version 4, and better-supabase reads only the new ones. Change the name after the CLI is 3.6.0 or later, because an older CLI rejects the table.",
+    check: oldStackNames,
   },
 ];

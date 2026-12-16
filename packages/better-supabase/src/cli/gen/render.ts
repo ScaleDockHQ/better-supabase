@@ -127,7 +127,7 @@ export async function renderTypesModule(
   return cachedTypesModule(
     config.root,
     config.output,
-    typesModuleKey(config, configText, snapshot),
+    await typesModuleKey(config, configText, snapshot),
     async () =>
       (await render(config, snapshot, { typesModule: true })).typesModule ?? "",
   );

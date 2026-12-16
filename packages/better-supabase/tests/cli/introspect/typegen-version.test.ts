@@ -2,10 +2,12 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { TYPEGEN_VERSION } from "../../../src/cli/introspect/typegen-version.ts";
+import {
+  TYPEGEN_VERSION,
+  typegenVersion,
+} from "../../../src/cli/introspect/typegen-version.ts";
 import {
   TYPEGEN_MISSING,
-  typegenVersion,
   typegenVersionNotice,
 } from "../../../src/cli/introspect/typegen.ts";
 import { satisfies } from "../../../src/cli/peers.ts";

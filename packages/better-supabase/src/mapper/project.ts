@@ -195,7 +195,7 @@ export async function getProject(
 
   try {
     const snapshot = await getSnapshot(config, env, { cache: true });
-    const key = typesModuleKey(config, configText, snapshot);
+    const key = await typesModuleKey(config, configText, snapshot);
     const text = await renderTypesModule(config, snapshot, configText);
     await ensureStamp(config, key);
 

@@ -79,8 +79,8 @@ export default defineConfig({
 ```
 
 `@supabase/postgrest-typegen`, which `gen` loads to match `supabase gen
-types`, pins `oxfmt` as an optional peer. When the workspace uses a newer
-`oxfmt`, pnpm reports a peer mismatch; allow it in `pnpm-workspace.yaml`:
+types`, has `oxfmt` as an optional peer and accepts 0.66.0 up to, but not
+including, 0.82.0. When the workspace uses a newer `oxfmt`, pnpm reports a peer mismatch; allow it in `pnpm-workspace.yaml`:
 
 ```yaml title="pnpm-workspace.yaml"
 peerDependencyRules:

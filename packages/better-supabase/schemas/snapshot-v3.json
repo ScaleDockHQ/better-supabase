@@ -74,10 +74,8 @@
               "identity_generation": {
                 "anyOf": [
                   {
-                    "const": "ALWAYS"
-                  },
-                  {
-                    "const": "BY DEFAULT"
+                    "type": "string",
+                    "enum": ["ALWAYS", "BY DEFAULT"]
                   },
                   {
                     "type": "null"
@@ -116,6 +114,28 @@
               },
               "type_schema": {
                 "type": "string"
+              },
+              "domain": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "schema": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name", "schema"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "has_default": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -190,6 +210,7 @@
                       ]
                     },
                     "mode": {
+                      "type": "string",
                       "enum": ["in", "inout", "out", "table", "variadic"]
                     },
                     "name": {
@@ -209,6 +230,7 @@
                 "type": "string"
               },
               "behavior": {
+                "type": "string",
                 "enum": ["IMMUTABLE", "STABLE", "VOLATILE"]
               },
               "complete_statement": {
@@ -448,6 +470,7 @@
                 "type": "string"
               },
               "replica_identity": {
+                "type": "string",
                 "enum": ["DEFAULT", "FULL", "INDEX", "NOTHING"]
               },
               "rls_enabled": {
@@ -535,6 +558,16 @@
                     "type": "null"
                   }
                 ]
+              },
+              "base_type_id": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -550,6 +583,7 @@
           }
         },
         "version": {
+          "type": "number",
           "const": 1
         },
         "views": {
@@ -621,6 +655,7 @@
                             "type": "boolean"
                           },
                           "mode": {
+                            "type": "string",
                             "enum": ["in", "inout", "variadic"]
                           },
                           "name": {
@@ -991,15 +1026,27 @@
               "trigger"
             ],
             "properties": {
-              "schema": { "type": "string" },
-              "name": { "type": "string" },
-              "signature": { "type": "string" },
+              "schema": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "signature": {
+                "type": "string"
+              },
               "execute": {
                 "type": "array",
-                "items": { "enum": ["anon", "authenticated", "service_role"] }
+                "items": {
+                  "enum": ["anon", "authenticated", "service_role"]
+                }
               },
-              "policy": { "type": "boolean" },
-              "trigger": { "type": "boolean" }
+              "policy": {
+                "type": "boolean"
+              },
+              "trigger": {
+                "type": "boolean"
+              }
             }
           }
         },
@@ -1008,7 +1055,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["schema", "name", "baseType", "baseSchema", "notNull"],
+            "required": ["schema", "name", "notNull"],
             "properties": {
               "schema": {
                 "type": "string"
@@ -1016,18 +1063,14 @@
               "name": {
                 "type": "string"
               },
-              "baseType": {
-                "type": "string"
-              },
-              "baseSchema": {
-                "type": "string"
-              },
               "notNull": {
                 "type": "boolean"
               },
               "checks": {
                 "type": "array",
-                "items": { "type": "string" }
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }

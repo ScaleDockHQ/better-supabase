@@ -21,7 +21,7 @@ import { display } from "../core/io.ts";
 import { commandMeta } from "../core/manifest.ts";
 import { negatedFlag } from "../core/negated.ts";
 import { connect } from "../db.ts";
-import { supabaseCli } from "../exec.ts";
+import { assertCliVersion, parseCliVersion, supabaseCli } from "../exec.ts";
 import {
   inStackDiff,
   isShadowFailure,
@@ -244,17 +244,15 @@ async function renameHints(
 }
 
 /**
- * The Supabase CLI's diff for the workflow. Before CLI 3.6.0 pg-delta's
- * `declarative sync` always writes a migration, so printing a diff under
- * pg-delta runs in the stack; from 3.6.0 `--exit-code` prints it instead and
- * exits 2 when there is one (supabase/cli#7896).
+ * The Supabase CLI's diff for the workflow. pg-delta's `declarative sync`
+ * writes a migration unless `--exit-code` is set, which prints the diff and
+ * exits 2 when there is one.
  */
 function cliDiffCommand(
   workflow: "pg-delta" | "migra",
   name: string | undefined,
   strictCoverage: boolean,
-  exitCode = false,
-): readonly string[] | undefined {
+): readonly string[] {
   const sync = [
     "db",
     "schema",
@@ -266,11 +264,9 @@ function cliDiffCommand(
 
   switch (workflow) {
     case "pg-delta": {
-      if (name !== undefined) {
-        return [...sync, "-f", name];
-      }
-
-      return exitCode ? [...sync, "--exit-code"] : undefined;
+      return name === undefined
+        ? [...sync, "--exit-code"]
+        : [...sync, "-f", name];
     }
 
     case "migra": {
@@ -283,21 +279,6 @@ function cliDiffCommand(
       return unreachable;
     }
   }
-}
-
-/** Whether the installed CLI's `declarative sync` has `--exit-code` (3.6.0). */
-async function hasExitCode(
-  root: string,
-  env: CliEnv,
-  deps: DbDiffDeps,
-): Promise<boolean> {
-  const help = await deps.supabase(
-    ["db", "schema", "declarative", "sync", "--help"],
-    root,
-    env,
-  );
-
-  return help.code === 0 && help.stdout.includes("--exit-code");
 }
 
 /**
@@ -355,24 +336,13 @@ export async function runDbDiff(
     args["in-stack"] === true ||
     (workflow === "pg-delta" && url !== null && isLocalDatabaseUrl(url));
 
-  const command = cliDiffCommand(
-    workflow,
-    name,
-    strictCoverage,
-    !library &&
-      workflow === "pg-delta" &&
-      name === undefined &&
-      (await hasExitCode(config.root, env, deps)),
-  );
-
-  if (!library && command !== undefined) {
+  if (!library) {
+    const command = cliDiffCommand(workflow, name, strictCoverage);
+    const exitCode = command.includes("--exit-code");
     const result = await deps.supabase(command, config.root, env);
 
     // `--exit-code` exits 2 when it printed a diff.
-    if (
-      result.code === 0 ||
-      (result.code === 2 && command.includes("--exit-code"))
-    ) {
+    if (result.code === 0 || (result.code === 2 && exitCode)) {
       return {
         code: 0,
         output: result.stdout.trim() || "No schema changes.",
@@ -383,6 +353,13 @@ export async function runDbDiff(
     const output = `${result.stderr}\n${result.stdout}`;
 
     if (!isShadowFailure(output)) {
+      // A CLI below the floor fails on the unknown flag, so name the version.
+      if (exitCode) {
+        const { stdout } = await deps.supabase(["--version"], config.root, env);
+
+        assertCliVersion(parseCliVersion(stdout), "db diff");
+      }
+
       return {
         code: 1,
         errorCode: "supabase_cli_failed",
