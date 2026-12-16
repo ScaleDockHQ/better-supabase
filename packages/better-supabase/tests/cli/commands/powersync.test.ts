@@ -8,10 +8,11 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { BlocksInput } from "../../../src/config/index.ts";
 
+import { primeModuleDefaults } from "../../../src/cli/adopted-columns.ts";
 import { configuredTasks } from "../../../src/cli/commands/gen-pipeline.ts";
 import {
   powersyncStreamsCommand,
@@ -34,6 +35,12 @@ const BLOCKS = {
 
 describe("powersync streams", () => {
   let root: string;
+
+  // Reading every block's default SQL is work of the process, not of the first
+  // test with a block over an app table.
+  beforeAll(async () => {
+    await primeModuleDefaults(["memberships"]);
+  });
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "better-supabase-powersync-"));
