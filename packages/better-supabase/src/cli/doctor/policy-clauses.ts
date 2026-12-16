@@ -312,37 +312,6 @@ function selfReads(context: DoctorContext): FindingInput[] {
   });
 }
 
-const FOLDERNAME = /\bstorage"?\s*\.\s*"?foldername"?\s*\(/i;
-
-/** Storage policies in the project's SQL that call `storage.foldername`. */
-function storageFolders(context: DoctorContext): FindingInput[] {
-  const seen = new Set<string>();
-
-  return policyStatements(ownFiles(context)).flatMap(
-    (statement): FindingInput[] => {
-      const key = `${statement.table}.${statement.name}`;
-
-      if (
-        statement.table !== "storage.objects" ||
-        seen.has(key) ||
-        !FOLDERNAME.test(statement.body)
-      ) {
-        return [];
-      }
-
-      seen.add(key);
-
-      return [
-        {
-          message: `Policy "${statement.name}" on storage.objects calls storage.foldername(name), a PL/pgSQL function that runs for every object a list or upload checks (102 ms per 100,000 rows, against 10 ms for split_part). Write \`split_part(name, '/', 1)\` (or \`path_tokens[1]\`) for the first folder, compared as text, and put \`bucket_id = '<bucket>'\` first. For an object at the bucket root split_part returns the file name where foldername returns null, so never cast it to uuid unguarded.`,
-          target: key,
-          location: { file: statement.file.path, line: statement.line },
-        },
-      ];
-    },
-  );
-}
-
 /**
  * Checks for policies a project writes by hand, for projects without an
  * authorization library that writes them.
@@ -390,13 +359,5 @@ export const POLICY_CLAUSE_RULES: readonly Rule[] = [
     description:
       "A policy whose condition selects from its own table, directly or through a function that is not `security definer`. Postgres applies the policy to that inner read as well and stops with 42P17 (infinite recursion detected in policy) at query time, not when the policy is created. Read the table in a `security definer` function with `set search_path = ''`.",
     check: selfReads,
-  },
-  {
-    code: "BS124",
-    severity: "info",
-    title: "Storage policy calls storage.foldername",
-    description:
-      "`(storage.foldername(name))[1]` in a policy on `storage.objects` calls a PL/pgSQL function for every object Postgres checks: 102 ms per 100,000 rows, against 10 ms for `split_part(name, '/', 1)` or `path_tokens[1]`. Write `split_part` and compare it as text, since it returns the file name for an object at the bucket root where `foldername` returns null, and put `bucket_id = '<bucket>'` first so the bucket narrows the rows before the path check. Retire once supabase/storage#1803, which makes foldername an inlinable SQL function, is in the Storage release the CLI pins.",
-    check: storageFolders,
   },
 ];
