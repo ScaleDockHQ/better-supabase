@@ -1,4 +1,4 @@
--- @bsb-migration module_data 0.111.0
+-- @bsb-migration module_data 0.113.0
 -- better-supabase add --adopt: the rows and settings of data-lifecycle that no data migration holds yet.
 
 set lock_timeout = '5s';

@@ -26,8 +26,8 @@ import {
 } from "./knowledge-collections.ts";
 import { autoEmbedSql } from "./knowledge-embed.ts";
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
-import { knowledgeRecallSql } from "./knowledge-recall.ts";
 import { QUALITY_TABLES, qualitySql } from "./knowledge-quality.ts";
+import { knowledgeRecallSql } from "./knowledge-recall.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
