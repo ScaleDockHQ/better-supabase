@@ -13,7 +13,7 @@ import { addressOf, percentText, quantityText } from "./ubl.ts";
 // What the Peppol ordering, despatch and catalogue documents share.
 
 /** The scheme of a GTIN in the ISO 6523 list, which Peppol uses for items. */
-export const GTIN_SCHEME = "0160";
+const GTIN_SCHEME = "0160";
 
 /**
  * An item as the network names it. The blocks know a line by its variant, so

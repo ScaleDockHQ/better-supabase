@@ -222,9 +222,7 @@ function taxOf(category: Tree | undefined): TaxOf {
   return code === undefined ? { taxRateBps } : { taxRateBps, taxCode: code };
 }
 
-export function scaled(
-  value: string,
-): { digits: bigint; scale: bigint } | undefined {
+function scaled(value: string): { digits: bigint; scale: bigint } | undefined {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
 
   if (match === null) {
