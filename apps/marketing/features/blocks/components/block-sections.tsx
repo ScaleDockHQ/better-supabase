@@ -5,7 +5,6 @@ import { FileCodeIcon, WorkflowIcon } from "lucide-react";
 import type { BlockMigrations } from "@/lib/block-migrations";
 import type { CatalogBlock } from "@/lib/blocks";
 
-import { highlight } from "@/components/code-block";
 import { Badge } from "@/components/reui/badge";
 import { Frame, FrameHeader, FramePanel } from "@/components/reui/frame";
 import { LinkButton } from "@/components/site/link-button";
@@ -19,6 +18,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { blockGraphLayout, blockGraphSummary, blockPath } from "@/lib/blocks";
+import { migrationFileBody } from "@/lib/migration-file-body";
 import { recipePath, recipesFor } from "@/lib/recipes";
 import { site } from "@/lib/site";
 
@@ -65,7 +65,10 @@ function lineCount(contents: string): number {
   return contents.replace(/\n$/, "").split("\n").length;
 }
 
-/** The files `add` writes, highlighted here and switched on the client. */
+/**
+ * The files `add` writes; the first file arrives highlighted and the rest load
+ * when selected.
+ */
 export async function MigrationFiles({
   block,
   migrations,
@@ -73,17 +76,14 @@ export async function MigrationFiles({
   block: CatalogBlock;
   migrations: BlockMigrations;
 }) {
-  const files = await Promise.all(
-    migrations.files.map(async (file) => ({
-      id: `${file.kind}:${file.path}`,
-      path: file.path,
-      kind: file.kind,
-      module: file.module,
-      lines: lineCount(file.contents),
-      contents: file.contents,
-      html: await highlight(file.contents, "sql"),
-    })),
-  );
+  const files = migrations.files.map((file, index) => ({
+    id: `${file.kind}:${file.path}`,
+    index,
+    path: file.path,
+    kind: file.kind,
+    module: file.module,
+    lines: lineCount(file.contents),
+  }));
 
   const first = files.find((file) => file.module === block.name) ?? files.at(0);
 
@@ -109,7 +109,16 @@ export async function MigrationFiles({
   }
 
   return (
-    <MigrationViewer block={block.name} files={files} initial={first.id} />
+    <MigrationViewer
+      block={block.name}
+      files={files}
+      initial={{
+        id: first.id,
+        body: await migrationFileBody(
+          migrations.files[first.index]?.contents ?? "",
+        ),
+      }}
+    />
   );
 }
 
