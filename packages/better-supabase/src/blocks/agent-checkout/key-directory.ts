@@ -24,7 +24,7 @@ export interface SignatureAgent {
 
 /** A key that the agent's own URL published. */
 export interface ResolvedAgentKey {
-  /** The URL the keys came from, without query and fragment. */
+  /** The full URL the keys came from. Another URL is another agent. */
   readonly agent: string;
   readonly jwk: Jwk;
 }
@@ -44,8 +44,10 @@ export type KeyDirectoryResolver = (
 
 export interface KeyDirectoryOptions {
   /**
-   * The agents to resolve, as origins such as `https://agent.example.com`.
-   * Every other agent is refused without a request. Default: any public agent.
+   * The agents to resolve. An origin such as `https://agent.example.com` allows
+   * its key directory and nothing else there. For an agent that names a JWK Set
+   * URL, give that exact URL. Every other agent is refused without a request.
+   * Default: any public agent.
    */
   readonly allowAgents?: readonly string[];
   /** The fetch to call. Defaults to the global `fetch`. */
@@ -66,8 +68,15 @@ export interface KeyDirectoryOptions {
   readonly now?: () => Temporal.Instant;
 }
 
+/** A published key, with the times it may be used between (epoch seconds). */
+interface PublishedKey {
+  readonly jwk: Jwk;
+  readonly nbf: number | undefined;
+  readonly exp: number | undefined;
+}
+
 interface Directory {
-  readonly keys: ReadonlyMap<string, Jwk>;
+  readonly keys: ReadonlyMap<string, PublishedKey>;
   readonly fetchedAt: number;
   readonly freshUntil: number;
 }
@@ -84,10 +93,14 @@ const RETRY = MINUTE;
 
 const MAX_DIRECTORIES = 1000;
 
-/** The URL of a member's keys and the identity it stands for. */
-function locate(
-  agent: SignatureAgent,
-): { readonly url: URL; readonly origin: string } | undefined {
+/** One origin gets at most this many of the reads that run at once. */
+const MAX_PER_ORIGIN = 4;
+
+const directoryUrl = (origin: string): string =>
+  new URL(KEY_DIRECTORY_PATH, origin).href;
+
+/** The URL of a member's keys, which is also the agent's identity. */
+function locate(agent: SignatureAgent): URL | undefined {
   let url: URL;
 
   try {
@@ -106,14 +119,13 @@ function locate(
     case "directory": {
       // A serialized origin, with or without its slash, and nothing else.
       return agent.url === origin || agent.url === `${origin}/`
-        ? { url: new URL(KEY_DIRECTORY_PATH, origin), origin }
+        ? new URL(directoryUrl(origin))
         : undefined;
     }
 
     case "jwks_uri": {
-      url.hash = "";
-
-      return { url, origin };
+      // A fragment isn't sent, so it would be a second name for the same keys.
+      return agent.url.includes("#") ? undefined : url;
     }
 
     default: {
@@ -122,10 +134,31 @@ function locate(
   }
 }
 
-/** When a key may be used, in epoch seconds (`nbf` and `exp`). */
-const inUse = (key: Record<string, unknown>, now: number): boolean =>
-  !(typeof key["nbf"] === "number" && key["nbf"] * 1000 > now) &&
-  !(typeof key["exp"] === "number" && key["exp"] * 1000 <= now);
+/** The URL an `allowAgents` entry stands for. */
+function allowedUrl(agent: string): string {
+  const url = new URL(agent);
+
+  if (
+    url.protocol !== "https:" ||
+    url.username !== "" ||
+    url.password !== "" ||
+    agent.includes("#")
+  ) {
+    throw new TypeError(
+      `createKeyDirectory: ${agent} must be an https origin or JWK Set URL`,
+    );
+  }
+
+  return url.href === `${url.origin}/` ? directoryUrl(url.origin) : url.href;
+}
+
+const secondsOf = (value: unknown): number | undefined =>
+  typeof value === "number" ? value : undefined;
+
+/** Whether a key may be used now. */
+const inUse = ({ nbf, exp }: PublishedKey, now: number): boolean =>
+  !(nbf !== undefined && nbf * 1000 > now) &&
+  !(exp !== undefined && exp * 1000 <= now);
 
 /** `max-age` of a response, within the bounds a directory is cached for. */
 function freshFor(response: Response): number {
@@ -149,6 +182,9 @@ function freshFor(response: Response): number {
  * to a public address, bounded in time, size and number, and follows no
  * redirect. A directory is cached as its `Cache-Control` says; a failed read
  * keeps the cached keys for at most an hour.
+ *
+ * Without `allowAgents`, a caller chooses the URLs, and somebody with many slow
+ * origins can take every read. Put a rate limit in front of it.
  */
 export function createKeyDirectory(
   options: KeyDirectoryOptions = {},
@@ -160,17 +196,8 @@ export function createKeyDirectory(
   const maxKeys = options.maxKeys ?? 50;
   const maxConcurrent = options.maxConcurrent ?? 20;
 
-  const allowed = options.allowAgents?.map((agent) => {
-    const { origin, protocol } = new URL(agent);
-
-    if (protocol !== "https:") {
-      throw new TypeError(
-        `createKeyDirectory: ${agent} must be an https origin`,
-      );
-    }
-
-    return origin;
-  });
+  const allowed =
+    options.allowAgents && new Set(options.allowAgents.map(allowedUrl));
 
   const read = createSafeFetch({
     maxRedirects: 0,
@@ -191,17 +218,21 @@ export function createKeyDirectory(
 
   const reading = new Map<string, Promise<Directory | string>>();
 
+  const readingFrom = (origin: string): number =>
+    [...reading.keys()].filter((href) => new URL(href).origin === origin)
+      .length;
+
   const keysOf = async (
     body: unknown,
     wellKnown: boolean,
-  ): Promise<ReadonlyMap<string, Jwk> | undefined> => {
+  ): Promise<ReadonlyMap<string, PublishedKey> | undefined> => {
     const listed = isRecord(body) ? body["keys"] : undefined;
 
     if (!Array.isArray(listed) || listed.length > maxKeys) {
       return undefined;
     }
 
-    const keys = new Map<string, Jwk>();
+    const keys = new Map<string, PublishedKey>();
 
     for (const value of listed) {
       if (!isRecord(value) || typeof value["kty"] !== "string") {
@@ -210,7 +241,7 @@ export function createKeyDirectory(
 
       const jwk: Jwk = { ...value, kty: value["kty"] };
 
-      if (jwkAlgorithm(jwk) === undefined || !inUse(value, now())) {
+      if (jwkAlgorithm(jwk) === undefined) {
         continue;
       }
 
@@ -221,17 +252,21 @@ export function createKeyDirectory(
         continue;
       }
 
-      keys.set(thumbprint, publicJwk(jwk));
+      keys.set(thumbprint, {
+        jwk: publicJwk(jwk),
+        nbf: secondsOf(value["nbf"]),
+        exp: secondsOf(value["exp"]),
+      });
     }
 
     return keys;
   };
 
   /** The directory at `url`, or why it can't be read. */
-  const fetchDirectory = async (
-    url: URL,
-    wellKnown: boolean,
-  ): Promise<Directory | string> => {
+  const fetchDirectory = async (url: URL): Promise<Directory | string> => {
+    // Decided by the URL, so both ways to name it read it by the same rules.
+    const wellKnown = url.href === directoryUrl(url.origin);
+
     try {
       const response = await read(url, {
         headers: {
@@ -274,10 +309,7 @@ export function createKeyDirectory(
   };
 
   /** Reads `url` once for every caller that waits for it. */
-  const refresh = (
-    url: URL,
-    wellKnown: boolean,
-  ): Promise<Directory | string> => {
+  const refresh = (url: URL): Promise<Directory | string> => {
     const { href } = url;
     const running = reading.get(href);
 
@@ -285,11 +317,14 @@ export function createKeyDirectory(
       return running;
     }
 
-    if (reading.size >= maxConcurrent) {
+    if (
+      reading.size >= maxConcurrent ||
+      readingFrom(url.origin) >= MAX_PER_ORIGIN
+    ) {
       return Promise.resolve("Too many key directories are being read");
     }
 
-    const started = fetchDirectory(url, wellKnown)
+    const started = fetchDirectory(url)
       .then((result) => {
         if (typeof result === "string") {
           failures.set(href, result, now() + RETRY);
@@ -310,30 +345,33 @@ export function createKeyDirectory(
   };
 
   return async (agent, keyId) => {
-    const located = locate(agent);
+    const url = locate(agent);
 
-    if (!located) {
+    if (!url) {
       return { ok: false, reason: "The Signature-Agent is not supported" };
     }
 
-    const { url, origin } = located;
-
-    if (allowed && !allowed.includes(origin)) {
+    if (allowed && !allowed.has(url.href)) {
       return { ok: false, reason: "The agent is not on the list" };
     }
 
-    const wellKnown = agent.type === "directory";
     let directory = directories.get(url.href);
 
-    // An unknown key may be a new one, so a fresh directory is read again too,
-    // at most once a minute.
+    const usable = (from: Directory): PublishedKey | undefined => {
+      const key = from.keys.get(keyId);
+
+      return key !== undefined && inUse(key, now()) ? key : undefined;
+    };
+
+    // An unknown key may be a new one and an expired one may be extended, so a
+    // fresh directory is read again too, at most once a minute.
     const wanted =
       directory === undefined ||
       directory.freshUntil <= now() ||
-      (!directory.keys.has(keyId) && directory.fetchedAt + RETRY <= now());
+      (usable(directory) === undefined && directory.fetchedAt + RETRY <= now());
 
     if (wanted && failures.get(url.href) === undefined) {
-      const result = await refresh(url, wellKnown);
+      const result = await refresh(url);
 
       if (typeof result !== "string") {
         directory = result;
@@ -349,10 +387,10 @@ export function createKeyDirectory(
       };
     }
 
-    const jwk = directory.keys.get(keyId);
+    const key = usable(directory);
 
-    return jwk === undefined
+    return key === undefined
       ? { ok: false, reason: "The agent does not publish this key" }
-      : { ok: true, key: { agent: `${origin}${url.pathname}`, jwk } };
+      : { ok: true, key: { agent: url.href, jwk: key.jwk } };
   };
 }

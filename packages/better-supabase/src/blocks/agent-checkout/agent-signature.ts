@@ -277,18 +277,18 @@ export function verifyAgentSignature(
 
     const seconds = Math.floor(now().epochMilliseconds / 1000);
 
+    const expired = invalid(
+      "AGENT_SIGNATURE_EXPIRED",
+      "The signature expired, starts later or lives too long",
+    );
+
     if (
       expires <= seconds ||
       created > seconds + (options.tolerance ?? 60) ||
       expires < created ||
       expires - created > (options.maxLifetime ?? 3600)
     ) {
-      return err(
-        invalid(
-          "AGENT_SIGNATURE_EXPIRED",
-          "The signature expired, starts later or lives too long",
-        ),
-      );
+      return err(expired);
     }
 
     const requested = new URL(request.url);
@@ -378,6 +378,12 @@ export function verifyAgentSignature(
       if (!(await contentDigestMatches(digest, body.buffer))) {
         return err(refused);
       }
+    }
+
+    // Reading the directory and the body took time. `seen` may forget an expired
+    // signature, so one that expired meanwhile can't be told from a new one.
+    if (expires * 1000 <= now().epochMilliseconds) {
+      return err(expired);
     }
 
     if (options.seen) {
