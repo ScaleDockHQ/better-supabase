@@ -113,6 +113,9 @@ interface ParsedFile {
   }[];
 }
 
+/** What an export's `metadata` option writes; a restore has no use for it. */
+const METADATA = /^(?:.*\/)?(?:catalog\.jsonld|[^/]+\.schema\.json)$/;
+
 const FILE = /^(?:.*\/)?([^/]+?)\.(ndjson|jsonl|csv)$/;
 
 function tablesOf(value: unknown): Map<string, RestorableTable> {
@@ -310,6 +313,10 @@ export function createDataImporter(options: DataImporterOptions): DataImporter {
     const named: { file: RestoreFile; table: string }[] = [];
 
     for (const file of restoreOptions.files) {
+      if (METADATA.test(file.name)) {
+        continue;
+      }
+
       const match = FILE.exec(file.name);
 
       if (match === null) {

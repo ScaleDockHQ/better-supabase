@@ -198,7 +198,7 @@ select is(
      (select id::text from public.change_requests where title = 'Rotate keys'),
      null, 50, array['transition']
    )) e),
-  array['status.changed', 'status.changed', 'status.changed'],
+  array['change_request.status_changed', 'change_request.status_changed', 'change_request.status_changed'],
   'the transition source lists each status change of the record'
 );
 
@@ -206,7 +206,7 @@ select is(
 set local role service_role;
 insert into better_supabase.timeline_entries (tenant_id, event_id, type, subject_type, subject_id)
 values (
-  '00000000-0000-4000-8000-000000000001', 'test:status-changed', 'status.changed', 'change_request',
+  '00000000-0000-4000-8000-000000000001', 'test:status-changed', 'change_request.status_changed', 'change_request',
   (select id::text from public.change_requests where title = 'Rotate keys')
 );
 reset role;
@@ -217,7 +217,7 @@ select is(
      '00000000-0000-4000-8000-000000000001', 'change_request',
      (select id::text from public.change_requests where title = 'Rotate keys')
    )) e
-   where e ->> 'type' = 'status.changed'),
+   where e ->> 'type' = 'change_request.status_changed'),
   3,
   'the feed drops the stored status change the transition source returns'
 );

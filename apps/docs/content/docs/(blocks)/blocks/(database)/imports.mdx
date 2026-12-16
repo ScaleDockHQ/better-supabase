@@ -507,7 +507,7 @@ The data is `variantId` or `sku`, `serial`, `status` (`in_stock` by default),
 
 A state machine accepts any declared status on insert in import mode. It
 writes one history row from no status to the inserted status with the reason
-`imported`, and no `status.changed` event.
+`imported`, and no `<record>.status_changed` event.
 
 Write your own SQL functions against the same condition with
 `ctx.importing()` (`better_supabase.import_run() is not null`). The mode

@@ -136,6 +136,7 @@ may be your own enum or domain.
   - `better_supabase.ai_pending_inputs`: `id`, `chat_id`, `owner_id`, `run_id`, `question`, `answer`, `answered_at`
   - `better_supabase.ai_message_sources`: `chat_id`, `message_id`, `source_id`, `source_type`, `url`; typed: `source_type`
   - `better_supabase.ai_message_feedback`: `chat_id`, `message_id`, `user_id`, `rating`
+  - `better_supabase.ai_notice_receipts`: `chat_id`, `user_id`, `notice_version`, `shown_at`
   - `better_supabase.ai_chat_shares`: `id`, `chat_id`, `token_hash`, `leaf_id`, `created_by`, `created_at`, `revoked_at`
   - `better_supabase.ai_model_catalog`: `model_id`, `provider`, `name`, `plans`, `enabled`
   - `better_supabase.ai_moderation_events`: `id`, `tenant_id`, `chat_id`, `user_id`, `stage`, `category`, `action`, `created_at`; typed: `stage`, `action`
@@ -146,9 +147,12 @@ may be your own enum or domain.
   - `better_supabase.ai_harness_sessions`: `chat_id`, `harness_id`, `owner_id`, `resume_state`, `status`, `lock_holder`, `lock_expires_at`, `last_active_at`, `updated_at`; typed: `status`
 - `ai-evals`
   - `better_supabase.eval_datasets`: `id`, `tenant_id`, `name`, `description`, `created_at`
-  - `better_supabase.eval_items`: `id`, `dataset_id`, `input`, `expected`, `metadata`, `source_chat_id`, `source_message_id`, `created_at`
-  - `better_supabase.eval_runs`: `id`, `dataset_id`, `tenant_id`, `prompt_name`, `prompt_version`, `model`, `config`, `scorers`, `scorer_hash`, `status`, `summary`, `created_at`, `finished_at`
+  - `better_supabase.eval_items`: `id`, `dataset_id`, `input`, `expected`, `metadata`, `source_chat_id`, `source_message_id`, `split`, `created_at`
+  - `better_supabase.eval_runs`: `id`, `dataset_id`, `tenant_id`, `prompt_name`, `prompt_version`, `model`, `config`, `scorers`, `scorer_hash`, `split`, `status`, `summary`, `created_at`, `finished_at`
   - `better_supabase.eval_results`: `run_id`, `item_id`, `output`, `scores`, `passed`, `error`, `latency_ms`, `created_at`
+  - `better_supabase.eval_calibrations`: `id`, `tenant_id`, `scorer`, `scorer_hash`, `items`, `agreed`, `false_passes`, `false_fails`, `agreement_bps`, `created_at`
+  - `better_supabase.eval_monitors`: `id`, `tenant_id`, `name`, `agent_id`, `sample_bps`, `scorers`, `alert_below_bps`, `window_size`, `enabled`, `notified_status`, `created_at`
+  - `better_supabase.eval_monitor_scores`: `monitor_id`, `run_id`, `scores`, `passed`, `error`, `created_at`
 - `ai-files`
   - `better_supabase.ai_files`: `id`, `tenant_id`, `owner_id`, `chat_id`, `bucket`, `path`, `media_type`, `filename`, `byte_size`, `status`, `created_at`; typed: `status`, `source`
   - `better_supabase.ai_provider_files`: `file_id`, `provider`, `reference`
@@ -602,7 +606,7 @@ may be your own enum or domain.
   - `better_supabase.invoice_approval_levels`: `id`, `tenant_id`, `legal_entity_id`, `level`, `min_amount`, `currency`, `approver_id`, `created_at`
   - `better_supabase.invoice_approvals`: `id`, `tenant_id`, `invoice_id`, `level`, `approver_id`, `comment`, `decided_at`
   - `better_supabase.e_invoice_endpoints`: `id`, `tenant_id`, `party_kind`, `party_id`, `scheme`, `endpoint_id`, `registration`, `registration_channel`, `registration_reason`, `created_at`, `updated_at`
-  - `better_supabase.e_invoice_deliveries`: `id`, `tenant_id`, `invoice_id`, `direction`, `format`, `channel`, `message_id`, `state`, `reason`, `document_hash`, `retention_required`, `created_at`, `updated_at`
+  - `better_supabase.e_invoice_deliveries`: `id`, `tenant_id`, `invoice_id`, `direction`, `format`, `channel`, `message_id`, `state`, `reason`, `response_code`, `document_hash`, `retention_required`, `created_at`, `updated_at`
   - `better_supabase.purchase_orders`, once mapped: `id`, `tenant_id`
   - `better_supabase.purchase_order_lines`, once mapped: `purchase_order_id`, `variant_id`, `quantity_ordered`, `quantity_received`, `unit_cost`
 - `knowledge`

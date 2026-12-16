@@ -286,6 +286,10 @@
     "message": "no such ready file in this organization"
   },
   {
+    "code": "AI_NOTICE_INVALID",
+    "message": "a notice version has 1 to 100 characters"
+  },
+  {
     "code": "ANNOUNCEMENT_FORBIDDEN",
     "message": "Sign in first"
   },
@@ -1933,7 +1937,7 @@
   },
   {
     "code": "DATA_EXPORT_FORBIDDEN",
-    "message": "Sign in to export data"
+    "message": "Only the service role runs exports"
   },
   {
     "code": "DATA_EXPORT_FORMAT",
@@ -2800,6 +2804,10 @@
   {
     "code": "E_INVOICE_REGISTRATION_INVALID",
     "message": "a registration names its channel and is not_registered, sender, smp_registration, receiver or rejected"
+  },
+  {
+    "code": "E_INVOICE_RESPONSE_INVALID",
+    "message": "a response code is AB, IP, UQ, CA, RE, AP or PD"
   },
   {
     "code": "E_PRESCRIBING_NOT_FOUND",

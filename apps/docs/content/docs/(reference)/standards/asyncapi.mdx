@@ -30,6 +30,11 @@ export const asyncapi = createAsyncApi(betterSupabase, {
 `createAsyncApi` throws when rendering finds an error. To read every finding
 instead, render the format from an API: `defineApi(...).render(asyncapiFormat)`.
 
+Block events need no list: `cloudEvents: { source, catalog }` takes the
+[event catalog](/docs/extending/events#the-event-catalog), and
+`better-supabase spec emit asyncapi` writes the document from the config when
+the project has no API entry.
+
 ## Versions
 
 | Version | Pin                    | Status  |
@@ -76,7 +81,7 @@ read it.
 Channels, messages and operations carry `x-better-supabase-table`,
 `x-better-supabase-event`, `x-better-supabase-private`,
 `x-better-supabase-permission`, `x-better-supabase-cloudevent-type`,
-`x-better-supabase-dataschema` and `x-better-supabase-operation`. Like the
+`x-better-supabase-dataschema`, `x-better-supabase-event-version` and `x-better-supabase-operation`. Like the
 OpenAPI extensions, they document the model and follow `extensionPrefix`;
 nothing in better-supabase reads them back.
 

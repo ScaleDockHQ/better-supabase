@@ -706,6 +706,7 @@ const appTableEntries = {
       content: v.array(v.string()),
       dimensions: v.number(),
       type: v.optional(v.picklist(["vector", "halfvec"])),
+      index: v.optional(v.picklist(["full", "binary"])),
       schedule: v.optional(v.string()),
       batch: v.optional(v.number()),
     }),
@@ -1022,6 +1023,9 @@ const FLAT = {
           column: v.string(),
           distance: v.optional(v.picklist(["cosine", "l2", "inner_product"])),
           type: v.optional(v.picklist(["vector", "halfvec"])),
+          index: v.optional(v.picklist(["full", "binary"])),
+          dimensions: v.optional(v.number()),
+          rescore: v.optional(v.number()),
           key: v.optional(v.string()),
           hybrid: v.optional(
             v.strictObject({

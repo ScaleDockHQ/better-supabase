@@ -606,12 +606,14 @@ export const rsWorkspaceSummaryArgs: z.ZodType<{ p: Json }> = z.object({
   p: z.json(),
 }).meta({ title: "rs_workspace_summary arguments" });
 
-export const searchNotesArgs: z.ZodType<{ k?: number; query: string }> = z.object({
+export const searchNotesArgs: z.ZodType<{ ef_search?: number; k?: number; query: string }> = z.object({
+  ef_search: z.int().exactOptional(),
   k: z.int().exactOptional(),
   query: z.string(),
 }).meta({ title: "search_notes arguments" });
 
-export const searchNotesScoresArgs: z.ZodType<{ k?: number; query: string }> = z.object({
+export const searchNotesScoresArgs: z.ZodType<{ ef_search?: number; k?: number; query: string }> = z.object({
+  ef_search: z.int().exactOptional(),
   k: z.int().exactOptional(),
   query: z.string(),
 }).meta({ title: "search_notes_scores arguments" });

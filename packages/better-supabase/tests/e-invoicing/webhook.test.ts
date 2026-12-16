@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import type { EInvoiceChannel } from "../../src/e-invoicing/index.ts";
+import type {
+  EInvoiceChannel,
+  InvoiceResponseCode,
+} from "../../src/e-invoicing/index.ts";
 import type { FetchCall } from "../cli/fixtures/fake-fetch.ts";
 
+import { eInvoiceResponseState } from "../../src/blocks/invoices/e-delivery-states.ts";
 import {
+  canRecordEInvoiceResponse,
   createInvoices,
   E_INVOICE_DELIVERY_TRANSITIONS,
 } from "../../src/blocks/invoices/index.ts";
@@ -171,6 +176,40 @@ function store() {
       });
 
       return json(row);
+    },
+    record_e_invoice_response: (args) => {
+      const row = rows.find(
+        (candidate) => candidate["id"] === args["delivery"],
+      );
+
+      const code = args["response_code"] as InvoiceResponseCode;
+
+      if (
+        !row ||
+        !canRecordEInvoiceResponse(
+          {
+            state: row["state"] as State,
+            ...(absent(row["responseCode"])
+              ? {}
+              : { responseCode: row["responseCode"] as InvoiceResponseCode }),
+          },
+          code,
+        )
+      ) {
+        throw new Error("the client asks only for a response it can record");
+      }
+
+      const ends = eInvoiceResponseState(code);
+
+      Object.assign(row, {
+        state:
+          ends ??
+          (row["direction"] === "outbound" ? "delivered" : row["state"]),
+        responseCode: code,
+        reason: args["reason"] ?? null,
+      });
+
+      return { changed: true, delivery: json(row) };
     },
     find_e_invoice_delivery: (args) =>
       rows.find(
@@ -436,7 +475,30 @@ describe("an e-invoice through the eConnect adapter and its webhook", () => {
     );
 
     expect(approved.status).toBe(204);
-    expect(db.rows[0]?.["state"]).toBe("approved");
+    expect(db.rows[0]).toMatchObject({ state: "approved", responseCode: "AP" });
+
+    const answer = async (status: string) => {
+      const response = await handler(
+        await hook({
+          topic: "InvoiceResponseReceived",
+          documentId: `response-${status}`,
+          refToDocumentId: messageId,
+          details: { status },
+          sentOn: new Date(NOW).toISOString(),
+        }),
+      );
+
+      expect(response.status).toBe(204);
+
+      return db.rows[0];
+    };
+
+    // A late "in process" changes nothing, and "paid" is kept.
+    expect(await answer("IP")).toMatchObject({ responseCode: "AP" });
+    expect(await answer("PD")).toMatchObject({
+      state: "approved",
+      responseCode: "PD",
+    });
   });
 
   it("refuses a webhook with a bad signature or a stale timestamp", async () => {

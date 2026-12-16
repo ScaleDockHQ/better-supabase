@@ -8,6 +8,7 @@ export {
   type EnrichmentReport,
   type OpenVexOptions,
   type ProductVersion,
+  type SbomFormat,
   type StoredSbomComponent,
   type StoredVexStatement,
   type TrackedVulnerability,
@@ -38,6 +39,8 @@ export {
   type Sbom,
   type SbomComponent,
 } from "./cyclonedx.ts";
+
+export { parseSpdx } from "./spdx.ts";
 
 export {
   osvRecordOf,

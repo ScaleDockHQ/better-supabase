@@ -1,6 +1,6 @@
 -- better-supabase module: vector-search
 -- @bsb-block-data vector-search
--- @bsb-hash sha256:cfcaa1f72f5d1d9b30f596a383bf91fbf64bb93f905ab2c6671ace0ee33c67c4
+-- @bsb-hash sha256:e884bff5e17a8e82e430e2fe842d6e0780489b3119729758021d28ca0462cd48
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -28,6 +28,6 @@ end;
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vector-search', 1, 'managed')
+values ('vector-search', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

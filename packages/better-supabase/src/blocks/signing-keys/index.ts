@@ -37,6 +37,13 @@ export {
   type VerifyCompactOptions,
 } from "../../core/jws.ts";
 
+export {
+  agentKeyDirectory,
+  type AgentKeyDirectoryOptions,
+  signedFetch,
+  type SignedFetchOptions,
+} from "./signed-fetch.ts";
+
 export { sqlTransport } from "../../core/block-transport.ts";
 
 export type { BlockTransport } from "../../core/block-transport.ts";

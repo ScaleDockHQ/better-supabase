@@ -105,6 +105,60 @@ generation. The budget is soft: calls that run at the same time can each pass
 served is not counted, because the tenant pays that provider; pass
 `countByok: true` to count it.
 
+### A cheaper model near the limit
+
+`tiers` move an organization to a cheaper model when it used a share of its
+budget, so it keeps working instead of being cut off. `atBps` is that share in
+basis points: 8,000 is 80 percent. Each call then names its model, and `check`
+returns the model to use:
+
+```ts title="lib/ai/budget.ts"
+const budget = createGatewayBudget({
+  usage: serviceUsage,
+  tiers: [
+    {
+      atBps: 8000,
+      model: "openai/gpt-5-mini",
+      replaces: ["openai/gpt-5", "anthropic/claude-opus-5"],
+    },
+    { atBps: 9500, model: "openai/gpt-5-nano" },
+  ],
+});
+
+const decision = await budget
+  .check({ organizationId, model: "openai/gpt-5", allowed })
+  .orThrow();
+
+const options = governedGatewayOptions(context, policy, {}, decision);
+
+const result = await generateText({
+  model: gateway(decision.model ?? "openai/gpt-5"),
+  providerOptions: options.orThrow(),
+  prompt,
+});
+```
+
+A downgrade is never silent:
+
+- `decision.downgrade` holds `from`, `to`, `usedBps` and the tier's `atBps`. Show
+  it to the user, because the answers can be worse.
+- `governedGatewayOptions` adds the tag `downgraded-from:<model>`, which the
+  gateway's usage reports can filter on. `genAiTelemetry` puts the same value on
+  the span as `better_supabase.ai.downgraded_from`.
+- The response has the model that answered, so `settle` records its real cost.
+
+The highest tier an organization reached applies. The budget knows no prices, so
+a tier also replaces a model that costs less than its own. List the expensive
+models in `replaces` when users pick a model themselves. Pass the models an
+organization may use as `allowed`, and a tier with another model is skipped. A
+budget that is used up still refuses the call, also with tiers.
+
+A downgraded call loses the fallback models you gave it in `models`. Otherwise
+the gateway would answer from an expensive one when the cheap model fails. Give
+the tier its own list in `fallbacks`. Without a policy, use
+`downgradedGatewayOptions(gateway, decision.downgrade)` on the options of
+`gatewayOptions`.
+
 ## Cost rows
 
 `gatewayCostOf` reads a finished `generateText` or `streamText` result. It keeps

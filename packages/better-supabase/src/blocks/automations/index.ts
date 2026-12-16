@@ -129,6 +129,7 @@ export {
   defineAction,
   type Action,
   type ActionCall,
+  type ActionClients,
   type ActionContext,
   type ActionDescriptor,
   type ActionHandler,

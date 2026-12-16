@@ -1,6 +1,8 @@
+import type { PublicAiOrigin } from "../ai-origin.ts";
 import type { PublishedContentEntry } from "./content.ts";
 import type { JsonLd } from "./json-ld.ts";
 
+import { SCHEMA_ORG_TRAINED_ALGORITHMIC_MEDIA } from "../ai-origin.ts";
 import { nodeId } from "./json-ld.ts";
 import { absolute } from "./seo.ts";
 
@@ -91,6 +93,8 @@ export interface DiscussionForumPostingOptions {
   readonly author: ForumAuthor;
   readonly datePublished: Temporal.Instant;
   readonly dateModified?: Temporal.Instant;
+  /** The post's `aiOrigin`, when a model wrote the text. */
+  readonly aiOrigin?: PublicAiOrigin;
   readonly comments?: readonly ForumComment[];
   /** Counts for `interactionStatistic`. */
   readonly likes?: number;
@@ -138,6 +142,9 @@ export function discussionForumPostingJsonLd(
     url: absolute(post.url),
     headline: post.headline,
     text: post.text,
+    ...(post.aiOrigin === undefined
+      ? {}
+      : { digitalSourceType: SCHEMA_ORG_TRAINED_ALGORITHMIC_MEDIA }),
     author: authorOf(post.author),
     datePublished: post.datePublished.toString(),
     ...(post.dateModified === undefined

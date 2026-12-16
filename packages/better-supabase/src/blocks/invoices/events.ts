@@ -35,6 +35,7 @@ export type InvoicesEvents = {
   readonly "invoice.e_invoice_rejected": InvoiceEventData;
   readonly "invoice.e_invoice_received": InvoiceEventData;
   readonly "invoice.e_invoice_approved": InvoiceEventData;
+  readonly "invoice.e_invoice_responded": InvoiceEventData;
 };
 
 /** The `invoices` block's event types, for its manifest and `onBlockEvent`. */
@@ -69,4 +70,5 @@ export const invoicesEvents: Events<InvoicesEvents> = defineEvents({
   "invoice.e_invoice_rejected": event<InvoiceEventData>(),
   "invoice.e_invoice_received": event<InvoiceEventData>(),
   "invoice.e_invoice_approved": event<InvoiceEventData>(),
+  "invoice.e_invoice_responded": event<InvoiceEventData>(),
 });

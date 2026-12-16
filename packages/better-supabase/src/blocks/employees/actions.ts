@@ -1,4 +1,8 @@
-import type { Action, ActionFactory } from "../../core/automation.ts";
+import type {
+  Action,
+  ActionClients,
+  ActionFactory,
+} from "../../core/automation.ts";
 import type { Result } from "../../core/result.ts";
 import type {
   ConversionClients,
@@ -24,11 +28,9 @@ export interface EmployeeFromApplicationClients extends ConversionClients {
 
 export interface EmployeeFromApplicationOptions {
   /** The clients for one organization, over a service connection. */
-  readonly clients: (
-    tenant: string,
-  ) =>
-    | EmployeeFromApplicationClients
-    | PromiseLike<EmployeeFromApplicationClients>;
+  readonly clients: ActionClients<
+    EmployeeFromApplicationClients | PromiseLike<EmployeeFromApplicationClients>
+  >;
   /** Overrides what the employee takes from the candidate and the job. */
   readonly map?: (
     context: ConversionContext<EmployeeFromApplicationClients>,

@@ -607,12 +607,14 @@ export const rsWorkspaceSummaryArgs: z.ZodType<{ p: Json }> = z.object({
   p: z.json(),
 }).meta({ title: "rs_workspace_summary arguments" });
 
-export const searchNotesArgs: z.ZodType<{ k?: number; query: string }> = z.object({
+export const searchNotesArgs: z.ZodType<{ ef_search?: number; k?: number; query: string }> = z.object({
+  ef_search: z.int().exactOptional(),
   k: z.int().exactOptional(),
   query: z.string(),
 }).meta({ title: "search_notes arguments" });
 
-export const searchNotesScoresArgs: z.ZodType<{ k?: number; query: string }> = z.object({
+export const searchNotesScoresArgs: z.ZodType<{ ef_search?: number; k?: number; query: string }> = z.object({
+  ef_search: z.int().exactOptional(),
   k: z.int().exactOptional(),
   query: z.string(),
 }).meta({ title: "search_notes_scores arguments" });
@@ -1286,13 +1288,14 @@ export const postBoardInput: z.ZodType<{ id?: string; key?: string; name?: strin
   archived: z.boolean().exactOptional(),
 }).meta({ title: "PostBoardInput" });
 
-export const postInput: z.ZodType<{ title: string; body?: string; fields?: Json }> = z.object({
+export const postInput: z.ZodType<{ title: string; body?: string; aiOrigin?: Json | null; fields?: Json }> = z.object({
   title: z.string().min(1).max(300),
   body: z.string().max(200000).meta({ description: "At most `options.maxBodyLength` characters." }).exactOptional(),
+  aiOrigin: z.json().nullable().meta({ description: "The model, time and review of text a model wrote: model, generatedAt and reviewed." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set, keyed by database name." }).exactOptional(),
 }).meta({ title: "PostInput" });
 
-export const contentEntryInput: z.ZodType<{ type: string; locale?: string; slug: string; title: string; summary?: string | null; body?: Json; coverAttachmentId?: string | null; translationOf?: string }> = z.object({
+export const contentEntryInput: z.ZodType<{ type: string; locale?: string; slug: string; title: string; summary?: string | null; body?: Json; coverAttachmentId?: string | null; translationOf?: string; aiOrigin?: Json | null }> = z.object({
   type: z.string().min(1).max(63).meta({ description: "One of `options.types`." }),
   locale: z.string().min(2).max(35).meta({ description: "One of `options.locales`; default the first." }).exactOptional(),
   slug: z.string().min(1).max(200),
@@ -1301,6 +1304,7 @@ export const contentEntryInput: z.ZodType<{ type: string; locale?: string; slug:
   body: z.json().meta({ description: "The editor's JSON document, an object or a list." }).exactOptional(),
   coverAttachmentId: z.guid().nullable().exactOptional(),
   translationOf: z.guid().exactOptional(),
+  aiOrigin: z.json().nullable().meta({ description: "The model, time and review of text a model wrote: model, generatedAt and reviewed." }).exactOptional(),
 }).meta({ title: "ContentEntryInput" });
 
 export const qualificationInput: z.ZodType<{ typeKey: string; holderType: "member" | "company" | "asset" | "employee"; holderId: string; grantedOn?: Temporal.PlainDate; evidenceAttachmentId?: string; evidenceNote?: string; level?: number; fields?: Json }> = z.object({

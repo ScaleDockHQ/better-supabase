@@ -154,6 +154,28 @@ describe("governedGatewayOptions", () => {
       zeroDataRetention: true,
     });
   });
+
+  it("marks a downgraded call and keeps the policy on it", () => {
+    const options = governedGatewayOptions(
+      { organizationId: "o1" },
+      { allowedProviders: ["openai"] },
+      { models: ["openai/gpt-5"] },
+      {
+        downgrade: {
+          from: "openai/gpt-5",
+          to: "openai/gpt-5-mini",
+          atBps: 8000,
+          usedBps: 8100,
+          fallbacks: [],
+        },
+      },
+    );
+
+    expect(options.data?.gateway).toEqual({
+      tags: ["org:o1", "downgraded-from:openai/gpt-5"],
+      only: ["openai"],
+    });
+  });
 });
 
 describe("gateway policy edges", () => {

@@ -630,26 +630,52 @@ describe("blocks.generated.ts", () => {
       "";
 
     expect(contents).toContain(
-      'import {\n  type AppTableEventData,\n  defineEvents,\n  event,\n} from "better-supabase/blocks";',
+      'import {\n  appTableEventSchema,\n  defineEvents,\n  event,\n} from "better-supabase/blocks";',
     );
     expect(contents).toContain(
-      'export const appTableEvents = defineEvents({\n  "task.created": event<AppTableEventData>(),\n  "task.updated": event<AppTableEventData>(),\n  "task.deleted": event<AppTableEventData>(),\n  "notes.deleted": event<AppTableEventData>(),\n});',
+      'export const appTableEvents = defineEvents({\n  "task.created": event(appTableEventSchema),\n  "task.updated": event(appTableEventSchema),\n  "task.deleted": event(appTableEventSchema),\n  "notes.deleted": event(appTableEventSchema),\n});',
     );
-    expect(contents).toContain('  "notes.deleted": true,\n} as const;');
   });
 
-  it("lists an event two blocks emit once", () => {
-    const contents =
-      emitBlockConfig(
-        resolveConfig(
-          { blocks: { memberships: {}, organizations: {}, waitlist: {} } },
-          "/project",
-        ),
-      )?.contents ?? "";
+  it("declares the events of the config's machines", () => {
+    const machine = (table: string, lifecycle = false) => ({
+      table: `public.${table}`,
+      column: "status",
+      initial: "open",
+      transitions: { open: ["done"] },
+      lifecycle,
+    });
 
-    expect(contents.match(/"organization\.member_added": true/g)).toHaveLength(
-      1,
+    const file = emitBlockConfig(
+      resolveConfig(
+        {
+          blocks: {
+            outbox: {},
+            shipments: {},
+            "state-machine": {
+              options: {
+                machines: {
+                  deal: machine("deals", true),
+                  bug: machine("bugs"),
+                },
+              },
+            },
+          },
+        },
+        "/project",
+      ),
+    )?.contents;
+
+    expect(file).toContain(
+      'import { defineMachineEvents, type StateMachineEvents } from "better-supabase/blocks/state-machine";',
     );
+    expect(file).toMatch(
+      /export const machineEvents = defineMachineEvents\(\[[^\]]*"deal"[^\]]*\], \["deal"\]\);/,
+    );
+    expect(file).toContain('"deal.status_changed"');
+    expect(file).toContain('"deal.status_paused"');
+    expect(file).toContain('"bug.status_changed"');
+    expect(file).not.toContain('"bug.status_paused"');
   });
 
   it("writes nothing when the config installs no blocks", () => {

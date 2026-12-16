@@ -27,6 +27,8 @@ async function runExport(exportId: string): Promise<void> {
     transport: rpcTransport(service, { schema: SCHEMA }),
     storage: service.storage,
     schema: SCHEMA,
+    // The files say what their columns hold, for whoever imports them.
+    metadata: { title: "Workspace export" },
   }).run({ exportId });
 }
 

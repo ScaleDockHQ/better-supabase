@@ -53,6 +53,18 @@ export interface OutboxEvent {
   readonly traceparent?: string;
   /** The W3C `tracestate` that came with `traceparent`. */
   readonly tracestate?: string;
+  /**
+   * The version of the event's schema. 1 unless the writer named one, and for
+   * an event stored before versions were.
+   */
+  readonly schemaVersion: number;
+  /** The id of the event that caused this one; absent when none did. */
+  readonly causationId?: string;
+  /**
+   * The id every event of one chain shares: the id of the event that started
+   * it, or the one its writer named.
+   */
+  readonly correlationId: string;
 }
 
 export interface EmitOptions {
@@ -68,7 +80,21 @@ export interface EmitOptions {
    */
   readonly traceparent?: string;
   readonly tracestate?: string;
+  /** The version of the event's schema. Default: 1. */
+  readonly schemaVersion?: number;
+  /** The id of the event that caused this one. Default: the transport's cause. */
+  readonly causationId?: string;
+  /**
+   * The id of the chain the event belongs to. Default: its cause's chain, and
+   * without a cause the event starts its own.
+   */
+  readonly correlationId?: string;
 }
+
+/** Names the schema of an outbox event, or none with `undefined`. */
+export type OutboxDataschema = (
+  event: Pick<OutboxEvent, "type" | "schemaVersion" | "source">,
+) => string | undefined;
 
 /**
  * `transport` writes (`emit`) and reads (`history`); `service`, which defaults
@@ -83,6 +109,12 @@ export interface OutboxOptions extends BlockOptions {
    * Defaults to `dev.better-supabase`.
    */
   readonly typePrefix?: string;
+  /**
+   * The CloudEvents `dataschema` of a relayed event, such as
+   * `eventDataschema()` from `better-supabase/events` for the published schemas
+   * of the blocks' own events. Default: none.
+   */
+  readonly dataschema?: OutboxDataschema;
   /**
    * Decides, per event, whether a consumer gets it. The consumer is the
    * subscriber `{ principal: <consumer name>, kind: "service" }`. An event it
@@ -105,8 +137,8 @@ export interface OutboxOptions extends BlockOptions {
 
 export interface RegisterOptions {
   /**
-   * Type patterns such as `organization.*` or `invoice.paid`. Defaults to every
-   * event.
+   * Type patterns such as `organization.*`, `invoice.paid` or
+   * `*.status_changed`. Defaults to every event.
    */
   readonly types?: readonly string[];
   /** Start at the first kept event instead of after the latest one. */
@@ -264,6 +296,9 @@ interface OutboxRow {
   readonly actor_id?: string | null;
   readonly traceparent?: string | null;
   readonly tracestate?: string | null;
+  readonly schema_version?: number | null;
+  readonly causation_id?: string | null;
+  readonly correlation_id?: string | null;
   readonly created_at: string;
 }
 
@@ -278,9 +313,11 @@ function isOutboxRow(value: unknown): value is OutboxRow {
 }
 
 function toEvent(row: OutboxRow): OutboxEvent {
+  const id = String(row.id);
+
   return {
     position: row.position,
-    id: String(row.id),
+    id,
     type: row.type,
     payload: row.payload,
     source: row.source ?? null,
@@ -300,6 +337,12 @@ function toEvent(row: OutboxRow): OutboxEvent {
             : {}),
         }
       : {}),
+    // A row from before these columns: version 1, and the start of its chain.
+    schemaVersion: row.schema_version ?? 1,
+    ...(typeof row.causation_id === "string"
+      ? { causationId: row.causation_id }
+      : {}),
+    correlationId: row.correlation_id ?? id,
   };
 }
 
@@ -314,15 +357,18 @@ function toEvents(value: unknown): readonly OutboxEvent[] {
 /**
  * The CloudEvent for an outbox row: the row id as `id` (stable, so receivers
  * can deduplicate), the payload as `data`, the tenant as `partitionkey`, the
- * writing module as `producer`, and the emitting request's trace context as
- * `traceparent` and `tracestate` (the CloudEvents distributed tracing
- * extension). The actor stays out of the context attributes, which must not
- * carry personal data.
+ * writing module as `producer`, the event that caused it as `causationid`, the
+ * chain both belong to as `correlationid`, and the emitting request's trace
+ * context as `traceparent` and `tracestate` (the CloudEvents distributed
+ * tracing extension). The actor stays out of the context attributes, which must
+ * not carry personal data.
  */
 export function outboxCloudEvent(
   event: OutboxEvent,
-  options: Pick<OutboxOptions, "source" | "typePrefix">,
+  options: Pick<OutboxOptions, "source" | "typePrefix" | "dataschema">,
 ): CloudEvent {
+  const dataschema = options.dataschema?.(event);
+
   return {
     specversion: "1.0",
     id: event.id,
@@ -332,8 +378,11 @@ export function outboxCloudEvent(
     time: event.createdAt.toString(),
     datacontenttype: "application/json",
     data: event.payload,
+    ...(dataschema === undefined ? {} : { dataschema }),
     ...(event.tenant ? { partitionkey: event.tenant } : {}),
     ...(event.source ? { producer: event.source } : {}),
+    ...(event.causationId ? { causationid: event.causationId } : {}),
+    correlationid: event.correlationId,
     ...(event.traceparent ? { traceparent: event.traceparent } : {}),
     ...(event.traceparent && event.tracestate
       ? { tracestate: event.tracestate }
@@ -352,6 +401,9 @@ const PARAMS: Readonly<Record<string, readonly string[]>> = {
     "source",
     "traceparent",
     "tracestate",
+    "schema_version",
+    "causation_id",
+    "correlation_id",
   ],
   outbox_register: ["consumer", "types", "from_start"],
   outbox_unregister: ["consumer"],
@@ -591,6 +643,11 @@ export function createOutbox(options: OutboxOptions): Outbox {
             emitOptions.source ?? null,
             emitOptions.traceparent ?? null,
             emitOptions.tracestate ?? null,
+            // Left out when unset, so a database from before version 8 of the
+            // module takes the call too.
+            emitOptions.schemaVersion,
+            emitOptions.causationId,
+            emitOptions.correlationId,
           ]),
         ),
       ),

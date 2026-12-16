@@ -231,6 +231,49 @@ describe("createAdvisories reads and writes", () => {
     expect(components[1]).toMatchObject({ bomRef: undefined, licenses: [] });
   });
 
+  it("imports an SPDX document and stores its format", async () => {
+    const { transport, call } = fakeTransport({ import_sbom: versionRow });
+
+    const advisories = createAdvisories({
+      transport,
+      tenant: "org",
+      feed: feedOf(),
+    });
+
+    const bom = {
+      "@context": "https://spdx.org/rdf/3.0.1/spdx-context.jsonld",
+      "@graph": [
+        { type: "CreationInfo", "@id": "_:c", specVersion: "3.0.1" },
+        {
+          type: "SpdxDocument",
+          spdxId: "https://acme.test/doc",
+          creationInfo: "_:c",
+        },
+        {
+          type: "software_Package",
+          spdxId: "https://acme.test/core",
+          name: "core",
+        },
+      ],
+    };
+
+    await advisories
+      .importSbom({ versionId: "ver1", bom, format: "spdx-3.0" })
+      .orThrow();
+
+    expect(call.mock.calls[0]?.[2]).toMatchObject({
+      components: [{ name: "core", bomRef: "https://acme.test/core" }],
+      serial_number: "https://acme.test/doc",
+      spec_version: "SPDX-3.0.1",
+    });
+
+    // A document in the other format is refused before the database is called.
+    const refused = await advisories.importSbom({ versionId: "ver1", bom });
+
+    expect(refused.ok).toBe(false);
+    expect(call).toHaveBeenCalledOnce();
+  });
+
   it("imports a CycloneDX BOM and prefixes the group", async () => {
     const { transport, call } = fakeTransport({ import_sbom: versionRow });
 

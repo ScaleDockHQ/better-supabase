@@ -31,7 +31,7 @@ export const creditsBlock: BlockOf<
       emits: { update: true },
       permissions: { read: "credits.read", update: "credits.manage" },
     },
-    credit_transaction: { mutability: "append-only" },
+    credit_transaction: { mutability: "append-only", emits: { create: true } },
     credit_rate: {
       mutability: "editable",
       emits: { create: true, update: true, delete: true },

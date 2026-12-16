@@ -1,0 +1,24 @@
+import { blockMigrations } from "@/lib/block-migrations";
+import { getBlock } from "@/lib/blocks";
+import { migrationFileBody } from "@/lib/migration-file-body";
+
+/** One migration file of a block, highlighted, for the viewer's other files. */
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ name: string; index: string }> },
+): Promise<Response> {
+  const { name, index } = await params;
+  const block = getBlock(name);
+  const position = /^\d+$/u.test(index) ? Number(index) : -1;
+  const file = block ? blockMigrations(name).files.at(position) : undefined;
+
+  if (file === undefined || position < 0) {
+    return new Response("Not found\n", { status: 404 });
+  }
+
+  const body = await migrationFileBody(file.contents);
+
+  return Response.json(body, {
+    headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" },
+  });
+}

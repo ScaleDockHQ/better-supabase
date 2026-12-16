@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:ba0e886a243bb25a66a0fb9f9c781c95259af5bc0da6821dddd5c03555a793b8
+-- @bsb-hash sha256:466092827b0767e2509086966e1e3fd13a2cdc4e58e77aa3d45b859488caca4f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -14,6 +14,6 @@ select "better_supabase"."rebuild_open_items_of"(x.tenant) from (
 ) x;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 6, 'managed')
+values ('invoices', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

@@ -15,6 +15,7 @@ describe("block CloudEvents", () => {
     expect(
       blockCloudEvent(
         {
+          id: "own-1",
           type: "invitation.accepted",
           data: { invitationId: "i1", organizationId: "o1" },
           subject: "invitations/i1",
@@ -34,22 +35,61 @@ describe("block CloudEvents", () => {
       datacontenttype: "application/json",
       data: { invitationId: "i1", organizationId: "o1", actorId: "u1" },
       partitionkey: "o1",
+      correlationid: "evt-1",
     });
 
     const plain = blockCloudEvent(
-      { type: "organization.created", data: { organizationId: "o1" }, time },
+      {
+        id: "own-1",
+        type: "organization.created",
+        data: { organizationId: "o1" },
+        time,
+      },
       { source: "/crm", typePrefix: "com.acme", now: () => time },
     );
 
     expect(plain.type).toBe("com.acme.organization.created");
     expect(plain).not.toHaveProperty("subject");
     expect(plain).not.toHaveProperty("partitionkey");
-    expect(plain.id).toMatch(/^[\da-f-]{36}$/);
+    expect(plain).not.toHaveProperty("causationid");
+    expect(plain).toMatchObject({ id: "own-1", correlationid: "own-1" });
+  });
+
+  it("names the event that caused the work and its chain", async () => {
+    const events = new EventHub();
+    const sent: CloudEvent[] = [];
+
+    const stop = forwardBlockEvents(
+      { events },
+      { send: (batch) => void sent.push(...batch) },
+      { source: "/crm" },
+    );
+
+    const cause = { causationId: "e1", correlationId: "c1" };
+
+    emitBlockEvent(events, "a.one", {}, { context: { cause } });
+    emitBlockEvent(events, "a.two", {}, { causationId: "e2" });
+    emitBlockEvent(events, "a.three", {});
+
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(3);
+    });
+    stop();
+
+    expect(sent[0]).toMatchObject({ causationid: "e1", correlationid: "c1" });
+    expect(sent[1]).toMatchObject({ causationid: "e2", correlationid: "e2" });
+    expect(sent[2]?.["correlationid"]).toBe(sent[2]?.id);
+    expect(new Set(sent.map((event) => event.id)).size).toBe(3);
   });
 
   it("sets dataschema per event type", () => {
     const event = blockCloudEvent(
-      { type: "organization.created", data: { organizationId: "o1" }, time },
+      {
+        id: "own-1",
+        type: "organization.created",
+        data: { organizationId: "o1" },
+        time,
+      },
       {
         ...fixed,
         dataschema: ({ type }) => `https://crm.test/schemas/${type}.json`,

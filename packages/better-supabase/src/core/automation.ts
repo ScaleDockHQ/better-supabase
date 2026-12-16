@@ -1,6 +1,7 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { DbError } from "./errors.ts";
+import type { EventCause } from "./event-cause.ts";
 import type { Result } from "./result.ts";
 
 import { dbError } from "./errors.ts";
@@ -37,6 +38,12 @@ export interface ActionContext {
   readonly payload?: Readonly<Record<string, unknown>>;
   /** The outbox event the action runs for; it keys retries of the action. */
   readonly eventId?: string;
+  /**
+   * The outbox event that caused the action and its chain, which the block
+   * clients an action writes through pass to the database. Unset for work no
+   * event started, such as a timed rule.
+   */
+  readonly cause?: EventCause;
 }
 
 /** What an action's `run` receives. */
@@ -92,13 +99,23 @@ export interface ActionInfo {
 export type ActionDescriptor = ActionInfo;
 
 /**
+ * Returns the block clients an action writes through: those of one
+ * organization, with the event that caused the work.
+ */
+export type ActionClients<C = unknown> = (
+  tenant: string,
+  cause?: EventCause,
+) => C;
+
+/**
  * Builds a block's runnable action for the registry. `clients` returns the
- * block clients for one organization over a service connection; the factory
- * checks it has the clients the action calls and fails the call with a
+ * block clients for one organization over a service connection, whose writes
+ * name `cause` as theirs (`db.$with({ tenant, cause })`); the factory checks it
+ * has the clients the action calls and fails the call with a
  * `ACTION_CLIENTS_MISSING` error when it has not.
  */
 export type ActionFactory = (options: {
-  readonly clients: (tenant: string) => unknown;
+  readonly clients: ActionClients;
 }) => Action;
 
 /**

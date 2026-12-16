@@ -438,8 +438,8 @@ export type SubjectEventType<M extends EventMap = EventMap> = {
 export type SaasSubjectEventData = SaasEventData & SubjectEventData;
 
 /**
- * Events from the generic SaaS blocks (numbers, teams, tags, status, fields,
- * shares, reminders, imports, saved views, relations, bulk runs).
+ * Events from the generic SaaS blocks (numbers, teams, tags, fields, shares,
+ * reminders, imports, saved views, relations, bulk runs).
  */
 export interface SaasEventData {
   readonly organizationId?: string | null;
@@ -466,11 +466,6 @@ export interface SaasEventData {
   readonly targetId?: string;
   /** Rows that failed in a bulk run. */
   readonly failed?: number;
-  /** When a `status.paused` pause ends, or `null` until it is resumed. */
-  readonly until?: string | null;
-  /** The lifecycle flag of a `status.flagged` event, and whether it is now on. */
-  readonly flag?: string;
-  readonly enabled?: boolean;
   /** The import source of an `import_mapping.*` event. */
   readonly source?: string;
   /** The stored version of an `import_mapping.*` event. */
@@ -900,6 +895,13 @@ export interface BlockEventMeta {
    * `context.actor.impersonator` when the block does not name it.
    */
   readonly impersonatedBy?: string;
+  /**
+   * The outbox id of the event that caused this one. Filled from
+   * `context.cause` when the block does not name it.
+   */
+  readonly causationId?: string;
+  /** The id of the chain the event belongs to, when its cause named one. */
+  readonly correlationId?: string;
   readonly context?: RequestContext;
 }
 
@@ -912,6 +914,11 @@ export type BlockEvent<
   K extends BlockEventType<M> = BlockEventType<M>,
 > = {
   readonly [T in K]: BlockEventMeta & {
+    /**
+     * Unique per event; the CloudEvents `id`, so every sink sees the same one.
+     * The outbox stores its own events under its own ids.
+     */
+    readonly id: string;
     readonly type: T;
     /** A copy: changing it never changes what the block does (invariant 5). */
     readonly data: M[T];
@@ -1002,9 +1009,18 @@ export function emitBlockEvent<
   const impersonatedBy =
     meta.impersonatedBy ?? meta.context?.actor?.impersonator;
 
+  const cause = meta.context?.cause;
+  const causationId = meta.causationId ?? cause?.causationId;
+
+  const correlationId =
+    meta.correlationId ?? cause?.correlationId ?? causationId;
+
   const event: BlockEvent = {
     ...meta,
     ...(impersonatedBy ? { impersonatedBy } : {}),
+    ...(causationId ? { causationId } : {}),
+    ...(correlationId ? { correlationId } : {}),
+    id: crypto.randomUUID(),
     type,
     data: copy,
     time: (events.now ?? nowInstant)(),

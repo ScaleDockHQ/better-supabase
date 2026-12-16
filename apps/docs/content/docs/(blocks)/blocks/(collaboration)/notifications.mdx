@@ -969,9 +969,9 @@ notifications. `map` receives each CloudEvent, with the
 notification or `null` to skip it:
 
 ```ts title="app/api/cron/notify/route.ts"
-await outbox.relay(
-  "notify",
-  notifications.sink({
+await outbox.relay({
+  consumer: "notify",
+  sink: notifications.sink({
     map: (event) =>
       event.type === "organization.member_added"
         ? {
@@ -981,7 +981,7 @@ await outbox.relay(
           }
         : null,
   }),
-);
+});
 ```
 
 The notification's `key` defaults to the event id and its `tenant` to the
@@ -1018,17 +1018,17 @@ module sends `comment.posted` to a record's followers, so don't map
 for the subject's watchers. An event qualifies when its data carries
 `organizationId`, `subjectType` and `subjectId`, which every subject event
 does (`SubjectEventData` in `better-supabase/events`). `types` maps an event
-type to a notification type, or to a rule with `activity`, `recipients`,
+type, or a pattern such as `*.status_changed`, to a notification type, or to a rule with `activity`, `recipients`,
 `data` and `summary`:
 
 ```ts title="app/api/cron/watchers/route.ts"
 import { watcherHandler } from "better-supabase/blocks/notifications";
 
-await outbox.consume(
-  "watchers",
-  watcherHandler(notifications, {
+await outbox.consume({
+  consumer: "watchers",
+  handler: watcherHandler(notifications, {
     types: {
-      "status.changed": "deal.moved",
+      "deal.status_changed": "deal.moved",
       "subject.tagged": { type: "deal.tagged", activity: "tags" },
       "reminder.sent": {
         type: "reminder.due",
@@ -1036,7 +1036,7 @@ await outbox.consume(
       },
     },
   }),
-);
+});
 ```
 
 Each notification is keyed by `watch:<event id>`, so a replayed batch sends

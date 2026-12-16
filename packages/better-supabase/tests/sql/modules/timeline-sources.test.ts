@@ -33,7 +33,9 @@ describe("timeline transition and message sources", () => {
     const sql = render(["state-machine", "timeline", "subjects"]);
 
     expect(sql).toContain(`from "better_supabase"."status_history" h`);
-    expect(sql).toContain(`'type', 'status.changed'`);
+    expect(sql).toContain(
+      `'type', list_activity.subject_type || '.status_changed'`,
+    );
     expect(sql).toContain(`'from', h."from_status"::text`);
     expect(sql).toContain(
       `list_activity.subject_type = any ('{quote}'::text[])`,
@@ -99,7 +101,10 @@ describe("timeline transition and message sources", () => {
       sql.indexOf("'source', 'transition'"),
     );
 
-    expect(event).toContain("and not ((y.\"type\" = 'status.changed' and");
+    // Entries stored before the events were named after the record stay hidden.
+    expect(event).toContain(
+      "and not ((y.\"type\" in ('status.changed', list_activity.subject_type || '.status_changed') and",
+    );
     expect(event).toContain(
       "(y.\"type\" in ('message.sent', 'comment.posted') and",
     );

@@ -1,6 +1,6 @@
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:f787111f14d086cd1ef0a19478a9b7e70d186bb15468c7f0f1ddaaf155e0d48e
+-- @bsb-hash sha256:8ed91888d626da7524474bf6eb51c0b2c39011207d92ec5824e757bbf1f9eca5
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -40,7 +40,8 @@ create table "better_supabase"."advisory_product_versions" (
   "version" text not null constraint bsb_advisory_product_versions_version_check check (length("version") >= 1 and length("version") <= 100),
   "released_at" timestamptz,
   "end_of_support_at" timestamptz,
-  -- The BOM the components came from: its urn:uuid serial and CycloneDX version.
+  -- The BOM the components came from: its serial (a CycloneDX urn:uuid or
+  -- an SPDX id) and its format version.
   "sbom_serial" text,
   "sbom_spec" text,
   "sbom_component_count" integer not null default 0,
@@ -401,7 +402,7 @@ $$;
 revoke execute on function "better_supabase"."list_product_versions"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."list_product_versions"(uuid, uuid) to authenticated, service_role;
 
--- Replaces the components of a version with a parsed CycloneDX BOM. components
+-- Replaces the components of a version with a parsed SBOM. components
 -- is [{ bomRef, type, name, version, purl, cpe, supplier, licenses, hashes }];
 -- the TypeScript client parses the document, this function validates and stores
 -- the result. package_purl is the purl without version, qualifiers and subpath,
