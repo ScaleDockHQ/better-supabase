@@ -242,4 +242,88 @@ describe(`SPDX ${SPEC_PINS.spdx}`, () => {
   ])("refuses %s", (_name, input, message) => {
     expect(parseSpdx(input).error?.message).toContain(message);
   });
+
+  it("writes the expression of every kind of license element", () => {
+    const set = (type: string, id: string, rest: Entry) =>
+      node(`expandedlicensing_${type}`, id, rest);
+
+    const listed = (id: string) => `https://spdx.org/licenses/${id}`;
+
+    const elements = [
+      set("ConjunctiveLicenseSet", "both", {
+        expandedlicensing_member: [listed("MIT"), `${NS}either`],
+      }),
+      set("DisjunctiveLicenseSet", "either", {
+        expandedlicensing_member: [listed("Apache-2.0"), `${NS}custom`],
+      }),
+      set("CustomLicense", "custom", { name: "LicenseRef-acme" }),
+      set("OrLaterOperator", "later", {
+        expandedlicensing_subjectLicense: listed("GPL-2.0"),
+      }),
+      set("WithAdditionOperator", "with", {
+        expandedlicensing_subjectExtendableLicense: `${NS}later`,
+        expandedlicensing_subjectAddition: listed("Classpath-exception-2.0"),
+      }),
+      set("ConjunctiveLicenseSet", "partly", {
+        expandedlicensing_member: [listed("MIT"), `${NS}missing`],
+      }),
+      set("OrLaterOperator", "nothing", {}),
+      set("WithAdditionOperator", "half", {
+        expandedlicensing_subjectExtendableLicense: listed("MIT"),
+      }),
+      expression("none", "NOASSERTION"),
+    ];
+
+    const of = (id: string) =>
+      licensesOf(
+        ...elements,
+        license("left-pad", "hasConcludedLicense", `${NS}${id}`),
+      );
+
+    expect(of("both")).toEqual(["MIT AND (Apache-2.0 OR LicenseRef-acme)"]);
+    expect(of("with")).toEqual(["GPL-2.0+ WITH Classpath-exception-2.0"]);
+    expect(of("partly")).toEqual([]);
+    expect(of("nothing")).toEqual([]);
+    expect(of("half")).toEqual([]);
+    expect(of("none")).toEqual([]);
+  });
+
+  it("stops at a license that refers to itself", () => {
+    expect(
+      licensesOf(
+        node("expandedlicensing_OrLaterOperator", "loop", {
+          expandedlicensing_subjectLicense: `${NS}loop`,
+        }),
+        license("left-pad", "hasConcludedLicense", `${NS}loop`),
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps what a package says and leaves out what it does not", () => {
+    const parsed = parseSpdx(
+      document(
+        node("software_Package", "bare", {
+          name: "bare",
+          software_primaryPurpose: "somethingNew",
+          verifiedUsing: [
+            { type: "Hash", algorithm: "blake9", hashValue: "def" },
+            { type: "Hash", algorithm: "sha256" },
+          ],
+        }),
+        node("software_Package", "nameless"),
+      ),
+    ).data;
+
+    expect(parsed?.components).toEqual([
+      expect.objectContaining({
+        name: "bare",
+        type: "somethingNew",
+        version: undefined,
+        purl: undefined,
+        cpe: undefined,
+        licenses: [],
+        hashes: [{ alg: "blake9", content: "def" }],
+      }),
+    ]);
+  });
 });

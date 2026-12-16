@@ -60,6 +60,22 @@ const TABLES = [
     ],
   },
   {
+    name: "public.kinds",
+    columns: [
+      column("small", "smallint"),
+      column("whole", "integer"),
+      column("ratio", "double precision"),
+      column("active", "boolean"),
+      column("starts_at", "timestamp without time zone"),
+      column("opens", "time without time zone"),
+      column("email", "extensions.citext"),
+      column("scores", "integer[]"),
+      { name: "odd" },
+    ],
+    keyColumns: null,
+    references: null,
+  },
+  {
     name: "public.empty",
     columns: [column("id", "uuid")],
     keyColumns: ["id"],
@@ -82,6 +98,19 @@ const ROWS: Record<string, readonly Record<string, unknown>[]> = {
   ],
   "public.tasks": [
     { id: 1, project_id: PROJECT, _rank: "a", due_on: "2026-02-01" },
+  ],
+  "public.kinds": [
+    {
+      small: 1,
+      whole: 2,
+      ratio: 0.5,
+      active: true,
+      starts_at: "2026-01-01T09:00:00",
+      opens: "09:00:00",
+      email: "ada@example.com",
+      scores: [1, 2],
+      odd: "x",
+    },
   ],
   "public.empty": [],
   customer: [{ name: "Ada", note: null }],
@@ -434,5 +463,45 @@ describe("export metadata", () => {
     expect(JSON.stringify(ndjson.json("catalog.jsonld"))).not.toContain(
       "conformsTo",
     );
+  });
+
+  it("gives each Postgres type its JSON Schema and CSVW type", async () => {
+    const ndjson = await exported({ metadata: true }, ["public.kinds"]);
+    const schema = ndjson.json("public.kinds.schema.json");
+    const ajv = new Ajv2020({ strict: false });
+    addFormats(ajv);
+    const validate = ajv.compile(schema);
+    const [row] = ROWS["public.kinds"] ?? [];
+
+    expect([validate(row), validate.errors]).toEqual([true, null]);
+    expect(validate({ ...row, whole: "two" })).toBe(false);
+    expect(validate({ ...row, active: "yes" })).toBe(false);
+    expect(validate({ ...row, scores: ["a"] })).toBe(false);
+    expect(schema).not.toHaveProperty("x-primaryKey");
+    expect(schema).not.toHaveProperty("x-foreignKeys");
+
+    const csv = await exported({ format: "csv", metadata: true }, [
+      "public.kinds",
+    ]);
+
+    expect(csv.json("csv-metadata.json")).toMatchObject({
+      tables: [
+        {
+          tableSchema: {
+            columns: [
+              { name: "small", datatype: "short" },
+              { name: "whole", datatype: "int" },
+              { name: "ratio", datatype: "double" },
+              { name: "active", datatype: "boolean" },
+              { name: "starts_at", datatype: "datetime" },
+              { name: "opens", datatype: "time" },
+              { name: "email" },
+              { name: "scores", datatype: "json" },
+              { name: "odd" },
+            ],
+          },
+        },
+      ],
+    });
   });
 });

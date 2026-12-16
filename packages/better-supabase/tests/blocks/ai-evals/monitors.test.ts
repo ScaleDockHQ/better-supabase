@@ -284,4 +284,101 @@ describe("access", () => {
     expect(of("list_eval_monitor_samples")).toEqual([]);
     expect(of("upsert_eval_monitor")).toEqual([]);
   });
+
+  const answers = {
+    get_eval_monitor: () => monitorRow(),
+    list_eval_monitors: () => [monitorRow()],
+    list_eval_monitor_samples: () => [
+      { run_id: "r1", model: null, output: "Yes", ended_at: null },
+    ],
+    get_eval_monitor_health: () => ({
+      ...health("pending"),
+      pass_rate_bps: null,
+    }),
+    upsert_eval_monitor: (args: Record<string, unknown>) => monitorRow(args),
+  };
+
+  it("lets a caller use every method on their own monitor", async () => {
+    const { evals, of } = evalsWith(answers, {
+      organizationId: "org-1",
+      allowed: true,
+    });
+
+    const { monitors } = evals;
+
+    await expect(monitors.getMonitor("m1").orThrow()).resolves.toMatchObject({
+      id: "m1",
+      alertBelowBps: undefined,
+      notifiedStatus: "ok",
+    });
+    await expect(
+      monitors.list({ organizationId: "org-1", limit: 5 }).orThrow(),
+    ).resolves.toHaveLength(1);
+    await expect(
+      monitors.samples({ monitorId: "m1" }).orThrow(),
+    ).resolves.toEqual([
+      {
+        runId: "r1",
+        model: "",
+        responseId: undefined,
+        input: undefined,
+        output: "Yes",
+        endedAt: undefined,
+      },
+    ]);
+    await expect(monitors.health("m1").orThrow()).resolves.toMatchObject({
+      status: "pending",
+      passRateBps: undefined,
+    });
+    await monitors.record({ monitorId: "m1", runId: "r1" }).orThrow();
+    await monitors
+      .acknowledge({ monitorId: "m1", status: "failing" })
+      .orThrow();
+    await monitors
+      .upsert({
+        name: "support",
+        organizationId: "org-1",
+        sampleBps: 100,
+        scorers: [polite],
+        alertBelowBps: 8000,
+      })
+      .orThrow();
+
+    expect(of("record_eval_monitor_score")).toEqual([
+      expect.objectContaining({ monitor: "m1", run: "r1", scores: {} }),
+    ]);
+    expect(of("acknowledge_eval_monitor_status")).toEqual([
+      { monitor: "m1", status: "failing" },
+    ]);
+    expect(of("upsert_eval_monitor")).toEqual([
+      expect.objectContaining({ tenant: "org-1", alert_below_bps: 8000 }),
+    ]);
+  });
+
+  it("refuses every method to a caller without the permission", async () => {
+    const { evals, calls } = evalsWith(answers, {
+      organizationId: "org-1",
+      allowed: false,
+    });
+
+    const { calibrations, monitors } = evals;
+    const own = { organizationId: "org-1" };
+
+    const results = await Promise.all([
+      monitors.getMonitor("m1"),
+      monitors.list(own),
+      monitors.samples({ monitorId: "m1" }),
+      monitors.health("m1"),
+      monitors.record({ monitorId: "m1", runId: "r1" }),
+      monitors.acknowledge({ monitorId: "m1", status: "ok" }),
+      monitors.upsert({ ...own, name: "a", sampleBps: 1, scorers: [polite] }),
+      calibrations.latest({ ...own, scorer: polite }),
+      calibrations.measure({ ...own, scorer: polite, answers: [] }),
+    ]);
+
+    expect(results.map((result) => result.error?.kind)).toEqual(
+      results.map(() => "forbidden"),
+    );
+    expect(calls).toEqual([]);
+  });
 });

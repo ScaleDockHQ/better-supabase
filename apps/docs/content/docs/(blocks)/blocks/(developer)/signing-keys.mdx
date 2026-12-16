@@ -280,8 +280,14 @@ sign-in:
 
 ```ts title="src/app/.well-known/http-message-signatures-directory/route.ts"
 import { agentKeyDirectory } from "better-supabase/blocks/signing-keys";
+import { connection } from "next/server";
 
-export const GET = () => agentKeyDirectory({ keys, owner });
+export async function GET() {
+  // With Cache Components the build would prerender this route and read the keys.
+  await connection();
+
+  return agentKeyDirectory({ keys, owner });
+}
 ```
 
 Use an owner of its own for this key and not the one that signs tokens. The key's
