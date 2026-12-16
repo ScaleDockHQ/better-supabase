@@ -183,7 +183,7 @@ describe("openSource on the local stack", () => {
   it("asks the stack engine for DB_URL when config.toml sets no port", async () => {
     await writeFile(
       join(root, "supabase/config.toml"),
-      "[experimental]\nstack = true\n",
+      "[experimental.stack]\nenabled = true\n",
     );
 
     const bin = await fakeSupabase(

@@ -75,8 +75,7 @@ comments. Put these in a hand-written migration instead:
   migration you generate next, and `add --adopt` refuses to run while one is
   missing. Doctor BS321 warns about an extension no migration creates.
 - Event triggers under `-s <schemas>`: they belong to no schema, so a filtered
-  sync keeps only those whose function is in a listed schema (none before CLI
-  3.6.0), and a trigger on an `auth` table never. The module data files repeat
+  sync keeps only those whose function is in a listed schema, and a trigger on an `auth` table never. The module data files repeat
   the event triggers, and doctor BS323 reports one the database or the migrations lack.
   `upgrade` writes them, and the triggers on `auth` tables, to
   `900_better_supabase_999_unscoped.sql` (module `unscoped`), not into the

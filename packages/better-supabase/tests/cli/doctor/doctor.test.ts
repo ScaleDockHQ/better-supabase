@@ -3143,7 +3143,14 @@ describe("doctor command", () => {
   });
 
   it("documents every check", async () => {
-    const RETIRED_CODES = ["BS239", "BS260", "BS426", "BS625", "BS626"];
+    const RETIRED_CODES = [
+      "BS124",
+      "BS239",
+      "BS260",
+      "BS426",
+      "BS625",
+      "BS626",
+    ];
 
     const docs = await readFile(
       new URL(
