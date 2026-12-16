@@ -60,6 +60,7 @@ const SALES = [
   "dispatch",
   "time-entries",
   "billable-time",
+  "shipments",
 ];
 
 const LAYOUT: BlockSqlLayout = {
@@ -134,6 +135,8 @@ const refuses = (call: string, hint: string): string => `
   if v_hint is distinct from '${hint}' then
     raise exception '% gave hint %', $q$${call}$q$, v_hint;
   end if;`;
+
+const ADDRESS = `'{"line1":"Dam 1","city":"Amsterdam","country":"NL"}'::jsonb`;
 
 const DECLARE = `
   v_deal jsonb;
@@ -249,6 +252,61 @@ end;
 $$;`);
   });
 
+  it("bills what was delivered once, however often a source is named", async () => {
+    const order = (lines: string): string =>
+      `better_supabase.invoice_from_order((v_order ->> 'id')::uuid, jsonb_build_object('lines', ${lines}))`;
+
+    const line = (quantity: number): string =>
+      `jsonb_build_object('id', v_line, 'quantity', ${quantity})`;
+
+    const sources = (...refs: readonly string[]): string =>
+      `better_supabase.invoice_from_sources('${TENANT}', '{"type":"company","id":"${COMPANY}"}'::jsonb, jsonb_build_array(${refs.join(", ")}))`;
+
+    const billed = (quantity: number): string => `
+  select sum(x.quantity) into v_count from better_supabase.invoice_line_sources x where x.order_line_id = v_line;
+  if v_count is distinct from ${quantity} then raise exception 'billed % of ${quantity}', v_count; end if;`;
+
+    await onSales(`do $$
+declare${DECLARE}
+  v_shipment uuid;
+  v_variant uuid;
+  v_location uuid;
+begin${SETUP}
+  v_order := better_supabase.order_from_quote((v_quote ->> 'id')::uuid, null);
+  select id into v_line from better_supabase.order_lines where quantity = 4;
+  v_variant := (better_supabase.upsert_variant((better_supabase.upsert_product('${TENANT}', null, 'Chair', 'chair', null, 'physical', null) ->> 'id')::uuid, null, 'CHAIR', null, 'Chair', null, null, true, false, null) ->> 'id')::uuid;
+  v_location := (better_supabase.upsert_location('${TENANT}', null, 'L', 'Dock', null, null) ->> 'id')::uuid;
+  -- 3 of 4 were delivered.
+  update better_supabase.order_lines set quantity_fulfilled = 3, requires_shipping = true, variant_id = v_variant where id = v_line;
+  ${refuses(order(`jsonb_build_array(${line(2)}, ${line(2)})`), "INVOICE_SOURCE_QUANTITY")}
+  ${refuses(sources(...["", ""].map(() => "jsonb_build_object('type', 'order', 'id', v_order ->> 'id')")), "INVOICE_SOURCE_INVALID")}
+  ${refuses(`better_supabase.link_documents('${TENANT}', 'order', v_order ->> 'id', 'invoice', gen_random_uuid()::text, jsonb_build_array(jsonb_build_object('sourceLineId', v_line, 'quantity', 3), jsonb_build_object('sourceLineId', v_line, 'quantity', 2)))`, "DOCUMENT_LINKS_OVER_QUANTITY")}
+  perform ${order(`jsonb_build_array(${line(1)}, ${line(1)})`)};${billed(2)}
+  -- The order and the shipment that delivered it name the same units.
+  insert into better_supabase.shipments (tenant_id, reference, subject_type, subject_id, status, carrier, tracking_number, from_address, to_address)
+  values ('${TENANT}', 'S-1', 'order', v_order ->> 'id', 'delivered', 'Post', 'T-1', ${ADDRESS}, ${ADDRESS}) returning id into v_shipment;
+  insert into better_supabase.shipment_lines (tenant_id, shipment_id, position, direction, variant_id, location_id, quantity)
+  values ('${TENANT}', v_shipment, 1, 'outbound', v_variant, v_location, 3);
+  perform ${sources("jsonb_build_object('type', 'order', 'id', v_order ->> 'id')", "jsonb_build_object('type', 'shipment', 'id', v_shipment)")};${billed(3)}
+end;
+$$;`);
+  });
+
+  it("refuses two time sources that cover the same entry", async () => {
+    const time = '\'{"type":"time"}\'::jsonb';
+
+    await onSales(`do $$
+declare${DECLARE}
+begin
+  ${SERVICE}
+  perform better_supabase.log_time(tenant => '${TENANT}', started_at => '2030-02-04 09:00:00+00', ended_at => '2030-02-04 10:00:00+00',
+    subject_type => 'company', subject_id => '${COMPANY}', billable => true, user_id => '${ALICE}');
+  perform better_supabase.set_time_rate('${TENANT}', 6000, 'EUR');
+  ${refuses(`better_supabase.invoice_from_sources('${TENANT}', '{"type":"company","id":"${COMPANY}"}'::jsonb, jsonb_build_array(${time}, ${time}))`, "INVOICE_SOURCE_INVALID")}
+end;
+$$;`);
+  });
+
   it("makes a contract from a quote and bills it up to its value", async () => {
     await onSales(`do $$
 declare${DECLARE}
@@ -312,6 +370,11 @@ begin
   if v_list is distinct from 'invoice' then raise exception 'by hand: %', v_list; end if;
   ${refuses(
     `better_supabase.invoice_from_purchase_order(v_po, jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('id', v_line, 'quantity', 6))))`,
+    "INVOICE_SOURCE_QUANTITY",
+  )}
+  -- 5 of 10 are open: a line listed twice counts with its sum.
+  ${refuses(
+    `better_supabase.invoice_from_purchase_order(v_po, jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('id', v_line, 'quantity', 2), jsonb_build_object('id', v_line, 'quantity', 4))))`,
     "INVOICE_SOURCE_QUANTITY",
   )}
   v_made := better_supabase.invoice_from_purchase_order(v_po, jsonb_build_object('supplierReference', 'S-1', 'lines', jsonb_build_array(jsonb_build_object('id', v_line, 'quantity', 2))));
