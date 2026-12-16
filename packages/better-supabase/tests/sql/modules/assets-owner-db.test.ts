@@ -125,6 +125,12 @@ const ADOPTED: AnyBlocksConfig = {
     tables: {
       assets: "public.customer_assets",
       locations: "public.customer_locations",
+      // The app keeps none of these, so the module creates none of them.
+      meterReadings: null,
+      dueChecks: null,
+      vehicles: null,
+      identifiers: null,
+      depreciations: null,
     },
     columns: {
       assets: {
@@ -190,7 +196,8 @@ const NAMED_FILES = files({
 const MY_CUSTOMERS = `create function public.my_customer_ids() returns setof uuid
 language sql stable as $$
   select '${FIRST}'::uuid where auth.uid() = '${MEMBER}'::uuid
-$$;`;
+$$;
+grant usage on schema auth to authenticated;`;
 
 const NAMED: LiteLayout = {
   migrations: [ROLES, CUSTOMERS, MY_CUSTOMERS, ...sqlOf(NAMED_FILES, "schema")],
@@ -360,7 +367,8 @@ ${fails("perform better_supabase.record_asset_ownership_period(v_asset, 'custome
     await db.run(
       NAMED,
       check(`${tractor}
-  perform better_supabase.transfer_asset(v_asset, 'customer', 'customer', '${FIRST}');
+  perform better_supabase.transfer_asset(v_asset, 'customer', 'customer', '${SECOND}', 'Sold to the second farm', now() - interval '30 days');
+  perform better_supabase.transfer_asset(v_asset, 'customer', 'customer', '${FIRST}', 'Sold on');
   perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"${MEMBER}"}', true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', '${MEMBER}', true);
@@ -372,9 +380,22 @@ ${fails("perform better_supabase.record_asset_ownership_period(v_asset, 'custome
   if v_row ->> 'name' <> 'My tractor' then
     raise exception 'renamed: %', v_row;
   end if;
-  if jsonb_array_length(better_supabase.asset_ownership_history(v_asset)) <> 2 then
-    raise exception 'history';
+  -- The owner reads only its own period: not the stock period, and not the
+  -- former owner's period with its name and note.
+  v_list := better_supabase.asset_ownership_history(v_asset);
+  if jsonb_array_length(v_list) <> 1 or v_list -> 0 ->> 'ownerId' <> '${FIRST}' then
+    raise exception 'history: %', v_list;
   end if;
+  v_list := better_supabase.assets_owned_by('${SECOND}', at => now() - interval '10 days');
+  if jsonb_array_length(v_list) <> 0 then
+    raise exception 'owned by the former owner: %', v_list;
+  end if;
+  set local role authenticated;
+  if (select count(*) from better_supabase.asset_ownerships y where y.asset_id = v_asset) <> 1
+    or exists (select 1 from better_supabase.asset_ownerships y where y.owner_id = '${SECOND}') then
+    raise exception 'periods through the table';
+  end if;
+  reset role;
 ${fails(`perform better_supabase.update_asset(v_asset, '{"status": "retired"}')`, "ASSETS_FORBIDDEN")}
 ${fails(`perform better_supabase.transfer_asset(v_asset, 'stock')`, "ASSETS_FORBIDDEN")}`),
     );
@@ -428,6 +449,14 @@ describe("assets over an app's own asset table", () => {
   v_row := better_supabase.update_asset(v_asset, '{"status": "retired"}');
   if v_row ->> 'status' <> 'retired' or (select status::text from public.customer_assets where id = v_asset) <> 'archived' then
     raise exception 'retired: %', v_row;
+  end if;
+  if to_regclass('better_supabase.asset_meter_readings') is not null
+    or to_regclass('better_supabase.asset_due_checks') is not null
+    or to_regclass('better_supabase.asset_vehicles') is not null
+    or to_regclass('better_supabase.asset_vehicle_reports') is not null
+    or to_regclass('better_supabase.asset_identifiers') is not null
+    or to_regclass('better_supabase.asset_depreciations') is not null then
+    raise exception 'an optional table mapped to null exists';
   end if;
 ${fails('perform better_supabase.update_asset(v_asset, \'{"kind": "bike"}\')', "ASSETS_KIND_UNSUPPORTED")}
 ${fails("perform better_supabase.transfer_asset(v_asset, 'stock')", "ASSETS_RETIRED")}`),

@@ -11,7 +11,7 @@ const plain = (qualified: string): string => qualified.replaceAll('"', "");
  * the next due date is the last completion plus that interval.
  */
 export function dueChecksSql(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
+  if (ctx.mode === "custom" || !ctx.hasTable("dueChecks")) {
     return "";
   }
 
@@ -128,7 +128,7 @@ ${serviceGrant(`${fn("due_check_updated_at")}(text)`)}
 export function dueCheckImportTargets(
   own: BlockSqlContext,
 ): readonly ImportTargetContribution[] {
-  return own.mode === "custom"
+  return own.mode === "custom" || !own.hasTable("dueChecks")
     ? []
     : [
         {

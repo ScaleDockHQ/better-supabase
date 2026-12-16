@@ -50,6 +50,29 @@ export type AssetOwnerAccessOption = {
    * `metadata` fields only. Default `false`.
    */
   readonly update?: boolean;
+  /**
+   * Which ownership periods an owner reads through this access: `own` (the
+   * default) for only the periods in which it was the owner, or `all` for the
+   * asset's whole history, former owners' names and notes included. Members
+   * with the module's `read` key always read the whole history.
+   */
+  readonly history?: "own" | "all";
+};
+
+/**
+ * Where an installed block's rows name the asset they are about. A string is a
+ * column the app's table already has, such as `customer_asset_id`, which the
+ * module reads and writes instead of adding `asset_id`; `null` leaves the link
+ * out, so the module adds no column and `set_asset_link` refuses that target.
+ * Unset, the module adds a nullable `asset_id` with a foreign key and an
+ * index.
+ */
+export type AssetLinksOption = {
+  readonly bookingResources?: string | null;
+  readonly tasks?: string | null;
+  readonly orderLines?: string | null;
+  readonly invoiceLines?: string | null;
+  readonly quoteLines?: string | null;
 };
 
 /** `blocks.assets.options`. */
@@ -79,6 +102,12 @@ export type AssetsSqlOptions = {
    * flow. Only `retired` ends an asset's service.
    */
   readonly statuses?: readonly string[];
+  /**
+   * The link column on booking resources, work items and order, invoice and
+   * quote lines, per target: an existing column of the app's table, or `null`
+   * for none. Default: the module adds `asset_id` to each installed target.
+   */
+  readonly links?: AssetLinksOption;
 };
 
 export const assetsSqlOptions: BlockOptionsSchema<AssetsSqlOptions> =
@@ -87,4 +116,5 @@ export const assetsSqlOptions: BlockOptionsSchema<AssetsSqlOptions> =
     owner: option.unknown<AssetOwnerOption>(),
     ownerAccess: option.unknown<AssetOwnerAccessOption>(),
     statuses: option.strings(),
+    links: option.unknown<AssetLinksOption>(),
   });

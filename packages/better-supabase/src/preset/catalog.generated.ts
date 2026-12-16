@@ -20222,6 +20222,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AssetLinks"
         },
         {
+          "name": "AssetLinksOption"
+        },
+        {
           "name": "AssetLinkTarget"
         },
         {

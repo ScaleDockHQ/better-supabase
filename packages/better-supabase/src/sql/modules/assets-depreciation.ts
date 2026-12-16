@@ -51,7 +51,11 @@ const METHODS = ["none", "straight_line", "declining_balance"] as const;
  * none).
  */
 export function depreciates(ctx: BlockSqlContext): boolean {
-  return ctx.manages && COLUMNS.every((column) => ctx.has("assets", column));
+  return (
+    ctx.manages &&
+    ctx.hasTable("depreciations") &&
+    COLUMNS.every((column) => ctx.has("assets", column))
+  );
 }
 
 /** The depreciation columns on the assets table and the depreciations table. */
