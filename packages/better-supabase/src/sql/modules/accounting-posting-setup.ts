@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { requireTouched } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { accountingSql, sqlList } from "./accounting-shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
@@ -212,14 +213,14 @@ begin
   if not ${allowed("delete_accounting_posting_setup.tenant", sql.manage)} then
     ${sql.forbidden("ACCOUNTING_POSTING_SETUP", "not allowed to manage the posting setup")}
   end if;
-  delete from ${setup} y
+  ${requireTouched(
+    `delete from ${setup} y
   where y.${u("tenant")} = delete_accounting_posting_setup.tenant
     and y.${u("customerGroup")} = coalesce(trim(delete_accounting_posting_setup.customer_group), '')
     and y.${u("productGroup")} = coalesce(trim(delete_accounting_posting_setup.product_group), '')
-  returning * into v_row;
-  if not found then
-    ${sql.notFound("ACCOUNTING_POSTING_SETUP", "posting setup not found")}
-  end if;
+  returning * into v_row;`,
+    sql.notFound("ACCOUNTING_POSTING_SETUP", "posting setup not found"),
+  )}
   return ${setupJson(ctx, "v_row")};
 end;
 $$;

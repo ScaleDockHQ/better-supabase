@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   misconfigured,
@@ -67,10 +68,7 @@ declare
   v_period ${periods}%rowtype;
   v_blockers text[] := '{}';
 begin
-  select * into v_period from ${periods} x where x.${p("id")} = accounting_period_close_blockers.period_id;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(`select * into v_period from ${periods} x where x.${p("id")} = accounting_period_close_blockers.period_id;`, "return null;", "row security")}
   if ${drafts("v_period")} then
     v_blockers := v_blockers || 'draft_entries'::text;
   end if;
@@ -209,11 +207,7 @@ declare
   v_period ${periods}%rowtype;
   v_blockers text[];
 begin
-  select * into v_period from ${periods} y where y.${p("id")} = close_accounting_period.period_id for update;
-  if not found then
-    ${periodNotFound}
-  end if;
-  ${sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to close accounting periods")}
+  ${loadRecord(`select * into v_period from ${periods} y where y.${p("id")} = close_accounting_period.period_id for update;`, periodNotFound, sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to close accounting periods"))}
   if v_period.${p("status")} in ('closed', 'locked') then
     return ${json.period("v_period")};
   end if;
@@ -261,11 +255,7 @@ declare
   v_period ${periods}%rowtype;
   v_settings ${settings}%rowtype;
 begin
-  select * into v_period from ${periods} y where y.${p("id")} = reopen_accounting_period.period_id for update;
-  if not found then
-    ${periodNotFound}
-  end if;
-  ${sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to reopen accounting periods")}
+  ${loadRecord(`select * into v_period from ${periods} y where y.${p("id")} = reopen_accounting_period.period_id for update;`, periodNotFound, sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to reopen accounting periods"))}
   if nullif(trim(reopen_accounting_period.reason), '') is null then
     ${sql.invalid("ACCOUNTING_PERIOD", "reopening a period needs a reason")}
   end if;
@@ -301,11 +291,7 @@ as $$
 declare
   v_period ${periods}%rowtype;
 begin
-  select * into v_period from ${periods} y where y.${p("id")} = lock_accounting_period.period_id for update;
-  if not found then
-    ${periodNotFound}
-  end if;
-  ${sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to lock accounting periods")}
+  ${loadRecord(`select * into v_period from ${periods} y where y.${p("id")} = lock_accounting_period.period_id for update;`, periodNotFound, sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to lock accounting periods"))}
   if v_period.${p("status")} = 'locked' then
     return ${json.period("v_period")};
   end if;
@@ -332,11 +318,7 @@ as $$
 declare
   v_period ${periods}%rowtype;
 begin
-  select * into v_period from ${periods} y where y.${p("id")} = unlock_accounting_period.period_id for update;
-  if not found then
-    ${periodNotFound}
-  end if;
-  ${sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to unlock accounting periods")}
+  ${loadRecord(`select * into v_period from ${periods} y where y.${p("id")} = unlock_accounting_period.period_id for update;`, periodNotFound, sql.hidden(`v_period.${p("tenant")}`, periodNotFound, "ACCOUNTING_PERIOD", sql.close, "not allowed to unlock accounting periods"))}
   if nullif(trim(unlock_accounting_period.reason), '') is null then
     ${sql.invalid("ACCOUNTING_PERIOD", "unlocking a period needs a reason")}
   end if;

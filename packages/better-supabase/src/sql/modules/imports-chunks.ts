@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   conflict,
   ensureCheck,
@@ -106,10 +107,7 @@ as $$
 declare
   v_run ${runs};
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = store_import_chunk.run;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = store_import_chunk.run;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if v_run.${r("stagingClosedAt")} is not null then
     ${conflict("IMPORT_STAGING_CLOSED", "the import's staging is closed; no more chunks are taken")}
   end if;
@@ -141,13 +139,13 @@ as $$
 declare
   v_message text := left(coalesce(fail_import_chunk.message, ''), 500);
 begin
-  update ${chunks} x set ${c("status")} = 'failed', ${c("doneAt")} = now(),
+  ${requireTouched(
+    `update ${chunks} x set ${c("status")} = 'failed', ${c("doneAt")} = now(),
     ${c("result")} = jsonb_build_object('failed', true, 'message', v_message)
   where x.${c("run")} = fail_import_chunk.run and x.${c("entity")} = fail_import_chunk.entity
-    and x.${c("chunk")} = fail_import_chunk.chunk and x.${c("status")} in ('pending', 'claimed', 'failed');
-  if not found then
-    return false;
-  end if;
+    and x.${c("chunk")} = fail_import_chunk.chunk and x.${c("status")} in ('pending', 'claimed', 'failed');`,
+    "return false;",
+  )}
   if coalesce(fail_import_chunk.final, false) then
     update ${runs} r set ${r("status")} = ${ctx.cast("runs", "status", "'failed'")}, ${r("outcome")} = 'failed', ${r("finishedAt")} = now(),
       ${r("errors")} = r.${r("errors")} || jsonb_build_array(jsonb_build_object(
@@ -294,10 +292,7 @@ as $$
 declare
   v_run ${runs};
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = close_import_staging.run for update;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = close_import_staging.run for update;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if v_run.${r("status")} not in ('pending', 'running') then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
   end if;
@@ -574,10 +569,7 @@ declare
   v_chunk integer;
   v_failed integer[];
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = enqueue_import_chunks.run;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = enqueue_import_chunks.run;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if enqueue_import_chunks.chunks is null or enqueue_import_chunks.chunks < 1 then
     ${fail("IMPORT_ITEM_INVALID", "chunks must be at least 1", "22023")}
   end if;

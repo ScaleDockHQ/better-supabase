@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import { schemaPreamble, SERVICE_CALLER, serviceGrant } from "../shared.ts";
 
 const EVENTS: BlockSqlEvents<CredentialsEvents> = {
@@ -340,10 +341,7 @@ set search_path = ''
 as $$
 declare${del.declare}
 begin${guard("credential_delete")}${del.parse}
-  delete from ${t} s where ${del.match};
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(`delete from ${t} s where ${del.match};`, `return false;`)}
   ${credentialEvent(ctx, "credential.deleted", "credential_delete")}
   return true;
 end;
@@ -429,10 +427,7 @@ security definer
 set search_path = ''
 as $$
 begin${guard("credential_delete")}
-  delete from vault.secrets s where s.name = ${secretName("credential_delete")};
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(`delete from vault.secrets s where s.name = ${secretName("credential_delete")};`, `return false;`)}
   ${credentialEvent(ctx, "credential.deleted", "credential_delete")}
   return true;
 end;

@@ -2,6 +2,11 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import { misconfigured, raise, userGrant } from "../shared.ts";
 import { accountingSql, sqlList } from "./accounting-shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
@@ -189,11 +194,7 @@ declare
   v_parent ${values}%rowtype;
   v_dimension ${dimensions}%rowtype;
 begin
-  select * into v_value from ${values} y where y.${v("id")} = set_accounting_dimension_value_parent.value_id for update;
-  if not found then
-    ${sql.notFound("ACCOUNTING_DIMENSION", "dimension value not found")}
-  end if;
-  ${sql.hidden(`v_value.${v("tenant")}`, sql.notFound("ACCOUNTING_DIMENSION", "dimension value not found"), "ACCOUNTING_DIMENSION", sql.manage, "not allowed to manage dimensions")}
+  ${loadRecord(`select * into v_value from ${values} y where y.${v("id")} = set_accounting_dimension_value_parent.value_id for update;`, sql.notFound("ACCOUNTING_DIMENSION", "dimension value not found"), sql.hidden(`v_value.${v("tenant")}`, sql.notFound("ACCOUNTING_DIMENSION", "dimension value not found"), "ACCOUNTING_DIMENSION", sql.manage, "not allowed to manage dimensions"))}
   if set_accounting_dimension_value_parent.parent_value_id is not null then
     select * into v_parent from ${values} y where y.${v("id")} = set_accounting_dimension_value_parent.parent_value_id;
     if not found or v_parent.${v("dimension")} <> v_value.${v("dimension")} then
@@ -411,10 +412,7 @@ begin
   if coalesce(accounting_apply_dimension_rules.exempt, false) then
     return;
   end if;
-  select * into v_entry from ${entries} y where y.${e("id")} = accounting_apply_dimension_rules.entry_id;
-  if not found then
-    return;
-  end if;
+  ${loadRecordUnguarded(`select * into v_entry from ${entries} y where y.${e("id")} = accounting_apply_dimension_rules.entry_id;`, "return;", "internal function")}
   for v_line in select y.${l("id")} as id, y.${l("account")} as account, y.${l("party")} as party, y.${l("dimensions")} as dimensions
     from ${lines} y where y.${l("entry")} = v_entry.${e("id")} order by y.${l("position")}, y.${l("id")}
   loop
@@ -721,14 +719,15 @@ begin
       coalesce(upsert_accounting_allocation_rule.active, true))
     returning * into v_row;
   else
-    update ${allocations} y set ${ar("name")} = trim(upsert_accounting_allocation_rule.name), ${ar("sourceAccount")} = upsert_accounting_allocation_rule.source_account_id,
+    ${requireTouched(
+      `update ${allocations} y set ${ar("name")} = trim(upsert_accounting_allocation_rule.name), ${ar("sourceAccount")} = upsert_accounting_allocation_rule.source_account_id,
       ${ar("sourceDimensions")} = coalesce(upsert_accounting_allocation_rule.source_dimensions, '{}'::jsonb), ${ar("dimension")} = v_dimension,
       ${ar("basis")} = coalesce(upsert_accounting_allocation_rule.basis, 'statistical'), ${ar("active")} = coalesce(upsert_accounting_allocation_rule.active, true), ${ar("updatedAt")} = now()
     where y.${ar("id")} = upsert_accounting_allocation_rule.rule_id and y.${ar("tenant")} = upsert_accounting_allocation_rule.tenant
-    returning * into v_row;
-    if not found then
-      ${sql.notFound("ACCOUNTING_ALLOCATION", "allocation rule not found")}
-    end if;
+    returning * into v_row;`,
+      sql.notFound("ACCOUNTING_ALLOCATION", "allocation rule not found"),
+      4,
+    )}
     delete from ${targets} y where y.${at("rule")} = v_row.${ar("id")};
   end if;
   insert into ${targets} (${at("tenant")}, ${at("rule")}, ${at("value")}, ${at("weight")})
@@ -801,15 +800,8 @@ declare
   v_entry jsonb;
   v_debit boolean;
 begin
-  select * into v_rule from ${allocations} y where y.${ar("id")} = run_accounting_allocation.rule_id for update;
-  if not found then
-    ${sql.notFound("ACCOUNTING_ALLOCATION", "allocation rule not found")}
-  end if;
-  ${sql.hidden(`v_rule.${ar("tenant")}`, sql.notFound("ACCOUNTING_ALLOCATION", "allocation rule not found"), "ACCOUNTING_ALLOCATION", sql.post, "not allowed to run allocations")}
-  select * into v_period from ${periods} y where y.${p("id")} = run_accounting_allocation.period_id and y.${p("tenant")} = v_rule.${ar("tenant")};
-  if not found then
-    ${sql.notFound("ACCOUNTING_PERIOD", "period not found")}
-  end if;
+  ${loadRecord(`select * into v_rule from ${allocations} y where y.${ar("id")} = run_accounting_allocation.rule_id for update;`, sql.notFound("ACCOUNTING_ALLOCATION", "allocation rule not found"), sql.hidden(`v_rule.${ar("tenant")}`, sql.notFound("ACCOUNTING_ALLOCATION", "allocation rule not found"), "ACCOUNTING_ALLOCATION", sql.post, "not allowed to run allocations"))}
+  ${loadRecordUnguarded(`select * into v_period from ${periods} y where y.${p("id")} = run_accounting_allocation.period_id and y.${p("tenant")} = v_rule.${ar("tenant")};`, sql.notFound("ACCOUNTING_PERIOD", "period not found"), "parent record")}
   select * into v_run from ${runs} y where y.${au("rule")} = v_rule.${ar("id")} and y.${au("period")} = v_period.${p("id")};
   if found then
     return ${runJson("v_run")} || jsonb_build_object('alreadyRun', true);

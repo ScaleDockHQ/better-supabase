@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, lockTable, userGrant } from "../shared.ts";
 import { warehouseSql } from "./warehouse-sql.ts";
 import { TYRE_MINIMUM_TREAD_MM, TYRE_SEASONS } from "./warehouse-values.ts";
@@ -118,11 +119,13 @@ begin
     ${q.invalid("assetId is a uuid, treadDepthMm a number, the dates are YYYY-MM-DD and stored a boolean")}
   end;
   if v_id is not null then
-    select * into v_row from ${sets} x
-    where x.${t("id")} = v_id and x.${t("tenant")} = save_tyre_set.tenant for update;
-    if not found then
-      ${missing}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_row from ${sets} x
+    where x.${t("id")} = v_id and x.${t("tenant")} = save_tyre_set.tenant for update;`,
+      missing,
+      "organization argument",
+      4,
+    )}
     v_asset := coalesce(v_asset, v_row.${t("asset")});
     v_label := coalesce(v_label, v_row.${t("label")});
     v_season := coalesce(v_season, v_row.${t("season")});
@@ -184,11 +187,7 @@ as $$
 declare
   v_row ${sets};
 begin
-  select * into v_row from ${sets} x where x.${t("id")} = delete_tyre_set.set_id for update;
-  if not found then
-    return false;
-  end if;
-  ${q.hide(`v_row.${t("tenant")}`, "return false;")}
+  ${loadRecord(`select * into v_row from ${sets} x where x.${t("id")} = delete_tyre_set.set_id for update;`, "return false;", q.hide(`v_row.${t("tenant")}`, "return false;"))}
   if not ${q.allowed(`v_row.${t("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage tyre sets")}
   end if;

@@ -4,6 +4,11 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   activeMembership,
   addForeignKey,
   columnRef,
@@ -486,13 +491,18 @@ begin
     [id, "organization"],
     ["jsonb", "attrs"],
   ])}
-  update ${n.organization} o
+  ${requireTouched(
+    `update ${n.organization} o
   set ${columns.map((column) => `${column} = case when attrs ? ${sqlString(unquoted(column))} then r.${column} else o.${column} end`).join(",\n    ")}
   from jsonb_populate_record(null::${n.organization}, attrs) r
-  where o.${n.id} = organization;
-  if not found then
-    ${raise("No organization %", "P0002", "ORGANIZATION_NOT_FOUND", "organization")}
-  end if;
+  where o.${n.id} = organization;`,
+    raise(
+      "No organization %",
+      "P0002",
+      "ORGANIZATION_NOT_FOUND",
+      "organization",
+    ),
+  )}
   ${ctx.hook("after_organization_update", [
     [id, "organization"],
     ["jsonb", "attrs"],
@@ -733,11 +743,11 @@ begin
   if not better_supabase.can_assign(organization, role) then
     ${fail("ORGANIZATION_ROLE_CEILING", "That role is above your own")}
   end if;
-  insert into ${mr} (${n.tenant}, ${n.user}, "role") values (organization, member, role)
-  on conflict do nothing;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(
+    `insert into ${mr} (${n.tenant}, ${n.user}, "role") values (organization, member, role)
+  on conflict do nothing;`,
+    "return false;",
+  )}
   ${change("member", "role")}
   ${ctx.record({ type: "organization.role_added", payload: event("organization", "member", ", 'role', role"), subject, tenant: "organization", audit: { category: "membership", targetType: "user", recordId: "member::text" } })}
   return true;
@@ -802,16 +812,16 @@ begin
   if not ${can("updateRole")}${platformOverride(ctx, "updateRolePlatform")} then
     ${fail("ORGANIZATION_FORBIDDEN", "Not allowed to change roles")}
   end if;${active}${checkRole(ctx, "role", "organization")}
-  select ${roleNameOf(ctx.of("memberships"), "m")}, ${assignableRole(ctx, `m.${n.role}`)} into previous, previous_assignable
-  from ${n.m} m where m.${n.tenant} = organization and m.${n.user} = member;
-  if not found then
-    ${fail("ORGANIZATION_NOT_MEMBER", "Not a member", "P0002")}
-  end if;
-  -- Checked here whatever blocks.organizations.options.assignmentGuard
+  ${loadRecord(
+    `select ${roleNameOf(ctx.of("memberships"), "m")}, ${assignableRole(ctx, `m.${n.role}`)} into previous, previous_assignable
+  from ${n.m} m where m.${n.tenant} = organization and m.${n.user} = member;`,
+    fail("ORGANIZATION_NOT_MEMBER", "Not a member", "P0002"),
+    `-- Checked here whatever blocks.organizations.options.assignmentGuard
   -- says: a guard that checks only client writes never sees this function's.
   if not (${SERVICE_CALLER}) and coalesce(member = auth.uid(), false) then
     ${fail("ORGANIZATION_SELF_ROLE", "You cannot change your own role")}
-  end if;
+  end if;`,
+  )}
   if not better_supabase.can_assign(organization, previous_assignable)
     or not better_supabase.can_assign(organization, ${assignableRole(ctx, `(${roleValue(ctx, "role", "organization")})`)}) then
     ${fail("ORGANIZATION_ROLE_CEILING", "That role is above your own")}
@@ -840,10 +850,7 @@ begin
   if not ${can("removeMember")}${platformOverride(ctx, "removeMemberPlatform")} then
     ${fail("ORGANIZATION_FORBIDDEN", "Not allowed to remove members")}
   end if;
-  select ${assignableRole(ctx, `m.${n.role}`)} into current_role_value from ${n.m} m where m.${n.tenant} = organization and m.${n.user} = member;
-  if not found then
-    ${fail("ORGANIZATION_NOT_MEMBER", "Not a member", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select ${assignableRole(ctx, `m.${n.role}`)} into current_role_value from ${n.m} m where m.${n.tenant} = organization and m.${n.user} = member;`, fail("ORGANIZATION_NOT_MEMBER", "Not a member", "P0002"), "guard in function")}
   if not better_supabase.can_assign(organization, current_role_value) then
     ${fail("ORGANIZATION_ROLE_CEILING", "That member's role is above your own")}
   end if;
@@ -864,10 +871,7 @@ as $$
 declare
   me uuid := auth.uid();
 begin
-  delete from ${n.m} where ${n.tenant} = organization and ${n.user} = me;
-  if not found then
-    ${fail("ORGANIZATION_NOT_MEMBER", "Not a member", "P0002")}
-  end if;
+  ${requireTouched(`delete from ${n.m} where ${n.tenant} = organization and ${n.user} = me;`, fail("ORGANIZATION_NOT_MEMBER", "Not a member", "P0002"))}
   ${change("me", "left")}
   ${ctx.record({ type: "organization.member_left", payload: event("organization", "me"), subject, tenant: "organization", audit: { category: "membership", targetType: "user", recordId: "me::text" } })}
   return true;

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { getFunction } from "../get-template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { pickable, seen } from "./warehouse-picking.ts";
 import { warehouseSql } from "./warehouse-sql.ts";
@@ -131,11 +132,13 @@ begin
     ${q.invalid("ids are uuids, priority is an integer, maxQuantity a number and active a boolean")}
   end;
   if v_id is not null then
-    select * into v_row from ${rules} x
-    where x.${r("id")} = v_id and x.${r("tenant")} = upsert_putaway_rule.tenant for update;
-    if not found then
-      ${ruleMissing}
-    end if;
+    ${loadRecordUnguarded(
+      `select * into v_row from ${rules} x
+    where x.${r("id")} = v_id and x.${r("tenant")} = upsert_putaway_rule.tenant for update;`,
+      ruleMissing,
+      "organization argument",
+      4,
+    )}
     v_location := coalesce(v_location, v_row.${r("location")});
     v_bin := coalesce(v_bin, v_row.${r("bin")});
     if not (upsert_putaway_rule.input ? 'variantId') then
@@ -191,11 +194,7 @@ as $$
 declare
   v_row ${rules};
 begin
-  select * into v_row from ${rules} x where x.${r("id")} = delete_putaway_rule.rule_id for update;
-  if not found then
-    return false;
-  end if;
-  ${q.hide(`v_row.${r("tenant")}`, "return false;")}
+  ${loadRecord(`select * into v_row from ${rules} x where x.${r("id")} = delete_putaway_rule.rule_id for update;`, "return false;", q.hide(`v_row.${r("tenant")}`, "return false;"))}
   if not ${q.allowed(`v_row.${r("tenant")}`, q.manage)} then
     ${q.forbidden("not allowed to manage putaway rules")}
   end if;
@@ -611,11 +610,11 @@ declare
   v_list ${lists};
   v_count integer;
 begin
-  select * into v_list from ${lists} x where x.${p("id")} = set_pick_route.pick_list_id for update;
-  if not found then
-    ${q.listMissing}
-  end if;
-  ${q.hide(`v_list.${p("tenant")}`, q.listMissing, () => seen(q, "v_list"))}
+  ${loadRecord(
+    `select * into v_list from ${lists} x where x.${p("id")} = set_pick_route.pick_list_id for update;`,
+    q.listMissing,
+    q.hide(`v_list.${p("tenant")}`, q.listMissing, () => seen(q, "v_list")),
+  )}
   if not coalesce(${pickable(q, "v_list")}, false) then
     ${q.forbidden("not allowed to pick from this list")}
   end if;
@@ -677,11 +676,16 @@ declare
   v_out jsonb := '[]'::jsonb;
   rec record;
 begin
-  select * into v_receipt from ${receipts} x where x.${a("id")} = suggest_receipt_putaway.receipt_id;
-  if not found then
-    ${receiptMissing}
-  end if;
-  ${q.hide(`v_receipt.${a("tenant")}`, receiptMissing, (tenant) => `(${q.allowed(tenant, q.read)} or ${q.allowed(tenant, q.pick)})`)}
+  ${loadRecord(
+    `select * into v_receipt from ${receipts} x where x.${a("id")} = suggest_receipt_putaway.receipt_id;`,
+    receiptMissing,
+    q.hide(
+      `v_receipt.${a("tenant")}`,
+      receiptMissing,
+      (tenant) =>
+        `(${q.allowed(tenant, q.read)} or ${q.allowed(tenant, q.pick)})`,
+    ),
+  )}
   if v_receipt.${a("location")} is null then
     ${q.state("the receipt has no location")}
   end if;

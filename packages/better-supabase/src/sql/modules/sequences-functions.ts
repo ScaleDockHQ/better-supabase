@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, pageSize, userGrant } from "../shared.ts";
 import { keysetBefore } from "./keyset.ts";
 import { sequenceSql } from "./sequences-sql.ts";
@@ -573,12 +574,14 @@ function enrolling(ctx: BlockSqlContext): string {
     parties === undefined
       ? ""
       : `if enroll_in_sequence.subject_type = ${sqlString(parties.naming.rename("person"))} then
-    select y.${parties.col("people", "email")}, y.${parties.col("people", "name")} into v_email, v_label
+    ${loadRecordUnguarded(
+      `select y.${parties.col("people", "email")}, y.${parties.col("people", "name")} into v_email, v_label
     from ${parties.table("people")} y
-    where y.${parties.col("people", "id")} = better_supabase.try_column_type(enroll_in_sequence.subject_id, (null::${parties.table("people")}).${parties.col("people", "id")}) and y.${parties.col("people", "tenant")} = v_sequence.${s("tenant")};
-    if not found then
-      ${q.invalid("no such person in this organization")}
-    end if;
+    where y.${parties.col("people", "id")} = better_supabase.try_column_type(enroll_in_sequence.subject_id, (null::${parties.table("people")}).${parties.col("people", "id")}) and y.${parties.col("people", "tenant")} = v_sequence.${s("tenant")};`,
+      q.invalid("no such person in this organization"),
+      "guard in function",
+      4,
+    )}
     v_address := coalesce(v_address, lower(v_email));
     v_name := coalesce(v_name, v_label);
   end if;`;
@@ -595,14 +598,15 @@ function enrolling(ctx: BlockSqlContext): string {
       order by k.${a("createdAt")}, k.${a("id")}
       limit 1));
   else
-    select k.${a("user")} into v_owner from ${mail.table("accounts")} k
-    where k.${a("id")} = v_account and k.${a("tenant")} = v_sequence.${s("tenant")} and k.${a("status")} <> 'disconnected';
-    if not found then
-      ${q.invalid("accountId must be a connected mailbox of this organization")}
-    end if;
-    if v_owner is distinct from auth.uid() and not ${q.allowed(`v_sequence.${s("tenant")}`, q.manage)} then
+    ${loadRecord(
+      `select k.${a("user")} into v_owner from ${mail.table("accounts")} k
+    where k.${a("id")} = v_account and k.${a("tenant")} = v_sequence.${s("tenant")} and k.${a("status")} <> 'disconnected';`,
+      q.invalid("accountId must be a connected mailbox of this organization"),
+      `if v_owner is distinct from auth.uid() and not ${q.allowed(`v_sequence.${s("tenant")}`, q.manage)} then
       ${q.forbidden("only a sequence manager sends from another user's mailbox")}
-    end if;
+    end if;`,
+      4,
+    )}
   end if;
   if v_account is null and ${sendsEmail(`v_sequence.${s("steps")}`)} then
     ${q.invalid("connect a mailbox or set one on the sequence to send its email steps")}
@@ -821,10 +825,7 @@ as $$
 declare
   v_row ${q.enrollments}%rowtype;
 begin
-  select * into v_row from ${q.enrollments} x where x.${e("id")} = get_sequence_enrollment.enrollment_id;
-  if not found then
-    ${fail("SEQUENCE_ENROLLMENT_NOT_FOUND", "sequence enrollment not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${q.enrollments} x where x.${e("id")} = get_sequence_enrollment.enrollment_id;`, fail("SEQUENCE_ENROLLMENT_NOT_FOUND", "sequence enrollment not found", "P0002"), "guard in function")}
   -- A recipient is seen by sequences.read or sequences.enroll, as by
   -- page_sequence_enrollments; anyone else gets the not-found answer.
   if not (${q.allowed(`v_row.${e("tenant")}`, q.read)} or ${q.allowed(`v_row.${e("tenant")}`, q.enroll)}) then

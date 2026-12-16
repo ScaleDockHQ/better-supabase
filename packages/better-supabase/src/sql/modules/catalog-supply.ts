@@ -3,7 +3,7 @@ import type { ImportTargetContribution } from "../contributions.ts";
 import type { Names } from "./catalog-names.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, requireTouched } from "../record-guard.ts";
 import { fail, lockTable, serviceGrant, userGrant } from "../shared.ts";
 import { guard } from "./catalog-functions.ts";
 import { checks, IDENTIFIER_TYPES } from "./catalog-identifiers.ts";
@@ -584,14 +584,19 @@ begin
       values (upsert_supplier_item.tenant, upsert_supplier_item.supplier, v_code, upsert_supplier_item.description, upsert_supplier_item.price, upsert_supplier_item.currency, upsert_supplier_item.unit, upsert_supplier_item.keywords)
       returning x.${s("id")} into v_id;
     else
-      update ${items} x set ${s("supplier")} = coalesce(upsert_supplier_item.supplier, x.${s("supplier")}), ${s("code")} = v_code,
+      ${requireTouched(
+        `update ${items} x set ${s("supplier")} = coalesce(upsert_supplier_item.supplier, x.${s("supplier")}), ${s("code")} = v_code,
         ${s("description")} = coalesce(upsert_supplier_item.description, x.${s("description")}), ${s("price")} = coalesce(upsert_supplier_item.price, x.${s("price")}),
         ${s("currency")} = coalesce(upsert_supplier_item.currency, x.${s("currency")}), ${s("unit")} = coalesce(upsert_supplier_item.unit, x.${s("unit")}),
         ${s("keywordsText")} = coalesce(upsert_supplier_item.keywords, x.${s("keywordsText")}), ${s("updatedAt")} = now()
-      where x.${s("id")} = upsert_supplier_item.item and x.${s("tenant")} = upsert_supplier_item.tenant;
-      if not found then
-        ${fail("CATALOG_SUPPLIER_ITEM_NOT_FOUND", "supplier item not found", "P0002")}
-      end if;
+      where x.${s("id")} = upsert_supplier_item.item and x.${s("tenant")} = upsert_supplier_item.tenant;`,
+        fail(
+          "CATALOG_SUPPLIER_ITEM_NOT_FOUND",
+          "supplier item not found",
+          "P0002",
+        ),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("CATALOG_SUPPLIER_ITEM_TAKEN", "this supplier already has an item with this code", "23505")}
@@ -809,13 +814,18 @@ begin
       ${s("currency")} = excluded.${s("currency")}, ${s("unit")} = excluded.${s("unit")}, ${s("keywordsText")} = excluded.${s("keywordsText")}, ${s("updatedAt")} = now()
     returning x.${s("id")}, x.${s("updatedAt")} into v_id, v_updated;
   else
-    update ${items} x set ${s("supplier")} = v_supplier, ${s("code")} = v_code, ${s("description")} = v_merged ->> 'description', ${s("price")} = v_price::bigint,
+    ${requireTouched(
+      `update ${items} x set ${s("supplier")} = v_supplier, ${s("code")} = v_code, ${s("description")} = v_merged ->> 'description', ${s("price")} = v_price::bigint,
       ${s("currency")} = upper(v_merged ->> 'currency'), ${s("unit")} = v_merged ->> 'unit', ${s("keywordsText")} = v_merged ->> 'keywords', ${s("updatedAt")} = now()
     where x.${s("id")} = import_supplier_item.subject_id::uuid and x.${s("tenant")} = v_tenant
-    returning x.${s("id")}, x.${s("updatedAt")} into v_id, v_updated;
-    if not found then
-      ${fail("IMPORT_ITEM_INVALID", "the supplier item no longer exists", "22023")}
-    end if;
+    returning x.${s("id")}, x.${s("updatedAt")} into v_id, v_updated;`,
+      fail(
+        "IMPORT_ITEM_INVALID",
+        "the supplier item no longer exists",
+        "22023",
+      ),
+      4,
+    )}
   end if;
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
 end;
@@ -876,12 +886,13 @@ begin
     on conflict (${i("variant")}, ${i("type")}, ${i("value")}, coalesce(${i("party")}, ${NO_PARTY})) do update set ${i("updatedAt")} = now()
     returning x.${i("id")}, x.${i("updatedAt")} into v_id, v_updated;
   else
-    update ${identifiers} x set ${i("variant")} = v_variant, ${i("type")} = v_type, ${i("value")} = v_value, ${i("party")} = v_party, ${i("updatedAt")} = now()
+    ${requireTouched(
+      `update ${identifiers} x set ${i("variant")} = v_variant, ${i("type")} = v_type, ${i("value")} = v_value, ${i("party")} = v_party, ${i("updatedAt")} = now()
     where x.${i("id")} = import_product_identifier.subject_id::uuid and x.${i("tenant")} = v_tenant
-    returning x.${i("id")}, x.${i("updatedAt")} into v_id, v_updated;
-    if not found then
-      ${fail("IMPORT_ITEM_INVALID", "the identifier no longer exists", "22023")}
-    end if;
+    returning x.${i("id")}, x.${i("updatedAt")} into v_id, v_updated;`,
+      fail("IMPORT_ITEM_INVALID", "the identifier no longer exists", "22023"),
+      4,
+    )}
   end if;
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
 end;

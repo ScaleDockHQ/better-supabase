@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { ensureCheck, fail, userGrant } from "../shared.ts";
 import { amountOf, columns } from "./orders-shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
@@ -472,16 +473,21 @@ declare
   v_amount bigint;
 begin
 ${loadDocument(docsOf("apply_document_promotion"), "apply_document_promotion")}
-  select k.${k("id")} as id, k.${k("code")} as code, k.${k("promotion")} as promotion,
+  ${loadRecordUnguarded(
+    `select k.${k("id")} as id, k.${k("code")} as code, k.${k("promotion")} as promotion,
     k.${k("usageLimit")} as code_limit, k.${k("redemptions")} as code_used
   into v_code
   from ${codes} k join ${promotions} x on x.${p("id")} = k.${k("promotion")}
   where k.${k("tenant")} = v_doc.tenant and k.${k("code")} = ${normalized("apply_document_promotion.code")}
     and x.${p("active")} and (x.${p("startsAt")} is null or x.${p("startsAt")} <= now())
-    and (x.${p("endsAt")} is null or x.${p("endsAt")} > now());
-  if not found then
-    ${fail("PROMOTIONS_CODE_INVALID", "this code is unknown or no longer valid", "P0002")}
-  end if;
+    and (x.${p("endsAt")} is null or x.${p("endsAt")} > now());`,
+    fail(
+      "PROMOTIONS_CODE_INVALID",
+      "this code is unknown or no longer valid",
+      "P0002",
+    ),
+    "parent record",
+  )}
   select x.${d("id")} as id, x.${d("code")} as code into v_existing from ${t} x
   where x.${d("subjectId")} = apply_document_promotion.subject_id and x.${d("subjectType")} = apply_document_promotion.subject_type
     and x.${d("promotion")} = v_code.promotion;
@@ -575,14 +581,14 @@ declare
   v_removed record;
 begin
 ${loadDocument(docsOf("remove_document_promotion"), "remove_document_promotion")}
-  delete from ${t} x
+  ${requireTouched(
+    `delete from ${t} x
   where x.${d("subjectId")} = remove_document_promotion.subject_id and x.${d("subjectType")} = remove_document_promotion.subject_type
     and x.${d("code")} in (select k.${k("id")} from ${codes} k
       where k.${k("tenant")} = v_doc.tenant and k.${k("code")} = ${normalized("remove_document_promotion.code")})
-  returning x.${d("promotion")} as promotion, x.${d("code")} as code into v_removed;
-  if not found then
-    return false;
-  end if;
+  returning x.${d("promotion")} as promotion, x.${d("code")} as code into v_removed;`,
+    "return false;",
+  )}
   update ${redemptions} x set ${r("status")} = 'released'${ctx.has("redemptions", "releasedAt") ? `, ${r("releasedAt")} = now()` : ""}
   where x.${r("documentId")} = remove_document_promotion.subject_id and x.${r("documentType")} = remove_document_promotion.subject_type
     and x.${r("promotion")} = v_removed.promotion and x.${r("status")} = 'redeemed';

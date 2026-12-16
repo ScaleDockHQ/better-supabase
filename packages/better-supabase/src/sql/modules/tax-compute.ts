@@ -8,6 +8,7 @@ import {
   lineRateValue,
 } from "../line-items-sql.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { linked } from "./banking-sql.ts";
 import { invoiceOptIn } from "./invoices-functions.ts";
@@ -282,10 +283,7 @@ declare
   v_inv ${inv.table("invoices")}%rowtype;
   v_result jsonb;
 begin
-  select * into v_inv from ${inv.table("invoices")} x where x.${i("id")} = issue_invoice_tax.invoice;
-  if not found then
-    return;
-  end if;${resolve}
+  ${loadRecordUnguarded(`select * into v_inv from ${inv.table("invoices")} x where x.${i("id")} = issue_invoice_tax.invoice;`, `return;`, "internal function")}${resolve}
   select ${fn("tax_compute_lines")}(
     coalesce((select jsonb_agg(${line} order by x.${il("position")}) from ${inv.table("lines")} x
       where x.${il("parent")} = v_inv.${i("id")} and ${countedLine(inv, "lines", "x")}), '[]'::jsonb),

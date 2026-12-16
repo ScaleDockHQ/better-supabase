@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, pageSize, SERVICE_CALLER } from "../shared.ts";
 import { keysetBefore } from "./keyset.ts";
 import { moderatedMessageType } from "./messaging-moderation.ts";
@@ -236,11 +236,17 @@ export function moderationFunctions(ctx: BlockSqlContext): string {
       ? ""
       : `
   if ${isMessage("report_content.subject_type")} then
-    select x.${mc("author")} into v_author from ${messaging.table("messages")} x
-    where x.${mc("id")} = better_supabase.try_column_type(report_content.subject_id, (null::${messaging.table("messages")}).${mc("id")}) and x.${mc("tenant")} = report_content.tenant and x.${mc("deletedAt")} is null;
-    if not found then
-      ${fail("MODERATION_SUBJECT_NOT_FOUND", "there is no such message to report", "P0002")}
-    end if;
+    ${loadRecordUnguarded(
+      `select x.${mc("author")} into v_author from ${messaging.table("messages")} x
+    where x.${mc("id")} = better_supabase.try_column_type(report_content.subject_id, (null::${messaging.table("messages")}).${mc("id")}) and x.${mc("tenant")} = report_content.tenant and x.${mc("deletedAt")} is null;`,
+      fail(
+        "MODERATION_SUBJECT_NOT_FOUND",
+        "there is no such message to report",
+        "P0002",
+      ),
+      "guard in function",
+      4,
+    )}
   end if;`;
 
   const autoHide =

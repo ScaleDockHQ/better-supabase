@@ -12,6 +12,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { lockTable, pageSize, userGrant } from "../shared.ts";
 import { bankingSql, linked, optionalCurrency } from "./banking-sql.ts";
 import { BATCH_ITEM_STATUSES, BATCH_STATUSES } from "./banking-statuses.ts";
@@ -360,11 +361,12 @@ begin
     or jsonb_typeof(create_payment_batch.input -> 'creditors') is distinct from 'object' then
     ${invalid("input needs accountId, dueBy and creditors")}
   end if;
-  select * into v_account from ${q.accounts} x
-  where x.${a("id")} = (create_payment_batch.input ->> 'accountId')::uuid and x.${a("tenant")} = create_payment_batch.tenant and x.${a("archivedAt")} is null;
-  if not found then
-    ${q.accountMissing}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_account from ${q.accounts} x
+  where x.${a("id")} = (create_payment_batch.input ->> 'accountId')::uuid and x.${a("tenant")} = create_payment_batch.tenant and x.${a("archivedAt")} is null;`,
+    q.accountMissing,
+    "organization argument",
+  )}
   if v_account.${a("iban")} is null then
     ${invalid("the bank account needs an IBAN to pay from")}
   end if;${

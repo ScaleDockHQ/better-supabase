@@ -8,6 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   SERVICE_CALLER,
   conflict,
@@ -445,14 +446,15 @@ declare
   v_tenant ${idType};
   v_row ${states}%rowtype;
 begin${loadHost("get_lifecycle_document.doc_type", "get_lifecycle_document.doc_id")}
-  select * into v_row from ${states} x
-    where x.${s("documentType")} = get_lifecycle_document.doc_type and x.${s("documentId")} = get_lifecycle_document.doc_id;
-  if not found then
-    return jsonb_build_object('id', null, 'organizationId', v_tenant, 'documentType', get_lifecycle_document.doc_type,
+  ${loadRecordUnguarded(
+    `select * into v_row from ${states} x
+    where x.${s("documentType")} = get_lifecycle_document.doc_type and x.${s("documentId")} = get_lifecycle_document.doc_id;`,
+    `return jsonb_build_object('id', null, 'organizationId', v_tenant, 'documentType', get_lifecycle_document.doc_type,
       'documentId', get_lifecycle_document.doc_id, 'docstatus', 0, 'name', null, 'rootName', null, 'amendment', 0,
       'amendedFrom', null, 'amendedTo', null, 'submittedAt', null, 'submittedBy', null, 'cancelledAt', null,
-      'cancelledBy', null, 'cancelReason', null, 'createdAt', null, 'updatedAt', null);
-  end if;
+      'cancelledBy', null, 'cancelReason', null, 'createdAt', null, 'updatedAt', null);`,
+    "parent record",
+  )}
   return ${stateJson("v_row")};
 end;
 $$;

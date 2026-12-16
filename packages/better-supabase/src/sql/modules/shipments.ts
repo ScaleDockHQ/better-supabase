@@ -22,6 +22,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   addForeignKey,
   extraFieldsArg,
@@ -804,13 +805,14 @@ as $$
 declare
   v_ship ${shipments}%rowtype;${syncDeclare}
 begin
-  select * into v_ship from ${shipments} x
+  ${loadRecordUnguarded(
+    `select * into v_ship from ${shipments} x
     where x.${h("carrier")} = ingest_tracking_events.carrier
       and x.${h("trackingNumber")} = ingest_tracking_events.tracking_number
-    for update;
-  if not found then
-    return null;
-  end if;
+    for update;`,
+    "return null;",
+    "service caller",
+  )}
 ${insertEvents("ingest_tracking_events.events", "'webhook'")}
 ${syncStatus}
   return jsonb_build_object('id', v_ship.${h("id")}, 'organizationId', v_ship.${h("tenant")}::text, 'status', ${ctx.label("shipments", "status", `v_ship.${h("status")}`)}, 'recorded', v_count);

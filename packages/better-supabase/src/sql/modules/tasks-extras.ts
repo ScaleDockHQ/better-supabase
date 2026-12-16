@@ -4,6 +4,7 @@ import type { TaskNames } from "./tasks-functions.ts";
 import { sqlString, sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
+import { requireTouched } from "../record-guard.ts";
 import { orShared } from "../scope.ts";
 import { columnsObject, fail, serviceGrant, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
@@ -275,14 +276,19 @@ begin
       )})
       returning ${k("id")} into v_id;
     else
-      update ${t("checklist")} y set
+      ${requireTouched(
+        `update ${t("checklist")} y set
         ${k("title")} = coalesce(trim(upsert_task_checklist_item.attrs ->> 'title'), y.${k("title")}),
         ${k("rank")} = coalesce(upsert_task_checklist_item.attrs ->> 'rank', y.${k("rank")}),
         ${k("done")} = coalesce(v_done, y.${k("done")})${ctx.has("checklist", "doneAt") ? set("checklist", "doneAt", `case when v_done is null then y.${k("doneAt")} when v_done then coalesce(y.${k("doneAt")}, now()) end`) : ""}${ctx.has("checklist", "doneBy") ? set("checklist", "doneBy", `case when v_done is null then y.${k("doneBy")} when v_done then coalesce(y.${k("doneBy")}, auth.uid()) end`) : ""}
-      where y.${k("id")} = v_id and y.${k("item")} = v_row.${w("id")};
-      if not found then
-        ${fail("TASK_CHECKLIST_ITEM_NOT_FOUND", "no such checklist item on this work item", "P0002")}
-      end if;
+      where y.${k("id")} = v_id and y.${k("item")} = v_row.${w("id")};`,
+        fail(
+          "TASK_CHECKLIST_ITEM_NOT_FOUND",
+          "no such checklist item on this work item",
+          "P0002",
+        ),
+        6,
+      )}
     end if;
   exception when check_violation or not_null_violation or invalid_text_representation then
     ${fail("TASK_CHECKLIST_ITEM_INVALID", "a checklist item needs a title of 1 to 500 characters and a valid rank", "22023")}

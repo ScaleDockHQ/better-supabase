@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { requireTouched } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import { dimensionFilter } from "./accounting-dimension-rules.ts";
 import { accountingSql } from "./accounting-shared.ts";
@@ -143,13 +144,14 @@ begin
       coalesce(upsert_accounting_budget.status, 'draft'), auth.uid())
     returning * into v_row;
   else
-    update ${budgets} y set ${b("name")} = trim(upsert_accounting_budget.name), ${b("fiscalYear")} = upsert_accounting_budget.fiscal_year,
+    ${requireTouched(
+      `update ${budgets} y set ${b("name")} = trim(upsert_accounting_budget.name), ${b("fiscalYear")} = upsert_accounting_budget.fiscal_year,
       ${b("status")} = coalesce(upsert_accounting_budget.status, y.${b("status")}), ${b("updatedAt")} = now()
     where y.${b("id")} = upsert_accounting_budget.budget_id and y.${b("tenant")} = upsert_accounting_budget.tenant
-    returning * into v_row;
-    if not found then
-      ${sql.notFound("ACCOUNTING_BUDGET", "budget not found")}
-    end if;
+    returning * into v_row;`,
+      sql.notFound("ACCOUNTING_BUDGET", "budget not found"),
+      4,
+    )}
   end if;
   if upsert_accounting_budget.lines is not null then
     delete from ${budgetLines} y where y.${bl("budget")} = v_row.${b("id")};

@@ -4,6 +4,7 @@ import type { AiChatNames } from "./ai-chat.ts";
 
 import { FINAL_RUN_STATES as FINAL } from "../../core/run-state.ts";
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   insertExtraColumns,
   raise,
@@ -245,10 +246,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  select * into v_chat from ${t.chats} x where x.${ch.id} = upsert_ai_assistant_message.chat for update;
-  if not found then
-    ${raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "upsert_ai_assistant_message.chat")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = upsert_ai_assistant_message.chat for update;`, raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "upsert_ai_assistant_message.chat"), "service caller")}
   if nullif(upsert_ai_assistant_message.message ->> 'id', '') is null or v_role = 'user'
     or jsonb_typeof(upsert_ai_assistant_message.message -> 'parts') is distinct from 'array' then
     ${raise("A reply needs an id, a role other than user and parts", "22023", "AI_MESSAGE_INVALID")}
@@ -316,10 +314,7 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  select * into v_chat from ${t.chats} x where x.${ch.id} = claim_ai_chat_stream.chat for update;
-  if not found then
-    ${raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "claim_ai_chat_stream.chat")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = claim_ai_chat_stream.chat for update;`, raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "claim_ai_chat_stream.chat"), "service caller")}
   if v_chat.${ch.activeStream} is not null then
     select * into v_run from ${t.runs} x where x.${r.id} = v_chat.${ch.activeRun};
     if v_chat.${ch.activeStream} = claim_ai_chat_stream.stream then

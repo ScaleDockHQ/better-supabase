@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 
 /** What the review page and get functions read from the reviews module. */
@@ -120,10 +121,7 @@ as $$
 declare
   v_row ${reviews}%rowtype;
 begin
-  select * into v_row from ${reviews} x where x.${r("id")} = get_review.review_id;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${reviews} x where x.${r("id")} = get_review.review_id;`, notFound, "guard in function")}
   if coalesce(v_row.${r("author")} = auth.uid(), false) then
     return ${full("v_row")};
   end if;

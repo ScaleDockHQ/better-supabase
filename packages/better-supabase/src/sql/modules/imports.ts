@@ -4,7 +4,12 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { importWaves } from "../../blocks/imports/waves.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
-import { AUTH_ROLE_SERVICE } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   ensureCheck,
   fail,
@@ -393,11 +398,7 @@ as $$
 declare
   v_run ${runs};
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = get_import_run.id;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
-  ${importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to read this import" })}
+  ${loadRecord(`select * into v_run from ${runs} r where r.${r("id")} = get_import_run.id;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to read this import" }))}
   return ${runJson("v_run")};
 end;
 $$;
@@ -436,11 +437,7 @@ as $$
 declare
   v_run ${runs};
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = cancel_import_run.id for update;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
-  ${importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to cancel this import" })}
+  ${loadRecord(`select * into v_run from ${runs} r where r.${r("id")} = cancel_import_run.id for update;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to cancel this import" }))}
   if v_run.${r("status")} not in ('pending', 'running') then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "this import already finished")}
   end if;
@@ -462,11 +459,11 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  update ${runs} set ${r("status")} = 'running', ${r("startedAt")} = now()
-  where ${r("id")} = mark_import_running.id and ${r("status")} = 'pending';
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "no pending import with this id", "P0002")}
-  end if;
+  ${requireTouched(
+    `update ${runs} set ${r("status")} = 'running', ${r("startedAt")} = now()
+  where ${r("id")} = mark_import_running.id and ${r("status")} = 'pending';`,
+    fail("IMPORT_NOT_FOUND", "no pending import with this id", "P0002"),
+  )}
   return true;
 end;
 $$;
@@ -485,15 +482,15 @@ declare
   v_tenant ${ctx.idType};
   v_source text;
 begin
-  update ${runs} set ${r("status")} = ${ctx.cast("runs", "status", "finish_import.status")},
+  ${requireTouched(
+    `update ${runs} set ${r("status")} = ${ctx.cast("runs", "status", "finish_import.status")},
     ${r("finishedAt")} = now(),
     ${r("counts")} = case when finish_import.status = 'completed' then jsonb_build_object(${r("source")}, jsonb_build_object('inserted', finish_import.count, 'updated', 0, 'unchanged', 0, 'conflicted', 0, 'missing', 0)) else ${r("counts")} end,
     ${r("errors")} = case when finish_import.error is null then ${r("errors")} else ${r("errors")} || jsonb_build_array(jsonb_build_object('entity', ${r("source")}, 'key', null, 'code', 'IMPORT_ITEM_INVALID', 'message', finish_import.error)) end
   where ${r("id")} = finish_import.id
-  returning ${r("tenant")}, ${r("source")} into v_tenant, v_source;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  returning ${r("tenant")}, ${r("source")} into v_tenant, v_source;`,
+    fail("IMPORT_NOT_FOUND", "import not found", "P0002"),
+  )}
   if finish_import.status = 'failed' then
     ${ctx.record({
       type: "import.failed",
@@ -734,10 +731,7 @@ begin
   if not (${SERVICE_CALLER}) then
     ${fail("IMPORT_FORBIDDEN", "only the service role can begin an import session")}
   end if;
-  select r.${r("status")}::text into v_status from ${runs} r where r.${r("id")} = begin_import_session.run;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select r.${r("status")}::text into v_status from ${runs} r where r.${r("id")} = begin_import_session.run;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if v_status <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
   end if;
@@ -776,10 +770,7 @@ declare
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
-  select * into v_run from ${runs} r where r.${r("id")} = v_run_id;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = v_run_id;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   v_hold := v_hold and v_run.${r("dryRun")};
   if v_run.${r("status")} <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
@@ -839,10 +830,7 @@ as $$
 declare
   v_run ${runs};
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = import_resolve.run;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = import_resolve.run;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if jsonb_typeof(import_resolve.keys) <> 'array' then
     ${fail("IMPORT_ITEM_INVALID", "keys must be an array", "22023")}
   end if;
@@ -897,10 +885,7 @@ declare
   v_expected integer;
   v_applied integer;
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = v_run_id for update;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = v_run_id for update;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if v_run.${r("status")} <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
   end if;

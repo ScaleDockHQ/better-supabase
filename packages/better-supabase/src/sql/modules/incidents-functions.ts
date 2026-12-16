@@ -9,7 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, requireTouched } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -326,7 +326,8 @@ begin
     insert into ${history} (${h("tenant")}, ${h("component")}, ${h("status")})
     values (v_row.${c("tenant")}, v_row.${c("id")}, ${ctx.cast("history", "status", asText(ctx, "components", `v_row.${c("status")}`))});
   else
-    update ${components} x set ${c("name")} = trim(upsert_status_component.name)${has("components", "description") ? `, ${c("description")} = upsert_status_component.description` : ""},
+    ${requireTouched(
+      `update ${components} x set ${c("name")} = trim(upsert_status_component.name)${has("components", "description") ? `, ${c("description")} = upsert_status_component.description` : ""},
       ${has("components", "group") ? `${c("group")} = nullif(trim(upsert_status_component.group_name), ''), ` : ""}${c("public")} = coalesce(upsert_status_component.is_public, true)${
         has("components", "position")
           ? `,
@@ -334,10 +335,10 @@ begin
           : ""
       }${touch("components")}
       where x.${c("id")} = upsert_status_component.component_id and x.${c("tenant")} = upsert_status_component.tenant
-      returning * into v_row;
-    if not found then
-      ${componentNotFound}
-    end if;
+      returning * into v_row;`,
+      componentNotFound,
+      4,
+    )}
   end if;
   return ${componentJson("v_row")};
 end;
@@ -701,12 +702,16 @@ begin
   if v_row.${i("status")} <> 'resolved' then
     ${fail("INCIDENT_NOT_RESOLVED", "only a resolved incident's postmortem can be published", "55000")}
   end if;
-  update ${postmortems} x set ${pm("status")} = 'published', ${pm("publishedAt")} = coalesce(x.${pm("publishedAt")}, now())${touch("postmortems")}
+  ${requireTouched(
+    `update ${postmortems} x set ${pm("status")} = 'published', ${pm("publishedAt")} = coalesce(x.${pm("publishedAt")}, now())${touch("postmortems")}
     where x.${pm("incident")} = v_row.${i("id")}
-    returning * into v_post;
-  if not found then
-    ${fail("INCIDENT_POSTMORTEM_NOT_FOUND", "the incident has no postmortem", "P0002")}
-  end if;
+    returning * into v_post;`,
+    fail(
+      "INCIDENT_POSTMORTEM_NOT_FOUND",
+      "the incident has no postmortem",
+      "P0002",
+    ),
+  )}
   ${incidentRecord(
     "incident_postmortem.published",
     `jsonb_build_object('organizationId', v_row.${i("tenant")}, 'postmortemId', v_post.${pm("id")}, 'incidentId', v_row.${i("id")})`,

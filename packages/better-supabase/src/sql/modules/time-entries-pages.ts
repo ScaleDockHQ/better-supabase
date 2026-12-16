@@ -6,6 +6,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 
 /** What the page function reads from the time entries builder. */
@@ -144,11 +145,7 @@ as $$
 declare
   v_row ${entries}%rowtype;
 begin
-  select * into v_row from ${entries} x where x.${e("id")} = get_time_entry.entry_id;
-  if not found then
-    return null;
-  end if;
-  ${h.hidden}
+  ${loadRecord(`select * into v_row from ${entries} x where x.${e("id")} = get_time_entry.entry_id;`, "return null;", h.hidden)}
   if not (${SERVICE_CALLER} or (${h.employeeMode ? `v_row.${e("employee")} = ${h.myEmployee(`v_row.${e("tenant")}`)}` : `coalesce(v_row.${e("user")} = auth.uid(), false)`} and ${h.canTrack(`v_row.${e("tenant")}`)}) or ${h.canRead(`v_row.${e("tenant")}`)}) then
     ${h.forbidden("not allowed to read this entry")}
   end if;

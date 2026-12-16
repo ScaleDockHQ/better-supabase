@@ -2,6 +2,7 @@ import type { DriveKit } from "./drive-kit.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -223,10 +224,7 @@ begin
   if drive_set_previews.pages is null or drive_set_previews.pages < 0 then
     ${fail("DRIVE_PREVIEWS_INVALID", "pages must be zero or more", "22023")}
   end if;
-  select * into v_node from ${T} x where x.${n("id")} = drive_set_previews.node for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_node from ${T} x where x.${n("id")} = drive_set_previews.node for update;`, notFound, "service caller")}
   if v_node.${n("attachment")} is distinct from drive_set_previews.attachment then
     return ${fn("drive_preview_json")}(v_node);
   end if;
@@ -565,10 +563,7 @@ begin
   if v_content is null or v_content ->> 'attachmentId' !~ ${UUID_TEXT} then
     ${fail("DRIVE_REVISION_NOT_FOUND", "revision not found", "P0002")}
   end if;
-  select * into v_file from ${A} f where f.${a("id")} = (v_content ->> 'attachmentId')::uuid;
-  if not found then
-    ${fail("DRIVE_REVISION_NOT_FOUND", "the revision's file was pruned", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_file from ${A} f where f.${a("id")} = (v_content ->> 'attachmentId')::uuid;`, fail("DRIVE_REVISION_NOT_FOUND", "the revision's file was pruned", "P0002"), "parent record")}
   update ${T} x set ${n("attachment")} = v_file.${a("id")}${previewReset}${touch}
   where x.${n("id")} = v_node.${n("id")}
   returning * into v_node;
@@ -643,12 +638,13 @@ declare
   v_name text;
   v_count integer;
 begin
-  select r.* into v_root from ${trash.table("items")} i
+  ${loadRecordUnguarded(
+    `select r.* into v_root from ${trash.table("items")} i
   join ${trash.table("items")} r on r.${ti("batch")} = i.${ti("batch")} and r.${ti("depth")} = 0
-  where i.${ti("id")} = drive_restore.item and r.${ti("subjectType")} = ${typeLit};
-  if not found then
-    ${notFound}
-  end if;
+  where i.${ti("id")} = drive_restore.item and r.${ti("subjectType")} = ${typeLit};`,
+    notFound,
+    "guard in function",
+  )}
   select * into v_node from ${T} x where x.${n("id")} = v_root.${ti("subjectId")}::uuid;
   if not found or not (${SERVICE_CALLER} or ${canRead(`v_node.${n("id")}`)}) then
     ${notFound}
@@ -915,13 +911,18 @@ begin
   if v_node.${n("kind")} <> 'file' then
     ${fail("DRIVE_NOT_A_FILE", "only a file can be approved", "22023")}
   end if;
-  select * into v_file from ${A} f
+  ${loadRecordUnguarded(
+    `select * into v_file from ${A} f
   where f.${a("id")} = coalesce(drive_request_approval.attachment, v_node.${n("attachment")})
     and f.${a("subjectType")} = ${typeLit} and f.${a("subjectId")} = v_node.${n("id")}::text
-    and f.${a("uploadedAt")} is not null;
-  if not found then
-    ${fail("DRIVE_ATTACHMENT_NOT_FOUND", "that version of the file was not found", "P0002")}
-  end if;${
+    and f.${a("uploadedAt")} is not null;`,
+    fail(
+      "DRIVE_ATTACHMENT_NOT_FOUND",
+      "that version of the file was not found",
+      "P0002",
+    ),
+    "parent record",
+  )}${
     versions === undefined
       ? ""
       : `

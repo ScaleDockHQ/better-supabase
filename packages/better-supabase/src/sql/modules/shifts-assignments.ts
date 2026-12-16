@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   activeMembership,
   fail,
@@ -328,10 +328,7 @@ declare
   v_warnings jsonb := '[]'::jsonb;
   v_key text;
 begin
-  select * into v_shift from ${shifts} x where x.${s("id")} = shift_assignment_check.shift_id;
-  if not found then
-    ${shiftNotFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_shift from ${shifts} x where x.${s("id")} = shift_assignment_check.shift_id;`, shiftNotFound, "internal function")}
   if ${person} is null or not ${isMember(`v_shift.${s("tenant")}`, person)} then
     ${assignmentInvalid(byEmployee ? "the employee isn't a current employee of this organization" : "the user isn't a member of this organization")}
   end if;
@@ -577,17 +574,17 @@ declare
   v_swap ${swaps}%rowtype;
   v_status text;${claims}
 begin
-  select * into v_swap from ${swaps} x where x.${w("id")} = decide_shift_swap.swap_id for update;
-  if not found then
-    ${fail("SHIFT_SWAP_NOT_FOUND", "shift swap not found", "P0002")}
-  end if;
-  if ${allowed(`v_swap.${w("tenant")}`, manage)} then
+  ${loadRecord(
+    `select * into v_swap from ${swaps} x where x.${w("id")} = decide_shift_swap.swap_id for update;`,
+    fail("SHIFT_SWAP_NOT_FOUND", "shift swap not found", "P0002"),
+    `if ${allowed(`v_swap.${w("tenant")}`, manage)} then
     v_status := case when coalesce(decide_shift_swap.approve, false) then 'approved' else 'rejected' end;
   elsif ${byEmployee ? people.isMe(`v_swap.${w("fromUser")}`) : `v_swap.${w("fromUser")} = (select auth.uid())`} and not coalesce(decide_shift_swap.approve, false) then
     v_status := 'canceled';
   else
     ${forbidden("not allowed to decide shift swaps")}
-  end if;
+  end if;`,
+  )}
   if v_swap.${w("status")} <> 'pending' then
     ${swapInvalid("the swap is already decided")}
   end if;

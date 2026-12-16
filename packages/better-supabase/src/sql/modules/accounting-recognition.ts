@@ -8,6 +8,7 @@ import type {
   PeriodContribution,
 } from "../contributions.ts";
 
+import { whenAbsent } from "../record-guard.ts";
 import { serviceGrant, userGrant } from "../shared.ts";
 import { accountingSql } from "./accounting-shared.ts";
 
@@ -163,11 +164,11 @@ begin
     or coalesce(schedule_revenue_recognition.source_type, '') = '' or coalesce(schedule_revenue_recognition.source_id, '') = '' then
     ${sql.invalid("ACCOUNTING_RECOGNITION", "a schedule needs a source, a positive amount, a currency and a range that ends on or after it starts")}
   end if;
-  select * into v_schedule from ${schedules} y
+  ${whenAbsent(
+    `select * into v_schedule from ${schedules} y
     where y.${s("tenant")} = schedule_revenue_recognition.tenant and y.${s("sourceType")} = schedule_revenue_recognition.source_type
-      and y.${s("sourceId")} = schedule_revenue_recognition.source_id and y.${s("lineRef")} = v_ref;
-  if not found then
-    insert into ${schedules} (${s("tenant")}, ${s("sourceType")}, ${s("sourceId")}, ${s("lineRef")}, ${s("amount")}, ${s("currency")}, ${s("startsOn")}, ${s("endsOn")})
+      and y.${s("sourceId")} = schedule_revenue_recognition.source_id and y.${s("lineRef")} = v_ref;`,
+    `insert into ${schedules} (${s("tenant")}, ${s("sourceType")}, ${s("sourceId")}, ${s("lineRef")}, ${s("amount")}, ${s("currency")}, ${s("startsOn")}, ${s("endsOn")})
     values (schedule_revenue_recognition.tenant, schedule_revenue_recognition.source_type, schedule_revenue_recognition.source_id, v_ref,
       schedule_revenue_recognition.amount, schedule_revenue_recognition.currency, schedule_revenue_recognition.starts_on, schedule_revenue_recognition.ends_on)
     returning * into v_schedule;
@@ -188,8 +189,8 @@ begin
     end loop;
     v_entry := ${fn("accounting_post_source")}('revenue_deferral', v_schedule.${s("id")}::text);
     update ${schedules} y set ${s("deferralEntry")} = v_entry where y.${s("id")} = v_schedule.${s("id")}
-      returning * into v_schedule;
-  end if;
+      returning * into v_schedule;`,
+  )}
   return jsonb_build_object('id', v_schedule.${s("id")}, 'amount', v_schedule.${s("amount")}::text, 'currency', v_schedule.${s("currency")},
     'starts_on', v_schedule.${s("startsOn")}, 'ends_on', v_schedule.${s("endsOn")}, 'deferral_entry_id', v_schedule.${s("deferralEntry")},
     'rows', (select count(*) from ${rows} y where y.${r("schedule")} = v_schedule.${s("id")}));

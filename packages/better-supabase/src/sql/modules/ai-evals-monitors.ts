@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { lockTable, raise, serviceGrant, sha256HexSql } from "../shared.ts";
 
 export const CALIBRATIONS = {
@@ -228,13 +229,14 @@ as $$
 declare
   v_row ${calibrations}%rowtype;
 begin
-  select x.* into v_row from ${calibrations} x
+  ${loadRecordUnguarded(
+    `select x.* into v_row from ${calibrations} x
   where x.${c("scorerHash")} = ${sha256HexSql("get_eval_calibration.scorer::text")}
     and (x.${c("tenant")} is null or x.${c("tenant")} = get_eval_calibration.tenant)
-  order by x.${c("createdAt")} desc limit 1;
-  if not found then
-    return null;
-  end if;
+  order by x.${c("createdAt")} desc limit 1;`,
+    "return null;",
+    "row security",
+  )}
   return ${calibrationJson};
 end;
 $$;
@@ -284,10 +286,11 @@ as $$
 declare
   v_row ${monitors}%rowtype;
 begin
-  select x.* into v_row from ${monitors} x where x.${m("id")} = get_eval_monitor.monitor;
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(
+    `select x.* into v_row from ${monitors} x where x.${m("id")} = get_eval_monitor.monitor;`,
+    "return null;",
+    "row security",
+  )}
   return ${monitorJson("v_row")};
 end;
 $$;
@@ -363,10 +366,11 @@ declare
   v_errored integer;
   v_rate integer;
 begin
-  select x.* into v_monitor from ${monitors} x where x.${m("id")} = get_eval_monitor_health.monitor;
-  if not found then
-    ${noMonitor("get_eval_monitor_health.monitor")}
-  end if;
+  ${loadRecordUnguarded(
+    `select x.* into v_monitor from ${monitors} x where x.${m("id")} = get_eval_monitor_health.monitor;`,
+    noMonitor("get_eval_monitor_health.monitor"),
+    "row security",
+  )}
   select count(*) filter (where w.${s("error")} is null), count(*) filter (where w.${s("passed")}), count(*) filter (where w.${s("error")} is not null)
   into v_scored, v_passed, v_errored
   from (
@@ -402,11 +406,11 @@ begin
   if acknowledge_eval_monitor_status.status not in ('ok', 'failing') then
     ${raise("status must be ok or failing", "22023", "AI_EVAL_INVALID")}
   end if;
-  update ${monitors} x set ${m("notified")} = acknowledge_eval_monitor_status.status
-  where x.${m("id")} = acknowledge_eval_monitor_status.monitor;
-  if not found then
-    ${noMonitor("acknowledge_eval_monitor_status.monitor")}
-  end if;
+  ${requireTouched(
+    `update ${monitors} x set ${m("notified")} = acknowledge_eval_monitor_status.status
+  where x.${m("id")} = acknowledge_eval_monitor_status.monitor;`,
+    noMonitor("acknowledge_eval_monitor_status.monitor"),
+  )}
 end;
 $$;
 ${serviceGrant(`${fn("acknowledge_eval_monitor_status")}(uuid, text)`)}`;
@@ -476,10 +480,11 @@ as $$
 declare
   v_monitor ${monitors}%rowtype;
 begin
-  select x.* into v_monitor from ${monitors} x where x.${m("id")} = list_eval_monitor_samples.monitor;
-  if not found then
-    ${noMonitor("list_eval_monitor_samples.monitor")}
-  end if;
+  ${loadRecordUnguarded(
+    `select x.* into v_monitor from ${monitors} x where x.${m("id")} = list_eval_monitor_samples.monitor;`,
+    noMonitor("list_eval_monitor_samples.monitor"),
+    "row security",
+  )}
   if not v_monitor.${m("enabled")} then
     return '[]'::jsonb;
   end if;

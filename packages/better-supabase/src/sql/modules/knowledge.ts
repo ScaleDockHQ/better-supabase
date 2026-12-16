@@ -4,6 +4,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { embeddingColumn } from "../embedding-column.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   raise,
   schemaPreamble,
@@ -1031,11 +1032,17 @@ declare
   v_name text;
   v_document jsonb;
 begin
-  select x.${files.col("files", "filename")} into v_name from ${files.table("files")} x
-  where x.${files.col("files", "id")} = queue_knowledge_file.file_id and x.${files.col("files", "tenant")} = queue_knowledge_file.tenant;
-  if not found then
-    ${raise("file % not found", "P0002", "AI_FILE_NOT_FOUND", "queue_knowledge_file.file_id")}
-  end if;
+  ${loadRecordUnguarded(
+    `select x.${files.col("files", "filename")} into v_name from ${files.table("files")} x
+  where x.${files.col("files", "id")} = queue_knowledge_file.file_id and x.${files.col("files", "tenant")} = queue_knowledge_file.tenant;`,
+    raise(
+      "file % not found",
+      "P0002",
+      "AI_FILE_NOT_FOUND",
+      "queue_knowledge_file.file_id",
+    ),
+    "organization argument",
+  )}
   v_document := ${fn("create_knowledge_document")}(queue_knowledge_file.tenant, coalesce(queue_knowledge_file.title, v_name), queue_knowledge_file.scope, queue_knowledge_file.scope_id, queue_knowledge_file.file_id, coalesce(queue_knowledge_file.source, v_name), queue_knowledge_file.metadata, queue_knowledge_file.owner);
   ${ctx.enqueue(ingestQueue, `jsonb_build_object('document_id', v_document ->> 'id')`, `'knowledge-ingest:' || (v_document ->> 'id')`)}
   return v_document;

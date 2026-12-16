@@ -9,7 +9,11 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecord } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -325,10 +329,7 @@ as $$
 declare
   v_row ${frameworks}%rowtype;
 begin
-  select * into v_row from ${frameworks} x where x.${f("id")} = get_control_framework.framework_id;
-  if not found then
-    ${fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${frameworks} x where x.${f("id")} = get_control_framework.framework_id;`, fail("CONTROL_FRAMEWORK_NOT_FOUND", "framework not found", "P0002"), "row security")}
   
   return ${frameworkJson("v_row")};
 end;
@@ -378,13 +379,14 @@ ${
         ${owner ? `${k("owner")} = excluded.${k("owner")}, ` : ""}${k("applicable")} = excluded.${k("applicable")}${touch("controls")}
     returning * into v_row;
   else
-    update ${controls} x set ${k("code")} = trim(upsert_control.code), ${k("title")} = trim(upsert_control.title),
+    ${requireTouched(
+      `update ${controls} x set ${k("code")} = trim(upsert_control.code), ${k("title")} = trim(upsert_control.title),
       ${has("controls", "description") ? `${k("description")} = nullif(trim(upsert_control.description), ''), ` : ""}${labelUpdates}${owner ? `${k("owner")} = upsert_control.owner_id,\n      ` : ""}${k("applicable")} = coalesce(upsert_control.applicable, true)${touch("controls")}
       where x.${k("id")} = upsert_control.control_id and x.${k("framework")} = v_framework.${f("id")}
-      returning * into v_row;
-    if not found then
-      ${controlNotFound}
-    end if;
+      returning * into v_row;`,
+      controlNotFound,
+      4,
+    )}
   end if;${writeExtraColumns(controls, extras, "upsert_control.fields", `x.${k("id")} = v_row.${k("id")}`, "v_row")}
   ${createdOrUpdated("v_new", (verb) =>
     ctx.record({
@@ -416,10 +418,7 @@ as $$
 declare
   v_row ${controls}%rowtype;
 begin
-  select * into v_row from ${controls} x where x.${k("id")} = get_control.control_id;
-  if not found then
-    ${controlNotFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${controls} x where x.${k("id")} = get_control.control_id;`, controlNotFound, "row security")}
   return ${controlJson("v_row")} || jsonb_build_object(
     'evidence', (select coalesce(jsonb_agg(${evidenceJson("y")} order by y.${e("collectedAt")} desc), '[]'::jsonb)
       from (select * from ${evidence} z where z.${e("control")} = v_row.${k("id")} order by z.${e("collectedAt")} desc limit 100) y),
@@ -471,12 +470,18 @@ declare
 begin
   ${loadRecord(`select * into v_control from ${controls} x where x.${k("id")} = create_control_evidence.control_id;`, controlNotFound, hideRecord(ctx, `v_control.${k("tenant")}`, controlNotFound, assignee ? `exists (select 1 from ${tasks} y where y.${t("id")} = create_control_evidence.task_id and y.${t("control")} = v_control.${k("id")} and y.${t("assignee")} = auth.uid())` : undefined))}
   if create_control_evidence.task_id is not null then
-    select * into v_task from ${tasks} x
+    ${loadRecordUnguarded(
+      `select * into v_task from ${tasks} x
       where x.${t("id")} = create_control_evidence.task_id and x.${t("control")} = v_control.${k("id")}
-      for update;
-    if not found then
-      ${fail("EVIDENCE_TASK_NOT_FOUND", "the evidence task isn't a task of this control", "P0002")}
-    end if;
+      for update;`,
+      fail(
+        "EVIDENCE_TASK_NOT_FOUND",
+        "the evidence task isn't a task of this control",
+        "P0002",
+      ),
+      "parent record",
+      4,
+    )}
   end if;
   if not (${allowed(`v_control.${k("tenant")}`, collect)}${assignee ? ` or (v_task.${t("assignee")} is not null and coalesce(v_task.${t("assignee")} = auth.uid(), false))` : ""}) then
     ${forbidden("not allowed to collect evidence")}
@@ -573,14 +578,19 @@ ${
       upsert_evidence_task.interval_days, coalesce(upsert_evidence_task.due_on, current_date), coalesce(upsert_evidence_task.active, true))
     returning * into v_row;
   else
-    update ${tasks} x set ${t("title")} = trim(upsert_evidence_task.title)${assignee ? `, ${t("assignee")} = upsert_evidence_task.assignee_id` : ""},
+    ${requireTouched(
+      `update ${tasks} x set ${t("title")} = trim(upsert_evidence_task.title)${assignee ? `, ${t("assignee")} = upsert_evidence_task.assignee_id` : ""},
       ${t("intervalDays")} = upsert_evidence_task.interval_days, ${t("dueOn")} = coalesce(upsert_evidence_task.due_on, x.${t("dueOn")}),
       ${t("active")} = coalesce(upsert_evidence_task.active, true)${touch("tasks")}
       where x.${t("id")} = upsert_evidence_task.task_id and x.${t("control")} = v_control.${k("id")}
-      returning * into v_row;
-    if not found then
-      ${fail("EVIDENCE_TASK_NOT_FOUND", "the evidence task isn't a task of this control", "P0002")}
-    end if;
+      returning * into v_row;`,
+      fail(
+        "EVIDENCE_TASK_NOT_FOUND",
+        "the evidence task isn't a task of this control",
+        "P0002",
+      ),
+      4,
+    )}
   end if;
   return ${taskJson("v_row")};
 end;
@@ -637,10 +647,7 @@ as $$
 declare
   v_row ${tasks}%rowtype;
 begin
-  select * into v_row from ${tasks} x where x.${t("id")} = get_evidence_task.task_id;
-  if not found then
-    ${fail("EVIDENCE_TASK_NOT_FOUND", "evidence task not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${tasks} x where x.${t("id")} = get_evidence_task.task_id;`, fail("EVIDENCE_TASK_NOT_FOUND", "evidence task not found", "P0002"), "row security")}
   
   return ${taskJson("v_row")};
 end;

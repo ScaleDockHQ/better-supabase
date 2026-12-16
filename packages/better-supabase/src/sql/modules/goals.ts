@@ -8,6 +8,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlString, sqlIdent } from "../../core/template.ts";
 import { int8Text } from "../money-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -189,7 +190,8 @@ begin
         upper(upsert_goal.attrs ->> 'currency'), (upsert_goal.attrs ->> 'goal')::bigint, coalesce((upsert_goal.attrs ->> 'actual')::bigint, 0))
       returning ${c("id")} into v_id;
     else
-      update ${t} x set
+      ${requireTouched(
+        `update ${t} x set
         ${c("name")} = coalesce(upsert_goal.attrs ->> 'name', x.${c("name")}),
         ${c("goal")} = coalesce((upsert_goal.attrs ->> 'goal')::bigint, x.${c("goal")}),
         ${c("actual")} = coalesce((upsert_goal.attrs ->> 'actual')::bigint, x.${c("actual")}),
@@ -199,10 +201,10 @@ begin
             ? `,\n        ${c("archivedAt")} = case when coalesce((upsert_goal.attrs ->> 'archived')::boolean, false) then coalesce(x.${c("archivedAt")}, now()) else x.${c("archivedAt")} end`
             : ""
         }${has("updatedAt") ? `,\n        ${c("updatedAt")} = now()` : ""}
-      where x.${c("id")} = v_id and x.${c("tenant")} = upsert_goal.tenant;
-      if not found then
-        ${fail("GOAL_NOT_FOUND", "target not found", "P0002")}
-      end if;
+      where x.${c("id")} = v_id and x.${c("tenant")} = upsert_goal.tenant;`,
+        fail("GOAL_NOT_FOUND", "target not found", "P0002"),
+        6,
+      )}
     end if;
   exception when check_violation or not_null_violation or invalid_text_representation or datetime_field_overflow then
     ${fail("GOAL_INVALID", "a target needs a name, a metric, a period and a positive goal", "22023")}

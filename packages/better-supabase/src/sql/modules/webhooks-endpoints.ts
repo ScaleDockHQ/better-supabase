@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { HookNames } from "./webhooks-sql.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { grants, guard, hidden, touched } from "./webhooks-sql.ts";
 
@@ -267,11 +268,12 @@ function findEndpoint(n: HookNames, id: string): string {
     ? `d.${n.col("endpoints", "tenant")}`
     : "null";
 
-  return `select ${tenant} into v_tenant
-  from ${n.table("endpoints")} d where d.${n.col("endpoints", "id")} = ${id};
-  if not found then
-    ${fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002")}
-  end if;
+  return `${loadRecordUnguarded(
+    `select ${tenant} into v_tenant
+  from ${n.table("endpoints")} d where d.${n.col("endpoints", "id")} = ${id};`,
+    fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"),
+    "guard in function",
+  )}
   ${hidden(n, "v_tenant", fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"))}`;
 }
 

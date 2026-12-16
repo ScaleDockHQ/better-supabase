@@ -11,6 +11,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -225,11 +226,17 @@ function functions(
         : bookings === undefined
           ? missing("bookings", "DISPATCH_BOOKINGS_MISSING", booking)
           : `  if ${booking} is not null then
-    select bk.${bookings.col("bookings", "during")} into v_during from ${bookings.table("bookings")} bk
-      where bk.${bookings.col("bookings", "id")} = ${booking} and bk.${bookings.col("bookings", "tenant")} = ${tenant};
-    if not found then
-      ${fail("DISPATCH_BOOKING_NOT_FOUND", "the booking does not exist in this organization", "P0002")}
-    end if;
+    ${loadRecordUnguarded(
+      `select bk.${bookings.col("bookings", "during")} into v_during from ${bookings.table("bookings")} bk
+      where bk.${bookings.col("bookings", "id")} = ${booking} and bk.${bookings.col("bookings", "tenant")} = ${tenant};`,
+      fail(
+        "DISPATCH_BOOKING_NOT_FOUND",
+        "the booking does not exist in this organization",
+        "P0002",
+      ),
+      "organization argument",
+      4,
+    )}
   end if;`,
     ]
       .filter((sql) => sql !== "")

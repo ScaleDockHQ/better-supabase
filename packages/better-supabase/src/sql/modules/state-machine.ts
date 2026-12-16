@@ -11,6 +11,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { lowerCheck } from "../codes.ts";
 import { asColumnType } from "../column-type.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -853,11 +854,13 @@ function readers(ctx: BlockSqlContext, list: readonly Machine[]): string {
         'pauseReason', case when v_paused then ${l("pauseReason")} end${graph?.json ?? ""}`
       : `'version', null, 'flags', '[]'::jsonb, 'paused', false, 'pausedAt', null, 'pausedUntil', null, 'pauseReason', null`;
 
-    return `      select s.${sqlIdent(item.column)}::text, s.${sqlIdent(item.tenantColumn)}::text into v_status, v_tenant
-      from ${quotedTable(item.table)} s where ${idMatches(item, "s", "status_state.subject_id")};
-      if not found then
-        ${NOT_FOUND}
-      end if;
+    return `      ${loadRecordUnguarded(
+      `select s.${sqlIdent(item.column)}::text, s.${sqlIdent(item.tenantColumn)}::text into v_status, v_tenant
+      from ${quotedTable(item.table)} s where ${idMatches(item, "s", "status_state.subject_id")};`,
+      NOT_FOUND,
+      "guard in function",
+      6,
+    )}
 ${life}${graph?.load ?? ""}${next}
       v_step := array_position(${order}, v_status);
       return jsonb_build_object(

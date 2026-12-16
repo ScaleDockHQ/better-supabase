@@ -418,11 +418,7 @@ function build(ctx: BlockSqlContext): string {
 
   const getForManage = (
     fnName: string,
-  ): string => `select * into v_row from ${reviews} x where x.${r("id")} = ${fnName}.review_id for update;
-  if not found then
-    ${notFound}
-  end if;
-  ${hidden(notFound)}
+  ): string => `${loadRecord(`select * into v_row from ${reviews} x where x.${r("id")} = ${fnName}.review_id for update;`, notFound, hidden(notFound))}
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_row.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to moderate reviews")}
   end if;`;

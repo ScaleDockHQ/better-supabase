@@ -1,6 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { NotifyNames } from "./notifications-sql.ts";
 
+import { whenUntouched } from "../record-guard.ts";
 import { fail, revokeTable } from "../shared.ts";
 import { addressSql } from "./notifications-address.ts";
 import { itemJson } from "./notifications-items.ts";
@@ -164,13 +165,13 @@ begin
   if set_notification_cadence.cadence is null or set_notification_cadence.cadence not in ('immediate', 'daily', 'weekly', 'off') then
     ${fail("NOTIFICATION_CADENCE_UNKNOWN", "cadence must be immediate, daily, weekly or off", "22023")}
   end if;
-  update ${n.table("preferences")} x set ${p("cadence")} = set_notification_cadence.cadence
+  ${whenUntouched(
+    `update ${n.table("preferences")} x set ${p("cadence")} = set_notification_cadence.cadence
   where x.${p("user")} = auth.uid() and x.${p("type")} = set_notification_cadence.type
-    and x.${p("channel")} = set_notification_cadence.channel${tenant ? `\n    and x.${p("tenant")} is not distinct from set_notification_cadence.tenant` : ""};
-  if not found then
-    insert into ${n.table("preferences")} (${[p("user"), ...(tenant ? [p("tenant")] : []), p("type"), p("channel"), p("cadence")].join(", ")})
-    values (${["auth.uid()", ...(tenant ? ["set_notification_cadence.tenant"] : []), "set_notification_cadence.type", "set_notification_cadence.channel", "set_notification_cadence.cadence"].join(", ")});
-  end if;
+    and x.${p("channel")} = set_notification_cadence.channel${tenant ? `\n    and x.${p("tenant")} is not distinct from set_notification_cadence.tenant` : ""};`,
+    `insert into ${n.table("preferences")} (${[p("user"), ...(tenant ? [p("tenant")] : []), p("type"), p("channel"), p("cadence")].join(", ")})
+    values (${["auth.uid()", ...(tenant ? ["set_notification_cadence.tenant"] : []), "set_notification_cadence.type", "set_notification_cadence.channel", "set_notification_cadence.cadence"].join(", ")});`,
+  )}
 end;
 $$;
 revoke execute on function ${set}(text, text, text, ${id}) from public, anon;

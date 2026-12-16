@@ -7,6 +7,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { serviceGrant, userGrant } from "../shared.ts";
 import { damSql } from "./dam-sql.ts";
 import { DAM_RENDITION_STATUSES } from "./dam-values.ts";
@@ -276,16 +277,17 @@ begin
   if not ${q.allowed("check_usage.tenant", q.read)} then
     ${q.forbidden("not allowed to read usage rights")}
   end if;
-  select * into v_row from ${rights} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${rights} x
   where x.${u("tenant")} = check_usage.tenant and x.${u("node")} = check_usage.node_id
     and ${q.rightStatus("x", "v_day")} = 'active'
     and (x.${u("territory")} is null or x.${u("territory")} = upper(v_filters ->> 'territory'))
     and (x.${u("channel")} is null or x.${u("channel")} = v_filters ->> 'channel')
   order by x.${u("expiresOn")} desc nulls first, x.${u("id")}
-  limit 1;
-  if not found then
-    return jsonb_build_object('allowed', false, 'rightId', null, 'expiresOn', null);
-  end if;
+  limit 1;`,
+    `return jsonb_build_object('allowed', false, 'rightId', null, 'expiresOn', null);`,
+    "organization argument",
+  )}
   return jsonb_build_object('allowed', true, 'rightId', v_row.${u("id")}, 'expiresOn', v_row.${u("expiresOn")});
 end;
 $$;
