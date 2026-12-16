@@ -283,7 +283,7 @@ declare
   v_claim ${t("claims")};
   v_row ${t("items")};
 begin
-  ${loadRecordUnguarded(`select * into v_claim from ${t("claims")} c where c.${k("task")} = release_task_claim.task for update;`, fail("TASK_CLAIM_NOT_HELD", "nobody holds this task", "P0002"), "guard in function")}
+  ${loadRecordUnguarded(`select * into v_claim from ${t("claims")} c where c.${k("task")} = release_task_claim.task for update;`, fail("TASK_CLAIM_NOT_HELD", "nobody holds this task", "P0002"), "claimed or matched by secret")}
   if v_claim.${k("token")} is distinct from release_task_claim.token or not (v_claim.${k("expiresAt")} > now()) then
     ${fail("TASK_CLAIM_LOST", "the claim ran out or another holder took over", "55000")}
   end if;

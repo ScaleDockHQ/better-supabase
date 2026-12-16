@@ -9,7 +9,11 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  whenAbsent,
+} from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   fail,
@@ -442,21 +446,21 @@ begin
   if jsonb_typeof(v_scope) <> 'object' or jsonb_typeof(v_evidence) <> 'object' then
     ${invalid("scope and evidence are JSON objects")}
   end if;
-  select * into v_purpose from ${purposes} x
+  ${whenAbsent(
+    `select * into v_purpose from ${purposes} x
   where x.${p("key")} = record_consent.purpose_key
     and (x.${p("tenant")} = v_tenant or x.${p("tenant")} is null)
     and x.${p("archivedAt")} is null
   order by (x.${p("tenant")} is null), x.${p("createdAt")} desc, x.${p("id")}
-  limit 1;
-  if not found then
-    if exists (
+  limit 1;`,
+    `if exists (
       select 1 from ${purposes} x
       where x.${p("key")} = record_consent.purpose_key and (x.${p("tenant")} = v_tenant or x.${p("tenant")} is null)
     ) then
       ${fail("CONSENT_PURPOSE_ARCHIVED", "the consent purpose is archived", "22023")}
     end if;
-    ${q.purposeMissing}
-  end if;${evidence(q, "v_signature", "signature", "signatureId", q.signatures, "signatures", "a signature")}${evidence(q, "v_submission", "submission", "submissionId", q.forms, "submissions", "a form submission")}${evidence(q, "v_attachment", "attachment", "attachmentId", q.attachments, "attachments", "an attachment")}
+    ${q.purposeMissing}`,
+  )}${evidence(q, "v_signature", "signature", "signatureId", q.signatures, "signatures", "a signature")}${evidence(q, "v_submission", "submission", "submissionId", q.forms, "submissions", "a form submission")}${evidence(q, "v_attachment", "attachment", "attachmentId", q.attachments, "attachments", "an attachment")}
   if record_consent.status = 'granted' and v_purpose.${p("requiresSignature")} and v_signature is null then
     ${fail("CONSENT_SIGNATURE_REQUIRED", "this purpose needs a signature to grant consent", "22023")}
   end if;

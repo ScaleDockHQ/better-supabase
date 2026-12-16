@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { TaskNames } from "./tasks-functions.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecordUnguarded, recordGuard } from "../record-guard.ts";
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail } from "../shared.ts";
 
 /** What a function that takes a task's id runs for one that doesn't exist. */
@@ -84,8 +84,18 @@ export function load(
 ): string {
   const w = (column: string): string => n.c("items", column);
 
-  return `${loadRecordUnguarded(`select * into v_row from ${n.t("items")} x where x.${w("id")} = ${fnName}.task and x.${w("archivedAt")} is null${options.lock === false ? "" : " for update"};`, TASK_MISSING, "guard in function")}
-  ${hiddenTaskGuard(ctx, n, `v_row.${w("tenant")}`, permission, TASK_MISSING, "not allowed to change this work item")}`;
+  return loadRecord(
+    `select * into v_row from ${n.t("items")} x where x.${w("id")} = ${fnName}.task and x.${w("archivedAt")} is null${options.lock === false ? "" : " for update"};`,
+    TASK_MISSING,
+    hiddenTaskGuard(
+      ctx,
+      n,
+      `v_row.${w("tenant")}`,
+      permission,
+      TASK_MISSING,
+      "not allowed to change this work item",
+    ),
+  );
 }
 
 function stageByKey(

@@ -331,7 +331,7 @@ begin
     or ${token("v_id", "v_salt")} <> get_ai_chat_by_link.token then
     return null;
   end if;
-  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = v_id and ${asText(ctx, "chats", `x.${ch.visibility}`)} <> 'private';`, "return null;", "internal function")}
+  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = v_id and ${asText(ctx, "chats", `x.${ch.visibility}`)} <> 'private';`, "return null;", "claimed or matched by secret")}
   return jsonb_build_object(
     'chat', jsonb_build_object('id', v_chat.${ch.id}, 'title', v_chat.${ch.title}, 'model', v_chat.${ch.model}, 'mode', ${columnOr(ctx, "chats", "v_chat", "mode")}, 'created_at', ${columnOr(ctx, "chats", "v_chat", "createdAt")}),
     'leaf_id', v_chat.${ch.leaf},

@@ -49,7 +49,7 @@ function settle(ctx: BlockSqlContext, undo: boolean): string {
         `select * into v_invoice from ${invoices.table("invoices")} x
       where x.${i("id")} = v_match.${m("targetId")} and x.${i("tenant")} = v_row.${t("tenant")};`,
         q.matchInvalid("no such invoice in the organization"),
-        "guard in function",
+        "parent record",
         6,
       )}
       perform ${invoices.fn("record_invoice_payment")}(v_invoice.${i("id")}, ${undo ? "-" : ""}v_match.${m("amount")} * ${purchase},
@@ -108,8 +108,7 @@ export function bankingMatching(ctx: BlockSqlContext): string {
   const allowed = targets(ctx);
 
   const getTransaction = (arg: string, lock: boolean) => `
-  ${loadRecordUnguarded(`select * into v_row from ${q.transactions} x where x.${t("id")} = ${arg}${lock ? " for update" : ""};`, q.transactionMissing, "guard in function")}
-  ${q.hidden(`v_row.${t("tenant")}`, q.transactionMissing, q.reconcile, "not allowed to reconcile bank transactions")}`;
+  ${loadRecord(`select * into v_row from ${q.transactions} x where x.${t("id")} = ${arg}${lock ? " for update" : ""};`, q.transactionMissing, q.hidden(`v_row.${t("tenant")}`, q.transactionMissing, q.reconcile, "not allowed to reconcile bank transactions"))}`;
 
   const declares = [
     "v_row %T%rowtype;",

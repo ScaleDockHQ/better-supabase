@@ -308,7 +308,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
         "the document type doesn't exist in this organization",
         "22023",
       ),
-      "guard in function",
+      "organization argument",
       4,
     )}
   end if;

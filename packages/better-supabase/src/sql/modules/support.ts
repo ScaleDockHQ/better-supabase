@@ -1063,7 +1063,7 @@ begin
       or ${isPlatform}(${ctx.permission("read", OPERATIONS["impersonation.read"])})) then
     ${fail("IMPERSONATION_FORBIDDEN", "not allowed to read support sessions")}
   end if;
-  ${loadRecordUnguarded(`select * into v_row from ${sessions} s where s.${c("id")} = get_support_session.session_id;`, fail("IMPERSONATION_SESSION_NOT_FOUND", "support session not found", "P0002"), "guard in function")}
+  ${loadRecordUnguarded(`select * into v_row from ${sessions} s where s.${c("id")} = get_support_session.session_id;`, fail("IMPERSONATION_SESSION_NOT_FOUND", "support session not found", "P0002"), "guard before lookup")}
   return ${sessionJson(ctx, "v_row")};
 end;
 $$;`;

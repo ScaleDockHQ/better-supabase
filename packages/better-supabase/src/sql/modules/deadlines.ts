@@ -616,7 +616,7 @@ begin
     and x.${v("status")} = 'approved' and x.${v("effectiveFrom")} <= rule_version_at.on_date
   order by x.${v("effectiveFrom")} desc, x.${v("version")} desc limit 1;`,
     "return null;",
-    "guard in function",
+    "shared reference data",
   )}
   return ${versionJson("v_row")};
 end;

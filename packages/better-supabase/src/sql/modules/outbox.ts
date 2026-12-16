@@ -627,18 +627,18 @@ declare
   c ${n.c};
   events jsonb;${byXid ? "\n  v_xmin xid8 := pg_snapshot_xmin(pg_current_snapshot());" : ""}
 begin
-  update ${n.c} k
+  ${requireTouched(
+    `update ${n.c} k
   set ${n.k("leaseOwner")} = owner, ${n.k("leaseUntil")} = now() + lease, ${n.k("updatedAt")} = now()
   where k.${n.k("name")} = consumer
     and (k.${n.k("leaseUntil")} is null or k.${n.k("leaseUntil")} < now() or k.${n.k("leaseOwner")} = owner)
     and (k.${n.k("retryAt")} is null or k.${n.k("retryAt")} <= now())
-  returning k.* into c;
-  if not found then
-    if not exists (select 1 from ${n.c} k where k.${n.k("name")} = consumer) then
+  returning k.* into c;`,
+    `if not exists (select 1 from ${n.c} k where k.${n.k("name")} = consumer) then
       ${raise("Unknown outbox consumer %", "P0002", "OUTBOX_UNKNOWN_CONSUMER", "consumer")}
     end if;
-    return '[]';
-  end if;
+    return '[]';`,
+  )}
   select jsonb_agg(x.event order by x.n) into events
   from (
     select ${eventJson(n, "e")} as event, row_number() over (order by ${order("e")}) as n

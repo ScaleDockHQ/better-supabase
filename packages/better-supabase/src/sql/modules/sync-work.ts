@@ -1,4 +1,8 @@
-import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
+import {
+  branchOnFound,
+  loadRecord,
+  loadRecordUnguarded,
+} from "../record-guard.ts";
 import { conflict, serviceGrant, userGrant } from "../shared.ts";
 
 /** What `syncWorkFunctions` takes from the module's `build`: names and helpers. */
@@ -124,13 +128,13 @@ begin
   if v_conn.${c("status")} = 'disabled' then
     ${conflict("SYNC_CONNECTION_DISABLED", "the connection is disabled")}
   end if;
-  select * into v_row from ${states}
-    where ${s("connection")} = v_conn.${c("id")} and ${s("entity")} = request_sync.entity and ${s("localId")} = request_sync.local_id and ${s("direction")} = request_sync.direction for update;
-  if not found then
-    insert into ${states} (${s("tenant")}, ${s("connection")}, ${s("entity")}, ${s("localId")}, ${s("direction")}, ${s("payloadHash")})
+  ${branchOnFound(
+    `select * into v_row from ${states}
+    where ${s("connection")} = v_conn.${c("id")} and ${s("entity")} = request_sync.entity and ${s("localId")} = request_sync.local_id and ${s("direction")} = request_sync.direction for update;`,
+    `insert into ${states} (${s("tenant")}, ${s("connection")}, ${s("entity")}, ${s("localId")}, ${s("direction")}, ${s("payloadHash")})
     values (request_sync.tenant, v_conn.${c("id")}, request_sync.entity, request_sync.local_id, request_sync.direction, request_sync.payload_hash)
-    returning * into v_row;
-  elsif v_row.${s("status")} = 'synced' and v_row.${s("payloadHash")} = request_sync.payload_hash then
+    returning * into v_row;`,
+    `  elsif v_row.${s("status")} = 'synced' and v_row.${s("payloadHash")} = request_sync.payload_hash then
     v_queued := false;
   elsif v_row.${s("status")} = 'syncing' and v_row.${s("leaseUntil")} > now() then
     update ${states} set ${s("payloadHash")} = request_sync.payload_hash, ${s("updatedAt")} = now()
@@ -139,7 +143,8 @@ begin
     update ${states} set ${s("payloadHash")} = request_sync.payload_hash, ${s("status")} = 'pending', ${s("attempts")} = 0,
       ${s("nextAttemptAt")} = now(), ${s("claim")} = null, ${s("leaseUntil")} = null, ${s("lastError")} = null, ${s("lastErrorCode")} = null, ${s("updatedAt")} = now()
     where ${s("id")} = v_row.${s("id")} returning * into v_row;
-  end if;
+  end if;`,
+  )}
   if v_queued then
     ${nudge(`v_conn.${c("id")}`)}
   end if;

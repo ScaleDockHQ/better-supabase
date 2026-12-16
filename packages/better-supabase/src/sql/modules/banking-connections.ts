@@ -1,7 +1,11 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
-import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -90,8 +94,7 @@ export function bankingConnectionFunctions(ctx: BlockSqlContext): string {
     `jsonb_build_object('id', ${row}.${c("id")}, 'organizationId', ${row}.${c("tenant")}, 'accountId', ${row}.${c("account")}, 'provider', ${row}.${c("provider")}, 'providerRef', ${row}.${c("providerRef")}, 'credentialRef', ${row}.${c("credentialRef")}, 'consentExpiresAt', ${row}.${c("consentExpiresAt")}, 'renewalNotifiedAt', ${row}.${c("renewalNotifiedAt")}, 'cursor', ${row}.${c("cursor")}, 'lastSyncedAt', ${row}.${c("lastSyncedAt")}, 'status', ${row}.${c("status")}, 'createdAt', ${row}.${c("createdAt")}, 'updatedAt', ${row}.${c("updatedAt")})`;
 
   const accountOf = (arg: string): string => `
-  ${loadRecordUnguarded(`select * into v_account from ${q.accounts} x where x.${a("id")} = ${arg};`, q.accountMissing, "guard in function")}
-  ${q.hidden(`v_account.${a("tenant")}`, q.accountMissing, q.import, "not allowed to manage bank connections")}`;
+  ${loadRecord(`select * into v_account from ${q.accounts} x where x.${a("id")} = ${arg};`, q.accountMissing, q.hidden(`v_account.${a("tenant")}`, q.accountMissing, q.import, "not allowed to manage bank connections"))}`;
 
   const eventPayload = `jsonb_build_object('organizationId', v_row.${c("tenant")}, 'id', v_row.${c("id")}, 'accountId', v_row.${c("account")}, 'provider', v_row.${c("provider")}, 'consentExpiresAt', v_row.${c("consentExpiresAt")}, 'expired', v_row.${c("status")} = 'expired')`;
 

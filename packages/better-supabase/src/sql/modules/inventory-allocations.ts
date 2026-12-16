@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
-import { loadRecordUnguarded } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import {
   allocationMoveFunctions,
@@ -132,15 +132,20 @@ export function allocationFunctions(
       audit: false,
     });
 
-  const load = (name: string): string => `${loadRecordUnguarded(
-    `select x.${a("id")} as id, x.${a("tenant")} as tenant, x.${a("variant")} as variant, x.${a("location")} as location,
+  const load = (name: string): string =>
+    loadRecord(
+      `select x.${a("id")} as id, x.${a("tenant")} as tenant, x.${a("variant")} as variant, x.${a("location")} as location,
     x.${a("documentType")} as document_type, x.${a("documentId")} as document_id, x.${a("quantity")} as quantity,
     x.${a("allocated")} as allocated, x.${a("fulfilled")} as fulfilled, x.${a("status")} as status
   into v_row from ${allocations} x where x.${a("id")} = ${name}.allocation for update;`,
-    fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"),
-    "guard in function",
-  )}
-  ${recordAccess(names, names.reserve, "v_row.tenant", fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"))}`;
+      fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"),
+      recordAccess(
+        names,
+        names.reserve,
+        "v_row.tenant",
+        fail("INVENTORY_ALLOCATION_NOT_FOUND", "allocation not found", "P0002"),
+      ),
+    );
 
   const reserve = (variant: string, location: string, delta: string): string =>
     `update ${levels} x set ${lv("reserved")} = greatest(x.${lv("reserved")} + ${delta}, 0), ${lv("updatedAt")} = now()

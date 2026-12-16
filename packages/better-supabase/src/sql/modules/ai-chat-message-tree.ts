@@ -100,7 +100,7 @@ export function messagePaths(
           "AI_MESSAGE_NOT_FOUND",
           "ai_message_siblings.message_id",
         ),
-        "guard in function",
+        "parent record",
       )}
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', x.${m.id}, 'role', x.${m.role}, 'created_at', x.${m.createdAt}) order by x.${m.seq}), '[]'::jsonb)
@@ -278,7 +278,7 @@ export function appendUserMessage(
           "AI_MESSAGE_NOT_FOUND",
           "append_ai_user_message.message_id",
         ),
-        "guard in function",
+        "parent record",
         4,
       )}`
     : `    ${loadRecordUnguarded(

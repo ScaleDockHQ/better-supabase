@@ -568,12 +568,12 @@ begin
   if not (${service(ctx)} or ${ctx.scope.can("v_tenant", membersKey)}) then
     ${fail("TEAM_FORBIDDEN", "not allowed to manage teams")}
   end if;
-  delete from ${members}
+  ${requireTouched(
+    `delete from ${members}
   where ${memberTeam} = delete_team_member.team and ${memberUser} = delete_team_member.member;
-  -- The record's perform sets found, so found is read before it.
-  if not found then
-    return false;
-  end if;
+  -- The record's perform sets found, so found is read before it.`,
+    `return false;`,
+  )}
   ${record(ctx, "team_member.deleted", "delete_team_member.team", "v_tenant", undefined, "delete_team_member.member")}
   return true;
 end;

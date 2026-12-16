@@ -78,7 +78,7 @@ export function builderStartsSql(ctx: BlockSqlContext, s: BuilderSql): string {
   if ${scoped ? `v_src.${cd("scope")} = 'tenant' and ` : ""}not ${granted("source", "tenant", "edit")} then
     ${forbidden("You may not fork this workflow")}
   end if;
-  ${loadRecordUnguarded(`select * into v_version from ${v} x where x.${cv("definition")} = source and x.${cv("status")} = 'published';`, fail("WORKFLOW_NOT_PUBLISHED", "This workflow has no published version", "P0002"), "guard in function")}
+  ${loadRecordUnguarded(`select * into v_version from ${v} x where x.${cv("definition")} = source and x.${cv("status")} = 'published';`, fail("WORKFLOW_NOT_PUBLISHED", "This workflow has no published version", "P0002"), "guard before lookup")}
   insert into ${d} (${cd("tenant")}, ${cd("slug")}, ${cd("name")}, ${cd("description")}${subjectTyped ? `, ${cd("subjectTypes")}` : ""}, ${cd("forkedFrom")}, ${cd("forkedFromVersion")}, ${cd("createdBy")})
   values (tenant, slug, v_src.${cd("name")}, v_src.${cd("description")}${subjectTyped ? `, v_src.${cd("subjectTypes")}` : ""}, v_src.${cd("id")}, v_version.${cv("version")}, (select auth.uid()))
   returning * into v_row;

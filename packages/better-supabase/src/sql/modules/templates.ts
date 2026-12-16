@@ -9,6 +9,7 @@ import {
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  branchOnFound,
   loadRecordUnguarded,
   requireTouched,
   whenUntouched,
@@ -271,13 +272,13 @@ ${
     end if;
 `
     : ""
-}    select * into v_row from ${t} x where x.${ct("tenant")} is null${brand === undefined ? "" : ` and x.${ct("brand")} is not distinct from ${brands.starter}`} and x.${ct("key")} = v_starter ->> 'key' for update;
-    if not found then
-      insert into ${t} (${starter.columns})
+}    ${branchOnFound(
+      `select * into v_row from ${t} x where x.${ct("tenant")} is null${brand === undefined ? "" : ` and x.${ct("brand")} is not distinct from ${brands.starter}`} and x.${ct("key")} = v_starter ->> 'key' for update;`,
+      `insert into ${t} (${starter.columns})
       values (${starter.values.slice(0, split).join(", ")},
         ${starter.values.slice(split).join(", ")})
-      returning * into v_row;
-    else
+      returning * into v_row;`,
+      `    else
       update ${t} x set
         ${ct("type")} = coalesce(v_starter ->> 'type', x.${ct("type")}),
         ${ct("name")} = coalesce(v_starter ->> 'name', x.${ct("name")}),
@@ -285,7 +286,9 @@ ${
 ${also("templates", "settings", () => `        ${ct("settings")} = coalesce(v_starter -> 'settings', x.${ct("settings")}),\n`)}        ${ct("updatedAt")} = now()
       where x.${ct("id")} = v_row.${ct("id")}
       returning * into v_row;
-    end if;
+    end if;`,
+      4,
+    )}
     v_hash := ${sha256HexSql("(v_starter -> 'body')::text")};
     if v_hash is distinct from (select y.${cv("hash")} from ${ver} y
         where y.${cv("template")} = v_row.${ct("id")} and y.${cv("publishedAt")} is not null

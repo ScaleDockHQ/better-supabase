@@ -169,8 +169,7 @@ export function bankingFunctions(ctx: BlockSqlContext): string {
     : "";
 
   const getAccount = (arg: string, permission: string, lock = false) => `
-  ${loadRecordUnguarded(`select * into v_account from ${q.accounts} x where x.${a("id")} = ${arg}${lock ? " for update" : ""};`, q.accountMissing, "guard in function")}
-  ${q.hidden(`v_account.${a("tenant")}`, q.accountMissing, permission, "not allowed to do this with bank accounts")}`;
+  ${loadRecord(`select * into v_account from ${q.accounts} x where x.${a("id")} = ${arg}${lock ? " for update" : ""};`, q.accountMissing, q.hidden(`v_account.${a("tenant")}`, q.accountMissing, permission, "not allowed to do this with bank accounts"))}`;
 
   const ledgerBalance = accounting
     ? (() => {

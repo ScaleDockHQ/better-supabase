@@ -7,7 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecordUnguarded } from "../record-guard.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -418,7 +418,8 @@ begin
   if not ${can("consume_stored_value.tenant", redeem)} then
     ${forbidden("not allowed to spend stored value")}
   end if;
-  if nullif(item ->> 'code', '') is not null then
+  ${requireTouched(
+    `if nullif(item ->> 'code', '') is not null then
     select * into v_wallet from ${wallets} x
       where x.${w("tenant")} = consume_stored_value.tenant
         and x.${w("codeHash")} = encode(sha256(convert_to(upper(replace(item ->> 'code', '-', '')), 'utf8')), 'hex') for update;
@@ -429,10 +430,9 @@ begin
     select * into v_wallet from ${wallets} x
       where x.${w("tenant")} = consume_stored_value.tenant and x.${w("kind")} = v_kind and x.${w("unit")} = v_unit
         and x.${w("partyType")} = item ->> 'partyType' and x.${w("partyId")} = item ->> 'partyId' for update;
-  end if;
-  if not found then
-    ${notFound}
-  end if;
+  end if;`,
+    notFound,
+  )}
   if v_key is not null and exists (select 1 from ${movements} x where x.${m("tenant")} = v_wallet.${w("tenant")} and x.${m("requestKey")} = v_key and x.${m("kind")} = 'consume') then
     return jsonb_build_object('wallet', ${walletJson("v_wallet")}, 'movements', coalesce((
       select jsonb_agg(${movementJson("y")} order by y.${m("slice")}) from ${movements} y

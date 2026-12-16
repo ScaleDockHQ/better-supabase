@@ -18,7 +18,7 @@ import {
   listDeclare,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecordUnguarded } from "../record-guard.ts";
+import { branchOnFound, loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -481,13 +481,16 @@ begin
   if v_me is null then
     ${fail("ACCESS_SIGN_IN", "sign in to request access")}
   end if;
-  select ${roleNameOf(members, "m")} into v_current from ${m} m
-  where m.${mt} = request_access.tenant and m.${mu} = v_me;
-  if not found then
-    ${join ? "null;" : fail("ACCESS_REQUEST_FORBIDDEN", "only members can request a role")}
-  elsif not ${ctx.can("tenant", "request_access.tenant", create)} then
+  ${branchOnFound(
+    `select ${roleNameOf(members, "m")} into v_current from ${m} m
+  where m.${mt} = request_access.tenant and m.${mu} = v_me;`,
+    join
+      ? "null;"
+      : fail("ACCESS_REQUEST_FORBIDDEN", "only members can request a role"),
+    `  elsif not ${ctx.can("tenant", "request_access.tenant", create)} then
     ${fail("ACCESS_REQUEST_FORBIDDEN", "not allowed to request a role here")}
-  end if;
+  end if;`,
+  )}
   if ${roleCheck} then
     ${fail("ACCESS_ROLE_INVALID", "this role can't be requested", "22023")}
   end if;

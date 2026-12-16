@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { CasesSql } from "./cases-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, serviceGrant, triggerGrant, userGrant } from "../shared.ts";
 import { casesSql } from "./cases-sql.ts";
 import { driveControl } from "./drive-documents.ts";
@@ -243,8 +243,16 @@ function transitions(ctx: BlockSqlContext, q: CasesSql): string {
   const kindKey = `(select y.${k("key")} from ${q.kinds} y where y.${k("id")} = v_row.${c("kind")})`;
 
   const load = (name: string): string =>
-    `${loadRecordUnguarded(`select * into v_row from ${cases} x where x.${c("id")} = ${name}.case_id for update;`, q.missing, "guard in function")}
-  ${q.hidden(`v_row.${c("tenant")}`, q.missing, q.close, "not allowed to close, cancel or reopen cases")}`;
+    loadRecord(
+      `select * into v_row from ${cases} x where x.${c("id")} = ${name}.case_id for update;`,
+      q.missing,
+      q.hidden(
+        `v_row.${c("tenant")}`,
+        q.missing,
+        q.close,
+        "not allowed to close, cancel or reopen cases",
+      ),
+    );
 
   const reason = (name: string, arg: string): string =>
     `if length(${name}.${arg}) > 4000 then

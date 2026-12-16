@@ -16,6 +16,7 @@ import {
   loadRecord,
   loadRecordUnguarded,
   recordGuard,
+  requireTouched,
 } from "../record-guard.ts";
 import {
   addCheck,
@@ -533,13 +534,13 @@ begin
     fail("REMINDER_NOT_FOUND", "reminder not found", "P0002"),
     "internal function",
   )}
-  insert into ${deliveries} (${ctx.col("deliveries", "reminder")}, ${ctx.col("deliveries", "occurrenceAt")}, ${ctx.col("deliveries", "sentAt")})
+  ${requireTouched(
+    `insert into ${deliveries} (${ctx.col("deliveries", "reminder")}, ${ctx.col("deliveries", "occurrenceAt")}, ${ctx.col("deliveries", "sentAt")})
   values (mark_reminder_sent.reminder, mark_reminder_sent.occurrence_at, now())
   on conflict (${ctx.col("deliveries", "reminder")}, ${ctx.col("deliveries", "occurrenceAt")}) do nothing;
-  -- A second delivery of the same occurrence records nothing.
-  if not found then
-    return false;
-  end if;
+  -- A second delivery of the same occurrence records nothing.`,
+    `return false;`,
+  )}
   ${ctx.record({
     type: "reminder.sent",
     payload: `jsonb_build_object('organizationId', v_tenant, 'id', mark_reminder_sent.reminder, 'subjectType', v_subject_type, 'subjectId', v_subject_id, 'userId', v_user)`,

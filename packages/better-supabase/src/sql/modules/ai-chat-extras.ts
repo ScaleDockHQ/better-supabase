@@ -696,7 +696,7 @@ begin
     `select * into v_share from ${t.shares} x
   where x.${sh.tokenHash} = ${hash("get_shared_ai_chat.token")} and x.${sh.revokedAt} is null;`,
     "return null;",
-    "internal function",
+    "claimed or matched by secret",
   )}
   select * into v_chat from ${t.chats} x where x.${ch.id} = v_share.${sh.chat};
   return jsonb_build_object(

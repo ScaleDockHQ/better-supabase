@@ -70,7 +70,7 @@ export function requireSettings(
       "accounting isn't set up for this organization; call setup_accounting first",
       "P0002",
     ),
-    "guard in function",
+    "organization argument",
   );
 }
 

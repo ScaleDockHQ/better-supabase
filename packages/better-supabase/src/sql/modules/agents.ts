@@ -912,7 +912,7 @@ begin
   if auth.uid() is null then
     ${raise("sign in to rate agents", "42501", "AGENT_FORBIDDEN")}
   end if;
-  ${loadRecordUnguarded(`select * into v_row from ${agents} x where x.${a.id} = rate_agent.agent_id and ${readable("x")} for update;`, notFound("rate_agent.agent_id"), "guard in function")}
+  ${loadRecordUnguarded(`select * into v_row from ${agents} x where x.${a.id} = rate_agent.agent_id and ${readable("x")} for update;`, notFound("rate_agent.agent_id"), "read test in lookup")}
   ${refuseArchived("v_row")}  if rate_agent.rating is not null and rate_agent.rating not between 1 and 5 then
     ${raise("a rating is 1 to 5", "22023", "AGENT_INVALID")}
   end if;

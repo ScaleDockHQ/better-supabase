@@ -347,7 +347,7 @@ declare
   v_next integer;
   v_last integer;
 begin
-  ${loadRecordUnguarded(`select * into v_stream from ${s} where ${cs("id")} = stream_read.stream_id;`, `return jsonb_build_object('found', false, 'chunks', '[]'::jsonb, 'next', greatest(coalesce(from_idx, 0), 0), 'done', true, 'cancelled', false);`, "internal function")}
+  ${loadRecordUnguarded(`select * into v_stream from ${s} where ${cs("id")} = stream_read.stream_id;`, `return jsonb_build_object('found', false, 'chunks', '[]'::jsonb, 'next', greatest(coalesce(from_idx, 0), 0), 'done', true, 'cancelled', false);`, "row security")}
   select coalesce(array_agg(replace(encode(r.${cc("data")}, 'base64'), E'\n', '') order by r.${cc("idx")}), '{}'::text[]) into v_chunks
   from (
     select ${cc("data")}, ${cc("idx")} from ${c}

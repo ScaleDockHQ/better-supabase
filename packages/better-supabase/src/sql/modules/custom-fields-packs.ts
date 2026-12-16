@@ -5,7 +5,7 @@ import { CUSTOM_FIELD_TYPES } from "../../core/contracts/field-formats.ts";
 import { sqlString } from "../../core/template.ts";
 import { customFieldValueCheck } from "../format-checks.ts";
 import { rankAfter } from "../rank-sql.ts";
-import { loadRecordUnguarded } from "../record-guard.ts";
+import { branchOnFound, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { fieldSubjects } from "./custom-fields-keyed.ts";
 
@@ -175,14 +175,14 @@ begin
       v_required := coalesce((v_field ->> 'required')::boolean, false);
       v_sensitive := coalesce((v_field ->> 'sensitive')::boolean, ${sensitiveDefault});
 
-      select d.${d("id")} as id, d.${d("pack")} as pack, d.${d("packVersion")} as version, d.${d("label")} as label, d.${d("type")} as type,
+      ${branchOnFound(
+        `select d.${d("id")} as id, d.${d("pack")} as pack, d.${d("packVersion")} as version, d.${d("label")} as label, d.${d("type")} as type,
         d.${d("required")} as required, d.${d("sensitive")} as sensitive, d.${d("permission")} as permission
       into v_row
       from ${definitions} d
       where d.${d("tenant")} = install_field_pack.tenant and d.${d("entity")} = v_entity and d.${d("key")} = v_field_key;
-
-      if not found then
-        ${
+`,
+        `${
           ranked
             ? `select max(d.${rank} collate "C") into v_last from ${definitions} d
         where d.${d("tenant")} = install_field_pack.tenant and d.${d("entity")} = v_entity;
@@ -199,8 +199,8 @@ begin
           subject: `'custom-fields/' || v_id::text`,
           tenant: "install_field_pack.tenant",
           audit: false,
-        })}
-      elsif v_row.pack is distinct from v_key then
+        })}`,
+        `      elsif v_row.pack is distinct from v_key then
         ${fail("CUSTOM_FIELD_PACK_CONFLICT", "the field already exists and doesn't belong to this pack", "23505")}
       elsif v_row.label = v_label and v_row.type = v_type and v_row.required = v_required and v_row.sensitive = v_sensitive
         and v_row.permission is not distinct from v_permission and v_row.version is not distinct from v_version then
@@ -217,7 +217,9 @@ begin
           tenant: "install_field_pack.tenant",
           audit: false,
         })}
-      end if;
+      end if;`,
+        6,
+      )}
     end loop;
   end loop;
   return jsonb_build_object('pack', v_key, 'version', v_version, 'created', v_created, 'updated', v_updated, 'unchanged', v_unchanged);

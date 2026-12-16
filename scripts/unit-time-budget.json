@@ -2378,7 +2378,7 @@
       "packages/better-supabase/tests/sql/read-sets.test.ts": 132,
       "packages/better-supabase/tests/sql/reads.test.ts": 122,
       "packages/better-supabase/tests/sql/record-guard.test.ts": 1612,
-      "packages/better-supabase/tests/sql/record-leaks-ratchet.test.ts": 6586,
+      "packages/better-supabase/tests/sql/record-leaks.test.ts": 6586,
       "packages/better-supabase/tests/sql/record-shares.test.ts": 3949,
       "packages/better-supabase/tests/sql/record-type-inference.test.ts": 2284,
       "packages/better-supabase/tests/sql/registry.test.ts": 208854,

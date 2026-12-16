@@ -113,6 +113,11 @@ const pad = (width: number): string => " ".repeat(width);
  * - `row being written`: a trigger looks up a row related to the row it
  *   validates, which the write's own policy already covered.
  * - `public by design`: the function reads published content for any caller.
+ * - `guard before lookup`: the function checked the caller before it looked
+ *   anything up.
+ * - `read test in lookup`: the lookup's own `where` clause holds the caller's
+ *   read test.
+ * - `shared reference data`: the table holds rows no organization owns.
  * - `guard in function`: the function checks the caller in other statements,
  *   after a second lookup or a helper that the guard slot of `loadRecord` can't
  *   hold, or before the lookup.
@@ -128,6 +133,9 @@ export type UnguardedBecause =
   | "own row"
   | "row security"
   | "guard in function"
+  | "guard before lookup"
+  | "read test in lookup"
+  | "shared reference data"
   | "parent record"
   | "row being written"
   | "public by design"
@@ -155,7 +163,9 @@ ${pad(indent)}end if;`;
  * that doesn't exist, and `guard` a `recordGuard` result or a block helper that
  * returns one. `indent` is the column of the statement, 2 inside a function
  * body. A lookup that needs no guard by design uses `loadRecordUnguarded`, and
- * a check after a write uses `requireTouched`.
+ * a check after a write uses `requireTouched`, `whenUntouched`, `whenAbsent`,
+ * `requireRow` or `branchOnFound`. No emitter writes `if not found then`
+ * itself, and `tests/sql/record-leaks.test.ts` fails on one that does.
  */
 export function loadRecord(
   lookup: string,
@@ -227,4 +237,23 @@ export function whenAbsent(
  */
 export function requireRow(probe: string, missing: string, indent = 2): string {
   return notFoundBranch(probe, missing, indent);
+}
+
+/**
+ * A statement followed by a `found` branch that has more than one arm:
+ * `missing` runs when no row matched, and `otherwise` is the rest of the block,
+ * the `else` or `elsif` arms and the closing `end if;`, written as it renders.
+ * Use it only where neither `loadRecord`, `requireTouched` nor `whenAbsent`
+ * fits, because the arms are the caller's own text.
+ */
+export function branchOnFound(
+  statement: string,
+  missing: string,
+  otherwise: string,
+  indent = 2,
+): string {
+  return `${statement}
+${pad(indent)}if not found then
+${pad(indent + 2)}${missing}
+${otherwise}`;
 }

@@ -17,7 +17,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecord } from "../record-guard.ts";
+import { loadRecord, requireTouched } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -240,7 +240,7 @@ function trashCase(list: readonly Trashable[], unsupported: string): string {
     return unsupported;
   }
 
-  return `case trash_cascade.subject_type
+  const statement = `case trash_cascade.subject_type
 ${list
   .map(
     (entry) => `    when ${sqlString(entry.type)} then
@@ -253,10 +253,9 @@ ${list
   .join("\n")}
     else
       ${unsupported}
-  end case;
-  if not found then
-    return 0;
-  end if;`;
+  end case;`;
+
+  return requireTouched(statement, "return 0;");
 }
 
 function childrenCase(list: readonly Trashable[], cascade: string): string {

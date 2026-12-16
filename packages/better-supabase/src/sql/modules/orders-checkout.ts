@@ -463,10 +463,7 @@ begin
     select x.${p("order")} into v_id from ${payments} x
     where x.${p("provider")} = record_payment.provider and x.${p("reference")} = record_payment.reference;
   end if;
-  ${load("v_id", true)}
-  if not found then
-    ${fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(load("v_id", true), fail("ORDERS_ORDER_NOT_FOUND", "order not found", "P0002"), "guard before lookup")}
   if record_payment.status is null or record_payment.status not in ${PAYMENT_STATUSES} then
     ${fail("ORDERS_PAYMENT_STATUS_INVALID", "unknown payment status", "22023")}
   end if;

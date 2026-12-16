@@ -47,7 +47,7 @@ export function nodeListKeyset(kit: DriveKit): {
     from ${T} x
     where x.${n("id")} = drive_list.after and x.${n("tenant")} = drive_list.tenant;`,
       cursorInvalid("after is the id of the last item of the previous page"),
-      "guard in function",
+      "organization argument",
       4,
     )}
   end if;`,

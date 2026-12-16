@@ -121,7 +121,7 @@ as $$
 declare
   v_row ${reviews}%rowtype;
 begin
-  ${loadRecordUnguarded(`select * into v_row from ${reviews} x where x.${r("id")} = get_review.review_id;`, notFound, "internal function")}
+  ${loadRecordUnguarded(`select * into v_row from ${reviews} x where x.${r("id")} = get_review.review_id;`, notFound, "guard in function")}
   if coalesce(v_row.${r("author")} = auth.uid(), false) then
     return ${full("v_row")};
   end if;

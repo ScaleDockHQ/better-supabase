@@ -9,7 +9,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { assignNumberSql } from "../numbering-sql.ts";
-import { loadRecordUnguarded } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant, writeExtraColumns } from "../shared.ts";
 import { movementLots } from "./inventory-ledger.ts";
 import { locationsOf, moveStock } from "./inventory-stock.ts";
@@ -112,11 +112,12 @@ export function productionFunctions(ctx: BlockSqlContext): string {
 
   const reference = (row: string): string => `${row}.${po("id")}::text`;
 
-  const load = (
-    name: string,
-    param: string,
-  ): string => `${loadRecordUnguarded(`select * into v_row from ${q.orders} x where x.${po("id")} = ${name}.${param} for update;`, q.orderMissing, "guard in function")}
-  ${q.hide(`v_row.${po("tenant")}`, q.orderMissing)}`;
+  const load = (name: string, param: string): string =>
+    loadRecord(
+      `select * into v_row from ${q.orders} x where x.${po("id")} = ${name}.${param} for update;`,
+      q.orderMissing,
+      q.hide(`v_row.${po("tenant")}`, q.orderMissing),
+    );
 
   const releaseAllocations = (row: string): string =>
     asService(

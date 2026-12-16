@@ -460,7 +460,7 @@ ${userGrant(`${fn("decide_expense_report")}(uuid, boolean, text, uuid)`)}
   );
 
   const getReport = (id: string, lock = false): string => `
-  ${loadRecordUnguarded(`select * into v_row from ${reports} x where x.${r("id")} = ${id}${lock ? " for update" : ""};`, reportMissing, "guard in function")}${loadApproval}`;
+  ${loadRecordUnguarded(`select * into v_row from ${reports} x where x.${r("id")} = ${id}${lock ? " for update" : ""};`, reportMissing, "parent record")}${loadApproval}`;
 
   // A caller who can't read the report, as its select policy decides, gets
   // `missing`.
@@ -541,7 +541,7 @@ ${userGrant(`${fn("decide_expense_report")}(uuid, boolean, text, uuid)`)}
       "EXPENSE_CATEGORY_INVALID",
       "the category is unknown, archived or not in this organization",
     ),
-    "guard in function",
+    "parent record",
   )}${
     ctx.has("categories", "currency")
       ? `

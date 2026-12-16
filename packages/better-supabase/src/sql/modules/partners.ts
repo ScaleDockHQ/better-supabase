@@ -431,7 +431,7 @@ begin
   if not (${SERVICE_CALLER} or ${isPlatform}(${assign})) then
     ${fail("PARTNERS_FORBIDDEN", "Not allowed to assign a partner")}
   end if;
-  ${loadRecordUnguarded(`select t.partner_id into previous from ${tenant.table} t where t.${tenant.column} = assign_tenant_partner.tenant for update;`, fail("PARTNERS_TENANT_MISSING", "No such tenant"), "guard in function")}
+  ${loadRecordUnguarded(`select t.partner_id into previous from ${tenant.table} t where t.${tenant.column} = assign_tenant_partner.tenant for update;`, fail("PARTNERS_TENANT_MISSING", "No such tenant"), "guard before lookup")}
   if not exists (select 1 from ${partners} p where p.${pc("id")} = assign_tenant_partner.partner and p.${pc("disabledAt")} is null) then
     ${fail("PARTNERS_MISSING", "No such partner")}
   end if;

@@ -215,7 +215,7 @@ export function runEvidenceFunctions(
   const parentCheck = ctx.has("runs", "parent")
     ? `
   if ${field("parent_run_id")} is not null then
-    ${loadRecordUnguarded(`select * into v_parent from ${t.runs} x where x.${r.id} = (${field("parent_run_id")})::uuid;`, noRun(field("parent_run_id")), "guard in function", 4)}${
+    ${loadRecordUnguarded(`select * into v_parent from ${t.runs} x where x.${r.id} = (${field("parent_run_id")})::uuid;`, noRun(field("parent_run_id")), "parent record", 4)}${
       ctx.has("runs", "tenant")
         ? `
     if v_parent.${r.tenant} is distinct from v_run.${r.tenant} then

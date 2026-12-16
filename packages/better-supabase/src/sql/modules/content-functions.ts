@@ -3,7 +3,7 @@ import type { ContentSql } from "./content-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
-import { loadRecordUnguarded } from "../record-guard.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { contentSql, MAX_BODY, SLUG } from "./content-sql.ts";
 
@@ -87,10 +87,12 @@ function entryWrites(ctx: BlockSqlContext): string {
   const q = contentSql(ctx);
   const { fn, e, entries, invalid, forbidden, missing, json, has } = q;
 
-  const load = (
-    func: string,
-  ): string => `${loadRecordUnguarded(`select * into v_row from ${entries} x where x.${e("id")} = ${func}.entry_id for update;`, missing, "guard in function")}
-  ${q.hidden("v_row")}`;
+  const load = (func: string): string =>
+    loadRecord(
+      `select * into v_row from ${entries} x where x.${e("id")} = ${func}.entry_id for update;`,
+      missing,
+      q.hidden("v_row"),
+    );
 
   const clearApproval = has("approval")
     ? `\n    ${e("approval")} = case when x.${e("status")} = 'draft' then null else x.${e("approval")} end,`

@@ -5,6 +5,7 @@ import type { InventoryNames } from "./inventory-stock.ts";
 import { sqlString } from "../../core/template.ts";
 import { lineRateValue } from "../line-items-sql.ts";
 import {
+  loadRecord,
   loadRecordUnguarded,
   requireRow,
   requireTouched,
@@ -63,13 +64,18 @@ export function transferFunctions(
   const tl = columns(ctx, "transferLines");
   const l = locationsOf(ctx).col;
 
-  const load = (name: string): string => `${loadRecordUnguarded(
-    `select x.${t("tenant")} as tenant, x.${t("from")} as from_location, x.${t("to")} as to_location, ${ctx.label("transfers", "status", `x.${t("status")}`)} as status
+  const load = (name: string): string =>
+    loadRecord(
+      `select x.${t("tenant")} as tenant, x.${t("from")} as from_location, x.${t("to")} as to_location, ${ctx.label("transfers", "status", `x.${t("status")}`)} as status
   into v_row from ${transfers} x where x.${t("id")} = ${name}.transfer for update;`,
-    fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"),
-    "guard in function",
-  )}
-  ${recordAccess(names, names.manage, "v_row.tenant", fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"))}`;
+      fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"),
+      recordAccess(
+        names,
+        names.manage,
+        "v_row.tenant",
+        fail("INVENTORY_TRANSFER_NOT_FOUND", "transfer not found", "P0002"),
+      ),
+    );
 
   const s = columns(ctx, "serials");
 

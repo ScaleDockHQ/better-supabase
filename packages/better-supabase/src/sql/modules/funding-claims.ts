@@ -3,11 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
-import {
-  loadRecord,
-  loadRecordUnguarded,
-  requireTouched,
-} from "../record-guard.ts";
+import { loadRecord, requireTouched } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { policyOf, policySnapshot } from "./approvals-policies.ts";
 import { funderCheck } from "./funding-functions.ts";
@@ -232,10 +228,18 @@ export function fundingClaimFunctions(ctx: BlockSqlContext): string {
     where z.${l("tenant")} = ${row}.${c("tenant")} and z.${l("claim")} = ${row}.${c("id")}
   ), '[]'::jsonb))`;
 
-  const lookup = (
-    fnName: string,
-  ): string => `${loadRecordUnguarded(`select * into v_claim from ${claims} x where x.${c("id")} = ${fnName}.claim_id for update;`, claimNotFound, "guard in function")}
-  ${fundingGuard(ctx, `v_claim.${c("tenant")}`, claimNotFound, claim, fail("FUNDING_FORBIDDEN", "not allowed to claim funding"))}`;
+  const lookup = (fnName: string): string =>
+    loadRecord(
+      `select * into v_claim from ${claims} x where x.${c("id")} = ${fnName}.claim_id for update;`,
+      claimNotFound,
+      fundingGuard(
+        ctx,
+        `v_claim.${c("tenant")}`,
+        claimNotFound,
+        claim,
+        fail("FUNDING_FORBIDDEN", "not allowed to claim funding"),
+      ),
+    );
 
   const invoice = invoicesClaims(ctx) ? invoiceFunction(ctx) : "";
   const approvals = claimApprovals(ctx) ? managed(ctx, "approvals") : undefined;

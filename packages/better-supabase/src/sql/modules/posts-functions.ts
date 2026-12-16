@@ -188,11 +188,12 @@ function postWrites(ctx: BlockSqlContext): string {
   const moderator = (row: string): string =>
     `(${SERVICE_CALLER} or ${ctx.can("tenant", `${row}.${p("tenant")}`, q.moderate)})`;
 
-  const load = (
-    func: string,
-    arg: string,
-  ): string => `${loadRecordUnguarded(`select * into v_row from ${posts} x where x.${p("id")} = ${func}.${arg} for update;`, postMissing, "guard in function")}
-  ${q.hidePost("v_row")}`;
+  const load = (func: string, arg: string): string =>
+    loadRecord(
+      `select * into v_row from ${posts} x where x.${p("id")} = ${func}.${arg} for update;`,
+      postMissing,
+      q.hidePost("v_row"),
+    );
 
   return `-- A post the caller writes on a board: post is { title, body, fields }. It is
 -- published at once, or held for a moderator when options.moderation is

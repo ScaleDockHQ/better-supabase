@@ -5,6 +5,7 @@ import type { BlockSqlScope } from "../../src/sql/scope.ts";
 import { recordLeaks } from "../../src/cli/doctor/record-leaks.ts";
 import {
   AUTH_ROLE_SERVICE,
+  branchOnFound,
   loadRecord,
   loadRecordUnguarded,
   permissionGuard,
@@ -172,5 +173,24 @@ describe("the not-found helpers", () => {
   if not found then
     ${MISSING}
   end if;`);
+  });
+
+  it("branchOnFound writes the missing arm and then the caller's own remaining arms", () => {
+    expect(
+      branchOnFound(
+        lookup,
+        MISSING,
+        "  else\n    update app.notes set x = 1;\n  end if;",
+      ),
+    ).toBe(`${lookup}
+  if not found then
+    ${MISSING}
+  else
+    update app.notes set x = 1;
+  end if;`);
+    expect(branchOnFound(lookup, MISSING, "    end if;", 4)).toBe(`${lookup}
+    if not found then
+      ${MISSING}
+    end if;`);
   });
 });

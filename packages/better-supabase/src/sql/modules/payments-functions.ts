@@ -7,7 +7,12 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
+import {
+  branchOnFound,
+  loadRecordUnguarded,
+  requireTouched,
+  whenAbsent,
+} from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -928,11 +933,11 @@ begin
   )}
 
   if v_type = 'account.updated' then
-    select * into v_old_account from ${accounts} x
-      where x.${a("provider")} = apply_payment_event.provider and x.${a("reference")} = apply_payment_event.event -> 'account' ->> 'id' for update;
-    if not found then
-      v_outcome := 'ignored';
-    else
+    ${branchOnFound(
+      `select * into v_old_account from ${accounts} x
+      where x.${a("provider")} = apply_payment_event.provider and x.${a("reference")} = apply_payment_event.event -> 'account' ->> 'id' for update;`,
+      `v_outcome := 'ignored';`,
+      `    else
       update ${accounts} x set
         ${a("status")} = case when apply_payment_event.event -> 'account' ->> 'status' in ('pending', 'active', 'restricted', 'disabled')
           then apply_payment_event.event -> 'account' ->> 'status' else x.${a("status")} end,
@@ -945,7 +950,9 @@ begin
         ${accountRecord("payment_account.updated", "v_account")}
       end if;
       v_result := ${accountJson("v_account")};
-    end if;
+    end if;`,
+      4,
+    )}
   else
     select * into v_row from ${payments} x
       where x.${p("provider")} = apply_payment_event.provider and x.${p("reference")} = apply_payment_event.event ->> 'paymentId';
@@ -961,10 +968,10 @@ begin
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
     elsif v_type in ('refund.succeeded', 'refund.failed') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
-      select * into v_refund from ${refunds} x
-        where x.${r("payment")} = v_row.${p("id")} and x.${r("reference")} = apply_payment_event.event ->> 'refundId';
-      if not found then
-        -- A refund made at the provider, such as from its dashboard.
+      ${whenAbsent(
+        `select * into v_refund from ${refunds} x
+        where x.${r("payment")} = v_row.${p("id")} and x.${r("reference")} = apply_payment_event.event ->> 'refundId';`,
+        `-- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
           v_outcome := 'ignored';
         else
@@ -973,8 +980,9 @@ begin
             left(apply_payment_event.provider || ':' || (apply_payment_event.event ->> 'refundId'), 255), v_amount, v_row.${p("currency")})
           returning * into v_refund;
           ${refundRecord("payment_refund.created", "v_refund", false)}
-        end if;
-      end if;
+        end if;`,
+        6,
+      )}
       if v_outcome = 'applied' then
         v_result := ${fn("payment_refund_apply")}(v_refund.${r("id")}, apply_payment_event.event ->> 'refundId', substr(v_type, 8));
       end if;

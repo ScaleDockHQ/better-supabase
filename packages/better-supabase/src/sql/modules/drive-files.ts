@@ -563,7 +563,7 @@ begin
   if v_content is null or v_content ->> 'attachmentId' !~ ${UUID_TEXT} then
     ${fail("DRIVE_REVISION_NOT_FOUND", "revision not found", "P0002")}
   end if;
-  ${loadRecordUnguarded(`select * into v_file from ${A} f where f.${a("id")} = (v_content ->> 'attachmentId')::uuid;`, fail("DRIVE_REVISION_NOT_FOUND", "the revision's file was pruned", "P0002"), "guard in function")}
+  ${loadRecordUnguarded(`select * into v_file from ${A} f where f.${a("id")} = (v_content ->> 'attachmentId')::uuid;`, fail("DRIVE_REVISION_NOT_FOUND", "the revision's file was pruned", "P0002"), "parent record")}
   update ${T} x set ${n("attachment")} = v_file.${a("id")}${previewReset}${touch}
   where x.${n("id")} = v_node.${n("id")}
   returning * into v_node;

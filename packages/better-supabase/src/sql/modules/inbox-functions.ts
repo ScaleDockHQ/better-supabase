@@ -1,7 +1,11 @@
 import type { InboxCommand, InboxSql } from "./inbox-names.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  whenAbsent,
+} from "../record-guard.ts";
 import { serviceGrant, fail } from "../shared.ts";
 import { inboxColumns, inboxWrites } from "./inbox-columns.ts";
 import {
@@ -124,10 +128,12 @@ grant execute on function ${signature} to authenticated, service_role;`;
     action: "read" | "reply" | "assign" | "manage",
   ): string => q.command(`v_conv.${cv("tenant")}`, name, action);
 
-  const getConversation = (
-    param: string,
-  ): string => `${loadRecordUnguarded(`select * into v_conv from ${T("conversations")} where ${cv("id")} = ${param} for update;`, missing("conversation", "CONVERSATION_NOT_FOUND"), "guard in function")}
-  ${conversationHidden(q)}`;
+  const getConversation = (param: string): string =>
+    loadRecord(
+      `select * into v_conv from ${T("conversations")} where ${cv("id")} = ${param} for update;`,
+      missing("conversation", "CONVERSATION_NOT_FOUND"),
+      conversationHidden(q),
+    );
 
   // A new conversation is a core conversation of kind inbox and the inbox row
   // with the same id. v_id holds the new id.
@@ -713,11 +719,11 @@ begin
   if v_contact_input ? 'external_id' and not v_contact_input ? 'identity' then
     v_contact_input := v_contact_input || jsonb_build_object('identity', jsonb_build_object('channel', coalesce(v_contact_input ->> 'channel', ${q.text("inboxes", `v_inbox.${ib("channel")}`)}), 'external_id', v_contact_input ->> 'external_id'));
   end if;
-  select * into v_conv from ${T("conversations")}
+  ${whenAbsent(
+    `select * into v_conv from ${T("conversations")}
   where ${cv("inbox")} = v_inbox.${ib("id")} and ${cv("thread")} = input ->> 'thread_id'
-  for update;
-  if not found then
-    v_contact := ${people.resolve}(v_inbox.${ib("tenant")}, v_contact_input);
+  for update;`,
+    `v_contact := ${people.resolve}(v_inbox.${ib("tenant")}, v_contact_input);
   ${contactUser}
     ${openCore(`v_inbox.${ib("tenant")}`)}
     insert into ${T("conversations")} (${columnsOf("conversations", w.inboundConversation)})
@@ -728,8 +734,8 @@ begin
     end if;
     v_created := true;
     ${log("opened", "jsonb_build_object('by', 'channel')")}
-    ${conversationEvent("inbox_conversation.opened", "")}
-  end if;
+    ${conversationEvent("inbox_conversation.opened", "")}`,
+  )}
   if v_input ? 'external_id' then
     v_duplicate := exists (select 1 from ${T("details")} d where d.${dt("conversation")} = v_conv.${cv("id")} and d.${dt("externalId")} = v_input ->> 'external_id');
   end if;

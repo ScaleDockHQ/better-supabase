@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
-import { loadRecordUnguarded } from "../record-guard.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   raise,
   SERVICE_CALLER,
@@ -413,10 +413,7 @@ function harness(ctx: BlockSqlContext, names: AiChatNames): string {
   const h = names.c.harness;
 
   const ensure = (name: string): string => `
-  select * into v_chat from ${t.chats} x where x.${ch.id} = ${name}.chat;
-  if not found then
-    ${raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", `${name}.chat`)}
-  end if;
+  ${requireTouched(`select * into v_chat from ${t.chats} x where x.${ch.id} = ${name}.chat;`, raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", `${name}.chat`))}
   insert into ${t.harness} (${h.chat}, ${h.harness}, ${h.owner})
   values (v_chat.${ch.id}, ${name}.harness, v_chat.${ch.owner})
   on conflict (${h.chat}, ${h.harness}) do nothing;

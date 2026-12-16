@@ -571,7 +571,7 @@ begin
       cursorInvalid(
         "after is the id of the last endpoint of the previous page",
       ),
-      "internal function",
+      "row security",
       4,
     )}
   end if;

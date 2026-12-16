@@ -789,7 +789,7 @@ begin
     and ${unspentShareLink(ctx, "l")}
   for update;`,
     `return null;`,
-    "guard in function",
+    "claimed or matched by secret",
   )}${passwordGate(ctx)}${
     touchShareLink(ctx, `v_link.${ctx.col("links", "id")}`) === ""
       ? ""
