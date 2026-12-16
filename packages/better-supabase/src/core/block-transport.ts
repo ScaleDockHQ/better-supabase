@@ -5,7 +5,8 @@ import type { Executor } from "./executor.ts";
 
 import { encodeArguments } from "../ir/wire.ts";
 import { DbException } from "./db-exception.ts";
-import { causedQuery, causeHeaders } from "./event-cause.ts";
+import { causedQuery } from "./event-cause-sql.ts";
+import { causeHeaders } from "./event-cause.ts";
 import { isRecord } from "./guards.ts";
 import { sqlIdent } from "./template.ts";
 

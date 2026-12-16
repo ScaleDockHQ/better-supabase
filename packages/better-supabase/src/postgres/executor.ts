@@ -11,7 +11,7 @@ import type { Operation } from "../ir/types.ts";
 import { compileSql, quoteIdent } from "../compile/sql.ts";
 import { isPlainObject } from "../core/clone.ts";
 import { dbError, mapDbError, withMaxAffected } from "../core/errors.ts";
-import { causedQuery } from "../core/event-cause.ts";
+import { causedQuery } from "../core/event-cause-sql.ts";
 import { err, ok, toDbError } from "../core/result.ts";
 import { encodeArgument } from "../ir/wire.ts";
 import { fromPgError } from "./pg-error.ts";

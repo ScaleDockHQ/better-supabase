@@ -1,7 +1,8 @@
 import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { CAUSE_HEADERS, CAUSE_SETTINGS } from "../../core/event-cause.ts";
+import { CAUSE_SETTINGS } from "../../core/event-cause-sql.ts";
+import { CAUSE_HEADERS } from "../../core/event-cause.ts";
 import { sqlString } from "../../core/template.ts";
 import {
   defaultPartition,
