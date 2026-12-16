@@ -18,5 +18,5 @@ export const aiEvalsBlock: BlockOf<"ai-evals", typeof createAiEvals> =
       ai_eval_run: { ...runListSurface, mutability: "read-only" },
     },
     description:
-      "Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.",
+      "Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.",
   });

@@ -12,6 +12,7 @@ import type {
 } from "../schema/types.ts";
 import type { RequestMemo } from "./authorizer.ts";
 import type { ErrorMapper } from "./errors.ts";
+import type { EventCause } from "./event-cause.ts";
 import type { Executor } from "./executor.ts";
 
 /** Who is making the request. */
@@ -59,6 +60,12 @@ export interface RequestContext {
    * `ServerOptions.approval`. Never part of the subject.
    */
   readonly approval?: string;
+  /**
+   * The event that caused this work, for the events it writes in turn (`$with({
+   * tenant, cause })` in an automation's `clients`). The database takes it from
+   * the service role only.
+   */
+  readonly cause?: EventCause | undefined;
   readonly [key: string]: unknown;
 }
 

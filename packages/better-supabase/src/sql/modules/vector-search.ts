@@ -1,7 +1,13 @@
 import type { BlockSqlDefinition } from "../module-types.ts";
+import type { VectorIndexTarget } from "../vector-index.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { SERVICE_CALLER, splitTable } from "../shared.ts";
+import {
+  efSearchSql,
+  nearestSql,
+  vectorIndexOptions,
+} from "../vector-index.ts";
 import { vectorSchemaOf } from "../vector-schema.ts";
 
 const vectorSearchSql = (schema: string): string =>
@@ -19,6 +25,15 @@ export const VECTOR_SEARCH: BlockSqlDefinition = {
     "search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.",
   requires: [],
   target: "schema",
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "search_<table> and search_<table>_scores take ef_search, which sets hnsw.ef_search for one call (the upgrade drops the functions without it), and an entry with index binary searches a bit index and re-scores on the stored vector. Entries without index return what they did.",
+      sql: () => "",
+    },
+  ],
   names: { tables: {}, options: ["schema"] },
   build: (_ctx, layout) => vectorSearchSql(vectorSchemaOf(layout)),
   extras: (_ctx, layout) =>
@@ -34,6 +49,16 @@ export interface VectorSearchTable {
   readonly distance: "cosine" | "l2" | "inner_product";
   /** The column's type: pgvector's `vector` (default) or `halfvec`. */
   readonly type?: "vector" | "halfvec";
+  /**
+   * `binary` searches an index of one bit per dimension and re-scores the
+   * candidates on the stored vector; it needs `dimensions`. Defaults to
+   * `full`.
+   */
+  readonly index?: "full" | "binary";
+  /** The size of the column's vectors, for `index: "binary"`. */
+  readonly dimensions?: number;
+  /** With `index: "binary"`: candidates per requested row. Defaults to 4. */
+  readonly rescore?: number;
   /** The primary key column the scores function returns. Defaults to `id`. */
   readonly key?: string;
   /** Full-text ranking fused with the vector ranking (reciprocal rank fusion). */
@@ -74,6 +99,29 @@ const OPERATOR_CLASSES: Readonly<
   Record<VectorSearchTable["distance"], string>
 > = { cosine: "cosine_ops", l2: "l2_ops", inner_product: "ip_ops" };
 
+/** How an entry's column is indexed and compared. */
+function targetOf(entry: VectorSearchTable, vector: string): VectorIndexTarget {
+  const where = `vectorSearch.${entry.table}`;
+  const options = vectorIndexOptions(where, entry.index, entry.rescore);
+  const dimensions = entry.dimensions ?? 0;
+
+  if (
+    options.index === "binary" &&
+    (!Number.isInteger(dimensions) || dimensions < 1)
+  ) {
+    throw new TypeError(
+      `${where}.dimensions must be the size of the column's vectors for index: "binary"`,
+    );
+  }
+
+  return {
+    ...options,
+    vector,
+    distance: DISTANCE_OPERATORS[entry.distance],
+    dimensions,
+  };
+}
+
 const REGCONFIG = /^[a-z_][a-z0-9_]*$/;
 
 /**
@@ -107,7 +155,6 @@ function vectorRanking(
   const where = `vectorSearch.${entry.table}`;
   const key = `t.${sqlIdent(entry.key ?? "id")}`;
   const column = `t.${sqlIdent(entry.column)}`;
-  const operator = `operator(${vector}.${DISTANCE_OPERATORS[entry.distance]})`;
 
   const prefilter = (entry.prefilter ?? [])
     .map((name) => {
@@ -205,11 +252,14 @@ function vectorRanking(
       : `select f.id, ${score} as score, row_number() over (order by ${score} desc) as ord from fused f`;
 
   return `with vector_hits as materialized (
-    select ${key} as id, ${column} ${operator} query as distance
-    from ${target} t
-    where ${column} is not null${advanced ? `${prefilter}${predicate}\n      and query is not null` : ""}
-    order by ${column} ${operator} query
-    limit ${candidates}
+    ${nearestSql(targetOf(entry, vector), {
+      columns: [[key, "id"]],
+      from: `${target} t`,
+      column,
+      query: "query",
+      where: `${column} is not null${advanced ? `${prefilter}${predicate}\n      and query is not null` : ""}`,
+      limit: candidates,
+    })}
   ),
   vector_ranked as (
     select h.id, h.distance, row_number() over (order by h.distance) as rank from vector_hits h
@@ -222,13 +272,18 @@ function vectorRanking(
   limit least(greatest(k, 1), 1000)`;
 }
 
+const EF = efSearchSql("ef_search");
+
 const ITERATIVE_SCAN = `#variable_conflict use_column
 declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
+  ${EF.declare}
 begin
-  perform set_config('hnsw.iterative_scan', 'strict_order', true);`;
+  perform set_config('hnsw.iterative_scan', 'strict_order', true);
+  ${EF.set}`;
 
-const RESTORE_SCAN = `  perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
+const RESTORE_SCAN = `  ${EF.restore}
+  perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
 end;`;
 
 /**
@@ -242,7 +297,11 @@ function vectorIndexNotices(tables: readonly VectorSearchTable[]): string {
       const [schema, table] = splitTable(entry.table);
       const target = `${sqlIdent(schema)}.${sqlIdent(table)}`;
       const type = entry.type ?? "vector";
-      const opclass = `${type}_${OPERATOR_CLASSES[entry.distance]}`;
+
+      const opclass =
+        entry.index === "binary"
+          ? "bit_hamming_ops"
+          : `${type}_${OPERATOR_CLASSES[entry.distance]}`;
 
       return `do $$
 begin
@@ -252,7 +311,7 @@ begin
     join pg_catalog.pg_class c on c.oid = i.indexrelid
     join pg_catalog.pg_am am on am.oid = c.relam
     join pg_catalog.pg_opclass oc on oc.oid = i.indclass[0]
-    join pg_catalog.pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+    join pg_catalog.pg_attribute a on a.attrelid = i.indrelid and ${entry.index === "binary" ? "position(a.attname in pg_catalog.pg_get_expr(i.indexprs, i.indrelid)) > 0" : "a.attnum = i.indkey[0]"}
     where i.indrelid = ${sqlString(target)}::regclass
       and a.attname = ${sqlString(entry.column)}
       and am.amname in ('hnsw', 'ivfflat')
@@ -280,7 +339,7 @@ function vectorSearchFunctions(
     const fn = `${sqlIdent(schema)}.${sqlIdent(`search_${table}`)}`;
     const scores = `${sqlIdent(schema)}.${sqlIdent(`search_${table}_scores`)}`;
     const column = `t.${sqlIdent(entry.column)}`;
-    const operator = DISTANCE_OPERATORS[entry.distance];
+    const index = targetOf(entry, vector);
     const type = entry.type ?? "vector";
 
     const advanced =
@@ -291,16 +350,19 @@ function vectorSearchFunctions(
       (entry.prefilter?.length ?? 0) > 0;
 
     const params = advanced
-      ? `query ${vector}.${type}, k integer default 10, filter jsonb default '{}', text_query text default null`
-      : `query ${vector}.${type}, k integer default 10`;
+      ? `query ${vector}.${type}, k integer default 10, filter jsonb default '{}', text_query text default null, ef_search integer default null`
+      : `query ${vector}.${type}, k integer default 10, ef_search integer default null`;
 
     const types = advanced
-      ? `${vector}.${type}, integer, jsonb, text`
-      : `${vector}.${type}, integer`;
+      ? `${vector}.${type}, integer, jsonb, text, integer`
+      : `${vector}.${type}, integer, integer`;
 
     const options = [
       entry.distance,
       type === "halfvec" ? "halfvec" : "",
+      index.index === "binary"
+        ? `binary index, rescore ${String(index.rescore ?? 4)}`
+        : "",
       entry.hybrid ? `hybrid with ${entry.hybrid.tsvector}` : "",
       entry.boost ? `boost ${entry.boost}` : "",
       entry.prefilter?.length ? `prefilter ${entry.prefilter.join(", ")}` : "",
@@ -311,8 +373,10 @@ function vectorSearchFunctions(
       .filter(Boolean)
       .join(", ");
 
-    const main = advanced
-      ? `create or replace function ${fn}(${params})
+    // A binary search ranks candidates first, so it joins the rows as well.
+    const main =
+      advanced || index.index === "binary"
+        ? `create or replace function ${fn}(${params})
 returns setof ${target}
 language plpgsql
 stable
@@ -321,13 +385,13 @@ set search_path = ''
 as $$
 ${ITERATIVE_SCAN}
   return query select t.* from (
-  ${vectorRanking(entry, target, true, vector)}
+  ${vectorRanking(entry, target, advanced, vector)}
   ) r
   join ${target} t on t.${sqlIdent(entry.key ?? "id")} = r.id
   order by r.ord;
 ${RESTORE_SCAN}
 $$;`
-      : `create or replace function ${fn}(${params})
+        : `create or replace function ${fn}(${params})
 returns setof ${target}
 language plpgsql
 stable
@@ -337,18 +401,22 @@ as $$
 ${ITERATIVE_SCAN}
   return query select t.* from ${target} t
   where ${column} is not null
-  order by ${column} operator(${vector}.${operator}) query
+  order by ${column} operator(${vector}.${index.distance}) query
   limit least(greatest(k, 1), 1000);
 ${RESTORE_SCAN}
 $$;`;
 
-    const other = advanced
-      ? `${vector}.${type}, integer`
-      : `${vector}.${type}, integer, jsonb, text`;
+    // Every other signature the functions have had, so one name has one function.
+    const others = [
+      `${vector}.${type}, integer`,
+      `${vector}.${type}, integer, jsonb, text`,
+      advanced
+        ? `${vector}.${type}, integer, integer`
+        : `${vector}.${type}, integer, jsonb, text, integer`,
+    ];
 
     return `-- ${entry.table}.${entry.column} (${options})
-drop function if exists ${fn}(${other});
-drop function if exists ${scores}(${other});
+${others.map((other) => `drop function if exists ${fn}(${other});\ndrop function if exists ${scores}(${other});`).join("\n")}
 drop function if exists ${scores}(${types});
 ${main}
 revoke execute on function ${fn}(${types}) from public, anon;

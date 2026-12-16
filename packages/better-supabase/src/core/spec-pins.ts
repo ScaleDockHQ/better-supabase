@@ -118,7 +118,13 @@ export const SPEC_PINS: {
    * CycloneDX 1.4 to 1.7 JSON BOMs the advisories block imports; this is the
    * newest.
    */
+  /** CSV on the Web, the metadata next to exported CSV files. */
+  readonly csvw: "2015-12-17";
+  /** DCAT, the catalog of an export's files. */
+  readonly dcat: "3";
   readonly cyclonedx: "1.7";
+  /** SPDX 3.0 JSON-LD documents `parseSpdx` reads. */
+  readonly spdx: "3.0.1";
   /** OASIS CSAF release `renderCsaf` and the `/.well-known/csaf` handler write. */
   readonly csaf: "2.0";
   /** OpenVEX release `renderOpenVex` writes. */
@@ -162,6 +168,20 @@ export const SPEC_PINS: {
    * from 17 August 2026 (`E_INVOICE_ARTEFACTS.nlcius`).
    */
   readonly nlciusArtefacts: "2026-05";
+  /**
+   * The XRechnung version in the specification identifier
+   * `XRECHNUNG_CUSTOMIZATION`. KoSIT's bundle for it is 3.0.2; the identifier
+   * names major and minor only.
+   */
+  readonly xrechnung: "3.0";
+  /**
+   * The KoSIT validator configuration release (XRechnung Schematron 2.6.0)
+   * whose `BR-DE-*` rules `xrechnungValidator` checks
+   * (`E_INVOICE_ARTEFACTS.xrechnung`).
+   */
+  readonly xrechnungArtefacts: "2026-08-31";
+  /** Peppol BIS Invoice Response major, named in the response's identifiers. */
+  readonly peppolInvoiceResponse: "3";
   /**
    * OECD Standard Audit File for Tax (SAF-T) schema that
    * `better-supabase/audit-files` reads and writes.
@@ -369,6 +389,14 @@ export const SPEC_PINS: {
    * writes. As for Nmbrs, the layout is assumed as of this date.
    */
   readonly loketImport: "variable-data-2026-12";
+  /** HTTP Message Signatures, for signed agent requests. */
+  readonly rfc9421: "2024-02";
+  /** Digest Fields: the `Content-Digest` a signature covers. */
+  readonly rfc9530: "2024-02";
+  /** Structured Field Values for HTTP, without Dates and Display Strings. */
+  readonly rfc9651: "2024-09";
+  /** The IETF Web Bot Auth profile that names the agent of a request. */
+  readonly webBotAuth: "draft-ietf-webbotauth-httpsig-protocol-00";
   /**
    * The AFAS Profit "Looncomponenten (variabel)" import file that
    * `afasPayrollFormat` writes. As for Nmbrs, the layout is assumed as of this
@@ -459,7 +487,10 @@ export const SPEC_PINS: {
   coda: "2",
   iso11649: "2009",
   fhirR4: "4.0.1",
+  csvw: "2015-12-17",
+  dcat: "3",
   cyclonedx: "1.7",
+  spdx: "3.0.1",
   csaf: "2.0",
   openvex: "0.2.0",
   osv: "1.9.3",
@@ -473,6 +504,9 @@ export const SPEC_PINS: {
   peppolBisArtefacts: "3.0.22-hotfix",
   nlcius: "1.0",
   nlciusArtefacts: "2026-05",
+  xrechnung: "3.0",
+  xrechnungArtefacts: "2026-08-31",
+  peppolInvoiceResponse: "3",
   saftOecd: "2.00",
   xaf: "3.2",
   xaf4: "4.0",
@@ -532,6 +566,10 @@ export const SPEC_PINS: {
   oscal: "1.2.3",
   nmbrsImport: "variable-components-2026-12",
   loketImport: "variable-data-2026-12",
+  rfc9421: "2024-02",
+  rfc9530: "2024-02",
+  rfc9651: "2024-09",
+  webBotAuth: "draft-ietf-webbotauth-httpsig-protocol-00",
   afasImport: "variable-components-2026-12",
   rfc8785: "2020-06",
   rfc8058: "2017-01",

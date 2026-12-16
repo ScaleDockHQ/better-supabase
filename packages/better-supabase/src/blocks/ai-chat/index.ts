@@ -23,6 +23,7 @@ export {
   type AiChatVisibility,
   type AiFeedback,
   type AiMessageSibling,
+  type AiNoticeReceipt,
   type AiModel,
   type AiModelInput,
   type AiModerationAction,
@@ -46,6 +47,10 @@ export {
   type AiUserMessageTrigger,
   type SharedAiChat,
 } from "./ai-chat.ts";
+
+export { aiOriginOfMessage } from "./records.ts";
+
+export type { AiOrigin, AiOriginInput } from "../ai-origin.ts";
 
 export {
   createHarnessSessions,

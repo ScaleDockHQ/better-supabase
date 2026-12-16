@@ -4,6 +4,7 @@ import type { Money } from "../commerce/money.ts";
 import type { Child } from "../core/xml.ts";
 import type { EInvoiceDocument } from "./channel.ts";
 import type { EInvoiceAddress, EInvoiceParty } from "./party.ts";
+import type { UblProfile } from "./profiles.ts";
 import type {
   TaxCategoryCode,
   VatCategory,
@@ -16,8 +17,15 @@ import { toBase64 } from "../core/base64.ts";
 import { roundDiv } from "../core/round-div.ts";
 import { temporal } from "../core/temporal-required.ts";
 import { el } from "../core/xml.ts";
-import { PEPPOL_BIS_CUSTOMIZATION, PEPPOL_BIS_PROFILE } from "./profiles.ts";
+import { PEPPOL_BIS_PROFILE, UBL_CUSTOMIZATIONS } from "./profiles.ts";
+import {
+  decimalOf,
+  decimalText,
+  percentText,
+  quantityText,
+} from "./ubl-numbers.ts";
 import { isTaxCategoryCode, vatCategoryOf } from "./vat-categories.ts";
+import { requireXrechnungTerms } from "./xrechnung-terms.ts";
 
 export type { TaxCategoryCode } from "./vat-categories.ts";
 
@@ -109,6 +117,14 @@ export interface UblPayee {
 }
 
 export interface UblOptions {
+  /**
+   * The specification the document follows and names. Defaults to
+   * `peppol-bis-3`. `xrechnung-3.0` is for a German buyer: it also needs a
+   * buyer reference (the Leitweg-ID of a public buyer), payment instructions, a
+   * seller contact with name, phone and email, and the city and postal code of
+   * both parties.
+   */
+  readonly profile?: UblProfile;
   readonly seller: EInvoiceParty;
   readonly buyer: EInvoiceParty;
   /**
@@ -195,39 +211,6 @@ export interface UblReason {
   readonly code: string;
   readonly reason?: string;
 }
-
-/** A quantity as an exact decimal: digits over a power of ten. */
-function decimalOf(value: number): { digits: bigint; scale: bigint } {
-  const text = Number.isInteger(value) ? String(value) : value.toFixed(10);
-  const [whole = "0", fraction = ""] = text.split(".");
-  const trimmed = fraction.replace(/0+$/, "");
-
-  return {
-    digits: BigInt(whole + trimmed),
-    scale: 10n ** BigInt(trimmed.length),
-  };
-}
-
-const quantityText = (value: number): string => {
-  const { digits, scale } = decimalOf(value);
-  const units = scale.toString().length - 1;
-
-  if (units === 0) {
-    return digits.toString();
-  }
-
-  const negative = digits < 0n;
-
-  const padded = (negative ? -digits : digits)
-    .toString()
-    .padStart(units + 1, "0");
-
-  return `${negative ? "-" : ""}${padded.slice(0, -units)}.${padded.slice(-units)}`;
-};
-
-/** Basis points as a percentage: 2100 is `21`, 550 is `5.5`. */
-const percentText = (bps: number): string =>
-  quantityText(Math.round(bps) / 100);
 
 interface Counted {
   readonly line: Line;
@@ -629,27 +612,6 @@ function attachment(value: UblAttachment): string {
 /** The UNCL 5189 reason a discount states unless `discountReason` is set. */
 const DISCOUNT: UblReason = { code: "95", reason: "Discount" };
 
-/**
- * A scaled integer as a decimal with `places` decimals, trailing zeros trimmed
- * down to `keep` decimals.
- */
-function decimalText(value: bigint, places: number, keep: number): string {
-  const negative = value < 0n;
-
-  const digits = (negative ? -value : value)
-    .toString()
-    .padStart(places + 1, "0");
-
-  const whole = digits.slice(0, digits.length - places);
-  let fraction = places === 0 ? "" : digits.slice(-places);
-
-  while (fraction.length > keep && fraction.endsWith("0")) {
-    fraction = fraction.slice(0, -1);
-  }
-
-  return `${negative ? "-" : ""}${whole}${fraction === "" ? "" : `.${fraction}`}`;
-}
-
 /** The decimals a net price may have beyond the currency's own. */
 const PRICE_PLACES = 4;
 
@@ -752,8 +714,9 @@ interface DocumentKind {
 
 /**
  * Writes an issued invoice or credit note as a UBL 2.1 document that follows EN
- * 16931 and Peppol BIS Billing 3.0. Validate it with the official Peppol
- * Schematron before you send it; better-supabase bundles no validator.
+ * 16931 and Peppol BIS Billing 3.0, or XRechnung 3.0 with `options.profile`.
+ * Validate it with the official Schematron before you send it; better-supabase
+ * checks only a subset of the rules.
  *
  * Totals follow from the lines the way the invoices block counts them: each
  * line's tax rounds on its own and the VAT breakdown sums it per category and
@@ -780,7 +743,9 @@ interface DocumentKind {
  * tax is one currency unit or more from its taxable amount times its rate
  * (BR-CO-17), when every line is a document charge (BR-16), and when a line's
  * VAT category or unit is unknown. A document not subject to VAT states no
- * seller or buyer VAT id (BR-O-02).
+ * seller or buyer VAT id (BR-O-02). With `profile: "xrechnung-3.0"` it also
+ * throws, naming every `BR-DE` rule, when a term XRechnung requires is
+ * missing.
  */
 export function toUbl(
   invoice: UblSource,
@@ -994,6 +959,14 @@ function render(
     );
   }
 
+  const profile = options.profile ?? "peppol-bis-3";
+  const payment = options.payment;
+  const paymentCode = payment?.code ?? (payment?.iban ? "58" : undefined);
+
+  if (profile === "xrechnung-3.0") {
+    requireXrechnungTerms(options, buyerReference, paymentCode);
+  }
+
   const period = options.period;
 
   if (
@@ -1140,10 +1113,13 @@ function render(
     code: TaxCategoryCode,
     rateBps: number,
     reason?: VatExemption,
+    rateOfO = false,
   ): string =>
     el(name, [
       el("cbc:ID", code),
-      code === "O" ? undefined : el("cbc:Percent", percentText(rateBps)),
+      code === "O" && !rateOfO
+        ? undefined
+        : el("cbc:Percent", percentText(rateBps)),
       el("cbc:TaxExemptionReasonCode", reason?.code),
       el("cbc:TaxExemptionReason", reason?.reason),
       el("cac:TaxScheme", [el("cbc:ID", "VAT")]),
@@ -1154,14 +1130,17 @@ function render(
   const delivery = options.delivery;
   const deliveredOn = delivery?.date ?? invoice.suppliedOn;
 
-  const payment = options.payment;
-  const paymentCode = payment?.code ?? (payment?.iban ? "58" : undefined);
-
-  const terms =
+  const stated =
     options.paymentTerms ??
     (invoice.termsDays > 0
       ? `Payment within ${invoice.termsDays} days`
       : undefined);
+
+  // BR-DE-18: a cash discount line (#SKONTO#...#) ends with a line break.
+  const terms =
+    profile === "xrechnung-3.0" && /(?:^|\n)\s*#[^\n]*$/.test(stated ?? "")
+      ? `${stated}\n`
+      : stated;
 
   const lineElement = (item: Counted, index: number): string => {
     let allowance: Child;
@@ -1233,7 +1212,7 @@ function render(
   const reference = kind.reference;
 
   const body = el(root, [
-    el("cbc:CustomizationID", PEPPOL_BIS_CUSTOMIZATION),
+    el("cbc:CustomizationID", UBL_CUSTOMIZATIONS[profile]),
     el("cbc:ProfileID", PEPPOL_BIS_PROFILE),
     el("cbc:ID", id),
     el("cbc:IssueDate", issuedOn.toString()),
@@ -1331,6 +1310,8 @@ function render(
             group.category,
             group.rateBps,
             exemption(group.category, group.exemption),
+            // BR-DE-14: XRechnung states the rate of every breakdown, O too.
+            profile === "xrechnung-3.0",
           ),
         ]),
       ),

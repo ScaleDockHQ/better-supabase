@@ -767,7 +767,7 @@ const scanner = createAttachmentScanner({
   },
 });
 
-await outbox.relay("attachment-scans", scanner.sink());
+await outbox.relay({ consumer: "attachment-scans", sink: scanner.sink() });
 ```
 
 `scanner.sink()` scans the file of each `attachment.uploaded` event, and
@@ -800,7 +800,7 @@ const objects = createObjectScanner({
   storage: supabaseAdmin.storage,
   scan: (file, { bucket, path }) => scanWithClamav(file),
 });
-await outbox.relay("object-scans", objects.sink());
+await outbox.relay({ consumer: "object-scans", sink: objects.sink() });
 ```
 
 With `scanBuckets: ["files"]`, a trigger on `storage.objects` gives each new

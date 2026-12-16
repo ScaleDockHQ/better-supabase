@@ -40,7 +40,7 @@ export const E_INVOICE_ARTEFACT_RULES: readonly Rule[] = [
     severity: "warning",
     title: "A newer e-invoice validation artefact set is due",
     description:
-      "An invoices block keeps its e-invoice delivery tables, and the date by which OpenPeppol or the Dutch Peppol Authority usually publishes its next validation artefact set (Peppol BIS Billing 3.0, NLCIUS) has passed. Those sets become mandatory on the network about three months after release, and a document the old rules accept can then be refused. Upgrade better-supabase once it pins the newer set (`SPEC_PINS.peppolBisArtefacts`, `SPEC_PINS.nlciusArtefacts`), and validate with the access point (`channelValidator`) meanwhile.",
+      "An invoices block keeps its e-invoice delivery tables, and the date by which OpenPeppol, the Dutch Peppol Authority or KoSIT usually publishes its next validation artefact set (Peppol BIS Billing 3.0, NLCIUS, XRechnung) has passed. Those sets become mandatory on the network about three months after release, and a document the old rules accept can then be refused. Upgrade better-supabase once it pins the newer set (`SPEC_PINS.peppolBisArtefacts`, `SPEC_PINS.nlciusArtefacts`, `SPEC_PINS.xrechnungArtefacts`), and validate with the access point (`channelValidator`) meanwhile.",
     check: (context) => dueArtefacts(context, today()),
   },
 ];

@@ -80,7 +80,8 @@ produces (a ProseMirror or Lexical document, or blocks of your own).
 entry per locale. `coverAttachmentId` points at an attachment and needs the
 attachments block. `contentEntryInputSchema` validates the input.
 
-`update(id, input)` changes the slug, title, summary, body or cover, and
+`update(id, input)` changes the slug, title, summary, body, cover or
+[AI origin](#text-a-model-wrote), and
 `archive(id)` takes an entry offline. `restore(id)` brings an archived entry
 back as a draft and records `content_entry.restored`; publish it again as a
 separate step. `get(id)` returns one entry with its
@@ -90,6 +91,44 @@ organization's entries, latest change first; `query` matches the title or
 slug, and `limit` runs from 1 to 200 (default 50). Later pages come from
 `page` and its `after` cursor. `page`, `facets` and `count`
 take the same filters as lists of values ([paging a list](#paging-a-list)).
+
+## Text a model wrote
+
+Pass `aiOrigin` when a model wrote an entry, with the model and the time:
+
+```ts
+const draft = await content
+  .create({
+    type: "post",
+    slug: "release-notes",
+    title: "Release notes",
+    body,
+    aiOrigin: { model: "openai/gpt-5.4", generatedAt: Temporal.Now.instant() },
+  })
+  .orThrow();
+
+// An editor read it as it stands now.
+const reviewed = await content
+  .update({ entryId: draft.id, input: { aiOrigin: { reviewed: true } } })
+  .orThrow();
+
+reviewed.aiOrigin; // { model, generatedAt, reviewedBy, reviewedAt }
+```
+
+`reviewed: true` records the signed-in user and the time. The service role and an
+agent acting for a user can't record a review. A later change to the title, summary or body drops the
+review, because nobody has read the new text, unless the same call passes
+`reviewed: true`. `aiOrigin: null` takes the marker away.
+
+The public reads return `aiOrigin` with `generatedAt` and `reviewedAt` only, not
+the model or the reviewer, so a page can show a label. `articleJsonLd` adds the
+schema.org `digitalSourceType` for text a trained model made, and
+`discussionForumPostingJsonLd` does the same when you pass it a post's
+`aiOrigin`. Article 50 of the EU AI Act covers marking and labelling generated
+text, with an exception for text a person reviewed under editorial
+responsibility. The marker and the review are facts you can act on. Whether a
+page needs a label, and what it says, is your decision, and the marker does not
+make an app compliant.
 
 ## Paging a list
 

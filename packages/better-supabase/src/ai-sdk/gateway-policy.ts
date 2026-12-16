@@ -1,12 +1,14 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { AsyncResult, Result } from "../core/result.ts";
+import type { GatewayBudgetDecision } from "./gateway-budget.ts";
 import type { GatewayContext, GatewayOptions } from "./gateway-options.ts";
 import type { GatewayGeoRegion } from "./gateway-provider-options.ts";
 
 import { isRecord } from "../core/block-helpers.ts";
 import { dbError } from "../core/errors.ts";
 import { err, ok } from "../core/result.ts";
+import { downgradedGatewayOptions } from "./gateway-budget.ts";
 import { gatewayOptions } from "./gateway-options.ts";
 
 /** The regions a policy can pin inference to. */
@@ -349,16 +351,22 @@ export function applyGatewayPolicy(
 /**
  * `providerOptions` for a governed call: `gatewayOptions(context, extra)` with
  * the organization's policy applied. Pass the policy `gatewayPolicyReader`
- * loaded. The user and tags still come from `context`.
+ * loaded. The user and tags still come from `context`. With the decision of
+ * `budget.check`, a downgraded call is tagged `downgraded-from:<model>` and
+ * loses its fallbacks to other models; pass `decision.model` as the model.
  */
 export function governedGatewayOptions(
   context: GatewayContext,
   policy: GatewayPolicy,
   extra: GatewayOptions = {},
+  decision?: Pick<GatewayBudgetDecision, "downgrade">,
 ): Result<{ readonly gateway: GatewayOptions }> {
   const { gateway } = gatewayOptions(context, extra);
 
-  const applied = applyGatewayPolicy(policy, gateway);
+  const applied = applyGatewayPolicy(
+    policy,
+    downgradedGatewayOptions(gateway, decision?.downgrade),
+  );
 
   return applied.ok ? ok({ gateway: applied.data }) : applied;
 }

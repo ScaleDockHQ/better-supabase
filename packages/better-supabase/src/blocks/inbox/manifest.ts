@@ -36,7 +36,7 @@ export const inboxBlock: BlockOf<"inbox", typeof createInbox, InboxEvents> =
       conversation: {
         ...conversationListSurface,
         mutability: "editable",
-        emits: { create: false, update: false },
+        emits: { create: true, update: false },
       },
       template: {
         ...templateListSurface,

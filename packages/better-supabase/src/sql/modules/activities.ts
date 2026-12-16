@@ -56,6 +56,7 @@ const PAYLOAD = [
   "type",
   "subjectType",
   "subjectId",
+  "subjects",
 ] as const;
 
 const EVENTS: BlockSqlEvents<ActivitiesEvents> = {

@@ -14,6 +14,7 @@ export const CATALOG_EVENTS: BlockSqlEvents<CatalogEvents> = {
   "product.status_changed": {
     subject: "products",
     payload: ["organizationId", "id", "from", "to"],
+    byMachine: true,
   },
   "product.archived": {
     subject: "products",

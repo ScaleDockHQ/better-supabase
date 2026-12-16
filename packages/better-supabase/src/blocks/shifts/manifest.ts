@@ -27,7 +27,7 @@ export const shiftsBlock: BlockOf<"shifts", typeof createShifts, ShiftsEvents> =
     recipes: ["roster-board"],
     category: "people",
     entities: {
-      shift: { mutability: "editable", emits: { create: true, update: false } },
+      shift: { mutability: "editable", emits: { create: true, update: true } },
       shift_template: {
         mutability: "editable",
         emits: { update: false, archive: true, restore: true },
@@ -36,7 +36,7 @@ export const shiftsBlock: BlockOf<"shifts", typeof createShifts, ShiftsEvents> =
         mutability: "state-machine",
         emits: { create: true },
       },
-      shift_swap: { mutability: "state-machine", emits: { create: false } },
+      shift_swap: { mutability: "state-machine", emits: { create: true } },
       shift_availability: { mutability: "editable", emits: { update: false } },
     },
     concerns: ["lifecycle"],

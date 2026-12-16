@@ -287,6 +287,10 @@ export interface InvoiceEventData extends SubjectEventData {
    * `quantity_variance` or `not_received`.
    */
   readonly status?: string;
+  /** For `invoice.e_invoice_responded`: the response code, such as `UQ`. */
+  readonly responseCode?: string;
+  /** For `invoice.e_invoice_responded`: `outbound` or `inbound`. */
+  readonly direction?: string;
   /** For `invoice.credit_applied`: the party whose credit paid it. */
   readonly partyId?: string;
   /** For `invoice.dunning_escalated`: the reminder level reached. */

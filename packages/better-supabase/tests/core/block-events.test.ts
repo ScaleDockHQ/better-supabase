@@ -136,6 +136,7 @@ describe("block events", () => {
   it("names the attributes an event carries", () => {
     expect(
       blockEventAttributes({
+        id: "evt-1",
         type: "support_session.started",
         data: { sessionId: "s1", adminId: "a", targetUserId: "u" },
         time: Temporal.Now.instant(),

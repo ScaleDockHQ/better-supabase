@@ -69,6 +69,28 @@ describe("testEInvoiceChannel", () => {
     expect(sends).toBe(1);
   });
 
+  it("answers the received document the test names, and reports a failure", async () => {
+    const answered: string[] = [];
+
+    const channel = fullChannel({
+      respond: (answer, { messageId }) => {
+        answered.push(`${messageId} ${answer.code}`);
+
+        return messageId === "in-1"
+          ? Promise.resolve()
+          : Promise.reject(new Error("unknown document"));
+      },
+    });
+
+    await testEInvoiceChannel(channel, options);
+    await testEInvoiceChannel(channel, { ...options, answerable: "in-1" });
+
+    await expect(
+      testEInvoiceChannel(channel, { ...options, answerable: "in-2" }),
+    ).rejects.toBeInstanceOf(ConformanceError);
+    expect(answered).toEqual(["in-1 IP", "in-2 IP"]);
+  });
+
   it("passes a send-only channel", async () => {
     const { unknownRecipient: _unknown, ...sendOnly } = options;
 

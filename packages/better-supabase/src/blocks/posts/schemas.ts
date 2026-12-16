@@ -34,6 +34,13 @@ export const postInputSchema: EntitySchema<PostInput> = entitySchema<PostInput>(
         maxLength: 200_000,
         description: "At most `options.maxBodyLength` characters.",
       },
+      aiOrigin: {
+        kind: "json",
+        optional: true,
+        nullable: true,
+        description:
+          "The model, time and review of text a model wrote: model, generatedAt and reviewed.",
+      },
       fields: {
         kind: "json",
         optional: true,

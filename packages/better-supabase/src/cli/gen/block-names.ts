@@ -1,7 +1,9 @@
 import type { GeneratedBlock } from "../../blocks/index.ts";
 import type { ResolvedConfig } from "../../config/index.ts";
+import type { RecordedMachines } from "../../sql/index.ts";
 
 import { entityNames } from "../../blocks/index.ts";
+import { defineMachineEvents } from "../../blocks/state-machine/index.ts";
 import { blockEntities, FormerPermissionKeyError } from "../../config/index.ts";
 import { readTypeSource } from "../../index.ts";
 import { PRESET_CATALOG } from "../../preset/index.ts";
@@ -9,6 +11,7 @@ import {
   DEFAULT_ROLES,
   modulePermissionKeys,
   getArgSource,
+  recordedMachines,
   resolveBlock,
   SQL_MODULES,
 } from "../../sql/index.ts";
@@ -42,6 +45,7 @@ type NamesConfig = Pick<
   | "blocks"
   | "buckets"
   | "casing"
+  | "instances"
   | "subjects"
 >;
 
@@ -245,6 +249,42 @@ interface BlockEventList {
   readonly types: readonly string[];
 }
 
+/** The `state-machine` block's events: one set per machine of the config. */
+function machineEventLists(machines: RecordedMachines): BlockEventList[] {
+  if (machines.names.length === 0 && machines.lifecycles.length === 0) {
+    return [];
+  }
+
+  const union = (names: readonly string[]): string =>
+    names.length === 0 ? "never" : names.map((name) => q(name)).join(" | ");
+
+  return [
+    {
+      specifier: "",
+      type: `StateMachineEvents<${union(machines.names)}, ${union(machines.lifecycles)}>`,
+      types: defineMachineEvents(machines.names, machines.lifecycles).types,
+    },
+  ];
+}
+
+/** `machineEvents`, for `defineBlocks`, whose manifests don't know the machines. */
+function machineEventLines(machines: RecordedMachines): readonly string[] {
+  const list = (names: readonly string[]): string =>
+    `[${names.map((name) => q(name)).join(", ")}]`;
+
+  return machineEventLists(machines).length === 0
+    ? []
+    : [
+        "",
+        "/**",
+        " * The events of the state machines, named after their record, for",
+        " * `defineBlocks` and `eventCatalog`.",
+        " * @public",
+        " */",
+        `export const machineEvents = defineMachineEvents(${list(machines.names)}, ${list(machines.lifecycles)});`,
+      ];
+}
+
 function blockEventLists(
   entries: Readonly<Record<string, GeneratedBlock>>,
 ): BlockEventList[] {
@@ -298,8 +338,10 @@ function pascalOf(instance: string): string {
 
 function eventLines(
   entries: Readonly<Record<string, GeneratedBlock>>,
+  machines: RecordedMachines,
 ): NameConstantLines {
-  const lists = blockEventLists(entries);
+  const machineLists = machineEventLists(machines);
+  const lists = [...blockEventLists(entries), ...machineLists];
 
   if (lists.length === 0) {
     return { specifiers: [], imports: [], lines: [] };
@@ -310,9 +352,16 @@ function eventLines(
 
   return {
     specifiers: ["type Events"],
-    imports: lists.flatMap((list) =>
-      list.specifier === "" ? [] : [list.specifier],
-    ),
+    imports: [
+      ...lists.flatMap((list) =>
+        list.specifier === "" ? [] : [list.specifier],
+      ),
+      ...(machineLists.length === 0
+        ? []
+        : [
+            `import { defineMachineEvents, type StateMachineEvents } from ${q("better-supabase/blocks/state-machine")};`,
+          ]),
+    ],
     lines: [
       "",
       "/** Every installed block's events: type to data. @public */",
@@ -328,14 +377,7 @@ function eventLines(
       ...types.map((type) => `    ${q(type)},`),
       "  ],",
       "};",
-      "",
-      "/**",
-      " * The block events with an open payload, for AsyncAPI's `cloudEvents.blocks`.",
-      " * @public",
-      " */",
-      "export const blockEventSchemas = {",
-      ...types.map((type) => `  ${q(type)}: true,`),
-      "} as const;",
+      ...machineEventLines(machines),
     ],
   };
 }
@@ -603,7 +645,17 @@ export function nameConstantLines(
   entries: Readonly<Record<string, GeneratedBlock>>,
   fanOut?: ViewFanOut,
 ): NameConstantLines & { readonly reads: NameConstantLines } {
-  const events = eventLines(entries);
+  const events = eventLines(
+    entries,
+    recordedMachines(
+      {
+        modules: config.blocks,
+        instances: config.instances,
+        subjects: config.subjects,
+      },
+      config.blockNames,
+    ),
+  );
 
   return {
     specifiers: events.specifiers,

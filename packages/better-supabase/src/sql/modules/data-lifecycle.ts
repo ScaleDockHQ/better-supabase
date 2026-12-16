@@ -19,6 +19,10 @@ import { anonymizeSql } from "./data-lifecycle-anonymize.ts";
 import { asText, lifecycleJson } from "./data-lifecycle-app.ts";
 import { autoTablesOf, autoTablesSql } from "./data-lifecycle-auto-tables.ts";
 import {
+  COLUMNS_CONTRACT,
+  exportColumnsSql,
+} from "./data-lifecycle-columns.ts";
+import {
   CREDENTIALS_CONTRACT,
   credentialsSql,
   refuseHeldTenant,
@@ -549,6 +553,8 @@ begin
 end;
 $$;
 
+${exportColumnsSql(ctx, subjectOf)}
+
 create or replace function ${fn("complete_data_export")}(id uuid, files text[])
 returns jsonb
 language plpgsql
@@ -882,6 +888,7 @@ function contract(): readonly BlockSqlContractFunction[] {
       args: ["uuid", "text", "text", "integer"],
       returns: "jsonb",
     },
+    ...COLUMNS_CONTRACT,
     {
       name: "complete_data_export",
       args: ["uuid", "text[]"],
@@ -920,12 +927,18 @@ export const DATA_LIFECYCLE: BlockSqlDefinition = {
   integrates: ["*"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 10,
+  version: 11,
   upgrades: [
     {
       from: 9,
       description:
         "Adds retention bound to a record type: options.recordRetention, the retention_log evidence table and apply_record_retention",
+      sql: () => "",
+    },
+    {
+      from: 10,
+      description:
+        "Adds data_export_columns, which describes the columns and keys of an export's tables for its metadata files",
       sql: () => "",
     },
   ],

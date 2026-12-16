@@ -6,6 +6,7 @@ import type { AnyBlock } from "../../src/blocks/define-block.ts";
 
 import { BLOCK_OPTION_SCHEMAS } from "../../src/blocks/options-registry.ts";
 import { BLOCK_MANIFESTS } from "../../src/blocks/registry.ts";
+import { statusEventTemplates } from "../../src/blocks/state-machine/events.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 
 /**
@@ -30,6 +31,10 @@ const NO_HOOKS: readonly string[] = [];
 
 /** Blocks with calls that skip `blockCall`. */
 const NO_BLOCK_CALL: readonly string[] = [];
+
+/** The events a state machine records under the name of its record. */
+const templatesOf = (block: string): readonly string[] =>
+  block === "state-machine" ? statusEventTemplates.types : [];
 
 /** Blocks with managed tables that take no `fields`. */
 const NO_FIELDS: readonly string[] = [
@@ -513,7 +518,7 @@ describe("the block contract", () => {
 
   it("has its own event map with every event its SQL records", () => {
     const missing = BLOCK_MANIFESTS.flatMap((block) => {
-      const own = new Set(block.events.types);
+      const own = new Set([...block.events.types, ...templatesOf(block.name)]);
 
       return block.sql.flatMap((module) =>
         Object.keys(moduleNames(module)?.events ?? {})

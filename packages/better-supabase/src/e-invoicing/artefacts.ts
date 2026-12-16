@@ -13,8 +13,9 @@ export interface EInvoiceArtefactSet {
   readonly mandatoryFrom?: string;
   /**
    * When the publisher's next set is due by its release rhythm (OpenPeppol and
-   * the NPa publish each May and November). Doctor rule BS740 warns from this
-   * day until better-supabase pins a newer set.
+   * the NPa publish each May and November, KoSIT at the end of January and
+   * August). Doctor rule BS740 warns from this day until better-supabase pins a
+   * newer set.
    */
   readonly nextDue: string;
   readonly url: string;
@@ -23,12 +24,13 @@ export interface EInvoiceArtefactSet {
 /**
  * The validation artefact sets `coreRulesValidator`'s rule texts and the access
  * point checks follow, also pinned in `SPEC_PINS` (`peppolBisArtefacts`,
- * `nlciusArtefacts`). Bump them together when a new set is published, and
- * recheck `E_INVOICE_RULES` against its release notes.
+ * `nlciusArtefacts`, `xrechnungArtefacts`). Bump them together when a new set
+ * is published, and recheck `E_INVOICE_RULES` against its release notes.
  */
 export const E_INVOICE_ARTEFACTS: {
   readonly peppolBis: EInvoiceArtefactSet;
   readonly nlcius: EInvoiceArtefactSet;
+  readonly xrechnung: EInvoiceArtefactSet;
 } = {
   peppolBis: {
     version: "3.0.22-hotfix",
@@ -44,5 +46,12 @@ export const E_INVOICE_ARTEFACTS: {
     mandatoryFrom: "2026-08-17",
     nextDue: "2027-05-15",
     url: "https://github.com/peppolautoriteit-nl/validation",
+  },
+  xrechnung: {
+    version: "2026-08-31",
+    publisher: "KoSIT",
+    published: "2026-09-02",
+    nextDue: "2027-02-15",
+    url: "https://github.com/itplr-kosit/validator-configuration-xrechnung",
   },
 };

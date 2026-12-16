@@ -13,7 +13,6 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { schemaPreamble } from "../shared.ts";
 import { aiChatDurable } from "./ai-chat-durable.ts";
-import { aiChatEvidenceUpgrade } from "./ai-chat-evidence.ts";
 import { aiChatFunctions } from "./ai-chat-functions.ts";
 import {
   HANDOFFS,
@@ -27,8 +26,9 @@ import {
   AI_CHAT_EXTRA_OPTIONS,
   aiChatTables,
   isAiChatTable,
+  NOTICES,
 } from "./ai-chat-tables.ts";
-import { aiChatUpgradeFrom7 } from "./ai-chat-upgrades.ts";
+import { AI_CHAT_UPGRADES } from "./ai-chat-upgrades.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const PROJECTS = {
@@ -463,6 +463,13 @@ const NAMES: BlockSqlNames = {
       columns: FEEDBACK,
       lifecycle: { user: "user" },
     },
+    notices: {
+      app: {},
+      optional: ["locale"],
+      name: "ai_notice_receipts",
+      columns: NOTICES,
+      lifecycle: { user: "user" },
+    },
     shares: {
       app: {},
       name: "ai_chat_shares",
@@ -560,6 +567,7 @@ export interface AiChatColumns {
   readonly inputs: Columns<typeof INPUTS>;
   readonly sources: Columns<typeof SOURCES>;
   readonly feedback: Columns<typeof FEEDBACK>;
+  readonly notices: Columns<typeof NOTICES>;
   readonly shares: Columns<typeof SHARES>;
   readonly links: Columns<typeof LINKS>;
   readonly models: Columns<typeof MODELS>;
@@ -829,6 +837,7 @@ function namesOf(ctx: BlockSqlContext): AiChatNames {
       inputs: columnsOf(ctx, "inputs", INPUTS),
       sources: columnsOf(ctx, "sources", SOURCES),
       feedback: columnsOf(ctx, "feedback", FEEDBACK),
+      notices: columnsOf(ctx, "notices", NOTICES),
       shares: columnsOf(ctx, "shares", SHARES),
       links: columnsOf(ctx, "links", LINKS),
       models: columnsOf(ctx, "models", MODELS),
@@ -850,6 +859,7 @@ function namesOf(ctx: BlockSqlContext): AiChatNames {
       inputs: ctx.table("inputs"),
       sources: ctx.table("sources"),
       feedback: ctx.table("feedback"),
+      notices: ctx.table("notices"),
       shares: ctx.table("shares"),
       links: ctx.table("links"),
       models: ctx.table("models"),
@@ -1019,6 +1029,8 @@ function contract(): readonly BlockSqlContractFunction[] {
     fn("open_ai_pending_input", ["uuid", "jsonb"]),
     fn("answer_ai_pending_input", ["uuid", "jsonb"]),
     fn("rate_ai_message", ["uuid", "text", "integer", "text", "text"]),
+    fn("record_ai_notice", ["uuid", "text", "text"]),
+    fn("list_ai_notices", ["uuid"]),
     fn("share_ai_chat", ["uuid", "text"]),
     fn("revoke_ai_chat_share", ["uuid"], "boolean"),
     fn("list_ai_chat_shares", ["uuid"]),
@@ -1065,7 +1077,7 @@ export const AI_CHAT: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "AI chat",
   description:
-    "Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.",
+    "Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.",
   requires: ["memberships", "permissions", "streams"],
   integrates: [
     "share-links",
@@ -1080,23 +1092,10 @@ export const AI_CHAT: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 8,
+  version: 9,
   names: NAMES,
   contract,
-  upgrades: [
-    {
-      from: 7,
-      description:
-        'options.approvals: "block" files each waiting tool call as an approval request (subject type options.approvalSubject, default ai_tool_approval, subject id the approval id, action the tool name) under the tenant\'s approval rules, and set_ai_tool_policy keeps an ask rule per tool there. ai_tool_approvals gains request_id, the request it was filed as, and consumed_at: consume_ai_tool_approval uses an approved call once, against the fingerprint of the tool input, in either mode. ai_run_events and ai_run_handoffs record what a run did and its agent handoffs, and ai_runs gains parent_run_id, actor_kind, actor_id and agent_id (update_ai_run). ai_chats gains subject_type and subject_id for the record a chat is about (list_ai_chats_for_subject), and ai_chat_participants gains contact_id with the kind contact. set_ai_run_cost takes the run as a fourth argument (the upgrade drops the three-argument function) and, like release_ai_chat_stream, meters the cost on options.costMeter (ai.cost_micro_usd) once per run when the usage block is installed.',
-      sql: (ctx) => aiChatUpgradeFrom7(ctx),
-    },
-    {
-      from: 6,
-      description:
-        "ai_runs, ai_tool_approvals and ai_run_steps outlive their chat: chat_id takes nulls and its foreign key is on delete set null, so deleting a chat keeps the cost and approval evidence. ai_runs and ai_tool_approvals gain tenant_id (filled from the chat; the upgrade backfills it) and the data-lifecycle tenant purge deletes them. ai_runs gains provider, response_model, finish_reason and the bigint token columns input_tokens, output_tokens, cache_read_tokens, cache_write_tokens and reasoning_tokens (named after the OpenTelemetry gen_ai.usage attributes), which release_ai_chat_stream and set_ai_run_cost fill from the usage object; the upgrade backfills them from usage, reading the old cachedInputTokens key as cache_read_tokens. ai_usage_by_user returns cache_read_tokens instead of cached_input_tokens. ai_message_sources keeps only http and https URLs: the upgrade deletes the other rows and a check refuses them. purge_ai_moderation_events deletes moderation events older than options.moderationRetention (180 days by default).",
-      sql: (ctx) => aiChatEvidenceUpgrade(ctx),
-    },
-  ],
+  upgrades: AI_CHAT_UPGRADES,
   build,
   topics: (ctx) => [
     `${topicOption(ctx, "topic", "ai-chat")}:{chatId}`,

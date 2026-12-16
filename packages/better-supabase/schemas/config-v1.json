@@ -799,6 +799,16 @@
                     "type": "string",
                     "default": "vector"
                   },
+                  "index": {
+                    "enum": ["full", "binary"],
+                    "type": "string"
+                  },
+                  "dimensions": {
+                    "type": "number"
+                  },
+                  "rescore": {
+                    "type": "number"
+                  },
                   "key": {
                     "type": "string",
                     "description": "The primary key column db.$search({ score: true }) merges by.",
@@ -7660,6 +7670,13 @@
                 "type": "string",
                 "default": "vector"
               },
+              "index": {
+                "type": "string",
+                "default": "full"
+              },
+              "rescore": {
+                "type": "number"
+              },
               "textSearch": {
                 "type": "string",
                 "default": "simple"
@@ -7971,6 +7988,13 @@
             "properties": {
               "dimensions": {},
               "type": {},
+              "index": {
+                "type": "string",
+                "default": "full"
+              },
+              "rescore": {
+                "type": "number"
+              },
               "textSearch": {},
               "maxContent": {
                 "type": "number",

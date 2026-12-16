@@ -19,6 +19,7 @@ import type { BlockTemporalOptions, CursorPageOptions } from "../shared.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { optionalRecordRefOf } from "../../core/block-subjects.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
+import { matchesEventType } from "../../core/event-pattern.ts";
 import { eventTypeOf } from "../../events/cloud-event.ts";
 import { defineListQuery } from "../../list/list-query.ts";
 import {
@@ -202,7 +203,10 @@ export interface ActivitySinkOptions {
    * `dev.better-supabase`.
    */
   readonly typePrefix?: string;
-  /** Types to keep, exact or ending in `.*`. Default every event with a tenant. */
+  /**
+   * Types to keep: exact, `message.*`, or `*.status_changed` for that event of
+   * every record. Default every event with a tenant.
+   */
   readonly types?: readonly string[];
   /** Summarizes an event, or returns `null` to skip it. */
   readonly describe?: (
@@ -212,11 +216,7 @@ export interface ActivitySinkOptions {
 }
 
 const matches = (patterns: readonly string[], type: string): boolean =>
-  patterns.some((pattern) =>
-    pattern.endsWith(".*")
-      ? type.startsWith(pattern.slice(0, -1))
-      : pattern === type,
-  );
+  patterns.some((pattern) => matchesEventType(pattern, type));
 
 const firstText = (
   data: Readonly<Record<string, unknown>>,

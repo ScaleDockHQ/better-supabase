@@ -479,6 +479,11 @@
       "types": "./dist/events/index.d.ts",
       "default": "./dist/events/index.js"
     },
+    "./event-catalog": {
+      "@better-supabase/source": "./src/event-catalog/index.ts",
+      "types": "./dist/event-catalog/index.d.ts",
+      "default": "./dist/event-catalog/index.js"
+    },
     "./blocks/webhooks": {
       "@better-supabase/source": "./src/blocks/webhooks/index.ts",
       "types": "./dist/blocks/webhooks/index.d.ts",
@@ -2076,6 +2081,10 @@
         "types": "./dist/events/index.d.ts",
         "default": "./dist/events/index.js"
       },
+      "./event-catalog": {
+        "types": "./dist/event-catalog/index.d.ts",
+        "default": "./dist/event-catalog/index.js"
+      },
       "./blocks/webhooks": {
         "types": "./dist/blocks/webhooks/index.d.ts",
         "default": "./dist/blocks/webhooks/index.js"
@@ -3104,6 +3113,7 @@
     "gen:check": "node scripts/gen-fixtures.ts --check",
     "gen:config-schema": "node scripts/gen-config-schema.ts",
     "gen:emoji-data": "node scripts/gen-emoji-data.ts",
+    "gen:event-catalog": "node scripts/gen-event-catalog.ts",
     "gen:fixtures": "node scripts/gen-fixtures.ts",
     "gen:pg-node-fields": "node scripts/gen-pg-node-fields.ts",
     "gen:workflow-ddl": "node scripts/gen-workflow-ddl.ts",

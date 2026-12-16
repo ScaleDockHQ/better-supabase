@@ -259,7 +259,7 @@ function publicReads(ctx: BlockSqlContext): string {
     `${row}.${e("status")} = 'published' and ${row}.${e("publishedAt")} <= now()`;
 
   const item = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${e("id")}, 'type', ${row}.${e("type")}, 'locale', ${row}.${e("locale")}, 'slug', ${row}.${e("slug")}, 'title', ${row}.${e("title")}, 'summary', ${q.of(row, "summary")}, 'coverAttachmentId', ${q.of(row, "cover")}, 'translationGroupId', ${row}.${e("translationGroup")}, 'publishedAt', ${row}.${e("publishedAt")}, 'updatedAt', ${row}.${e("updatedAt")})`;
+    `jsonb_build_object('id', ${row}.${e("id")}, 'type', ${row}.${e("type")}, 'locale', ${row}.${e("locale")}, 'slug', ${row}.${e("slug")}, 'title', ${row}.${e("title")}, 'summary', ${q.of(row, "summary")}, 'coverAttachmentId', ${q.of(row, "cover")}, 'translationGroupId', ${row}.${e("translationGroup")}, 'publishedAt', ${row}.${e("publishedAt")}, 'updatedAt', ${row}.${e("updatedAt")}, 'aiOrigin', ${q.origin.publicJson(row)})`;
 
   return `-- A published entry by type, slug and locale, or null. A slug the locale
 -- lacks falls back to the default locale. Each entry lists its published

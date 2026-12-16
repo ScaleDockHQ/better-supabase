@@ -484,6 +484,53 @@ describe("asyncapiFormat: findings", () => {
     });
   });
 
+  it("writes a catalog's shared schema once, and lets blocks and tables win a name", () => {
+    const payload = { type: "object", properties: { id: { type: "string" } } };
+
+    const entry = (type: string, schemaName: string) => ({
+      type,
+      version: 1,
+      blocks: ["deals"],
+      subject: "deals",
+      schema: payload,
+      schemaName,
+    });
+
+    const { model } = base({
+      events: {
+        tables: false,
+        cloudEvents: {
+          source: "/crm",
+          blocks: { "deal.lost": true },
+          catalog: {
+            entries: [
+              entry("deal.won", "DealData"),
+              entry("deal.moved", "DealData"),
+              entry("deal.lost", "DealData"),
+              entry("deal.taken", Object.keys(base().model.schemas)[0] ?? ""),
+            ],
+          },
+        },
+      },
+    });
+
+    const doc = asyncapiFormat.lower(model, "3.0", { report: () => {} });
+    const { messages, schemas } = doc.components;
+
+    expect(schemas).toStrictEqual({ DealData: payload });
+    expect(messages?.["blockDealWon"]).toMatchObject({
+      payload: { $ref: "#/components/schemas/DealData" },
+      summary: "Recorded by deals. The subject starts with `deals/`.",
+    });
+    expect(messages?.["blockDealMoved"]).toMatchObject({
+      payload: { $ref: "#/components/schemas/DealData" },
+    });
+    expect(messages?.["blockDealLost"]).toMatchObject({
+      payload: { type: "object" },
+    });
+    expect(messages?.["blockDealTaken"]).toMatchObject({ payload });
+  });
+
   it("leaves out the tables when tables is false and CloudEvents when empty", () => {
     const { model } = base({
       events: { tables: false, cloudEvents: { source: "/crm" } },

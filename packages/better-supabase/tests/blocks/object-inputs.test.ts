@@ -21,6 +21,10 @@ const POSITIONAL = new Set<string>([
   "sequences/sequences.ts:rowOf",
   "advisories/feed.ts:epss",
   "advisories/feed.ts:osv",
+  // The app's Request handler, called with the agent, and its replay store,
+  // which `verifyWebhook` already takes as (id, until).
+  "agent-checkout/agent-signature.ts:handler",
+  "agent-checkout/agent-signature.ts:seen",
   "agent-checkout/x402.ts:onVerified",
   "agent-checkout/x402.ts:settle",
   "agent-checkout/x402.ts:verify",

@@ -7,6 +7,7 @@ import { sqlString } from "../../core/template.ts";
 import {
   actorApprovalForbidden,
   CALLER_IS_PRINCIPAL,
+  fail,
   insertExtraColumns,
   raise,
   SERVICE_CALLER,
@@ -937,7 +938,79 @@ $$;
 ${serviceGrant(`${fn("purge_ai_chats")}(integer)`)}`;
 }
 
-/** Approvals, policies, questions, feedback, links, models and moderation. */
+/** The receipts of the notice that a person talks to an AI system. */
+function notices(ctx: BlockSqlContext, names: AiChatNames): string {
+  const fn = (name: string): string => ctx.fn(name);
+  const { t } = names;
+  const no = names.c.notices;
+
+  const json = (row: string): string =>
+    rowJson(ctx, "notices", row, [
+      ["chat_id", "chat"],
+      ["user_id", "user"],
+      ["version", "version"],
+      ["locale", "locale"],
+      ["shown_at", "shownAt"],
+    ]);
+
+  const [columns, values] = writtenPairs(ctx, "notices", [
+    ["chat", "record_ai_notice.chat"],
+    ["user", "auth.uid()"],
+    ["version", "trim(record_ai_notice.version)"],
+    ["locale", "nullif(trim(record_ai_notice.locale), '')"],
+  ]);
+
+  return `-- Records that the caller was shown a version of the AI notice in a chat they
+-- can read. The first time stands: a second call returns the same receipt.
+create or replace function ${fn("record_ai_notice")}(chat uuid, version text, locale text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row ${t.notices};
+begin
+  if auth.uid() is null or not ${fn("ai_chat_can_read")}(record_ai_notice.chat) then
+    ${raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "record_ai_notice.chat")}
+  end if;
+  if coalesce(length(trim(record_ai_notice.version)), 0) not between 1 and 100 then
+    ${fail("AI_NOTICE_INVALID", "a notice version has 1 to 100 characters", "22023")}
+  end if;
+  if length(nullif(trim(record_ai_notice.locale), '')) not between 2 and 35 then
+    ${fail("AI_NOTICE_INVALID", "a notice locale is a language tag of 2 to 35 characters", "22023")}
+  end if;
+  insert into ${t.notices} (${columns})
+  values (${values})
+  on conflict (${no.chat}, ${no.user}, ${no.version}) do nothing;
+  select * into v_row from ${t.notices} x
+  where x.${no.chat} = record_ai_notice.chat and x.${no.user} = auth.uid() and x.${no.version} = trim(record_ai_notice.version);
+  return ${json("v_row")};
+end;
+$$;
+${userGrant(`${fn("record_ai_notice")}(uuid, text, text)`)}
+
+-- The receipts of a chat, oldest first: the caller's own, or everyone's for
+-- the service role.
+create or replace function ${fn("list_ai_notices")}(chat uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(${json("x")} order by x.${no.shownAt}, x.${no.user}, x.${no.version}), '[]'::jsonb)
+  from ${t.notices} x
+  where x.${no.chat} = list_ai_notices.chat and (${SERVICE_CALLER} or x.${no.user} = auth.uid());
+$$;
+${userGrant(`${fn("list_ai_notices")}(uuid)`)}`;
+}
+
+/**
+ * Approvals, policies, questions, feedback, notice receipts, links, models and
+ * moderation.
+ */
 export function aiChatExtras(
   ctx: BlockSqlContext,
   names: AiChatNames,
@@ -946,6 +1019,8 @@ export function aiChatExtras(
   return `${approvals(ctx, names, layout)}
 
 ${sharing(ctx, names)}
+
+${notices(ctx, names)}
 
 ${catalog(ctx, names)}`;
 }

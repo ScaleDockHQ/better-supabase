@@ -19,6 +19,7 @@ import {
 import { useExtracted } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import * as v from "valibot";
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -197,6 +198,9 @@ function BranchSwitch({
   );
 }
 
+/** The metadata of an answer the AI budget moved to a cheaper model. */
+const Downgraded = v.object({ downgradedFrom: v.string() });
+
 /** The message actions: copy, rate, regenerate, edit and branch. */
 function MessageActions({
   chatId,
@@ -291,6 +295,11 @@ function MessageActions({
             >
               <RefreshCwIcon />
             </Button>
+          ) : null}
+          {v.is(Downgraded, message.metadata) ? (
+            <span>
+              {t("A cheaper model answered: the AI budget is almost used.")}
+            </span>
           ) : null}
         </>
       )}

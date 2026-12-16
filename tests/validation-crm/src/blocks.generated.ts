@@ -71,38 +71,5 @@ export const blockEvents: Events<BlockEvents> = {
   ],
 };
 
-/**
- * The block events with an open payload, for AsyncAPI's `cloudEvents.blocks`.
- * @public
- */
-export const blockEventSchemas = {
-  "invitation.accepted": true,
-  "invitation.created": true,
-  "invitation.declined": true,
-  "invitation.resent": true,
-  "invitation.revoked": true,
-  "invitation.updated": true,
-  "organization.created": true,
-  "organization.deleted": true,
-  "organization.member_added": true,
-  "organization.member_left": true,
-  "organization.member_removed": true,
-  "organization.member_resumed": true,
-  "organization.member_suspended": true,
-  "organization.ownership_transferred": true,
-  "organization.role_added": true,
-  "organization.role_changed": true,
-  "organization.role_removed": true,
-  "organization.switched": true,
-  "organization.updated": true,
-  "team.archived": true,
-  "team.created": true,
-  "team.purged": true,
-  "team.restored": true,
-  "team.updated": true,
-  "team_member.added": true,
-  "team_member.deleted": true,
-} as const;
-
 /** The composed reads, written to `blocks.reads.ts`, which imports no block. */
 export * from "./blocks.reads.ts";

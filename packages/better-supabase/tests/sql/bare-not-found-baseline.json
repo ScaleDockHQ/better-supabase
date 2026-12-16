@@ -25,6 +25,7 @@
   "modules/ai-chat-sandboxes.ts": 3,
   "modules/ai-chat-sharing.ts": 2,
   "modules/ai-chat-tool-approvals.ts": 1,
+  "modules/ai-evals-monitors.ts": 5,
   "modules/ai-evals.ts": 9,
   "modules/ai-files.ts": 3,
   "modules/ai-keys.ts": 2,

@@ -33,6 +33,7 @@ better-supabase add ai-chat   # adds tenant, access and streams as well
 | `ai_pending_inputs`    | Questions a run asks the user, and the answer                                                                                                                                       |
 | `ai_message_sources`   | Cited sources per message; only `http` and `https` URLs are kept                                                                                                                    |
 | `ai_message_feedback`  | Thumbs up or down per message and user                                                                                                                                              |
+| `ai_notice_receipts`   | That a person was shown a version of the AI notice in a chat, and when                                                                                                              |
 | `ai_chat_shares`       | Share links, stored as the SHA-256 of the token                                                                                                                                     |
 | `ai_model_catalog`     | The models the app offers, with pricing and the plans that may use each                                                                                                             |
 | `ai_moderation_events` | Flags, redactions and blocks with their category and score, kept for `moderationRetention`                                                                                          |
@@ -102,12 +103,46 @@ const rows = useAiChat({ limit: 50 });
 | `approvals`    | `request`, `decide`, `list`, `setPolicy`, `policies`                                                                                       |
 | `inputs`       | `open`, `answer`                                                                                                                           |
 | `feedback`     | `rate`                                                                                                                                     |
+| `notices`      | `record`, `list` (the caller's receipts, everyone's for the service role)                                                                  |
 | `shares`       | `create`, `revoke`, `list`, `get` (by token, for anyone who has it)                                                                        |
 | `models`       | `allowed` (what the tenant's plans allow), `upsert`                                                                                        |
 | `moderation`   | `record`, `list`                                                                                                                           |
 
 Every method returns a `Result`. Database errors are `DbError` values, never
 exceptions.
+
+## The AI notice
+
+Tell people that they talk to an AI system, and keep a receipt that the notice
+was shown. Write the notice in your interface, give its text a version, and
+record it when it renders, before the first message:
+
+```ts
+await aiChat.notices
+  .record({ chatId, version: "2026-12", locale: "nl" })
+  .orThrow();
+
+const receipts = await aiChat.notices.list(chatId).orThrow();
+// [{ chatId, userId, version: "2026-12", locale: "nl", shownAt }]
+```
+
+A chat holds one receipt per person and version, and the first one stands: a
+second call returns it unchanged. Record a new version when you change the text.
+A receipt says that your code reported the notice as shown. It is deleted with
+its chat and with the person's account.
+
+`aiOriginOfMessage(message)` returns the model and the time of an answer, or
+`undefined` for a message a person wrote. Pass it as `aiOrigin` when you copy an
+answer into a [content entry](/docs/blocks/content#text-a-model-wrote) or a
+[post](/docs/blocks/posts), so the text keeps saying where it came from.
+
+Article 50 of the EU AI Act (Regulation (EU) 2024/1689) has rules on both
+points. They apply since 2 August 2026. Paragraph 2, on machine-readable
+marking, applies to systems that were on the market before that date since 2
+December 2026 (Article 111(4), as amended). Which paragraphs bind you, whether
+you are a provider or a deployer, and whether your notice is clear and
+accessible enough are questions for you and your adviser. These methods store
+facts you can show; using them does not make an app compliant.
 
 ## Paging chats and projects
 

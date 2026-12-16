@@ -610,12 +610,14 @@ export const rsWorkspaceSummaryArgs: v.GenericSchema<{ p: Json }> = v.pipe(v.obj
   p: json,
 }), v.title("rs_workspace_summary arguments"));
 
-export const searchNotesArgs: v.GenericSchema<{ k?: number; query: string }> = v.pipe(v.object({
+export const searchNotesArgs: v.GenericSchema<{ ef_search?: number; k?: number; query: string }> = v.pipe(v.object({
+  ef_search: v.exactOptional(v.pipe(v.number(), v.integer())),
   k: v.exactOptional(v.pipe(v.number(), v.integer())),
   query: v.string(),
 }), v.title("search_notes arguments"));
 
-export const searchNotesScoresArgs: v.GenericSchema<{ k?: number; query: string }> = v.pipe(v.object({
+export const searchNotesScoresArgs: v.GenericSchema<{ ef_search?: number; k?: number; query: string }> = v.pipe(v.object({
+  ef_search: v.exactOptional(v.pipe(v.number(), v.integer())),
   k: v.exactOptional(v.pipe(v.number(), v.integer())),
   query: v.string(),
 }), v.title("search_notes_scores arguments"));

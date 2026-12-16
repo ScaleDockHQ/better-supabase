@@ -1,7 +1,7 @@
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:29b94c8e0d52b9e4b73632c003dc45731c10b4f14dea165da4d3b6b223bc26df
--- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
+-- @bsb-block ai-chat@9 managed
+-- @bsb-hash sha256:ba8fe52e201a195d352fc7537329c90244c69085e12e7952c1f6b5e6c24cbcc8
+-- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -350,6 +350,25 @@ revoke all on "better_supabase"."ai_message_feedback" from public, anon, authent
 grant all on "better_supabase"."ai_message_feedback" to service_role;
 grant select on "better_supabase"."ai_message_feedback" to authenticated;
 create policy bsb_ai_message_feedback_own_read on "better_supabase"."ai_message_feedback"
+  for select to authenticated
+  using ("user_id" = (select auth.uid()));
+
+-- That a person was shown a version of the notice that they talk to an AI
+-- system, and when. One row per chat, person and version.
+create table "better_supabase"."ai_notice_receipts" (
+  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "user_id" uuid not null references auth.users (id) on delete cascade,
+  "notice_version" text not null constraint bsb_ai_notice_receipts_notice_version_check check (length("notice_version") >= 1 and length("notice_version") <= 100),
+  "locale" text constraint bsb_ai_notice_receipts_locale_check check (length("locale") >= 2 and length("locale") <= 35),
+  "shown_at" timestamptz not null default now(),
+  primary key ("chat_id", "user_id", "notice_version")
+);
+create index ai_notice_receipts_user_idx on "better_supabase"."ai_notice_receipts" ("user_id");
+alter table "better_supabase"."ai_notice_receipts" enable row level security;
+revoke all on "better_supabase"."ai_notice_receipts" from public, anon, authenticated;
+grant all on "better_supabase"."ai_notice_receipts" to service_role;
+grant select on "better_supabase"."ai_notice_receipts" to authenticated;
+create policy bsb_ai_notice_receipts_own_read on "better_supabase"."ai_notice_receipts"
   for select to authenticated
   using ("user_id" = (select auth.uid()));
 
@@ -2858,6 +2877,57 @@ $$;
 revoke execute on function "better_supabase"."rate_ai_message"(uuid, text, integer, text, text) from public, anon;
 grant execute on function "better_supabase"."rate_ai_message"(uuid, text, integer, text, text) to authenticated, service_role;
 
+-- Records that the caller was shown a version of the AI notice in a chat they
+-- can read. The first time stands: a second call returns the same receipt.
+create or replace function "better_supabase"."record_ai_notice"(chat uuid, version text, locale text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."ai_notice_receipts";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if auth.uid() is null or not "better_supabase"."ai_chat_can_read"(record_ai_notice.chat) then
+    raise exception 'No chat %', record_ai_notice.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
+  end if;
+  if coalesce(length(trim(record_ai_notice.version)), 0) not between 1 and 100 then
+    raise exception 'a notice version has 1 to 100 characters' using errcode = '22023', hint = 'AI_NOTICE_INVALID';
+  end if;
+  if length(nullif(trim(record_ai_notice.locale), '')) not between 2 and 35 then
+    raise exception 'a notice locale is a language tag of 2 to 35 characters' using errcode = '22023', hint = 'AI_NOTICE_INVALID';
+  end if;
+  insert into "better_supabase"."ai_notice_receipts" ("chat_id", "user_id", "notice_version", "locale")
+  values (record_ai_notice.chat, auth.uid(), trim(record_ai_notice.version), nullif(trim(record_ai_notice.locale), ''))
+  on conflict ("chat_id", "user_id", "notice_version") do nothing;
+  select * into v_row from "better_supabase"."ai_notice_receipts" x
+  where x."chat_id" = record_ai_notice.chat and x."user_id" = auth.uid() and x."notice_version" = trim(record_ai_notice.version);
+  return jsonb_build_object('chat_id', v_row."chat_id", 'user_id', v_row."user_id", 'version', v_row."notice_version", 'locale', v_row."locale", 'shown_at', v_row."shown_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_notice"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."record_ai_notice"(uuid, text, text) to authenticated, service_role;
+
+-- The receipts of a chat, oldest first: the caller's own, or everyone's for
+-- the service role.
+create or replace function "better_supabase"."list_ai_notices"(chat uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', x."chat_id", 'user_id', x."user_id", 'version', x."notice_version", 'locale', x."locale", 'shown_at', x."shown_at") order by x."shown_at", x."user_id", x."notice_version"), '[]'::jsonb)
+  from "better_supabase"."ai_notice_receipts" x
+  where x."chat_id" = list_ai_notices.chat and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."user_id" = auth.uid());
+$$;
+revoke execute on function "better_supabase"."list_ai_notices"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_ai_notices"(uuid) to authenticated, service_role;
+
 -- Upserts models from the gateway (the service role only): models is an
 -- array, or an object whose models key holds one. Each element holds id, and optionally provider, name, pricing, capabilities, plans and
 -- enabled. prune deletes the models missing from the list.
@@ -4465,6 +4535,25 @@ set search_path = ''
 as $$ select "better_supabase"."rate_ai_message"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."rate_ai_message"(uuid, text, integer, text, text) from public, anon;
 grant execute on function "api"."rate_ai_message"(uuid, text, integer, text, text) to authenticated, service_role;
+
+create or replace function "api"."record_ai_notice"(chat uuid, version text, locale text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_ai_notice"($1, $2, $3) $$;
+revoke execute on function "api"."record_ai_notice"(uuid, text, text) from public, anon;
+grant execute on function "api"."record_ai_notice"(uuid, text, text) to authenticated, service_role;
+
+create or replace function "api"."list_ai_notices"(chat uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_ai_notices"($1) $$;
+revoke execute on function "api"."list_ai_notices"(uuid) from public, anon;
+grant execute on function "api"."list_ai_notices"(uuid) to authenticated, service_role;
 
 create or replace function "api"."upsert_ai_models"(models jsonb, prune boolean default false)
 returns integer

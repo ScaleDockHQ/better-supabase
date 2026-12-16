@@ -48,6 +48,25 @@ context attributes and they must not carry personal data. Writes
 that return no rows send one event per known primary key, with the key as
 `data.row`.
 
+## The envelope of a block event
+
+The outbox relays a block's event with these attributes, next to `id`, `type`,
+`subject` and `time`:
+
+| Attribute                   | Extension                     | Value                                                                           |
+| --------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
+| `partitionkey`              | Partitioning                  | The organization, so a broker keeps one organization's events in order          |
+| `traceparent`, `tracestate` | Distributed Tracing           | The trace of the request that caused the event                                  |
+| `causationid`               | better-supabase               | The `id` of the event that caused this one; left out when no event did          |
+| `correlationid`             | better-supabase               | The `id` every event of one chain shares; an event that starts one uses its own |
+| `producer`                  | better-supabase               | The module that recorded it, such as `better-supabase/orders`                   |
+| `dataschema`                | none, a CloudEvents attribute | The schema of `data`, with the `dataschema` option                              |
+
+`eventDataschema()` fills `dataschema` from the published
+[event catalog](/docs/extending/events#the-event-catalog). A catalog schema
+changes only in ways a receiver keeps reading: new keys may appear, and a
+removed or changed key gives the event a new version and another `dataschema`.
+
 ## Sinks
 
 `EventSink` has one method, `send(events)`. Implement it for SQS, Pub/Sub,

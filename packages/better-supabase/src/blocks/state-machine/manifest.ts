@@ -20,6 +20,6 @@ export const stateMachineBlock: BlockOf<
   category: "work",
   entities: { status: { mutability: "editable", emits: { update: true } } },
   description:
-    "Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.",
+    "Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.",
   recipes: ["work-item-board"],
 });

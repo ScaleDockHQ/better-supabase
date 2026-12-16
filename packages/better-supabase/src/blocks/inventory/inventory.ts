@@ -2,6 +2,7 @@ import type { Money } from "../../commerce/money.ts";
 import type { StockDetail } from "../../commerce/stock-detail.ts";
 import type { BlockFields, FieldsOf } from "../../core/block-fields.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { JobHandler } from "../queue/types.ts";
@@ -16,6 +17,7 @@ import { detailArg } from "../../commerce/stock-detail.ts";
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { dbError } from "../../core/errors.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult, ok } from "../../core/result.ts";
 import {
   applyTemporal,
@@ -76,6 +78,8 @@ export interface InventoryOptions<
   readonly hooks?: NoInfer<BlockHooks<Inventory<FieldsOf<S>>>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
   readonly logger?: Logger;
+  /** Claims `savePurchaseOrder({ idempotencyKey })`: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
 }
 
 /** Where a location is. */
@@ -374,6 +378,8 @@ export interface Inventory<F extends object = Record<never, never>>
   savePurchaseOrder(input: {
     organizationId: string;
     input: PurchaseOrderInput;
+    /** Makes a retry return the first result (`idempotency` option). */
+    idempotencyKey?: string | undefined;
   }): AsyncResult<{ readonly id: string; readonly number?: string }>;
   /**
    * The order's tax per code and rate, rebuilt each time the draft is saved
@@ -682,7 +688,7 @@ export function createInventory<
       call("receive_transfer", { transfer: transferId }, isTrue),
     cancelTransfer: (transferId) =>
       call("cancel_transfer", { transfer: transferId }, isTrue),
-    savePurchaseOrder: ({ organizationId, input }) => {
+    savePurchaseOrder: ({ organizationId, input, idempotencyKey }) => {
       const lines = purchaseLines(input);
 
       if (typeof lines === "string") {
@@ -693,26 +699,32 @@ export function createInventory<
         );
       }
 
-      return call(
-        "upsert_purchase_order",
-        {
-          tenant: organizationId,
-          purchase_order: input.id ?? null,
-          location: input.locationId ?? null,
-          supplier_type: input.supplier?.type ?? null,
-          supplier_id: input.supplier?.id ?? null,
-          currency: input.currency,
-          expected_at: instantArg(input.expectedAt) ?? null,
-          lines,
-          note: input.note ?? null,
-          ...(input.number === undefined ? {} : { number: input.number }),
-          ...(input.exchangeRate === undefined
-            ? {}
-            : { exchange_rate: input.exchangeRate }),
-          ...(input.fields === undefined ? {} : { fields: input.fields }),
-        },
-        savedOrderOf,
-      );
+      const sent = {
+        tenant: organizationId,
+        purchase_order: input.id ?? null,
+        location: input.locationId ?? null,
+        supplier_type: input.supplier?.type ?? null,
+        supplier_id: input.supplier?.id ?? null,
+        currency: input.currency,
+        expected_at: instantArg(input.expectedAt) ?? null,
+        lines,
+        note: input.note ?? null,
+        ...(input.number === undefined ? {} : { number: input.number }),
+        ...(input.exchangeRate === undefined
+          ? {}
+          : { exchange_rate: input.exchangeRate }),
+        ...(input.fields === undefined ? {} : { fields: input.fields }),
+      };
+
+      return idempotentCall({
+        claims: options.idempotency,
+        key: idempotencyKey,
+        scope: organizationId,
+        name: "upsert_purchase_order",
+        args: sent,
+        run: () => call("upsert_purchase_order", sent, (value) => value),
+        decode: savedOrderOf,
+      });
     },
     cancelPurchaseOrderQuantity: ({ purchaseOrderId, lines }) =>
       call(

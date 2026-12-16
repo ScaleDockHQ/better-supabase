@@ -2652,6 +2652,9 @@
       "title": "search_notes arguments",
       "type": "object",
       "properties": {
+        "ef_search": {
+          "type": "integer"
+        },
         "k": {
           "type": "integer"
         },
@@ -2668,6 +2671,9 @@
       "title": "search_notes_scores arguments",
       "type": "object",
       "properties": {
+        "ef_search": {
+          "type": "integer"
+        },
         "k": {
           "type": "integer"
         },

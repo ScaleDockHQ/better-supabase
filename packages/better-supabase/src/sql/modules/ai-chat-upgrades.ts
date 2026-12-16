@@ -1,4 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
+import type { BlockSqlUpgrade } from "../module-types.ts";
+
+import { aiChatEvidenceUpgrade } from "./ai-chat-evidence.ts";
 
 /**
  * The upgrade from ai-chat 7. It runs before the module's file, so it adds the
@@ -36,3 +39,25 @@ export function aiChatUpgradeFrom7(ctx: BlockSqlContext): string {
 
   return statements.join("\n");
 }
+
+/** The version changes of the `ai-chat` module, newest first. */
+export const AI_CHAT_UPGRADES: readonly BlockSqlUpgrade[] = [
+  {
+    from: 8,
+    description:
+      "ai_notice_receipts is new: record_ai_notice keeps the first time a person was shown a version of the AI notice in a chat, and list_ai_notices reads the receipts. Existing chats have none.",
+    sql: () => "",
+  },
+  {
+    from: 7,
+    description:
+      'options.approvals: "block" files each waiting tool call as an approval request (subject type options.approvalSubject, default ai_tool_approval, subject id the approval id, action the tool name) under the tenant\'s approval rules, and set_ai_tool_policy keeps an ask rule per tool there. ai_tool_approvals gains request_id, the request it was filed as, and consumed_at: consume_ai_tool_approval uses an approved call once, against the fingerprint of the tool input, in either mode. ai_run_events and ai_run_handoffs record what a run did and its agent handoffs, and ai_runs gains parent_run_id, actor_kind, actor_id and agent_id (update_ai_run). ai_chats gains subject_type and subject_id for the record a chat is about (list_ai_chats_for_subject), and ai_chat_participants gains contact_id with the kind contact. set_ai_run_cost takes the run as a fourth argument (the upgrade drops the three-argument function) and, like release_ai_chat_stream, meters the cost on options.costMeter (ai.cost_micro_usd) once per run when the usage block is installed.',
+    sql: (ctx) => aiChatUpgradeFrom7(ctx),
+  },
+  {
+    from: 6,
+    description:
+      "ai_runs, ai_tool_approvals and ai_run_steps outlive their chat: chat_id takes nulls and its foreign key is on delete set null, so deleting a chat keeps the cost and approval evidence. ai_runs and ai_tool_approvals gain tenant_id (filled from the chat; the upgrade backfills it) and the data-lifecycle tenant purge deletes them. ai_runs gains provider, response_model, finish_reason and the bigint token columns input_tokens, output_tokens, cache_read_tokens, cache_write_tokens and reasoning_tokens (named after the OpenTelemetry gen_ai.usage attributes), which release_ai_chat_stream and set_ai_run_cost fill from the usage object; the upgrade backfills them from usage, reading the old cachedInputTokens key as cache_read_tokens. ai_usage_by_user returns cache_read_tokens instead of cached_input_tokens. ai_message_sources keeps only http and https URLs: the upgrade deletes the other rows and a check refuses them. purge_ai_moderation_events deletes moderation events older than options.moderationRetention (180 days by default).",
+    sql: (ctx) => aiChatEvidenceUpgrade(ctx),
+  },
+];

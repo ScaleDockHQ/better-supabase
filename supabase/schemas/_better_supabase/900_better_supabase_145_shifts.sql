@@ -1,6 +1,6 @@
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:233b4e7ed31ac7fbf8808039c73441bfeac341d12de6354010ba3403fdeb03ec
+-- @bsb-hash sha256:5f4c9578a3d2921b9dc189b5eb13cf46e0e67553ef7d5c83443cffe42f042799
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -523,6 +523,16 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
+    perform "better_supabase".emit_event('shift.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
+  perform better_supabase.audit_event(
+    event_type => 'shift.updated',
+    category => 'data',
+    target_type => 'shift',
+    record_id => v_row."id"::text,
+    summary => 'Shift updated',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status")
+  );
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_shift_save"(uuid)');

@@ -1,4 +1,8 @@
-import type { Action, ActionFactory } from "../../core/automation.ts";
+import type {
+  Action,
+  ActionClients,
+  ActionFactory,
+} from "../../core/automation.ts";
 import type { Result } from "../../core/result.ts";
 import type { ConversionClients } from "../automations/conversion.ts";
 
@@ -17,9 +21,9 @@ export interface QuoteFromDealClients extends ConversionClients {
 
 export interface QuoteFromDealOptions {
   /** The clients for one organization, over a service connection. */
-  readonly clients: (
-    tenant: string,
-  ) => QuoteFromDealClients | PromiseLike<QuoteFromDealClients>;
+  readonly clients: ActionClients<
+    QuoteFromDealClients | PromiseLike<QuoteFromDealClients>
+  >;
 }
 
 /**

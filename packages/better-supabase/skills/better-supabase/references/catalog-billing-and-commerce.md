@@ -68,7 +68,7 @@ Stock per catalog variant and location in a unit with decimals: movements posted
 - Entities: `inventory_location`, `purchase_order`, `purchase_requisition`, `inventory_receipt`
 - Tables: `inventory_locations`, `purchase_orders`, `purchase_requisitions`, `inventory_receipts`
 - Permission keys: `inventory.manage`, `inventory.read`, `inventory.reserve`, `inventory.purchase`
-- Events (`InventoryEvents`): `allocation.created`, `allocation.filled`, `allocation.released`, `allocation.transferred`, `inventory_receipt.created`, `purchase_order.cancelled`, `purchase_order.line_cancelled`, `purchase_order.placed`, `purchase_order.received`, `purchase_requisition.approved`, `purchase_requisition.created`, `reservation.committed`, `reservation.created`, `reservation.released`, `stock.adjusted`, `stock.reorder_point_reached`, `transfer.cancelled`, `transfer.received`, `transfer.shipped`
+- Events (`InventoryEvents`): `allocation.created`, `allocation.filled`, `allocation.released`, `allocation.transferred`, `inventory_receipt.created`, `purchase_order.cancelled`, `purchase_order.created`, `purchase_order.line_cancelled`, `purchase_order.placed`, `purchase_order.received`, `purchase_order.updated`, `purchase_requisition.approved`, `purchase_requisition.created`, `reservation.committed`, `reservation.created`, `reservation.released`, `stock.adjusted`, `stock.reorder_point_reached`, `transfer.cancelled`, `transfer.received`, `transfer.shipped`
 
 ## orders
 
@@ -115,7 +115,7 @@ Invoices an organization sends its own customers and bills from its suppliers: d
 - Entities: `invoice`
 - Tables: `invoices`
 - Permission keys: `invoices.read`, `invoices.write`, `invoices.manage`, `invoices.purchase`, `invoices.override_match`, `invoices.collect`, `invoices.approve`, `invoices.send`
-- Events (`InvoicesEvents`): `invoice.allocated`, `invoice.approved`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_approved`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
+- Events (`InvoicesEvents`): `invoice.allocated`, `invoice.approved`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_approved`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_responded`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
 
 ## reviews
 
@@ -327,7 +327,7 @@ Requests for quotation to invited suppliers, their quotes per line, a side by si
 - Entities: `rfq`, `rfq_line`, `rfq_supplier`, `rfq_quote`, `rfq_quote_line`
 - Tables: `rfqs`, `rfq_lines`, `rfq_suppliers`, `rfq_quotes`, `rfq_quote_lines`
 - Permission keys: `rfqs.read`, `rfqs.write`, `rfqs.manage`
-- Events (`RfqsEvents`): `rfq.awarded`, `rfq.cancelled`, `rfq.closed`, `rfq.created`, `rfq.opened`, `rfq_quote.submitted`, `rfq_quote.withdrawn`
+- Events (`RfqsEvents`): `rfq.awarded`, `rfq.cancelled`, `rfq.closed`, `rfq.created`, `rfq.opened`, `rfq.updated`, `rfq_quote.submitted`, `rfq_quote.withdrawn`
 
 ## tills
 

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { OutboxEvent } from "../../../src/blocks/outbox/outbox.ts";
+import type {
+  OutboxEvent,
+  OutboxOptions,
+} from "../../../src/blocks/outbox/outbox.ts";
 import type { CloudEvent } from "../../../src/events/index.ts";
 import type { SqlClient } from "../../../src/postgres/executor.ts";
 
@@ -441,11 +444,14 @@ describe("createOutbox", () => {
         key: null,
         actorId: null,
         createdAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
+        schemaVersion: 1,
+        correlationId: "1",
       },
       OPTIONS,
     );
 
     expect(Object.keys(event).toSorted()).toEqual([
+      "correlationid",
       "data",
       "datacontenttype",
       "id",
@@ -469,6 +475,8 @@ describe("createOutbox", () => {
       key: null,
       actorId: "u1",
       createdAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
+      schemaVersion: 1,
+      correlationId: "1",
     };
 
     const event = outboxCloudEvent({ ...base, payload: { n: 1 } }, OPTIONS);
@@ -492,6 +500,8 @@ describe("createOutbox", () => {
         key: null,
         actorId: null,
         createdAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
+        schemaVersion: 1,
+        correlationId: "1",
         traceparent,
         tracestate: "congo=t61rcWkgMzE",
       },
@@ -502,6 +512,83 @@ describe("createOutbox", () => {
       traceparent,
       tracestate: "congo=t61rcWkgMzE",
     });
+  });
+});
+
+describe("the outbox envelope", () => {
+  const ROW = {
+    position: 4,
+    id: "e4",
+    type: "order.created",
+    payload: { orderId: "o1" },
+    tenant: "t1",
+    created_at: "2026-01-01T00:00:00Z",
+  };
+
+  async function relayed(
+    row: Record<string, unknown>,
+    options: Partial<OutboxOptions> = {},
+  ): Promise<CloudEvent> {
+    const sent: CloudEvent[] = [];
+
+    const { sql } = fakeSql({
+      outbox_claim: [[{ ...ROW, ...row }], []],
+      outbox_ack: [true],
+    });
+
+    const result = await createOutbox({
+      transport: sqlTransport(sql),
+      ...OPTIONS,
+      ...options,
+    }).relay({
+      consumer: "crm",
+      sink: { send: (events) => void sent.push(...events) },
+    });
+
+    expect(result).toMatchObject({ delivered: 1 });
+
+    return sent[0]!;
+  }
+
+  it("relays a row stored before the envelope columns as the start of its chain", async () => {
+    const event = await relayed({});
+
+    expect(event).toMatchObject({
+      id: "e4",
+      partitionkey: "t1",
+      correlationid: "e4",
+    });
+    expect(event).not.toHaveProperty("causationid");
+    expect(event).not.toHaveProperty("dataschema");
+  });
+
+  it("relays the cause, the chain and the schema of an event", async () => {
+    const event = await relayed(
+      { schema_version: 2, causation_id: "e1", correlation_id: "c1" },
+      {
+        dataschema: ({ type, schemaVersion }) =>
+          `https://acme.test/${type}.v${String(schemaVersion)}.json`,
+      },
+    );
+
+    expect(event).toMatchObject({
+      causationid: "e1",
+      correlationid: "c1",
+      dataschema: "https://acme.test/order.created.v2.json",
+    });
+  });
+
+  it("emits with a schema version, a cause and a chain", async () => {
+    const { sql, calls } = fakeSql({ emit_event: ["e1"] });
+
+    await createOutbox({ transport: sqlTransport(sql), ...OPTIONS }).emit({
+      type: "invoice.paid",
+      schemaVersion: 2,
+      causationId: "e0",
+      correlationId: "c0",
+    });
+
+    expect(calls[0]?.args.slice(-3)).toEqual([2, "e0", "c0"]);
   });
 });
 

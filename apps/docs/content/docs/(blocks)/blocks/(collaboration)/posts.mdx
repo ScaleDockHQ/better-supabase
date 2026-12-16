@@ -72,6 +72,12 @@ it back. `purge(postId)` removes a post with its votes: `permissions.purge`
 gates it when you set that key, and otherwise its author or a moderator.
 `postInputSchema` and `postBoardInputSchema` validate the inputs.
 
+A post takes the same `aiOrigin` as a
+[content entry](/docs/blocks/content#text-a-model-wrote): the model and the time
+for text a model wrote, and `reviewed: true` when the signed-in user read it.
+New text drops the review, and `null` takes the marker away. It is what the
+writer declares; the block does not detect generated text.
+
 `list({ boardId, status, authorId, sort })` returns the posts the caller
 reads. `sort` is `active` (pinned first, then the latest activity, the
 default), `new` or `top` (most votes). Posts merged into others stay out

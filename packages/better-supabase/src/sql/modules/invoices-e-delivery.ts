@@ -13,10 +13,11 @@ import {
   E_INVOICE_DELIVERY_STATES,
   E_INVOICE_DELIVERY_TRANSITIONS,
   E_INVOICE_REGISTRATION_STATES,
+  E_INVOICE_RESPONSE_RANKS,
 } from "../../blocks/invoices/e-delivery-states.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { fail, userGrant } from "../shared.ts";
+import { actorApprovalForbidden, fail, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
 const INVOICE = [
@@ -45,6 +46,10 @@ export const E_DELIVERY_EVENTS: BlockSqlEvents<InvoicesEvents> = {
   "invoice.e_invoice_rejected": { subject: "invoices", payload: [...DELIVERY] },
   "invoice.e_invoice_received": { subject: "invoices", payload: [...DELIVERY] },
   "invoice.e_invoice_approved": { subject: "invoices", payload: [...DELIVERY] },
+  "invoice.e_invoice_responded": {
+    subject: "invoices",
+    payload: [...DELIVERY, "responseCode", "direction"],
+  },
 };
 
 const sqlList = (values: readonly string[]): string =>
@@ -57,6 +62,15 @@ function transitionsSql(): string {
     .map(([from, to]) => `(v_from = '${from}' and v_to in (${sqlList(to)}))`)
     .join("\n    or ");
 }
+
+/**
+ * How far a response code is, as a SQL expression over a code. In parentheses,
+ * because a PL/pgSQL `if` ends at the first bare `then`.
+ */
+const rankSql = (code: string): string =>
+  `(case ${code} ${Object.entries(E_INVOICE_RESPONSE_RANKS)
+    .map(([key, rank]) => `when '${key}' then ${rank}`)
+    .join(" ")} else 0 end)`;
 
 /** What e-invoice delivery adds to the invoice names. */
 export interface EDeliveryNames {
@@ -121,6 +135,7 @@ export const E_DELIVERIES_TABLE: BlockSqlTableSpec = {
     messageId: "message_id",
     state: "state",
     reason: "reason",
+    responseCode: "response_code",
     documentHash: "document_hash",
     retentionRequired: "retention_required",
     createdAt: "created_at",
@@ -192,6 +207,8 @@ create table if not exists ${deliveries} (
   ${d("messageId")} text check (${d("messageId")} is null or length(${d("messageId")}) between 1 and 300),
   ${d("state")} text not null check (${d("state")} in (${sqlList(E_INVOICE_DELIVERY_STATES)})),
   ${d("reason")} text check (${d("reason")} is null or length(${d("reason")}) <= 2000),
+  -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
+  ${d("responseCode")} text check (${d("responseCode")} is null or ${d("responseCode")} in (${sqlList(Object.keys(E_INVOICE_RESPONSE_RANKS))})),
   ${d("documentHash")} text check (${d("documentHash")} is null or ${d("documentHash")} ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   ${d("retentionRequired")} boolean not null default false,
@@ -200,6 +217,7 @@ create table if not exists ${deliveries} (
   -- Only a document not yet handed to a channel has no message id.
   constraint ${ctx.naming.rename("e_invoice_deliveries_message_check")} check (${d("messageId")} is not null or ${d("state")} = 'ready')
 );
+alter table ${deliveries} add column if not exists ${d("responseCode")} text check (${d("responseCode")} is null or ${d("responseCode")} in (${sqlList(Object.keys(E_INVOICE_RESPONSE_RANKS))}));
 create unique index if not exists ${ctx.naming.rename("e_invoice_deliveries_message_key")} on ${deliveries} (${d("tenant")}, ${d("channel")}, ${d("messageId")});
 create index if not exists ${ctx.naming.rename("e_invoice_deliveries_invoice_idx")} on ${deliveries} (${d("invoice")}, ${d("tenant")});
 create index if not exists ${ctx.naming.rename("e_invoice_deliveries_state_idx")} on ${deliveries} (${d("tenant")}, ${d("direction")}, ${d("state")});
@@ -245,7 +263,7 @@ export function eDeliverySql(
     `jsonb_build_object('scheme', ${alias}.${p("scheme")}, 'id', ${alias}.${p("endpoint")})`;
 
   const deliveryJson = (alias: string): string =>
-    `jsonb_build_object('id', ${alias}.${d("id")}, 'organizationId', ${alias}.${d("tenant")}, 'invoiceId', ${alias}.${d("invoice")}, 'direction', ${alias}.${d("direction")}, 'format', ${alias}.${d("format")}, 'channel', ${alias}.${d("channel")}, 'messageId', ${alias}.${d("messageId")}, 'state', ${alias}.${d("state")}, 'reason', ${alias}.${d("reason")}, 'documentHash', ${alias}.${d("documentHash")}, 'retentionRequired', ${alias}.${d("retentionRequired")}, 'createdAt', ${alias}.${d("createdAt")}, 'updatedAt', ${alias}.${d("updatedAt")})`;
+    `jsonb_build_object('id', ${alias}.${d("id")}, 'organizationId', ${alias}.${d("tenant")}, 'invoiceId', ${alias}.${d("invoice")}, 'direction', ${alias}.${d("direction")}, 'format', ${alias}.${d("format")}, 'channel', ${alias}.${d("channel")}, 'messageId', ${alias}.${d("messageId")}, 'state', ${alias}.${d("state")}, 'reason', ${alias}.${d("reason")}, 'responseCode', ${alias}.${d("responseCode")}, 'documentHash', ${alias}.${d("documentHash")}, 'retentionRequired', ${alias}.${d("retentionRequired")}, 'createdAt', ${alias}.${d("createdAt")}, 'updatedAt', ${alias}.${d("updatedAt")})`;
 
   const registrationJson = (alias: string): string =>
     `jsonb_build_object('partyKind', ${alias}.${p("partyKind")}, 'partyId', ${alias}.${p("partyId")}, 'scheme', ${alias}.${p("scheme")}, 'id', ${alias}.${p("endpoint")}, 'registration', coalesce(${alias}.${p("registration")}, 'not_registered'), 'channel', ${alias}.${p("registrationChannel")}, 'reason', ${alias}.${p("registrationReason")}, 'updatedAt', ${alias}.${p("updatedAt")})`;
@@ -495,6 +513,75 @@ end;
 $$;
 ${userGrant(`${fn("set_e_invoice_delivery_state")}(uuid, text, text, uuid, text)`)}
 
+-- Records an invoice response on a delivery: the buyer's on a sent document,
+-- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
+-- and UQ leave it open (a sent one is then delivered). A repeated or older
+-- code, and one that contradicts an approval or a rejection, changes nothing.
+-- Needs invoices.send. Returns { changed, delivery }.
+create or replace function ${fn("record_e_invoice_response")}(delivery uuid, response_code text, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_delivery ${deliveries};
+  v_row ${t("invoices")};
+  v_from text;
+  v_code text := upper(trim(record_e_invoice_response.response_code));
+  v_to text;
+begin
+  if v_code is null or v_code not in (${sqlList(Object.keys(E_INVOICE_RESPONSE_RANKS))}) then
+    ${fail("E_INVOICE_RESPONSE_INVALID", "a response code is AB, IP, UQ, CA, RE, AP or PD", "22023")}
+  end if;
+  select * into v_delivery from ${deliveries} x
+  where x.${d("id")} = record_e_invoice_response.delivery and ${allowed(`x.${d("tenant")}`, n.send)} for update;
+  if v_delivery.${d("id")} is null then
+    ${fail("E_INVOICE_DELIVERY_NOT_FOUND", "no such delivery you can update", "P0002")}
+  end if;
+  v_from := v_delivery.${d("state")};
+  if v_from in ('ready', 'unmatched') then
+    ${fail("E_INVOICE_DELIVERY_STATE", "only a document that was sent or received has a response", "55000")}
+  end if;
+  if v_delivery.${d("direction")} = 'inbound' and v_code in ('CA', 'RE', 'AP', 'PD') then
+    -- To accept or reject a supplier's invoice is a decision.
+    ${actorApprovalForbidden()}
+  end if;
+  v_to := case
+    when v_code = 'RE' then 'rejected'
+    when v_code in ('CA', 'AP', 'PD') then 'approved'
+    when v_from in ('queued', 'pending') then 'delivered'
+    else v_from end;
+  if v_code = v_delivery.${d("responseCode")}
+    or ${rankSql("v_code")} < ${rankSql(`v_delivery.${d("responseCode")}`)}
+    or (v_from in ('approved', 'rejected') and (v_code in ('AB', 'IP', 'UQ') or v_to <> v_from)) then
+    return jsonb_build_object('changed', false, 'delivery', ${deliveryJson("v_delivery")});
+  end if;
+  update ${deliveries} x set
+    ${d("state")} = v_to,
+    ${d("responseCode")} = v_code,
+    ${d("reason")} = left(nullif(trim(record_e_invoice_response.reason), ''), 2000),
+    ${d("updatedAt")} = now()
+  where x.${d("id")} = v_delivery.${d("id")}
+  returning * into v_delivery;
+  select * into v_row from ${t("invoices")} x
+  where x.${i("id")} = v_delivery.${d("invoice")} and x.${i("tenant")} = v_delivery.${d("tenant")};
+  if v_row.${i("id")} is not null then
+    ${h.record("invoice.e_invoice_responded", "v_row", `${eventExtra("v_delivery")}, 'responseCode', v_code, 'direction', v_delivery.${d("direction")}`, true)}
+    if v_from is distinct from v_to and v_to = 'delivered' then
+      ${h.record("invoice.e_invoice_delivered", "v_row", eventExtra("v_delivery"), true)}
+    elsif v_from is distinct from v_to and v_to = 'rejected' then
+      ${h.record("invoice.e_invoice_rejected", "v_row", eventExtra("v_delivery"), true)}
+    elsif v_from is distinct from v_to then
+      ${h.record("invoice.e_invoice_approved", "v_row", eventExtra("v_delivery"), true)}
+    end if;
+  end if;
+  return jsonb_build_object('changed', true, 'delivery', ${deliveryJson("v_delivery")});
+end;
+$$;
+${userGrant(`${fn("record_e_invoice_response")}(uuid, text, text)`)}
+
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
 -- message, not the organization.
@@ -654,6 +741,11 @@ export function eDeliveryContract(
     {
       name: "set_e_invoice_delivery_state",
       args: ["uuid", "text", "text", "uuid", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "record_e_invoice_response",
+      args: ["uuid", "text", "text"],
       returns: "jsonb",
     },
     {

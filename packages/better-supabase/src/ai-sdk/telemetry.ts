@@ -2,12 +2,18 @@ import type { Telemetry } from "ai";
 
 import type { JobHandler } from "../blocks/queue/types.ts";
 import type { Usage, UsageEntry } from "../blocks/usage/usage.ts";
+import type { TelemetryStart } from "../core/contracts/ai-telemetry.ts";
 import type { DbError } from "../core/errors.ts";
 import type { GatewayCostMeters } from "./gateway-cost.ts";
 
 import { isRecord } from "../core/block-helpers.ts";
+import { boundedMap, tenantOfEvent } from "../core/contracts/ai-telemetry.ts";
 import { nowInstant } from "../core/temporal.ts";
 import { gatewayCostEntries, gatewayCostOf } from "./gateway-cost.ts";
+
+export type { TelemetryStart } from "../core/contracts/ai-telemetry.ts";
+
+export { tenantOfEvent } from "../core/contracts/ai-telemetry.ts";
 
 /**
  * The usage meters `meterTelemetry` writes: the meters of `gatewayCostEntries`
@@ -19,17 +25,6 @@ export interface TelemetryMeters extends GatewayCostMeters {
   readonly embedding?: string;
   /** Default `ai.rerank_calls`. */
   readonly rerank?: string;
-}
-
-/** What `meterTelemetry` reads from the event that starts an operation. */
-export interface TelemetryStart {
-  readonly callId: string;
-  readonly operationId: string;
-  readonly provider?: string;
-  readonly modelId?: string;
-  readonly functionId?: string;
-  readonly runtimeContext?: unknown;
-  readonly providerOptions?: unknown;
 }
 
 export interface MeterTelemetryOptions {
@@ -80,60 +75,6 @@ interface CallState {
   readonly key: string;
   readonly actor: string | undefined;
   readonly metadata: Readonly<Record<string, unknown>> | undefined;
-}
-
-/**
- * The `org:` tag of `providerOptions.gateway.tags`, then
- * `runtimeContext.organizationId`.
- */
-export function tenantOfEvent(event: TelemetryStart): string | undefined {
-  const options = event.providerOptions;
-
-  const gateway =
-    isRecord(options) && isRecord(options["gateway"])
-      ? options["gateway"]
-      : undefined;
-
-  const tags = gateway?.["tags"];
-
-  if (Array.isArray(tags)) {
-    for (const tag of tags) {
-      if (typeof tag === "string" && tag.startsWith("org:") && tag.length > 4) {
-        return tag.slice(4);
-      }
-    }
-  }
-
-  const context = event.runtimeContext;
-  const id = isRecord(context) ? context["organizationId"] : undefined;
-
-  return typeof id === "string" && id.length > 0 ? id : undefined;
-}
-
-/** Calls kept in flight; the oldest are dropped when an end event never arrives. */
-const MAX_IN_FLIGHT = 1000;
-
-/** A map that drops its oldest entry past `MAX_IN_FLIGHT`. */
-function boundedMap<V>(): Map<string, V> {
-  const map = new Map<string, V>();
-  const set = map.set.bind(map);
-
-  map.set = (key, value) => {
-    map.delete(key);
-    set(key, value);
-
-    if (map.size > MAX_IN_FLIGHT) {
-      const oldest = map.keys().next();
-
-      if (!oldest.done) {
-        map.delete(oldest.value);
-      }
-    }
-
-    return map;
-  };
-
-  return map;
 }
 
 const count = (value: unknown): number =>

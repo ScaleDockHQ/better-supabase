@@ -3,6 +3,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type {
   Action,
   ActionCall,
+  ActionClients,
   ActionContext,
 } from "../../core/automation.ts";
 import type { Result } from "../../core/result.ts";
@@ -66,9 +67,11 @@ export interface ConversionSpec<C extends ConversionClients, S, T> {
   readonly source?: (context: ActionContext) => ConversionRef | undefined;
   /**
    * The block clients for one organization, such as `createBlocks` with
-   * `tenant: () => tenant` over a service connection.
+   * `tenant: () => tenant` over a service connection. Pass `cause` on to them
+   * (`db.$with({ tenant, cause })`), so the events of the new record name the
+   * event that started the conversion.
    */
-  readonly clients: (tenant: string) => C | PromiseLike<C>;
+  readonly clients: ActionClients<C | PromiseLike<C>>;
   /** Reads what `map` needs, such as the source record. */
   readonly load?: (context: ConversionContext<C>) => PromiseLike<Result<S>>;
   /** The target block's input schema; the mapped value must pass it. */
@@ -165,7 +168,7 @@ export function defineConversionAction<
 
       const tenant = context.organizationId;
       const targetType = targetTypeOf(call, spec.targetType);
-      const clients = await spec.clients(tenant);
+      const clients = await spec.clients(tenant, context.cause);
 
       const existing = await clients.relations.convertedInto({
         origin: source,
@@ -249,10 +252,10 @@ function hasMethod(value: unknown, path: string): boolean {
 export function narrowClients<C extends ConversionClients>(
   kind: string,
   methods: readonly string[],
-  clients: (tenant: string) => unknown,
-): (tenant: string) => Promise<C> {
-  return async (tenant) => {
-    const value = await clients(tenant);
+  clients: ActionClients,
+): ActionClients<Promise<C>> {
+  return async (tenant, cause) => {
+    const value = await clients(tenant, cause);
     const missing = methods.filter((path) => !hasMethod(value, path));
 
     if (missing.length > 0) {
