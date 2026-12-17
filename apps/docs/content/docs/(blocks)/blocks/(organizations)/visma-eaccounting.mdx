@@ -1,0 +1,137 @@
+---
+title: Visma eAccounting
+description: The Visma eAccounting sync provider for the sync block, with customers, customer invoice drafts or booked invoices, vouchers, Visma Connect OAuth2 and invoice payment status.
+---
+
+`@better-supabase/visma-eaccounting` implements the [sync](/docs/blocks/sync)
+provider port for the Visma eAccounting API v2, the accounting package Visma
+sells to small businesses in the Netherlands and the Nordics. It pushes customers, customer
+invoices and vouchers and pulls the payment status of customer invoices. It uses
+plain `fetch`, which you can replace in tests, and needs no Visma SDK. The
+package is private until publishing is enabled for the `@better-supabase` npm
+scope
+([ADR 1394](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1394-provider-adapters-are-separate-packages.md)),
+so today it is used from this repository.
+
+This page follows the Visma eAccounting API v2 reference at
+[developer.visma.com/api/eaccounting](https://developer.visma.com/api/eaccounting)
+and its Swagger description at
+[eaccountingapi.vismaonline.com/swagger](https://eaccountingapi.vismaonline.com/swagger/ui/index).
+The adapter was built from the author's knowledge of that API and tested
+against hand-written fixtures. It has not been run against a live or sandbox
+company, so try it on a sandbox company before you rely on it. These parts need
+checking first: the `VatRateId` and `AccountNumber` fields on draft rows, the
+`RotReducedInvoicingType` and `EuThirdParty` fields the draft sends, the
+voucher type number for a manual voucher (`2`), the `$filter` support on
+`YourReference` and `CustomerNumber`, the error body fields
+(`DeveloperErrorMessage`, `ValidationErrors`) and the amount fields the
+payments stream reads.
+
+```ts
+import {
+  requestVismaToken,
+  vismaEAccountingSync,
+} from "@better-supabase/visma-eaccounting";
+
+const provider = vismaEAccountingSync({
+  accessToken:
+    (connection) =>
+    async ({ refresh }) => {
+      if (!refresh) {
+        return readVismaAccessToken(connection.credentialRef);
+      }
+
+      const tokens = await requestVismaToken({
+        clientId: env.VISMA_CLIENT_ID,
+        clientSecret: env.VISMA_CLIENT_SECRET,
+        grant: {
+          refreshToken: await readVismaRefreshToken(connection.credentialRef),
+        },
+      });
+
+      await storeVismaTokens(connection.credentialRef, tokens);
+
+      return tokens.accessToken;
+    },
+});
+```
+
+## Visma Connect
+
+eAccounting signs in through Visma Connect with the OAuth2 authorization code
+flow. `vismaAuthorizeUrl({ clientId, redirectUri, state })` builds the link to
+`/connect/authorize` with the scopes `ea:api`, `ea:sales`, `ea:accounting` and
+`offline_access`, and lets a user with several companies pick one. On the
+callback, `requestVismaToken` with `grant: { code, redirectUri }` exchanges the
+code at `https://identity.vismaonline.com/connect/token`, sending the client id
+and secret in HTTP Basic auth. It returns `accessToken`, `refreshToken` and
+`expiresIn` (an hour). Each refresh returns a new refresh token, so store it
+before you return the access token. An `invalid_grant` or `invalid_client`
+answer throws an `unauthorized` `SyncProviderError`, which moves the connection
+to `needs_auth`.
+
+The adapter calls `accessToken` with `refresh: true` once after a 401 and
+retries the call; a second 401 fails as `unauthorized`.
+
+| Host            | Production                                 | Sandbox                                      |
+| --------------- | ------------------------------------------ | -------------------------------------------- |
+| Visma Connect   | `VISMA_IDENTITY_URL`                       | `VISMA_SANDBOX_IDENTITY_URL`                 |
+| eAccounting API | `VISMA_API_URL`, the default for `baseUrl` | `VISMA_SANDBOX_API_URL`, passed as `baseUrl` |
+
+Pass `identityUrl` to `vismaAuthorizeUrl` and `requestVismaToken` for the
+sandbox. Your client id must be registered for the environment you call.
+
+## Settings
+
+| Key                | What it sets                                                         |
+| ------------------ | -------------------------------------------------------------------- |
+| `termsOfPaymentId` | The terms of payment id (a GUID) for new customers, required         |
+| `vatRates`         | Tax rate in percent (`"21"`) to the Visma VAT rate id (a GUID)       |
+| `ledgerAccounts`   | Your ledger account code to the Visma account number, such as `8000` |
+| `privatePerson`    | `true` creates customers as private persons. Default `false`         |
+| `voucherType`      | The voucher type number for postings. Default `2`, a manual voucher  |
+
+An unmapped VAT rate or account fails the record as `permanent`. Ids are
+checked to be GUIDs and account numbers to be digits before they go into a URL
+or a body.
+
+## Entities
+
+| Entity    | Visma eAccounting call                                                                 |
+| --------- | -------------------------------------------------------------------------------------- |
+| `contact` | `POST /customers`, or `PUT /customers/{id}` with a remote id or a matching number      |
+| `invoice` | `POST /customerinvoicedrafts`, then `POST .../{id}/convert` with `invoices: "invoice"` |
+| `posting` | `POST /vouchers` with `DebitAmount` and `CreditAmount` rows                            |
+
+By default an invoice becomes a customer invoice draft, which a person reviews
+and books in eAccounting, and a later push updates the draft. With
+`invoices: "invoice"` the adapter converts the draft at once: the invoice is
+booked, gets its number, and the remote id is the booked invoice's id. A booked
+invoice and a voucher are not changed later: when the id map already holds a
+remote id, the push returns it without writing.
+
+Visma takes no idempotency key. A retried customer create first looks for a
+customer with the same `CustomerNumber`, and a retried invoice looks for a
+booked invoice and then a draft with the same `YourReference`, so neither is
+created twice. A draft that was created but not converted is converted on the
+retry. A retried voucher create is not de-duplicated.
+
+## Rate limits and errors
+
+Visma limits calls per client and company; the author's understanding is
+600 a minute, which needs checking. On a 429 the adapter reads `Retry-After` and throws a `rate_limited`
+error with `scope: "connection"`, so the block holds back the whole connection.
+The provider asks for batches of 20 with one push at a time. A 400 is a
+`permanent` error whose code is `VISMA_` and Visma's `ErrorCode`, and whose
+message lists the fields that failed validation. A 5xx or a network failure is
+`transient`.
+
+## Payment status
+
+The `payments` stream pages through `GET /customerinvoices` (`$page` and
+`$pagesize`, 100 by default and at most 1,000) until `Meta` reports the last
+page. Each booked invoice becomes one `payment_status` item: `paid` is the
+total minus the remaining amount, `outstanding` is the remaining amount, and
+the state is `paid` when nothing remains, `partially_paid` when some was paid
+and `open` otherwise. Visma does not report the payment date on the invoice
+list, so `paidOn` is left out. Drafts are not on the stream.

@@ -26,12 +26,19 @@ export interface CampaignNames {
   readonly r: (column: string) => string;
   readonly s: (column: string) => string;
   readonly v: (column: string) => string;
+  /** A column of the test sends table. */
+  readonly x: (column: string) => string;
   readonly read: string;
   readonly write: string;
   readonly send: string;
   readonly manage: string;
   readonly audiences: readonly CampaignAudience[];
   readonly segments: BlockSqlContext;
+  /**
+   * The approvals module when `options.launchApproval` is on and approvals is
+   * installed with its tables; launches then wait for an approved request.
+   */
+  readonly approvals: BlockSqlContext | undefined;
 }
 
 function column(where: string, value: unknown): string {
@@ -89,6 +96,26 @@ function audienceOf(
   return { subject, channels, variables };
 }
 
+/** The action of a campaign's launch approval request. */
+export const CAMPAIGN_LAUNCH_ACTION = "launch";
+
+/**
+ * The approvals module a launch waits on: only with `options.launchApproval`
+ * and the approvals block installed with its own tables. Without either a
+ * launch needs no approval.
+ */
+export function launchApprovals(
+  ctx: BlockSqlContext,
+): BlockSqlContext | undefined {
+  if (!ctx.flag("launchApproval", false) || !ctx.installed("approvals")) {
+    return undefined;
+  }
+
+  const approvals = ctx.of("approvals");
+
+  return approvals.mode === "custom" ? undefined : approvals;
+}
+
 /** The names, permissions and audiences campaign SQL is built from. */
 export function campaignNames(ctx: BlockSqlContext): CampaignNames {
   const keys = moduleOperations("campaigns");
@@ -110,6 +137,7 @@ export function campaignNames(ctx: BlockSqlContext): CampaignNames {
     r: (name) => ctx.col("recipients", name),
     s: (name) => ctx.col("suppressions", name),
     v: (name) => ctx.col("conversions", name),
+    x: (name) => ctx.col("testSends", name),
     read: ctx.permission("read", keys.read),
     write: ctx.permission("write", keys.write),
     send: ctx.permission("send", keys.send),
@@ -118,5 +146,6 @@ export function campaignNames(ctx: BlockSqlContext): CampaignNames {
       audienceOf(type, value, subjects),
     ),
     segments: ctx.of("segments"),
+    approvals: launchApprovals(ctx),
   };
 }

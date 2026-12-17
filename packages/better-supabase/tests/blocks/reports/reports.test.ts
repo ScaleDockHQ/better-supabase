@@ -154,6 +154,31 @@ describe("reports block", () => {
     expect(REPORTS_EXPORT_QUEUE).toBe("reports_export");
   });
 
+  it("says why a run matched no row", async () => {
+    const reasons = ["filtered", "no_rows", "other"];
+
+    const fake = fakeTransport({
+      run_report: () => ({ ...RUN, cells: [], empty: reasons.shift() }),
+    });
+
+    const reports = createReports({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const runs = [
+      await reports.run({ definition: DEFINITION }).orThrow(),
+      await reports.run({ definition: DEFINITION }).orThrow(),
+      await reports.run({ definition: DEFINITION }).orThrow(),
+    ];
+
+    expect(runs.map((run) => run.empty)).toEqual([
+      "filtered",
+      "no_rows",
+      undefined,
+    ]);
+  });
+
   it("runs, saves and reads reports", async () => {
     const fake = fakeTransport({
       report_entities: [
@@ -199,6 +224,7 @@ describe("reports block", () => {
     expect(run.columns[4]?.kind).toBe("measure");
     expect(run.cells[0]?.values["weird"]).toBeNull();
     expect(run.cells[2]).toEqual({ rows: [], columns: [], values: {} });
+    expect(run.empty).toBeUndefined();
     expect(fake.calls[1]).toEqual([
       "run_report",
       {

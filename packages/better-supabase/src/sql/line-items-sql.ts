@@ -570,7 +570,8 @@ export function lineItemsSql(
 
   // Tax counts once per rate and code on the group's amount after the line
   // discounts; a line with a fixed tax keeps it, and no line is taxed at 0%.
-  const rateOf = has("taxRateBps") ? l("taxRateBps") : "0";
+  // A typed constant, because GROUP BY reads a bare integer as a column position.
+  const rateOf = has("taxRateBps") ? l("taxRateBps") : "0::integer";
   const codeOf = has("taxCode") ? `l.${c("taxCode")}` : "null::text";
   const net = `(${list} - ${discount})`;
 

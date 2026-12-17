@@ -236,17 +236,20 @@ These blocks contribute targets (most only when they own their tables):
 | Block                | Entities                                                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `accounting`         | `accounting_account`, `accounting_journal`, `accounting_entry`, `accounting_opening_balance`                                       |
+| `activities`         | `activity`                                                                                                                         |
 | `assets`             | `asset`, `asset_identifier`, `meter_reading`, `due_check`                                                                          |
 | `attachments`        | `attachment`                                                                                                                       |
 | `catalog`            | `product`, `product_category`, `supplier_item`, `product_identifier`, `discount_group`, `discount_rule`, `party_discount_group`    |
 | `contacts`           | `party`, `party_contact`, `contact_method`, `party_location`, `party_bank_account`, `payment_term`, `document_delivery_preference` |
 | `custom-fields`      | `field_value`                                                                                                                      |
 | `data-lifecycle`     | `data_lifecycle_row`                                                                                                               |
+| `deals`              | `deal`                                                                                                                             |
 | `document-templates` | `document_template`, `document_text_block`                                                                                         |
 | `inventory`          | `stock_count`, `stock_allocation`, `stock_serial`                                                                                  |
 | `invoices`           | `invoice`, `credit_note`, `open_item`, `invoice_allocation`                                                                        |
 | `orders`             | `order`                                                                                                                            |
 | `organizations`      | `organization_profile`                                                                                                             |
+| `pipelines`          | `pipeline`, `pipeline_stage`                                                                                                       |
 | `quotes`             | `quote`                                                                                                                            |
 | `tax`                | `tax_code`, `tax_rate`                                                                                                             |
 | Your app             | Each key of `options.targets`, written by your own `write` function                                                                |

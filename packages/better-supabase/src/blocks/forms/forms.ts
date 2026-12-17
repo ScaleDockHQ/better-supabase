@@ -20,6 +20,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { FormAttribution } from "./attribution.ts";
 import type { FormScore } from "./scoring.ts";
 import type { FormAnswers } from "./validate.ts";
 
@@ -146,6 +147,8 @@ export interface FormSubmission {
    * draft or a form without correct answers.
    */
   readonly score?: FormScore;
+  /** Where a public submission came from, as `submitPublic` received it. */
+  readonly attribution?: FormAttribution;
 }
 
 /** The NPS counts of one period, or of every answer. */
@@ -277,6 +280,11 @@ export interface PublicSubmitOptions {
   readonly botToken?: string;
   /** The attempt `startPublic` returned, which a timed form needs. */
   readonly submissionId?: string;
+  /**
+   * Where the visitor came from, from `attributionFrom`. A lead form stores it
+   * on the contact and its timeline entry.
+   */
+  readonly attribution?: FormAttribution;
 }
 
 /** `F` types the forms' extra columns, from the `fields` schema. */
@@ -471,7 +479,20 @@ function submissionOf(value: unknown, fn: string): FormSubmission {
     ...optional("archivedAt", optionalInstant(row["archivedAt"])),
     ...optional("submittedAt", optionalInstant(row["submittedAt"])),
     ...optional("score", scoreOf(row)),
+    ...optional("attribution", attributionOf(row["attribution"])),
   };
+}
+
+function attributionOf(value: unknown): FormAttribution | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string",
+  );
+
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
 }
 
 function scoreOf(
@@ -760,6 +781,7 @@ export function createForms<S extends StandardSchemaV1 | undefined = undefined>(
           answers,
           bot_token: submit.botToken ?? null,
           submission_id: submit.submissionId ?? null,
+          attribution: submit.attribution ?? null,
         },
         (value) => {
           const row = recordOf(value, "submit_public_form");

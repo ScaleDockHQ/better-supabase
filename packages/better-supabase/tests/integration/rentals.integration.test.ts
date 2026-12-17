@@ -382,4 +382,110 @@ describe.skipIf(!live)("rentals", () => {
       await s.close();
     }
   });
+
+  it("bills storage every month through invoices and closes with the remainder", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      const owner = await s.user("owner");
+      await s.install([...MODULES, "invoices"], layout);
+      const tenant = await s.organization(owner);
+      const transport = sqlTransport(s.sql);
+      const rentals = createRentals({ transport, tenant });
+
+      await s.as(owner);
+
+      const client = await createContacts({ transport })
+        .saveCompany({
+          organizationId: tenant,
+          input: { name: "Classic cars" },
+        })
+        .orThrow();
+
+      const spot = await s.value<{ id: string }>(
+        "better_supabase.create_asset($1, 'parking_spot', 'Hall B, spot 4')",
+        [tenant],
+      );
+
+      await rentals
+        .saveRate({
+          assetKind: "parking_spot",
+          name: "Storage",
+          unit: "month",
+          price: eur(31_000n),
+          billingInterval: "month",
+        })
+        .orThrow();
+
+      // From 15 January to 15 March in UTC, billed on the 1st: two months,
+      // 620.00 in all.
+      const stored = await rentals
+        .create({
+          assetId: spot.id,
+          party: { type: "company", id: client.id },
+          startsAt: at("2027-01-15T00:00:00Z"),
+          endsAt: at("2027-03-15T00:00:00Z"),
+          billingAnchor: Temporal.PlainDate.from("2027-01-01"),
+        })
+        .orThrow();
+
+      expect(stored.billingInterval).toBe("month");
+
+      await rentals
+        .checkOut({
+          rentalId: stored.id,
+          handover: { at: at("2027-01-15T00:00:00Z") },
+        })
+        .orThrow();
+
+      const preview = await rentals
+        .bill({ asOf: Temporal.PlainDate.from("2027-02-01"), proForma: true })
+        .orThrow();
+
+      expect(preview.proForma).toBe(true);
+      expect(preview.invoices[0]?.invoiceId).toBeUndefined();
+      expect(preview.invoices[0]?.amount).toEqual(eur(17_000n));
+      expect(await rentals.periods(stored.id).orThrow()).toHaveLength(0);
+
+      const run = await rentals
+        .bill({ asOf: Temporal.PlainDate.from("2027-03-01") })
+        .orThrow();
+
+      expect(run.invoices).toHaveLength(1);
+      expect(run.invoices[0]?.invoiceId).toBeDefined();
+      expect(run.invoices[0]?.amount).toEqual(eur(48_000n));
+      expect(run.invoices[0]?.periods.map((period) => period.days)).toEqual([
+        17, 28,
+      ]);
+
+      const again = await rentals
+        .bill({ asOf: Temporal.PlainDate.from("2027-03-01") })
+        .orThrow();
+
+      expect(again.invoices).toHaveLength(0);
+
+      // Closing bills the 14 days of March as the rest of the base charge.
+      await rentals
+        .checkIn({
+          rentalId: stored.id,
+          handover: { at: at("2027-03-15T00:00:00Z") },
+        })
+        .orThrow();
+
+      const closed = await rentals.close({ rentalId: stored.id }).orThrow();
+
+      expect(closed.status).toBe("closed");
+      expect(closed.billedAmount).toEqual(eur(62_000n));
+
+      const periods = await rentals.periods(stored.id).orThrow();
+
+      expect(periods.map((period) => period.amount)).toEqual([
+        eur(17_000n),
+        eur(31_000n),
+        eur(14_000n),
+      ]);
+    } finally {
+      await s.close();
+    }
+  });
 });

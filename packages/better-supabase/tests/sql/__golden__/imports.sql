@@ -2290,7 +2290,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:e3a2a04caa9e22f8968cc258fafe5a988c0934d7b4b042006cc032390b9e6208
+-- @bsb-hash sha256:0b5d4d0d0a9c3f861bf635f5ffb2aef2a1b45c9ed4fc9e5e88032529cd55bc27
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3382,7 +3382,7 @@ declare
   v_i integer;
 begin
   select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id;
-  if v_entity <> all (array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'stock_serial', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block']::text[]) then
+  if v_entity <> all (array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'stock_serial', 'order', 'pipeline', 'pipeline_stage', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'activity', 'deal', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block']::text[]) then
     raise exception 'no import target for this entity' using errcode = '22023', hint = 'IMPORT_TARGET_UNKNOWN';
   end if;
   if jsonb_typeof(v_items) <> 'array' then
@@ -3397,7 +3397,7 @@ begin
       from (
         select distinct ref.field, ref.entity, coalesce(item.value ->> 'scope', '') as scope, item.value -> 'refs' ->> ref.field as key
         from jsonb_array_elements(v_items) item(value)
-        cross join (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
+        cross join (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('pipeline', 'pipeline', 'pipeline_stage'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('deal', 'deal', 'activity'), ('person', 'party', 'activity'), ('company', 'party', 'activity'), ('company', 'party', 'deal'), ('person', 'party', 'deal'), ('pipeline', 'pipeline', 'deal'), ('stage', 'pipeline_stage', 'deal'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
         where ref.target = v_entity
       ) wanted
       join "better_supabase"."import_records" found
@@ -3522,6 +3522,12 @@ begin
       when 'order' then
         v_subject_type := 'order';
         v_out := "better_supabase"."import_order"(v_run_id, v_call, v_subject_id);
+      when 'pipeline' then
+        v_subject_type := 'pipeline';
+        v_out := "better_supabase"."import_pipeline"(v_run_id, v_call, v_subject_id);
+      when 'pipeline_stage' then
+        v_subject_type := 'pipeline_stage';
+        v_out := "better_supabase"."import_pipeline_stage"(v_run_id, v_call, v_subject_id);
       when 'payment_term' then
         v_subject_type := 'payment_term';
         v_out := "better_supabase"."import_payment_term"(v_run_id, v_call, v_subject_id);
@@ -3543,6 +3549,12 @@ begin
       when 'party_bank_account' then
         v_subject_type := 'party_bank_account';
         v_out := "better_supabase"."import_party_bank_account"(v_run_id, v_call, v_subject_id);
+      when 'activity' then
+        v_subject_type := 'activity';
+        v_out := "better_supabase"."import_activity"(v_run_id, v_call, v_subject_id);
+      when 'deal' then
+        v_subject_type := 'deal';
+        v_out := "better_supabase"."import_deal"(v_run_id, v_call, v_subject_id);
       when 'quote' then
         v_subject_type := 'quote';
         v_out := "better_supabase"."import_quote"(v_run_id, v_call, v_subject_id);
@@ -3696,6 +3708,8 @@ begin
       elsif not v_found then
         v_natural := null;
         case v_entity
+        when 'pipeline' then
+          v_natural := "better_supabase"."pipeline_id"(v_run."tenant_id", v_item);
         when 'party_bank_account' then
           v_natural := "better_supabase"."party_bank_account_id"(v_run."tenant_id", v_item);
           else null;
@@ -3767,6 +3781,10 @@ begin
           v_current := "better_supabase"."stock_serial_updated_at"(v_rec."subject_id");
         when 'order' then
           v_current := "better_supabase"."order_updated_at"(v_rec."subject_id");
+        when 'pipeline' then
+          v_current := "better_supabase"."pipeline_updated_at"(v_rec."subject_id");
+        when 'pipeline_stage' then
+          v_current := "better_supabase"."pipeline_stage_updated_at"(v_rec."subject_id");
         when 'payment_term' then
           v_current := "better_supabase"."payment_term_updated_at"(v_rec."subject_id");
         when 'document_delivery_preference' then
@@ -3781,6 +3799,10 @@ begin
           v_current := "better_supabase"."party_location_updated_at"(v_rec."subject_id");
         when 'party_bank_account' then
           v_current := "better_supabase"."party_bank_account_updated_at"(v_rec."subject_id");
+        when 'activity' then
+          v_current := "better_supabase"."activity_updated_at"(v_rec."subject_id");
+        when 'deal' then
+          v_current := "better_supabase"."deal_updated_at"(v_rec."subject_id");
         when 'quote' then
           v_current := "better_supabase"."quote_updated_at"(v_rec."subject_id");
         when 'invoice' then
@@ -3843,7 +3865,7 @@ begin
         v_call := v_item || jsonb_build_object('tenant', v_run."tenant_id", 'scope', v_scope);
         v_resolved := coalesce((
     select jsonb_object_agg(ref.field, v_ref_map ->> (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field)))
-    from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
+    from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('pipeline', 'pipeline', 'pipeline_stage'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('deal', 'deal', 'activity'), ('person', 'party', 'activity'), ('company', 'party', 'activity'), ('company', 'party', 'deal'), ('person', 'party', 'deal'), ('pipeline', 'pipeline', 'deal'), ('stage', 'pipeline_stage', 'deal'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
       and v_ref_map ? (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field))
@@ -3855,7 +3877,7 @@ begin
       'code', 'IMPORT_REF_MISSING',
       'message', 'missing ref ' || ref.field
     ))
-    from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
+    from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('pipeline', 'pipeline', 'pipeline_stage'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('deal', 'deal', 'activity'), ('person', 'party', 'activity'), ('company', 'party', 'activity'), ('company', 'party', 'deal'), ('person', 'party', 'deal'), ('pipeline', 'pipeline', 'deal'), ('stage', 'pipeline_stage', 'deal'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
       and not (v_ref_map ? (ref.field || chr(31) || v_scope || chr(31) || (v_item -> 'refs' ->> ref.field)))
@@ -3912,6 +3934,12 @@ begin
       when 'order' then
         v_subject_type := 'order';
         v_out := "better_supabase"."import_order"(v_run_id, v_call, v_subject_id);
+      when 'pipeline' then
+        v_subject_type := 'pipeline';
+        v_out := "better_supabase"."import_pipeline"(v_run_id, v_call, v_subject_id);
+      when 'pipeline_stage' then
+        v_subject_type := 'pipeline_stage';
+        v_out := "better_supabase"."import_pipeline_stage"(v_run_id, v_call, v_subject_id);
       when 'payment_term' then
         v_subject_type := 'payment_term';
         v_out := "better_supabase"."import_payment_term"(v_run_id, v_call, v_subject_id);
@@ -3933,6 +3961,12 @@ begin
       when 'party_bank_account' then
         v_subject_type := 'party_bank_account';
         v_out := "better_supabase"."import_party_bank_account"(v_run_id, v_call, v_subject_id);
+      when 'activity' then
+        v_subject_type := 'activity';
+        v_out := "better_supabase"."import_activity"(v_run_id, v_call, v_subject_id);
+      when 'deal' then
+        v_subject_type := 'deal';
+        v_out := "better_supabase"."import_deal"(v_run_id, v_call, v_subject_id);
       when 'quote' then
         v_subject_type := 'quote';
         v_out := "better_supabase"."import_quote"(v_run_id, v_call, v_subject_id);
@@ -4130,6 +4164,12 @@ begin
       when 'order' then
         v_subject_type := 'order';
         v_out := "better_supabase"."import_order"(v_run_id, v_call, v_subject_id);
+      when 'pipeline' then
+        v_subject_type := 'pipeline';
+        v_out := "better_supabase"."import_pipeline"(v_run_id, v_call, v_subject_id);
+      when 'pipeline_stage' then
+        v_subject_type := 'pipeline_stage';
+        v_out := "better_supabase"."import_pipeline_stage"(v_run_id, v_call, v_subject_id);
       when 'payment_term' then
         v_subject_type := 'payment_term';
         v_out := "better_supabase"."import_payment_term"(v_run_id, v_call, v_subject_id);
@@ -4151,6 +4191,12 @@ begin
       when 'party_bank_account' then
         v_subject_type := 'party_bank_account';
         v_out := "better_supabase"."import_party_bank_account"(v_run_id, v_call, v_subject_id);
+      when 'activity' then
+        v_subject_type := 'activity';
+        v_out := "better_supabase"."import_activity"(v_run_id, v_call, v_subject_id);
+      when 'deal' then
+        v_subject_type := 'deal';
+        v_out := "better_supabase"."import_deal"(v_run_id, v_call, v_subject_id);
       when 'quote' then
         v_subject_type := 'quote';
         v_out := "better_supabase"."import_quote"(v_run_id, v_call, v_subject_id);
@@ -4710,7 +4756,7 @@ language sql
 stable
 security invoker
 set search_path = ''
-as $$ select array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'stock_serial', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block']::text[] $$;
+as $$ select array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'stock_serial', 'order', 'pipeline', 'pipeline_stage', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'activity', 'deal', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block']::text[] $$;
 revoke execute on function "better_supabase"."import_entities"() from public, anon, authenticated;
 grant execute on function "better_supabase"."import_entities"() to service_role;
 
@@ -4728,7 +4774,7 @@ begin
     raise exception 'only the service role can rebase import records' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
   update "better_supabase"."import_records" x
-  set "subject_imported_updated_at" = coalesce((case x."entity" when 'organization_profile' then "better_supabase"."organization_profile_updated_at"(x."subject_id") when 'supplier_item' then "better_supabase"."supplier_item_updated_at"(x."subject_id") when 'product_identifier' then "better_supabase"."product_identifier_updated_at"(x."subject_id") when 'discount_group' then "better_supabase"."discount_group_updated_at"(x."subject_id") when 'discount_rule' then "better_supabase"."discount_rule_updated_at"(x."subject_id") when 'product' then "better_supabase"."product_updated_at"(x."subject_id") when 'product_category' then "better_supabase"."product_category_updated_at"(x."subject_id") when 'stock_count' then "better_supabase"."stock_count_updated_at"(x."subject_id") when 'stock_allocation' then "better_supabase"."stock_allocation_updated_at"(x."subject_id") when 'stock_serial' then "better_supabase"."stock_serial_updated_at"(x."subject_id") when 'order' then "better_supabase"."order_updated_at"(x."subject_id") when 'payment_term' then "better_supabase"."payment_term_updated_at"(x."subject_id") when 'document_delivery_preference' then "better_supabase"."document_delivery_preference_updated_at"(x."subject_id") when 'party' then "better_supabase"."party_updated_at"(x."subject_id") when 'party_contact' then "better_supabase"."party_contact_updated_at"(x."subject_id") when 'contact_method' then "better_supabase"."contact_method_updated_at"(x."subject_id") when 'party_location' then "better_supabase"."party_location_updated_at"(x."subject_id") when 'party_bank_account' then "better_supabase"."party_bank_account_updated_at"(x."subject_id") when 'quote' then "better_supabase"."quote_updated_at"(x."subject_id") when 'invoice' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'credit_note' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'open_item' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'invoice_allocation' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'due_check' then "better_supabase"."due_check_updated_at"(x."subject_id") when 'asset' then "better_supabase"."asset_updated_at"(x."subject_id") when 'asset_identifier' then "better_supabase"."asset_identifier_updated_at"(x."subject_id") when 'tax_code' then "better_supabase"."tax_code_updated_at"(x."subject_id") when 'document_template' then "better_supabase"."document_template_updated_at"(x."subject_id") when 'document_text_block' then "better_supabase"."document_text_block_updated_at"(x."subject_id") else null end), x."subject_imported_updated_at"),
+  set "subject_imported_updated_at" = coalesce((case x."entity" when 'organization_profile' then "better_supabase"."organization_profile_updated_at"(x."subject_id") when 'supplier_item' then "better_supabase"."supplier_item_updated_at"(x."subject_id") when 'product_identifier' then "better_supabase"."product_identifier_updated_at"(x."subject_id") when 'discount_group' then "better_supabase"."discount_group_updated_at"(x."subject_id") when 'discount_rule' then "better_supabase"."discount_rule_updated_at"(x."subject_id") when 'product' then "better_supabase"."product_updated_at"(x."subject_id") when 'product_category' then "better_supabase"."product_category_updated_at"(x."subject_id") when 'stock_count' then "better_supabase"."stock_count_updated_at"(x."subject_id") when 'stock_allocation' then "better_supabase"."stock_allocation_updated_at"(x."subject_id") when 'stock_serial' then "better_supabase"."stock_serial_updated_at"(x."subject_id") when 'order' then "better_supabase"."order_updated_at"(x."subject_id") when 'pipeline' then "better_supabase"."pipeline_updated_at"(x."subject_id") when 'pipeline_stage' then "better_supabase"."pipeline_stage_updated_at"(x."subject_id") when 'payment_term' then "better_supabase"."payment_term_updated_at"(x."subject_id") when 'document_delivery_preference' then "better_supabase"."document_delivery_preference_updated_at"(x."subject_id") when 'party' then "better_supabase"."party_updated_at"(x."subject_id") when 'party_contact' then "better_supabase"."party_contact_updated_at"(x."subject_id") when 'contact_method' then "better_supabase"."contact_method_updated_at"(x."subject_id") when 'party_location' then "better_supabase"."party_location_updated_at"(x."subject_id") when 'party_bank_account' then "better_supabase"."party_bank_account_updated_at"(x."subject_id") when 'activity' then "better_supabase"."activity_updated_at"(x."subject_id") when 'deal' then "better_supabase"."deal_updated_at"(x."subject_id") when 'quote' then "better_supabase"."quote_updated_at"(x."subject_id") when 'invoice' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'credit_note' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'open_item' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'invoice_allocation' then "better_supabase"."invoice_updated_at"(x."subject_id") when 'due_check' then "better_supabase"."due_check_updated_at"(x."subject_id") when 'asset' then "better_supabase"."asset_updated_at"(x."subject_id") when 'asset_identifier' then "better_supabase"."asset_identifier_updated_at"(x."subject_id") when 'tax_code' then "better_supabase"."tax_code_updated_at"(x."subject_id") when 'document_template' then "better_supabase"."document_template_updated_at"(x."subject_id") when 'document_text_block' then "better_supabase"."document_text_block_updated_at"(x."subject_id") else null end), x."subject_imported_updated_at"),
       "owned_hash" = coalesce((null), x."owned_hash")
   where x."tenant_id" = rebase_import_records.tenant
     and x."source" = rebase_import_records.source

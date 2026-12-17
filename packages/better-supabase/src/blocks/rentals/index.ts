@@ -2,6 +2,10 @@ export {
   createRentals,
   type AvailableRentalAsset,
   type Rental,
+  type RentalBill,
+  type RentalBillingInterval,
+  type RentalBillingRun,
+  type RentalBilledPeriod,
   type RentalHandover,
   type RentalInput,
   type RentalKind,
@@ -11,6 +15,7 @@ export {
   type RentalListOptions,
   type RentalPayment,
   type RentalPaymentInput,
+  type RentalPeriod,
   type RentalQuote,
   type RentalRate,
   type RentalRateInput,
@@ -50,6 +55,7 @@ export { rentalsEvents } from "./events.ts";
 
 export type {
   RentalEventData,
+  RentalInvoicedEventData,
   RentalLineAddedEventData,
   RentalPaidEventData,
   RentalRateEventData,

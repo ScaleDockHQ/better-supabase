@@ -81,6 +81,45 @@ describe("campaigns module", () => {
     );
   });
 
+  it("waits for an approved launch request only with launchApproval and approvals", () => {
+    const gated = sqlOf({ ...ADDRESSES, launchApproval: true }, [
+      "campaigns",
+      "outbox",
+      "approvals",
+    ]);
+
+    expect(gated).toContain("CAMPAIGN_APPROVAL_REQUIRED");
+    expect(gated).toContain("CAMPAIGN_APPROVAL_STALE");
+    expect(gated).toContain('"better_supabase"."open_approval"(');
+    expect(gated).toContain("'launch'");
+
+    for (const sql of [
+      sqlOf({ ...ADDRESSES, launchApproval: true }),
+      sqlOf(ADDRESSES, ["campaigns", "outbox", "approvals"]),
+    ]) {
+      expect(sql).not.toContain("CAMPAIGN_APPROVAL_REQUIRED");
+      expect(sql).toContain("CAMPAIGN_APPROVAL_NOT_REQUIRED");
+    }
+  });
+
+  it("renders the preview, the test send with its limits and the confirmed count", () => {
+    const sql = sqlOf(ADDRESSES);
+
+    expect(sql).toContain('function "better_supabase"."campaign_audience"(');
+    expect(sql).toContain(
+      'function "better_supabase"."preview_campaign_audience"(',
+    );
+    expect(sql).toContain(
+      'function "better_supabase"."claim_campaign_test_send"(',
+    );
+    expect(sql).toContain("CAMPAIGN_TEST_RATE_LIMITED");
+    expect(sql).toContain("CAMPAIGN_AUDIENCE_CHANGED");
+    expect(sql).toContain(
+      'create table "better_supabase"."campaign_test_sends"',
+    );
+    expect(sql).toContain("campaign.test_sent");
+  });
+
   it("rejects a bad audience option", () => {
     expect(() => sqlOf({ addresses: [] })).toThrow(
       /addresses must be an object/,

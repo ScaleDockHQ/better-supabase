@@ -1,15 +1,16 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
--- @bsb-block rentals@1 managed
--- @bsb-hash sha256:8c32a02a67ffa446b7fd19b8f285c3cd7a03297c5a7c74b3286a7330119d4246
--- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
+-- @bsb-block rentals@2 managed
+-- @bsb-hash sha256:6a5a60097ee308ce6d24b0f79a6487051a4afa36ed5125637ddcc5cc736d8ff0
+-- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Rentals: assets rented by the hour, day, night, week or month at rates with
 -- seasons and minimum stays, held against overlap with a turnover buffer,
 -- checked out and in with meter and fuel readings, and charged on the ledger
--- with extras, late returns, usage past the allowance, fuel and damage.
+-- with extras, late returns, usage past the allowance, fuel and damage, or
+-- invoiced every day, week or month through the invoices block.
 
 -- A price for renting one asset, or any asset of a kind, per unit of time.
 -- quote_rental picks the cheapest rate that covers the period.
@@ -41,6 +42,9 @@ create table "better_supabase"."rental_rates" (
   "deposit" bigint not null default 0 constraint bsb_rental_rates_deposit_check check ("deposit" >= 0),
   -- Time the asset stays unavailable after a rental, for cleaning or transport.
   "turnover_minutes" integer not null default 0 constraint bsb_rental_rates_turnover_minutes_check check ("turnover_minutes" >= 0),
+  -- How a rental at this rate bills: once when it closes, or every day, week
+  -- or month through the invoices block.
+  "billing_interval" text not null default 'on_close' constraint bsb_rental_rates_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -87,6 +91,12 @@ create table "better_supabase"."rentals" (
   "grace_minutes" integer not null default 0 constraint bsb_rentals_grace_minutes_check check ("grace_minutes" >= 0),
   "fuel_price" bigint not null default 0 constraint bsb_rentals_fuel_price_check check ("fuel_price" >= 0),
   "deposit" bigint not null default 0 constraint bsb_rentals_deposit_check check ("deposit" >= 0),
+  "billing_interval" text not null default 'on_close' constraint bsb_rentals_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
+  -- The day billing periods count from, such as the 1st of the month; null
+  -- counts from the start day.
+  "billing_anchor" date,
+  -- The end of the last period billed: the next run starts there.
+  "billed_until" timestamptz,
   "checked_out_at" timestamptz,
   -- The meter (odometer, hour meter) and fuel or charge level, 0 to 100.
   "out_meter" numeric,
@@ -104,14 +114,17 @@ create table "better_supabase"."rentals" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_rentals_check check ("ends_at" > "starts_at"),
-  constraint bsb_rentals_check1 check ("blocked_until" >= "ends_at"),
-  constraint bsb_rentals_check2 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
+  constraint bsb_rentals_check1 check ("kind" = 'rental' or "billing_interval" = 'on_close'),
+  constraint bsb_rentals_check2 check ("blocked_until" >= "ends_at"),
+  constraint bsb_rentals_check3 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
     and "unit" is not null and "units" is not null and "unit_price" is not null and "currency" is not null))
 );
 create index "rentals_tenant_idx" on "better_supabase"."rentals" ("tenant_id", "status", "starts_at" desc);
 create index "rentals_asset_idx" on "better_supabase"."rentals" ("asset_id", "starts_at");
 create index "rentals_party_idx" on "better_supabase"."rentals" ("tenant_id", "party_type", "party_id");
 create index "rentals_rate_idx" on "better_supabase"."rentals" ("rate_id") where "rate_id" is not null;
+create index "rentals_billing_idx" on "better_supabase"."rentals" ("tenant_id", "billed_until")
+  where "billing_interval" <> 'on_close' and "status" in ('checked_out', 'returned');
 alter table "better_supabase"."rentals" enable row level security;
 revoke all on "better_supabase"."rentals" from public, anon, authenticated;
 grant select on "better_supabase"."rentals" to authenticated;
@@ -134,6 +147,8 @@ create table "better_supabase"."rental_lines" (
   "currency" char(3) not null,
   -- The ledger transaction the line posted in; null until the rental closes.
   "transaction_id" uuid,
+  -- The invoice the line went on, for a rental billed every period.
+  "invoice_id" uuid,
   "created_by" uuid,
   -- clock_timestamp, so the lines of one transaction keep their order.
   "created_at" timestamptz not null default clock_timestamp(),
@@ -147,6 +162,37 @@ revoke all on "better_supabase"."rental_lines" from public, anon, authenticated;
 grant select on "better_supabase"."rental_lines" to authenticated;
 grant all on "better_supabase"."rental_lines" to service_role;
 create policy bsb_rental_lines_read on "better_supabase"."rental_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
+
+-- The periods a rental billed every day, week or month has invoiced, one row
+-- each: a period bills once, and the rental's billed_until is the end of the
+-- last one.
+create table "better_supabase"."rental_periods" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rental_id" uuid not null references "better_supabase"."rentals" ("id") on delete cascade,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  -- The days the rental held the asset in the period, and the period's days.
+  "days" integer not null constraint bsb_rental_periods_days_check check ("days" >= 0),
+  "nominal_days" integer not null constraint bsb_rental_periods_nominal_days_check check ("nominal_days" >= 1),
+  "amount" bigint not null constraint bsb_rental_periods_amount_check check ("amount" >= 0),
+  "currency" char(3) not null,
+  -- The draft invoice the period went on; null when it charged nothing.
+  "invoice_id" uuid,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_rental_periods_check check ("ends_at" > "starts_at"),
+  unique ("rental_id", "starts_at")
+);
+create index "rental_periods_tenant_idx" on "better_supabase"."rental_periods" ("tenant_id", "starts_at" desc);
+create index "rental_periods_invoice_idx" on "better_supabase"."rental_periods" ("invoice_id") where "invoice_id" is not null;
+alter table "better_supabase"."rental_periods" enable row level security;
+revoke all on "better_supabase"."rental_periods" from public, anon, authenticated;
+grant select on "better_supabase"."rental_periods" to authenticated;
+grant all on "better_supabase"."rental_periods" to service_role;
+create policy bsb_rental_periods_read on "better_supabase"."rental_periods"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
@@ -174,6 +220,9 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_rental_rate.tenant, 'rentals.manage'), false)) then
     raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  if v_item ->> 'billingInterval' is not null and v_item ->> 'billingInterval' <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
   end if;
   if v_asset is not null and not exists (
     select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_rental_rate.tenant
@@ -214,6 +263,7 @@ begin
       "fuel_price" = coalesce((v_item ->> 'fuelPrice')::bigint, x."fuel_price"),
       "deposit" = coalesce((v_item ->> 'deposit')::bigint, x."deposit"),
       "turnover_minutes" = coalesce((v_item ->> 'turnoverMinutes')::integer, x."turnover_minutes"),
+      "billing_interval" = coalesce(v_item ->> 'billingInterval', x."billing_interval"),
       "active" = coalesce((v_item ->> 'active')::boolean, x."active"),
       "updated_at" = now()
     where x."id" = v_row."id"
@@ -231,7 +281,7 @@ begin
       'seasonFrom', v_row."season_from", 'seasonTo', v_row."season_to", 'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit",
       'overagePrice', v_row."overage_price"::text, 'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes",
       'fuelPrice', v_row."fuel_price"::text, 'deposit', v_row."deposit"::text, 'turnoverMinutes', v_row."turnover_minutes",
-      'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      'billingInterval', v_row."billing_interval", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow or check_violation or not_null_violation then
     raise exception 'a rate needs a unit of hour, day, night, week or month, a price of zero or more, a currency code and valid dates and amounts' using errcode = '22023', hint = 'RENTAL_RATE_INVALID';
@@ -265,7 +315,7 @@ begin
       'seasonFrom', x."season_from", 'seasonTo', x."season_to", 'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit",
       'overagePrice', x."overage_price"::text, 'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes",
       'fuelPrice', x."fuel_price"::text, 'deposit', x."deposit"::text, 'turnoverMinutes', x."turnover_minutes",
-      'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
+      'billingInterval', x."billing_interval", 'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
     from "better_supabase"."rental_rates" x
     where x."tenant_id" = list_rental_rates.tenant
       and (coalesce(list_rental_rates.include_inactive, false) or x."active")
@@ -326,7 +376,8 @@ begin
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
     'overagePrice', v_rate."overage_price"::text, 'latePrice', v_rate."late_price"::text, 'graceMinutes', v_rate."grace_minutes",
-    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes");
+    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes",
+    'billingInterval', v_rate."billing_interval");
 end;
 $$;
 revoke execute on function "better_supabase"."rental_price"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
@@ -424,6 +475,8 @@ declare
   v_line "better_supabase"."rental_lines"%rowtype;
   v_turnover integer;
   v_price bigint;
+  v_billing text;
+  v_anchor date;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -452,6 +505,19 @@ begin
   if v_price < 0 or v_turnover < 0 or coalesce((v_options ->> 'deposit')::bigint, 0) < 0 then
     raise exception 'prices, deposits and turnover are zero or more' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
   end if;
+  v_billing := coalesce(nullif(v_options ->> 'billingInterval', ''), v_quote ->> 'billingInterval', 'on_close');
+  if v_billing is not null and v_billing <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
+  end if;
+  begin
+    v_anchor := nullif(v_options ->> 'billingAnchor', '')::date;
+  exception
+    when invalid_datetime_format or datetime_field_overflow then
+      raise exception 'billingAnchor is a date' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end;
+  if v_anchor is not null and (v_billing = 'on_close' or v_anchor > (create_rental.starts_at at time zone 'UTC')::date) then
+    raise exception 'billingAnchor is a day on or before the start of a rental billed every period' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || create_rental.asset_id::text, 0));
   if not coalesce((v_options ->> 'quote')::boolean, false) and exists (
       select 1 from "better_supabase"."rentals" o
@@ -464,7 +530,7 @@ begin
   insert into "better_supabase"."rentals" ("tenant_id", "asset_id", "kind", "party_type", "party_id", "title", "status",
     "starts_at", "ends_at", "turnover_minutes", "blocked_until", "rate_id", "unit", "units", "unit_price",
     "currency", "included_usage", "usage_unit", "overage_price", "late_price", "grace_minutes", "fuel_price",
-    "deposit", "metadata", "created_by")
+    "deposit", "billing_interval", "billing_anchor", "metadata", "created_by")
   values (create_rental.tenant, create_rental.asset_id, 'rental', create_rental.party_type, create_rental.party_id,
     coalesce(nullif(trim(v_options ->> 'title'), ''), left(v_asset, 190) || ' rental'),
     case when coalesce((v_options ->> 'quote')::boolean, false) then 'quote' else 'reserved' end,
@@ -472,7 +538,7 @@ begin
     (v_quote ->> 'rateId')::uuid, v_quote ->> 'unit', (v_quote ->> 'units')::integer, v_price, v_quote ->> 'currency',
     (v_quote ->> 'includedUsage')::numeric, v_quote ->> 'usageUnit', (v_quote ->> 'overagePrice')::bigint, (v_quote ->> 'latePrice')::bigint,
     (v_quote ->> 'graceMinutes')::integer, (v_quote ->> 'fuelPrice')::bigint,
-    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint),
+    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint), v_billing, v_anchor,
     coalesce(v_options -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_row;
   null;
@@ -486,7 +552,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -543,7 +610,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -599,7 +667,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -641,6 +710,9 @@ begin
   if extend_rental.ends_at is null or extend_rental.ends_at <= v_row."starts_at" then
     raise exception 'a rental ends after it starts' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
   end if;
+  if extend_rental.ends_at < v_row."billed_until" then
+    raise exception 'a rental can''t end before the periods it has billed' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || v_row."asset_id"::text, 0));
   if v_row."status" <> 'quote' and exists (
       select 1 from "better_supabase"."rentals" o
@@ -676,7 +748,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -752,7 +825,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -856,7 +930,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -913,7 +988,7 @@ begin
     null;
   return jsonb_build_object('id', v_line."id", 'organizationId', v_line."tenant_id", 'rentalId', v_line."rental_id", 'kind', v_line."kind",
       'description', v_line."description", 'quantity', v_line."quantity"::text, 'unitPrice', v_line."unit_price"::text,
-      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id",
+      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id", 'invoiceId', v_line."invoice_id",
       'createdBy', v_line."created_by", 'createdAt', v_line."created_at");
 end;
 $$;
@@ -955,7 +1030,7 @@ begin
     raise exception 'only a returned rental can be closed' using errcode = 'PT409', hint = 'RENTAL_STATUS_INVALID';
   end if;
   select coalesce(sum(y."amount"), 0) into v_total from "better_supabase"."rental_lines" y
-    where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   if v_total < 0 then
     raise exception 'the discounts are more than the charges' using errcode = '22023', hint = 'RENTAL_LINE_INVALID';
   end if;
@@ -970,7 +1045,7 @@ begin
         'rentals', v_row."id"::text, 'Rental charges', 'rentals.charge:' || v_row."id"::text, null,
         jsonb_build_object('rentalId', v_row."id"),
         memo_key => 'rental.charge', memo_params => '{}'::jsonb);
-    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   end if;
   v_held := (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0));
@@ -1015,7 +1090,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -1084,7 +1160,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -1166,7 +1243,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -1287,7 +1365,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -1326,7 +1405,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -1365,7 +1445,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -1404,7 +1485,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -1443,7 +1525,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -1482,7 +1565,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -1551,7 +1635,7 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'rentalId', y."rental_id", 'kind', y."kind",
       'description', y."description", 'quantity', y."quantity"::text, 'unitPrice', y."unit_price"::text,
-      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id",
+      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id", 'invoiceId', y."invoice_id",
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"
   );
@@ -1559,6 +1643,54 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
+
+-- The periods a rental billed every day, week or month has invoiced, oldest
+-- first.
+create or replace function "better_supabase"."list_rental_periods"(rental_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."rentals"%rowtype;
+begin
+  select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_periods.rental_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'rentals.read'), false)) then
+    raise exception 'no such rental you can read' using errcode = 'P0002', hint = 'RENTAL_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'organizationId', p."tenant_id", 'rentalId', p."rental_id",
+      'periodStart', p."starts_at", 'periodEnd', p."ends_at", 'days', p."days", 'nominalDays', p."nominal_days",
+      'amount', p."amount"::text, 'currency', p."currency", 'invoiceId', p."invoice_id",
+      'createdBy', p."created_by", 'createdAt', p."created_at") order by p."starts_at"), '[]'::jsonb)
+    from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_rental_periods"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_rental_periods"(uuid) to authenticated, service_role;
+
+-- Without the invoices block no rental bills every period, so a run invoices
+-- nothing.
+create or replace function "better_supabase"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_billing.tenant, 'rentals.manage'), false)) then
+    raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  return jsonb_build_object('proForma', coalesce(run_rental_billing.pro_forma, false),
+    'asOf', coalesce(run_rental_billing.as_of, current_date), 'invoices', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1611,6 +1743,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."rental_lines" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."rental_periods" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."rental_periods" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."rental_periods" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."rental_periods" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
   for each row
@@ -1622,29 +1770,30 @@ create trigger bsb_updated_at before update on "better_supabase"."rentals"
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
--- @bsb-hash sha256:156aba9cb9bb7bdf163e422b37b9185778994b3b2c1b36c8d4dfa1333e9743d3
+-- @bsb-hash sha256:3980c7aba2e1b504b60c9c95b2dbccacaa923c07e1c3060f6a3c311cf342abd0
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('rentals', 1, 'managed')
+values ('rentals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
--- @bsb-block rentals@1 managed
--- @bsb-hash sha256:64d9b5a21337fdff8a87d087c16aa6feb5777e47f5755e8f478dd9ba6fc3b432
--- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
+-- @bsb-block rentals@2 managed
+-- @bsb-hash sha256:4f8c712c80a1d1c550f8744e12c7b9d849b3fc650c4e85e5fd581cc2528b9363
+-- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Rentals: assets rented by the hour, day, night, week or month at rates with
 -- seasons and minimum stays, held against overlap with a turnover buffer,
 -- checked out and in with meter and fuel readings, and charged on the ledger
--- with extras, late returns, usage past the allowance, fuel and damage.
+-- with extras, late returns, usage past the allowance, fuel and damage, or
+-- invoiced every day, week or month through the invoices block.
 
 -- A price for renting one asset, or any asset of a kind, per unit of time.
 -- quote_rental picks the cheapest rate that covers the period.
@@ -1676,6 +1825,9 @@ create table "better_supabase"."rental_rates" (
   "deposit" bigint not null default 0 constraint bsb_rental_rates_deposit_check check ("deposit" >= 0),
   -- Time the asset stays unavailable after a rental, for cleaning or transport.
   "turnover_minutes" integer not null default 0 constraint bsb_rental_rates_turnover_minutes_check check ("turnover_minutes" >= 0),
+  -- How a rental at this rate bills: once when it closes, or every day, week
+  -- or month through the invoices block.
+  "billing_interval" text not null default 'on_close' constraint bsb_rental_rates_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -1722,6 +1874,12 @@ create table "better_supabase"."rentals" (
   "grace_minutes" integer not null default 0 constraint bsb_rentals_grace_minutes_check check ("grace_minutes" >= 0),
   "fuel_price" bigint not null default 0 constraint bsb_rentals_fuel_price_check check ("fuel_price" >= 0),
   "deposit" bigint not null default 0 constraint bsb_rentals_deposit_check check ("deposit" >= 0),
+  "billing_interval" text not null default 'on_close' constraint bsb_rentals_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
+  -- The day billing periods count from, such as the 1st of the month; null
+  -- counts from the start day.
+  "billing_anchor" date,
+  -- The end of the last period billed: the next run starts there.
+  "billed_until" timestamptz,
   "checked_out_at" timestamptz,
   -- The meter (odometer, hour meter) and fuel or charge level, 0 to 100.
   "out_meter" numeric,
@@ -1739,14 +1897,17 @@ create table "better_supabase"."rentals" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_rentals_check check ("ends_at" > "starts_at"),
-  constraint bsb_rentals_check1 check ("blocked_until" >= "ends_at"),
-  constraint bsb_rentals_check2 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
+  constraint bsb_rentals_check1 check ("kind" = 'rental' or "billing_interval" = 'on_close'),
+  constraint bsb_rentals_check2 check ("blocked_until" >= "ends_at"),
+  constraint bsb_rentals_check3 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
     and "unit" is not null and "units" is not null and "unit_price" is not null and "currency" is not null))
 );
 create index "rentals_tenant_idx" on "better_supabase"."rentals" ("tenant_id", "status", "starts_at" desc);
 create index "rentals_asset_idx" on "better_supabase"."rentals" ("asset_id", "starts_at");
 create index "rentals_party_idx" on "better_supabase"."rentals" ("tenant_id", "party_type", "party_id");
 create index "rentals_rate_idx" on "better_supabase"."rentals" ("rate_id") where "rate_id" is not null;
+create index "rentals_billing_idx" on "better_supabase"."rentals" ("tenant_id", "billed_until")
+  where "billing_interval" <> 'on_close' and "status" in ('checked_out', 'returned');
 alter table "better_supabase"."rentals" enable row level security;
 revoke all on "better_supabase"."rentals" from public, anon, authenticated;
 grant select on "better_supabase"."rentals" to authenticated;
@@ -1769,6 +1930,8 @@ create table "better_supabase"."rental_lines" (
   "currency" char(3) not null,
   -- The ledger transaction the line posted in; null until the rental closes.
   "transaction_id" uuid,
+  -- The invoice the line went on, for a rental billed every period.
+  "invoice_id" uuid,
   "created_by" uuid,
   -- clock_timestamp, so the lines of one transaction keep their order.
   "created_at" timestamptz not null default clock_timestamp(),
@@ -1782,6 +1945,37 @@ revoke all on "better_supabase"."rental_lines" from public, anon, authenticated;
 grant select on "better_supabase"."rental_lines" to authenticated;
 grant all on "better_supabase"."rental_lines" to service_role;
 create policy bsb_rental_lines_read on "better_supabase"."rental_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
+
+-- The periods a rental billed every day, week or month has invoiced, one row
+-- each: a period bills once, and the rental's billed_until is the end of the
+-- last one.
+create table "better_supabase"."rental_periods" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rental_id" uuid not null references "better_supabase"."rentals" ("id") on delete cascade,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  -- The days the rental held the asset in the period, and the period's days.
+  "days" integer not null constraint bsb_rental_periods_days_check check ("days" >= 0),
+  "nominal_days" integer not null constraint bsb_rental_periods_nominal_days_check check ("nominal_days" >= 1),
+  "amount" bigint not null constraint bsb_rental_periods_amount_check check ("amount" >= 0),
+  "currency" char(3) not null,
+  -- The draft invoice the period went on; null when it charged nothing.
+  "invoice_id" uuid,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_rental_periods_check check ("ends_at" > "starts_at"),
+  unique ("rental_id", "starts_at")
+);
+create index "rental_periods_tenant_idx" on "better_supabase"."rental_periods" ("tenant_id", "starts_at" desc);
+create index "rental_periods_invoice_idx" on "better_supabase"."rental_periods" ("invoice_id") where "invoice_id" is not null;
+alter table "better_supabase"."rental_periods" enable row level security;
+revoke all on "better_supabase"."rental_periods" from public, anon, authenticated;
+grant select on "better_supabase"."rental_periods" to authenticated;
+grant all on "better_supabase"."rental_periods" to service_role;
+create policy bsb_rental_periods_read on "better_supabase"."rental_periods"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
@@ -1809,6 +2003,9 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_rental_rate.tenant, 'rentals.manage'), false)) then
     raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  if v_item ->> 'billingInterval' is not null and v_item ->> 'billingInterval' not in ('on_close', 'day', 'week', 'month') then
+    raise exception 'billingInterval is on_close, day, week or month' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
   end if;
   if v_asset is not null and not exists (
     select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_rental_rate.tenant
@@ -1849,6 +2046,7 @@ begin
       "fuel_price" = coalesce((v_item ->> 'fuelPrice')::bigint, x."fuel_price"),
       "deposit" = coalesce((v_item ->> 'deposit')::bigint, x."deposit"),
       "turnover_minutes" = coalesce((v_item ->> 'turnoverMinutes')::integer, x."turnover_minutes"),
+      "billing_interval" = coalesce(v_item ->> 'billingInterval', x."billing_interval"),
       "active" = coalesce((v_item ->> 'active')::boolean, x."active"),
       "updated_at" = now()
     where x."id" = v_row."id"
@@ -1886,7 +2084,7 @@ begin
       'seasonFrom', v_row."season_from", 'seasonTo', v_row."season_to", 'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit",
       'overagePrice', v_row."overage_price"::text, 'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes",
       'fuelPrice', v_row."fuel_price"::text, 'deposit', v_row."deposit"::text, 'turnoverMinutes', v_row."turnover_minutes",
-      'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      'billingInterval', v_row."billing_interval", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow or check_violation or not_null_violation then
     raise exception 'a rate needs a unit of hour, day, night, week or month, a price of zero or more, a currency code and valid dates and amounts' using errcode = '22023', hint = 'RENTAL_RATE_INVALID';
@@ -1920,7 +2118,7 @@ begin
       'seasonFrom', x."season_from", 'seasonTo', x."season_to", 'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit",
       'overagePrice', x."overage_price"::text, 'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes",
       'fuelPrice', x."fuel_price"::text, 'deposit', x."deposit"::text, 'turnoverMinutes', x."turnover_minutes",
-      'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
+      'billingInterval', x."billing_interval", 'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
     from "better_supabase"."rental_rates" x
     where x."tenant_id" = list_rental_rates.tenant
       and (coalesce(list_rental_rates.include_inactive, false) or x."active")
@@ -1981,7 +2179,8 @@ begin
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
     'overagePrice', v_rate."overage_price"::text, 'latePrice', v_rate."late_price"::text, 'graceMinutes', v_rate."grace_minutes",
-    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes");
+    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes",
+    'billingInterval', v_rate."billing_interval");
 end;
 $$;
 revoke execute on function "better_supabase"."rental_price"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
@@ -2079,6 +2278,8 @@ declare
   v_line "better_supabase"."rental_lines"%rowtype;
   v_turnover integer;
   v_price bigint;
+  v_billing text;
+  v_anchor date;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -2107,6 +2308,19 @@ begin
   if v_price < 0 or v_turnover < 0 or coalesce((v_options ->> 'deposit')::bigint, 0) < 0 then
     raise exception 'prices, deposits and turnover are zero or more' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
   end if;
+  v_billing := coalesce(nullif(v_options ->> 'billingInterval', ''), v_quote ->> 'billingInterval', 'on_close');
+  if v_billing is not null and v_billing not in ('on_close', 'day', 'week', 'month') then
+    raise exception 'billingInterval is on_close, day, week or month' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end if;
+  begin
+    v_anchor := nullif(v_options ->> 'billingAnchor', '')::date;
+  exception
+    when invalid_datetime_format or datetime_field_overflow then
+      raise exception 'billingAnchor is a date' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end;
+  if v_anchor is not null and (v_billing = 'on_close' or v_anchor > (create_rental.starts_at at time zone 'UTC')::date) then
+    raise exception 'billingAnchor is a day on or before the start of a rental billed every period' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || create_rental.asset_id::text, 0));
   if not coalesce((v_options ->> 'quote')::boolean, false) and exists (
       select 1 from "better_supabase"."rentals" o
@@ -2119,7 +2333,7 @@ begin
   insert into "better_supabase"."rentals" ("tenant_id", "asset_id", "kind", "party_type", "party_id", "title", "status",
     "starts_at", "ends_at", "turnover_minutes", "blocked_until", "rate_id", "unit", "units", "unit_price",
     "currency", "included_usage", "usage_unit", "overage_price", "late_price", "grace_minutes", "fuel_price",
-    "deposit", "metadata", "created_by")
+    "deposit", "billing_interval", "billing_anchor", "metadata", "created_by")
   values (create_rental.tenant, create_rental.asset_id, 'rental', create_rental.party_type, create_rental.party_id,
     coalesce(nullif(trim(v_options ->> 'title'), ''), left(v_asset, 190) || ' rental'),
     case when coalesce((v_options ->> 'quote')::boolean, false) then 'quote' else 'reserved' end,
@@ -2127,7 +2341,7 @@ begin
     (v_quote ->> 'rateId')::uuid, v_quote ->> 'unit', (v_quote ->> 'units')::integer, v_price, v_quote ->> 'currency',
     (v_quote ->> 'includedUsage')::numeric, v_quote ->> 'usageUnit', (v_quote ->> 'overagePrice')::bigint, (v_quote ->> 'latePrice')::bigint,
     (v_quote ->> 'graceMinutes')::integer, (v_quote ->> 'fuelPrice')::bigint,
-    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint),
+    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint), v_billing, v_anchor,
     coalesce(v_options -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_row;
   perform "better_supabase".emit_event('rental.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
@@ -2151,7 +2365,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -2218,7 +2433,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -2284,7 +2500,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -2325,6 +2542,9 @@ begin
   end if;
   if extend_rental.ends_at is null or extend_rental.ends_at <= v_row."starts_at" then
     raise exception 'a rental ends after it starts' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
+  end if;
+  if extend_rental.ends_at < v_row."billed_until" then
+    raise exception 'a rental can''t end before the periods it has billed' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || v_row."asset_id"::text, 0));
   if v_row."status" <> 'quote' and exists (
@@ -2371,7 +2591,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -2457,7 +2678,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -2571,7 +2793,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -2628,7 +2851,7 @@ begin
     perform "better_supabase".emit_event('rental.line_added', jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"), 'rentals/' || v_line."rental_id"::text, (v_line."tenant_id")::text, null, 'better-supabase/rentals');
   return jsonb_build_object('id', v_line."id", 'organizationId', v_line."tenant_id", 'rentalId', v_line."rental_id", 'kind', v_line."kind",
       'description', v_line."description", 'quantity', v_line."quantity"::text, 'unitPrice', v_line."unit_price"::text,
-      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id",
+      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id", 'invoiceId', v_line."invoice_id",
       'createdBy', v_line."created_by", 'createdAt', v_line."created_at");
 end;
 $$;
@@ -2669,8 +2892,13 @@ begin
   if v_row."status" <> 'returned' then
     raise exception 'only a returned rental can be closed' using errcode = 'PT409', hint = 'RENTAL_STATUS_INVALID';
   end if;
+  -- A rental billed every period invoices the rest of its rent and its other
+  -- charges, so none of them posts on the rental's receivable.
+  if v_row."billing_interval" <> 'on_close' then
+    perform "better_supabase"."rental_bill"(v_row."id", v_row."ends_at", true);
+  end if;
   select coalesce(sum(y."amount"), 0) into v_total from "better_supabase"."rental_lines" y
-    where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   if v_total < 0 then
     raise exception 'the discounts are more than the charges' using errcode = '22023', hint = 'RENTAL_LINE_INVALID';
   end if;
@@ -2685,7 +2913,7 @@ begin
         'rentals', v_row."id"::text, 'Rental charges', 'rentals.charge:' || v_row."id"::text, null,
         jsonb_build_object('rentalId', v_row."id"),
         memo_key => 'rental.charge', memo_params => '{}'::jsonb);
-    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   end if;
   v_held := (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0));
@@ -2740,7 +2968,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -2819,7 +3048,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -2911,7 +3141,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -3032,7 +3263,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -3071,7 +3303,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -3110,7 +3343,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -3149,7 +3383,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -3188,7 +3423,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -3227,7 +3463,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -3296,7 +3533,7 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'rentalId', y."rental_id", 'kind', y."kind",
       'description', y."description", 'quantity', y."quantity"::text, 'unitPrice', y."unit_price"::text,
-      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id",
+      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id", 'invoiceId', y."invoice_id",
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"
   );
@@ -3304,6 +3541,312 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
+
+-- The periods a rental billed every day, week or month has invoiced, oldest
+-- first.
+create or replace function "better_supabase"."list_rental_periods"(rental_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."rentals"%rowtype;
+begin
+  select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_periods.rental_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'rentals.read'), false)) then
+    raise exception 'no such rental you can read' using errcode = 'P0002', hint = 'RENTAL_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'organizationId', p."tenant_id", 'rentalId', p."rental_id",
+      'periodStart', p."starts_at", 'periodEnd', p."ends_at", 'days', p."days", 'nominalDays', p."nominal_days",
+      'amount', p."amount"::text, 'currency', p."currency", 'invoiceId', p."invoice_id",
+      'createdBy', p."created_by", 'createdAt', p."created_at") order by p."starts_at"), '[]'::jsonb)
+    from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_rental_periods"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_rental_periods"(uuid) to authenticated, service_role;
+
+-- The billing periods of a rental from a_from to a_to that end by a_until: the
+-- periods count from a_anchor in whole days, weeks (7 days) or calendar months
+-- of the block's time zone, and the first and last are cut to the rental. days
+-- is the started days the rental held the asset in the period, nominal_days
+-- the period's own days.
+create or replace function "better_supabase"."rental_billing_periods"(a_anchor date, a_unit text, a_from timestamptz, a_to timestamptz, a_until timestamptz)
+returns table (period_start timestamptz, period_end timestamptz, days integer, nominal_days integer)
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_day date := (a_from at time zone 'UTC')::date;
+  v_n integer;
+  v_ns date;
+  v_ne date;
+  v_ps timestamptz;
+  v_pe timestamptz;
+  v_count integer := 0;
+begin
+  v_n := case a_unit
+    when 'day' then v_day - a_anchor
+    when 'week' then floor((v_day - a_anchor) / 7.0)::integer
+    else (extract(year from age(v_day, a_anchor)) * 12 + extract(month from age(v_day, a_anchor)))::integer end;
+  v_n := greatest(v_n, 0);
+  loop
+    v_ns := case a_unit when 'day' then a_anchor + v_n when 'week' then a_anchor + 7 * v_n
+      else (a_anchor + make_interval(months => v_n))::date end;
+    v_ne := case a_unit when 'day' then a_anchor + v_n + 1 when 'week' then a_anchor + 7 * (v_n + 1)
+      else (a_anchor + make_interval(months => v_n + 1))::date end;
+    v_ps := greatest((v_ns::timestamp at time zone 'UTC'), a_from);
+    v_pe := least((v_ne::timestamp at time zone 'UTC'), a_to);
+    exit when v_ps >= a_to or v_pe > a_until or v_count >= 1000;
+    if v_pe > v_ps then
+      period_start := v_ps;
+      period_end := v_pe;
+      days := ceil(extract(epoch from ((v_pe at time zone 'UTC') - (v_ps at time zone 'UTC'))) / 86400.0)::integer;
+      nominal_days := v_ne - v_ns;
+      v_count := v_count + 1;
+      return next;
+    end if;
+    v_n := v_n + 1;
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."rental_billing_periods"(date, text, timestamptz, timestamptz, timestamptz) from public, anon, authenticated;
+
+-- Bills one rental billed every period: each period that ends by a_until and
+-- after billed_until, and the charges added since its last invoice, on one
+-- draft invoice of the invoices block for the renter. A period's price is the
+-- share of its days, capped so the periods never bill more than the base
+-- charge; the period that ends with the rental bills what the base charge has
+-- left. a_final also bills the charges when no period is due, for
+-- close_rental. Returns null when there was nothing to bill.
+create or replace function "better_supabase"."rental_bill"(rental_id uuid, a_until timestamptz, a_final boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."rentals"%rowtype;
+  v_p record;
+  v_base bigint;
+  v_billed bigint;
+  v_amount bigint;
+  v_lines jsonb := '[]'::jsonb;
+  v_extras jsonb;
+  v_extra_ids uuid[];
+  v_ids uuid[] := '{}'::uuid[];
+  v_inserted uuid;
+  v_first timestamptz;
+  v_last timestamptz;
+  v_invoice jsonb;
+  v_invoice_id uuid;
+  v_total bigint;
+begin
+  select * into v_row from "better_supabase"."rentals" x where x."id" = rental_bill.rental_id for update;
+  if not found or v_row."kind" <> 'rental' or v_row."billing_interval" = 'on_close' then
+    return null;
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_rental_bill"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_row."id";
+    end if;
+  end;
+  select coalesce(sum(y."amount"), 0) into v_base from "better_supabase"."rental_lines" y
+    where y."rental_id" = v_row."id" and y."kind" = 'base';
+  select coalesce(sum(p."amount"), 0) into v_billed from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id";
+  for v_p in
+    select * from "better_supabase"."rental_billing_periods"(coalesce(v_row."billing_anchor", (v_row."starts_at" at time zone 'UTC')::date), v_row."billing_interval",
+      coalesce(v_row."billed_until", v_row."starts_at"), v_row."ends_at", rental_bill.a_until)
+  loop
+    v_amount := greatest(0, case when v_p.period_end >= v_row."ends_at" then v_base - v_billed
+      else least(round(case
+      when v_row."unit" = v_row."billing_interval" then v_row."unit_price"::numeric * v_p.days / v_p.nominal_days
+      when v_row."unit" in ('day', 'night') then v_row."unit_price"::numeric * v_p.days
+      when v_row."unit" = 'hour' then v_row."unit_price"::numeric * v_p.days * 24
+      when v_row."unit" = 'week' then v_row."unit_price"::numeric * v_p.days / 7
+      else v_row."unit_price"::numeric * v_p.days * 12 / 365 end)::bigint, v_base - v_billed) end);
+    insert into "better_supabase"."rental_periods" ("tenant_id", "rental_id", "starts_at", "ends_at", "days", "nominal_days", "amount", "currency", "created_by")
+    values (v_row."tenant_id", v_row."id", v_p.period_start, v_p.period_end, v_p.days, v_p.nominal_days, v_amount, v_row."currency", auth.uid())
+    on conflict ("rental_id", "starts_at") do nothing
+    returning "id" into v_inserted;
+    continue when v_inserted is null;
+    v_billed := v_billed + v_amount;
+    v_ids := v_ids || v_inserted;
+    v_first := coalesce(v_first, v_p.period_start);
+    v_last := v_p.period_end;
+    if v_amount > 0 then
+      v_lines := v_lines || jsonb_build_array(jsonb_build_object(
+        'description', v_row."title" || ' ' || (v_p.period_start at time zone 'UTC')::date::text || ' to ' || ((v_p.period_end at time zone 'UTC') - interval '1 second')::date::text
+          || case when v_p.days < v_p.nominal_days then ' (' || v_p.days || ' of ' || v_p.nominal_days || ' days)' else '' end,
+        'quantity', '1', 'unitAmount', v_amount::text));
+    end if;
+  end loop;
+  if v_last is not null or coalesce(rental_bill.a_final, false) then
+    select jsonb_agg(jsonb_build_object('description', y."description", 'quantity', y."quantity"::text, 'unitAmount', y."unit_price"::text)
+        order by y."created_at", y."id"),
+      array_agg(y."id")
+      into v_extras, v_extra_ids
+      from "better_supabase"."rental_lines" y
+      where y."rental_id" = v_row."id" and y."kind" <> 'base' and y."transaction_id" is null and y."invoice_id" is null;
+    v_lines := v_lines || coalesce(v_extras, '[]'::jsonb);
+  end if;
+  if jsonb_array_length(v_lines) > 0 then
+    v_invoice := "better_supabase"."create_invoice"(v_row."tenant_id",
+      jsonb_build_object('title', left(v_row."title", 180) || ' ' || coalesce((v_first at time zone 'UTC')::date::text || ' to ' || ((v_last at time zone 'UTC') - interval '1 second')::date::text, 'charges'),
+        'currency', v_row."currency",
+        case when v_row."party_type" = 'person' then 'contact' else 'company' end,
+        jsonb_build_object('type', v_row."party_type", 'id', v_row."party_id")),
+      v_lines);
+    v_invoice_id := (v_invoice ->> 'id')::uuid;
+    update "better_supabase"."rental_periods" p set "invoice_id" = v_invoice_id where p."id" = any(v_ids) and p."amount" > 0;
+    update "better_supabase"."rental_lines" y set "invoice_id" = v_invoice_id where y."id" = any(coalesce(v_extra_ids, '{}'::uuid[]));
+  end if;
+  if v_last is not null then
+    update "better_supabase"."rentals" x set "billed_until" = v_last, "updated_at" = now()
+      where x."id" = v_row."id"
+      returning * into v_row;
+  end if;
+  if v_last is null and v_invoice_id is null then
+    return null;
+  end if;
+  select coalesce(sum(round((o.value ->> 'quantity')::numeric * (o.value ->> 'unitAmount')::bigint)), 0)::bigint into v_total
+    from jsonb_array_elements(v_lines) o;
+  if v_invoice_id is not null then
+    perform "better_supabase".emit_event('rental.invoiced', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'invoiceId', v_invoice_id, 'periodStart', v_first, 'periodEnd', v_last, 'billedThrough', v_row."billed_until", 'amount', v_total::text, 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
+  perform better_supabase.audit_event(
+    event_type => 'rental.invoiced',
+    category => 'billing',
+    target_type => 'rental',
+    record_id => v_row."id"::text,
+    target_label => v_row."title",
+    summary => 'invoiced a rental',
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'invoiceId', v_invoice_id, 'periodStart', v_first, 'periodEnd', v_last, 'billedThrough', v_row."billed_until", 'amount', v_total::text, 'currency', v_row."currency")
+  );
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_rental_bill"(uuid, uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid)', v_hook::oid::regproc)
+        using v_row."id", v_invoice_id;
+    end if;
+  end;
+  return jsonb_build_object('rentalId', v_row."id", 'invoiceId', v_invoice_id, 'amount', v_total::text, 'currency', v_row."currency",
+    'billedThrough', v_row."billed_until",
+    'periods', (select coalesce(jsonb_agg(jsonb_build_object('periodStart', p."starts_at", 'periodEnd', p."ends_at", 'days', p."days",
+        'nominalDays', p."nominal_days", 'amount', p."amount"::text) order by p."starts_at"), '[]'::jsonb)
+      from "better_supabase"."rental_periods" p where p."id" = any(v_ids)));
+end;
+$$;
+revoke execute on function "better_supabase"."rental_bill"(uuid, timestamptz, boolean) from public, anon, authenticated;
+
+-- Bills every rental on the road or returned whose next period ends by the
+-- start of as_of in the block's time zone, in one organization or (tenant
+-- null) in all of them. Returns the bills, one per rental that billed.
+create or replace function "better_supabase"."rental_bill_due"(tenant uuid, as_of date, only_rental uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_until timestamptz := (rental_bill_due.as_of::timestamp at time zone 'UTC');
+  v_id uuid;
+  v_bill jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  for v_id in
+    select x."id" from "better_supabase"."rentals" x
+    where (rental_bill_due.tenant is null or x."tenant_id" = rental_bill_due.tenant)
+      and x."billing_interval" <> 'on_close' and x."status" in ('checked_out', 'returned')
+      and coalesce(x."billed_until", x."starts_at") < least(x."ends_at", v_until)
+      and (rental_bill_due.only_rental is null or x."id" = rental_bill_due.only_rental)
+    order by x."tenant_id", x."id"
+  loop
+    v_bill := "better_supabase"."rental_bill"(v_id, v_until, false);
+    if v_bill is not null then
+      v_out := v_out || jsonb_build_array(v_bill);
+    end if;
+  end loop;
+  return v_out;
+end;
+$$;
+revoke execute on function "better_supabase"."rental_bill_due"(uuid, date, uuid) from public, anon, authenticated;
+
+-- Bills the organization's rentals billed every day, week or month: each one on
+-- the road or returned gets a draft invoice for the periods that ended by the
+-- start of as_of (today by default) and the charges added since its last
+-- invoice. A period bills once, so a second run finds nothing. pro_forma runs
+-- the same steps and rolls them back, so it shows what a run would invoice.
+-- only_rental limits the run to one rental. Needs rentals.manage and the
+-- invoices block's permission to create an invoice.
+create or replace function "better_supabase"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_as_of date := coalesce(run_rental_billing.as_of, current_date);
+  v_result jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_billing.tenant, 'rentals.manage'), false)) then
+    raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  if coalesce(run_rental_billing.pro_forma, false) then
+    begin
+      v_result := "better_supabase"."rental_bill_due"(run_rental_billing.tenant, v_as_of, run_rental_billing.only_rental);
+      raise exception 'pro forma' using errcode = 'BS204';
+    exception
+      when sqlstate 'BS204' then
+        null;
+    end;
+    select coalesce(jsonb_agg(b.value || jsonb_build_object('invoiceId', null) order by b.ordinality), '[]'::jsonb) into v_result
+      from jsonb_array_elements(v_result) with ordinality b;
+  else
+    -- An agent may preview a run, never bill it.
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+    v_result := "better_supabase"."rental_bill_due"(run_rental_billing.tenant, v_as_of, run_rental_billing.only_rental);
+  end if;
+  return jsonb_build_object('proForma', coalesce(run_rental_billing.pro_forma, false), 'asOf', v_as_of, 'invoices', v_result);
+end;
+$$;
+revoke execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
+
+-- The billing job: runs rental_bill_due for every organization as of today.
+-- The housekeeping dispatcher calls it every hour; without housekeeping,
+-- schedule it with pg_cron:
+--   select cron.schedule('bill-due-rentals', '15 * * * *', 'select "better_supabase"."bill_due_rentals"()');
+create or replace function "better_supabase"."bill_due_rentals"()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_bills jsonb;
+begin
+  v_bills := "better_supabase"."rental_bill_due"(null, current_date, null);
+  return jsonb_build_object('rentals', jsonb_array_length(v_bills));
+end;
+$$;
+revoke execute on function "better_supabase"."bill_due_rentals"() from public, anon, authenticated;
+grant execute on function "better_supabase"."bill_due_rentals"() to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -3356,6 +3899,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."rental_lines" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."rental_periods" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."rental_periods" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."rental_periods" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."rental_periods" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
   for each row
@@ -3371,22 +3930,22 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
--- @bsb-hash sha256:156aba9cb9bb7bdf163e422b37b9185778994b3b2c1b36c8d4dfa1333e9743d3
+-- @bsb-hash sha256:3980c7aba2e1b504b60c9c95b2dbccacaa923c07e1c3060f6a3c311cf342abd0
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('rentals', 1, 'managed')
+values ('rentals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
--- @bsb-block rentals@1 managed
--- @bsb-hash sha256:8e713f6d671e28f9fa2991c3b6fd3fe675c2f1cc4ed485767308f75e30fe9945
--- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
+-- @bsb-block rentals@2 managed
+-- @bsb-hash sha256:4b8520134a86f363dd1967cfa627f43f55cc304c8f88793e54eece6b951f873c
+-- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -3398,7 +3957,8 @@ alter default privileges for role postgres in schema "app_private" revoke all on
 -- Rentals: assets rented by the hour, day, night, week or month at rates with
 -- seasons and minimum stays, held against overlap with a turnover buffer,
 -- checked out and in with meter and fuel readings, and charged on the ledger
--- with extras, late returns, usage past the allowance, fuel and damage.
+-- with extras, late returns, usage past the allowance, fuel and damage, or
+-- invoiced every day, week or month through the invoices block.
 
 -- A price for renting one asset, or any asset of a kind, per unit of time.
 -- quote_rental picks the cheapest rate that covers the period.
@@ -3430,6 +3990,9 @@ create table "app_private"."rental_rates" (
   "deposit" bigint not null default 0 constraint bsb_rental_rates_deposit_check check ("deposit" >= 0),
   -- Time the asset stays unavailable after a rental, for cleaning or transport.
   "turnover_minutes" integer not null default 0 constraint bsb_rental_rates_turnover_minutes_check check ("turnover_minutes" >= 0),
+  -- How a rental at this rate bills: once when it closes, or every day, week
+  -- or month through the invoices block.
+  "billing_interval" text not null default 'on_close' constraint bsb_rental_rates_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -3476,6 +4039,12 @@ create table "app_private"."rentals" (
   "grace_minutes" integer not null default 0 constraint bsb_rentals_grace_minutes_check check ("grace_minutes" >= 0),
   "fuel_price" bigint not null default 0 constraint bsb_rentals_fuel_price_check check ("fuel_price" >= 0),
   "deposit" bigint not null default 0 constraint bsb_rentals_deposit_check check ("deposit" >= 0),
+  "billing_interval" text not null default 'on_close' constraint bsb_rentals_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
+  -- The day billing periods count from, such as the 1st of the month; null
+  -- counts from the start day.
+  "billing_anchor" date,
+  -- The end of the last period billed: the next run starts there.
+  "billed_until" timestamptz,
   "checked_out_at" timestamptz,
   -- The meter (odometer, hour meter) and fuel or charge level, 0 to 100.
   "out_meter" numeric,
@@ -3493,14 +4062,17 @@ create table "app_private"."rentals" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_rentals_check check ("ends_at" > "starts_at"),
-  constraint bsb_rentals_check1 check ("blocked_until" >= "ends_at"),
-  constraint bsb_rentals_check2 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
+  constraint bsb_rentals_check1 check ("kind" = 'rental' or "billing_interval" = 'on_close'),
+  constraint bsb_rentals_check2 check ("blocked_until" >= "ends_at"),
+  constraint bsb_rentals_check3 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
     and "unit" is not null and "units" is not null and "unit_price" is not null and "currency" is not null))
 );
 create index "rentals_tenant_idx" on "app_private"."rentals" ("tenant_id", "status", "starts_at" desc);
 create index "rentals_asset_idx" on "app_private"."rentals" ("asset_id", "starts_at");
 create index "rentals_party_idx" on "app_private"."rentals" ("tenant_id", "party_type", "party_id");
 create index "rentals_rate_idx" on "app_private"."rentals" ("rate_id") where "rate_id" is not null;
+create index "rentals_billing_idx" on "app_private"."rentals" ("tenant_id", "billed_until")
+  where "billing_interval" <> 'on_close' and "status" in ('checked_out', 'returned');
 alter table "app_private"."rentals" enable row level security;
 revoke all on "app_private"."rentals" from public, anon, authenticated;
 grant select on "app_private"."rentals" to authenticated;
@@ -3523,6 +4095,8 @@ create table "app_private"."rental_lines" (
   "currency" char(3) not null,
   -- The ledger transaction the line posted in; null until the rental closes.
   "transaction_id" uuid,
+  -- The invoice the line went on, for a rental billed every period.
+  "invoice_id" uuid,
   "created_by" uuid,
   -- clock_timestamp, so the lines of one transaction keep their order.
   "created_at" timestamptz not null default clock_timestamp(),
@@ -3536,6 +4110,37 @@ revoke all on "app_private"."rental_lines" from public, anon, authenticated;
 grant select on "app_private"."rental_lines" to authenticated;
 grant all on "app_private"."rental_lines" to service_role;
 create policy bsb_rental_lines_read on "app_private"."rental_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
+
+-- The periods a rental billed every day, week or month has invoiced, one row
+-- each: a period bills once, and the rental's billed_until is the end of the
+-- last one.
+create table "app_private"."rental_periods" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rental_id" uuid not null references "app_private"."rentals" ("id") on delete cascade,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  -- The days the rental held the asset in the period, and the period's days.
+  "days" integer not null constraint bsb_rental_periods_days_check check ("days" >= 0),
+  "nominal_days" integer not null constraint bsb_rental_periods_nominal_days_check check ("nominal_days" >= 1),
+  "amount" bigint not null constraint bsb_rental_periods_amount_check check ("amount" >= 0),
+  "currency" char(3) not null,
+  -- The draft invoice the period went on; null when it charged nothing.
+  "invoice_id" uuid,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_rental_periods_check check ("ends_at" > "starts_at"),
+  unique ("rental_id", "starts_at")
+);
+create index "rental_periods_tenant_idx" on "app_private"."rental_periods" ("tenant_id", "starts_at" desc);
+create index "rental_periods_invoice_idx" on "app_private"."rental_periods" ("invoice_id") where "invoice_id" is not null;
+alter table "app_private"."rental_periods" enable row level security;
+revoke all on "app_private"."rental_periods" from public, anon, authenticated;
+grant select on "app_private"."rental_periods" to authenticated;
+grant all on "app_private"."rental_periods" to service_role;
+create policy bsb_rental_periods_read on "app_private"."rental_periods"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
@@ -3563,6 +4168,9 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_rental_rate.tenant, 'rentals.manage'), false)) then
     raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  if v_item ->> 'billingInterval' is not null and v_item ->> 'billingInterval' <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
   end if;
   if v_asset is not null and not exists (
     select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_rental_rate.tenant
@@ -3603,6 +4211,7 @@ begin
       "fuel_price" = coalesce((v_item ->> 'fuelPrice')::bigint, x."fuel_price"),
       "deposit" = coalesce((v_item ->> 'deposit')::bigint, x."deposit"),
       "turnover_minutes" = coalesce((v_item ->> 'turnoverMinutes')::integer, x."turnover_minutes"),
+      "billing_interval" = coalesce(v_item ->> 'billingInterval', x."billing_interval"),
       "active" = coalesce((v_item ->> 'active')::boolean, x."active"),
       "updated_at" = now()
     where x."id" = v_row."id"
@@ -3620,7 +4229,7 @@ begin
       'seasonFrom', v_row."season_from", 'seasonTo', v_row."season_to", 'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit",
       'overagePrice', v_row."overage_price"::text, 'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes",
       'fuelPrice', v_row."fuel_price"::text, 'deposit', v_row."deposit"::text, 'turnoverMinutes', v_row."turnover_minutes",
-      'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      'billingInterval', v_row."billing_interval", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow or check_violation or not_null_violation then
     raise exception 'a rate needs a unit of hour, day, night, week or month, a price of zero or more, a currency code and valid dates and amounts' using errcode = '22023', hint = 'RENTAL_RATE_INVALID';
@@ -3654,7 +4263,7 @@ begin
       'seasonFrom', x."season_from", 'seasonTo', x."season_to", 'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit",
       'overagePrice', x."overage_price"::text, 'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes",
       'fuelPrice', x."fuel_price"::text, 'deposit', x."deposit"::text, 'turnoverMinutes', x."turnover_minutes",
-      'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
+      'billingInterval', x."billing_interval", 'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
     from "app_private"."rental_rates" x
     where x."tenant_id" = list_rental_rates.tenant
       and (coalesce(list_rental_rates.include_inactive, false) or x."active")
@@ -3715,7 +4324,8 @@ begin
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
     'overagePrice', v_rate."overage_price"::text, 'latePrice', v_rate."late_price"::text, 'graceMinutes', v_rate."grace_minutes",
-    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes");
+    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes",
+    'billingInterval', v_rate."billing_interval");
 end;
 $$;
 revoke execute on function "app_private"."rental_price"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
@@ -3813,6 +4423,8 @@ declare
   v_line "app_private"."rental_lines"%rowtype;
   v_turnover integer;
   v_price bigint;
+  v_billing text;
+  v_anchor date;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3841,6 +4453,19 @@ begin
   if v_price < 0 or v_turnover < 0 or coalesce((v_options ->> 'deposit')::bigint, 0) < 0 then
     raise exception 'prices, deposits and turnover are zero or more' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
   end if;
+  v_billing := coalesce(nullif(v_options ->> 'billingInterval', ''), v_quote ->> 'billingInterval', 'on_close');
+  if v_billing is not null and v_billing <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
+  end if;
+  begin
+    v_anchor := nullif(v_options ->> 'billingAnchor', '')::date;
+  exception
+    when invalid_datetime_format or datetime_field_overflow then
+      raise exception 'billingAnchor is a date' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end;
+  if v_anchor is not null and (v_billing = 'on_close' or v_anchor > (create_rental.starts_at at time zone 'UTC')::date) then
+    raise exception 'billingAnchor is a day on or before the start of a rental billed every period' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || create_rental.asset_id::text, 0));
   if not coalesce((v_options ->> 'quote')::boolean, false) and exists (
       select 1 from "app_private"."rentals" o
@@ -3853,7 +4478,7 @@ begin
   insert into "app_private"."rentals" ("tenant_id", "asset_id", "kind", "party_type", "party_id", "title", "status",
     "starts_at", "ends_at", "turnover_minutes", "blocked_until", "rate_id", "unit", "units", "unit_price",
     "currency", "included_usage", "usage_unit", "overage_price", "late_price", "grace_minutes", "fuel_price",
-    "deposit", "metadata", "created_by")
+    "deposit", "billing_interval", "billing_anchor", "metadata", "created_by")
   values (create_rental.tenant, create_rental.asset_id, 'rental', create_rental.party_type, create_rental.party_id,
     coalesce(nullif(trim(v_options ->> 'title'), ''), left(v_asset, 190) || ' rental'),
     case when coalesce((v_options ->> 'quote')::boolean, false) then 'quote' else 'reserved' end,
@@ -3861,7 +4486,7 @@ begin
     (v_quote ->> 'rateId')::uuid, v_quote ->> 'unit', (v_quote ->> 'units')::integer, v_price, v_quote ->> 'currency',
     (v_quote ->> 'includedUsage')::numeric, v_quote ->> 'usageUnit', (v_quote ->> 'overagePrice')::bigint, (v_quote ->> 'latePrice')::bigint,
     (v_quote ->> 'graceMinutes')::integer, (v_quote ->> 'fuelPrice')::bigint,
-    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint),
+    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint), v_billing, v_anchor,
     coalesce(v_options -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_row;
   null;
@@ -3875,7 +4500,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -3932,7 +4558,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -3988,7 +4615,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -4030,6 +4658,9 @@ begin
   if extend_rental.ends_at is null or extend_rental.ends_at <= v_row."starts_at" then
     raise exception 'a rental ends after it starts' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
   end if;
+  if extend_rental.ends_at < v_row."billed_until" then
+    raise exception 'a rental can''t end before the periods it has billed' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || v_row."asset_id"::text, 0));
   if v_row."status" <> 'quote' and exists (
       select 1 from "app_private"."rentals" o
@@ -4065,7 +4696,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -4141,7 +4773,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -4245,7 +4878,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -4302,7 +4936,7 @@ begin
     null;
   return jsonb_build_object('id', v_line."id", 'organizationId', v_line."tenant_id", 'rentalId', v_line."rental_id", 'kind', v_line."kind",
       'description', v_line."description", 'quantity', v_line."quantity"::text, 'unitPrice', v_line."unit_price"::text,
-      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id",
+      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id", 'invoiceId', v_line."invoice_id",
       'createdBy', v_line."created_by", 'createdAt', v_line."created_at");
 end;
 $$;
@@ -4344,7 +4978,7 @@ begin
     raise exception 'only a returned rental can be closed' using errcode = 'PT409', hint = 'RENTAL_STATUS_INVALID';
   end if;
   select coalesce(sum(y."amount"), 0) into v_total from "app_private"."rental_lines" y
-    where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   if v_total < 0 then
     raise exception 'the discounts are more than the charges' using errcode = '22023', hint = 'RENTAL_LINE_INVALID';
   end if;
@@ -4359,7 +4993,7 @@ begin
         'rentals', v_row."id"::text, 'Rental charges', 'rentals.charge:' || v_row."id"::text, null,
         jsonb_build_object('rentalId', v_row."id"),
         memo_key => 'rental.charge', memo_params => '{}'::jsonb);
-    update "app_private"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    update "app_private"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   end if;
   v_held := (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0));
@@ -4404,7 +5038,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -4473,7 +5108,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -4555,7 +5191,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -4676,7 +5313,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -4715,7 +5353,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -4754,7 +5393,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -4793,7 +5433,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -4832,7 +5473,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -4871,7 +5513,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "app_private"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "app_private"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -4940,7 +5583,7 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'rentalId', y."rental_id", 'kind', y."kind",
       'description', y."description", 'quantity', y."quantity"::text, 'unitPrice', y."unit_price"::text,
-      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id",
+      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id", 'invoiceId', y."invoice_id",
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "app_private"."rental_lines" y where y."rental_id" = v_row."id"
   );
@@ -4948,6 +5591,54 @@ end;
 $$;
 revoke execute on function "app_private"."list_rental_lines"(uuid) from public, anon;
 grant execute on function "app_private"."list_rental_lines"(uuid) to authenticated, service_role;
+
+-- The periods a rental billed every day, week or month has invoiced, oldest
+-- first.
+create or replace function "app_private"."list_rental_periods"(rental_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."rentals"%rowtype;
+begin
+  select * into v_row from "app_private"."rentals" x where x."id" = list_rental_periods.rental_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'rentals.read'), false)) then
+    raise exception 'no such rental you can read' using errcode = 'P0002', hint = 'RENTAL_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'organizationId', p."tenant_id", 'rentalId', p."rental_id",
+      'periodStart', p."starts_at", 'periodEnd', p."ends_at", 'days', p."days", 'nominalDays', p."nominal_days",
+      'amount', p."amount"::text, 'currency', p."currency", 'invoiceId', p."invoice_id",
+      'createdBy', p."created_by", 'createdAt', p."created_at") order by p."starts_at"), '[]'::jsonb)
+    from "app_private"."rental_periods" p where p."rental_id" = v_row."id"
+  );
+end;
+$$;
+revoke execute on function "app_private"."list_rental_periods"(uuid) from public, anon;
+grant execute on function "app_private"."list_rental_periods"(uuid) to authenticated, service_role;
+
+-- Without the invoices block no rental bills every period, so a run invoices
+-- nothing.
+create or replace function "app_private"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_billing.tenant, 'rentals.manage'), false)) then
+    raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  return jsonb_build_object('proForma', coalesce(run_rental_billing.pro_forma, false),
+    'asOf', coalesce(run_rental_billing.as_of, current_date), 'invoices', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
+grant execute on function "app_private"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -5000,6 +5691,22 @@ create policy bsb_tenant_scope_update on "app_private"."rental_lines" as restric
 create policy bsb_tenant_scope_delete on "app_private"."rental_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."rental_periods" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."rental_periods" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."rental_periods" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."rental_periods" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "app_private"."rental_rates"
   for each row
@@ -5011,29 +5718,30 @@ create trigger bsb_updated_at before update on "app_private"."rentals"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
--- @bsb-hash sha256:156aba9cb9bb7bdf163e422b37b9185778994b3b2c1b36c8d4dfa1333e9743d3
+-- @bsb-hash sha256:3980c7aba2e1b504b60c9c95b2dbccacaa923c07e1c3060f6a3c311cf342abd0
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('rentals', 1, 'managed')
+values ('rentals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
--- @bsb-block rentals@1 managed
--- @bsb-hash sha256:931210534aed315247f46ffcd2461a253d9cc11400524c518f838dc973929471
--- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
+-- @bsb-block rentals@2 managed
+-- @bsb-hash sha256:5623617f85054fa712ea6f13c28ed32d684f19de58200b137ad2cbca9a100f59
+-- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Rentals: assets rented by the hour, day, night, week or month at rates with
 -- seasons and minimum stays, held against overlap with a turnover buffer,
 -- checked out and in with meter and fuel readings, and charged on the ledger
--- with extras, late returns, usage past the allowance, fuel and damage.
+-- with extras, late returns, usage past the allowance, fuel and damage, or
+-- invoiced every day, week or month through the invoices block.
 
 -- A price for renting one asset, or any asset of a kind, per unit of time.
 -- quote_rental picks the cheapest rate that covers the period.
@@ -5065,6 +5773,9 @@ create table "better_supabase"."rental_rates" (
   "deposit" bigint not null default 0 constraint bsb_rental_rates_deposit_check check ("deposit" >= 0),
   -- Time the asset stays unavailable after a rental, for cleaning or transport.
   "turnover_minutes" integer not null default 0 constraint bsb_rental_rates_turnover_minutes_check check ("turnover_minutes" >= 0),
+  -- How a rental at this rate bills: once when it closes, or every day, week
+  -- or month through the invoices block.
+  "billing_interval" text not null default 'on_close' constraint bsb_rental_rates_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -5111,6 +5822,12 @@ create table "better_supabase"."rentals" (
   "grace_minutes" integer not null default 0 constraint bsb_rentals_grace_minutes_check check ("grace_minutes" >= 0),
   "fuel_price" bigint not null default 0 constraint bsb_rentals_fuel_price_check check ("fuel_price" >= 0),
   "deposit" bigint not null default 0 constraint bsb_rentals_deposit_check check ("deposit" >= 0),
+  "billing_interval" text not null default 'on_close' constraint bsb_rentals_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
+  -- The day billing periods count from, such as the 1st of the month; null
+  -- counts from the start day.
+  "billing_anchor" date,
+  -- The end of the last period billed: the next run starts there.
+  "billed_until" timestamptz,
   "checked_out_at" timestamptz,
   -- The meter (odometer, hour meter) and fuel or charge level, 0 to 100.
   "out_meter" numeric,
@@ -5128,14 +5845,17 @@ create table "better_supabase"."rentals" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_rentals_check check ("ends_at" > "starts_at"),
-  constraint bsb_rentals_check1 check ("blocked_until" >= "ends_at"),
-  constraint bsb_rentals_check2 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
+  constraint bsb_rentals_check1 check ("kind" = 'rental' or "billing_interval" = 'on_close'),
+  constraint bsb_rentals_check2 check ("blocked_until" >= "ends_at"),
+  constraint bsb_rentals_check3 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
     and "unit" is not null and "units" is not null and "unit_price" is not null and "currency" is not null))
 );
 create index "rentals_tenant_idx" on "better_supabase"."rentals" ("tenant_id", "status", "starts_at" desc);
 create index "rentals_asset_idx" on "better_supabase"."rentals" ("asset_id", "starts_at");
 create index "rentals_party_idx" on "better_supabase"."rentals" ("tenant_id", "party_type", "party_id");
 create index "rentals_rate_idx" on "better_supabase"."rentals" ("rate_id") where "rate_id" is not null;
+create index "rentals_billing_idx" on "better_supabase"."rentals" ("tenant_id", "billed_until")
+  where "billing_interval" <> 'on_close' and "status" in ('checked_out', 'returned');
 alter table "better_supabase"."rentals" enable row level security;
 revoke all on "better_supabase"."rentals" from public, anon, authenticated;
 grant select on "better_supabase"."rentals" to authenticated;
@@ -5158,6 +5878,8 @@ create table "better_supabase"."rental_lines" (
   "currency" char(3) not null,
   -- The ledger transaction the line posted in; null until the rental closes.
   "transaction_id" uuid,
+  -- The invoice the line went on, for a rental billed every period.
+  "invoice_id" uuid,
   "created_by" uuid,
   -- clock_timestamp, so the lines of one transaction keep their order.
   "created_at" timestamptz not null default clock_timestamp(),
@@ -5171,6 +5893,37 @@ revoke all on "better_supabase"."rental_lines" from public, anon, authenticated;
 grant select on "better_supabase"."rental_lines" to authenticated;
 grant all on "better_supabase"."rental_lines" to service_role;
 create policy bsb_rental_lines_read on "better_supabase"."rental_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
+
+-- The periods a rental billed every day, week or month has invoiced, one row
+-- each: a period bills once, and the rental's billed_until is the end of the
+-- last one.
+create table "better_supabase"."rental_periods" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "rental_id" uuid not null references "better_supabase"."rentals" ("id") on delete cascade,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  -- The days the rental held the asset in the period, and the period's days.
+  "days" integer not null constraint bsb_rental_periods_days_check check ("days" >= 0),
+  "nominal_days" integer not null constraint bsb_rental_periods_nominal_days_check check ("nominal_days" >= 1),
+  "amount" bigint not null constraint bsb_rental_periods_amount_check check ("amount" >= 0),
+  "currency" char(3) not null,
+  -- The draft invoice the period went on; null when it charged nothing.
+  "invoice_id" uuid,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_rental_periods_check check ("ends_at" > "starts_at"),
+  unique ("rental_id", "starts_at")
+);
+create index "rental_periods_tenant_idx" on "better_supabase"."rental_periods" ("tenant_id", "starts_at" desc);
+create index "rental_periods_invoice_idx" on "better_supabase"."rental_periods" ("invoice_id") where "invoice_id" is not null;
+alter table "better_supabase"."rental_periods" enable row level security;
+revoke all on "better_supabase"."rental_periods" from public, anon, authenticated;
+grant select on "better_supabase"."rental_periods" to authenticated;
+grant all on "better_supabase"."rental_periods" to service_role;
+create policy bsb_rental_periods_read on "better_supabase"."rental_periods"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
@@ -5198,6 +5951,9 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_rental_rate.tenant, 'rentals.manage'), false)) then
     raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  if v_item ->> 'billingInterval' is not null and v_item ->> 'billingInterval' <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
   end if;
   if v_asset is not null and not exists (
     select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_rental_rate.tenant
@@ -5238,6 +5994,7 @@ begin
       "fuel_price" = coalesce((v_item ->> 'fuelPrice')::bigint, x."fuel_price"),
       "deposit" = coalesce((v_item ->> 'deposit')::bigint, x."deposit"),
       "turnover_minutes" = coalesce((v_item ->> 'turnoverMinutes')::integer, x."turnover_minutes"),
+      "billing_interval" = coalesce(v_item ->> 'billingInterval', x."billing_interval"),
       "active" = coalesce((v_item ->> 'active')::boolean, x."active"),
       "updated_at" = now()
     where x."id" = v_row."id"
@@ -5255,7 +6012,7 @@ begin
       'seasonFrom', v_row."season_from", 'seasonTo', v_row."season_to", 'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit",
       'overagePrice', v_row."overage_price"::text, 'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes",
       'fuelPrice', v_row."fuel_price"::text, 'deposit', v_row."deposit"::text, 'turnoverMinutes', v_row."turnover_minutes",
-      'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      'billingInterval', v_row."billing_interval", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow or check_violation or not_null_violation then
     raise exception 'a rate needs a unit of hour, day, night, week or month, a price of zero or more, a currency code and valid dates and amounts' using errcode = '22023', hint = 'RENTAL_RATE_INVALID';
@@ -5289,7 +6046,7 @@ begin
       'seasonFrom', x."season_from", 'seasonTo', x."season_to", 'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit",
       'overagePrice', x."overage_price"::text, 'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes",
       'fuelPrice', x."fuel_price"::text, 'deposit', x."deposit"::text, 'turnoverMinutes', x."turnover_minutes",
-      'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
+      'billingInterval', x."billing_interval", 'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
     from "better_supabase"."rental_rates" x
     where x."tenant_id" = list_rental_rates.tenant
       and (coalesce(list_rental_rates.include_inactive, false) or x."active")
@@ -5350,7 +6107,8 @@ begin
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
     'overagePrice', v_rate."overage_price"::text, 'latePrice', v_rate."late_price"::text, 'graceMinutes', v_rate."grace_minutes",
-    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes");
+    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes",
+    'billingInterval', v_rate."billing_interval");
 end;
 $$;
 revoke execute on function "better_supabase"."rental_price"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
@@ -5448,6 +6206,8 @@ declare
   v_line "better_supabase"."rental_lines"%rowtype;
   v_turnover integer;
   v_price bigint;
+  v_billing text;
+  v_anchor date;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -5476,6 +6236,19 @@ begin
   if v_price < 0 or v_turnover < 0 or coalesce((v_options ->> 'deposit')::bigint, 0) < 0 then
     raise exception 'prices, deposits and turnover are zero or more' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
   end if;
+  v_billing := coalesce(nullif(v_options ->> 'billingInterval', ''), v_quote ->> 'billingInterval', 'on_close');
+  if v_billing is not null and v_billing <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
+  end if;
+  begin
+    v_anchor := nullif(v_options ->> 'billingAnchor', '')::date;
+  exception
+    when invalid_datetime_format or datetime_field_overflow then
+      raise exception 'billingAnchor is a date' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end;
+  if v_anchor is not null and (v_billing = 'on_close' or v_anchor > (create_rental.starts_at at time zone 'UTC')::date) then
+    raise exception 'billingAnchor is a day on or before the start of a rental billed every period' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || create_rental.asset_id::text, 0));
   if not coalesce((v_options ->> 'quote')::boolean, false) and exists (
       select 1 from "better_supabase"."rentals" o
@@ -5488,7 +6261,7 @@ begin
   insert into "better_supabase"."rentals" ("tenant_id", "asset_id", "kind", "party_type", "party_id", "title", "status",
     "starts_at", "ends_at", "turnover_minutes", "blocked_until", "rate_id", "unit", "units", "unit_price",
     "currency", "included_usage", "usage_unit", "overage_price", "late_price", "grace_minutes", "fuel_price",
-    "deposit", "metadata", "created_by")
+    "deposit", "billing_interval", "billing_anchor", "metadata", "created_by")
   values (create_rental.tenant, create_rental.asset_id, 'rental', create_rental.party_type, create_rental.party_id,
     coalesce(nullif(trim(v_options ->> 'title'), ''), left(v_asset, 190) || ' rental'),
     case when coalesce((v_options ->> 'quote')::boolean, false) then 'quote' else 'reserved' end,
@@ -5496,7 +6269,7 @@ begin
     (v_quote ->> 'rateId')::uuid, v_quote ->> 'unit', (v_quote ->> 'units')::integer, v_price, v_quote ->> 'currency',
     (v_quote ->> 'includedUsage')::numeric, v_quote ->> 'usageUnit', (v_quote ->> 'overagePrice')::bigint, (v_quote ->> 'latePrice')::bigint,
     (v_quote ->> 'graceMinutes')::integer, (v_quote ->> 'fuelPrice')::bigint,
-    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint),
+    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint), v_billing, v_anchor,
     coalesce(v_options -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_row;
   null;
@@ -5510,7 +6283,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -5567,7 +6341,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -5623,7 +6398,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -5665,6 +6441,9 @@ begin
   if extend_rental.ends_at is null or extend_rental.ends_at <= v_row."starts_at" then
     raise exception 'a rental ends after it starts' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
   end if;
+  if extend_rental.ends_at < v_row."billed_until" then
+    raise exception 'a rental can''t end before the periods it has billed' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || v_row."asset_id"::text, 0));
   if v_row."status" <> 'quote' and exists (
       select 1 from "better_supabase"."rentals" o
@@ -5700,7 +6479,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -5776,7 +6556,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -5880,7 +6661,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -5937,7 +6719,7 @@ begin
     null;
   return jsonb_build_object('id', v_line."id", 'organizationId', v_line."tenant_id", 'rentalId', v_line."rental_id", 'kind', v_line."kind",
       'description', v_line."description", 'quantity', v_line."quantity"::text, 'unitPrice', v_line."unit_price"::text,
-      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id",
+      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id", 'invoiceId', v_line."invoice_id",
       'createdBy', v_line."created_by", 'createdAt', v_line."created_at");
 end;
 $$;
@@ -5979,7 +6761,7 @@ begin
     raise exception 'only a returned rental can be closed' using errcode = 'PT409', hint = 'RENTAL_STATUS_INVALID';
   end if;
   select coalesce(sum(y."amount"), 0) into v_total from "better_supabase"."rental_lines" y
-    where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   if v_total < 0 then
     raise exception 'the discounts are more than the charges' using errcode = '22023', hint = 'RENTAL_LINE_INVALID';
   end if;
@@ -5994,7 +6776,7 @@ begin
         'rentals', v_row."id"::text, 'Rental charges', 'rentals.charge:' || v_row."id"::text, null,
         jsonb_build_object('rentalId', v_row."id"),
         memo_key => 'rental.charge', memo_params => '{}'::jsonb);
-    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   end if;
   v_held := (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0));
@@ -6039,7 +6821,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -6108,7 +6891,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -6190,7 +6974,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -6311,7 +7096,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -6350,7 +7136,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -6389,7 +7176,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -6428,7 +7216,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -6467,7 +7256,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -6506,7 +7296,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -6575,7 +7366,7 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'rentalId', y."rental_id", 'kind', y."kind",
       'description', y."description", 'quantity', y."quantity"::text, 'unitPrice', y."unit_price"::text,
-      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id",
+      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id", 'invoiceId', y."invoice_id",
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"
   );
@@ -6583,6 +7374,54 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
+
+-- The periods a rental billed every day, week or month has invoiced, oldest
+-- first.
+create or replace function "better_supabase"."list_rental_periods"(rental_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."rentals"%rowtype;
+begin
+  select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_periods.rental_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'rentals.read'), false)) then
+    raise exception 'no such rental you can read' using errcode = 'P0002', hint = 'RENTAL_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'organizationId', p."tenant_id", 'rentalId', p."rental_id",
+      'periodStart', p."starts_at", 'periodEnd', p."ends_at", 'days', p."days", 'nominalDays', p."nominal_days",
+      'amount', p."amount"::text, 'currency', p."currency", 'invoiceId', p."invoice_id",
+      'createdBy', p."created_by", 'createdAt', p."created_at") order by p."starts_at"), '[]'::jsonb)
+    from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_rental_periods"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_rental_periods"(uuid) to authenticated, service_role;
+
+-- Without the invoices block no rental bills every period, so a run invoices
+-- nothing.
+create or replace function "better_supabase"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_billing.tenant, 'rentals.manage'), false)) then
+    raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  return jsonb_build_object('proForma', coalesce(run_rental_billing.pro_forma, false),
+    'asOf', coalesce(run_rental_billing.as_of, current_date), 'invoices', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -6633,6 +7472,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."rental_lines" as res
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."rental_periods" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."rental_periods" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."rental_periods" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."rental_periods" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -6806,32 +7661,53 @@ as $$ select "better_supabase"."list_rental_lines"($1) $$;
 revoke execute on function "api"."list_rental_lines"(uuid) from public, anon;
 grant execute on function "api"."list_rental_lines"(uuid) to authenticated, service_role;
 
+create or replace function "api"."list_rental_periods"(rental_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_rental_periods"($1) $$;
+revoke execute on function "api"."list_rental_periods"(uuid) from public, anon;
+grant execute on function "api"."list_rental_periods"(uuid) to authenticated, service_role;
+
+create or replace function "api"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."run_rental_billing"($1, $2, $3, $4) $$;
+revoke execute on function "api"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
+grant execute on function "api"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
--- @bsb-hash sha256:156aba9cb9bb7bdf163e422b37b9185778994b3b2c1b36c8d4dfa1333e9743d3
+-- @bsb-hash sha256:3980c7aba2e1b504b60c9c95b2dbccacaa923c07e1c3060f6a3c311cf342abd0
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('rentals', 1, 'managed')
+values ('rentals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
--- @bsb-block rentals@1 managed
--- @bsb-hash sha256:27ee1c19120d7f6367eede66c6be610804fd3d5c52418375ac6b138b360eee1d
--- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
+-- @bsb-block rentals@2 managed
+-- @bsb-hash sha256:9c95cca08b6b0dde0961d4e3decaee17e4f99e7f52307ab88f0241aa534869b0
+-- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Rentals: assets rented by the hour, day, night, week or month at rates with
 -- seasons and minimum stays, held against overlap with a turnover buffer,
 -- checked out and in with meter and fuel readings, and charged on the ledger
--- with extras, late returns, usage past the allowance, fuel and damage.
+-- with extras, late returns, usage past the allowance, fuel and damage, or
+-- invoiced every day, week or month through the invoices block.
 
 -- A price for renting one asset, or any asset of a kind, per unit of time.
 -- quote_rental picks the cheapest rate that covers the period.
@@ -6855,6 +7731,7 @@ alter table "better_supabase"."rental_rates" add column if not exists "grace_min
 alter table "better_supabase"."rental_rates" add column if not exists "fuel_price" bigint not null default 0 constraint bsb_rental_rates_fuel_price_check check ("fuel_price" >= 0);
 alter table "better_supabase"."rental_rates" add column if not exists "deposit" bigint not null default 0 constraint bsb_rental_rates_deposit_check check ("deposit" >= 0);
 alter table "better_supabase"."rental_rates" add column if not exists "turnover_minutes" integer not null default 0 constraint bsb_rental_rates_turnover_minutes_check check ("turnover_minutes" >= 0);
+alter table "better_supabase"."rental_rates" add column if not exists "billing_interval" text not null default 'on_close' constraint bsb_rental_rates_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month'));
 alter table "better_supabase"."rental_rates" add column if not exists "active" boolean not null default true;
 alter table "better_supabase"."rental_rates" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."rental_rates" add column if not exists "updated_at" timestamptz not null default now();
@@ -6896,6 +7773,9 @@ alter table "better_supabase"."rentals" add column if not exists "late_price" bi
 alter table "better_supabase"."rentals" add column if not exists "grace_minutes" integer not null default 0 constraint bsb_rentals_grace_minutes_check check ("grace_minutes" >= 0);
 alter table "better_supabase"."rentals" add column if not exists "fuel_price" bigint not null default 0 constraint bsb_rentals_fuel_price_check check ("fuel_price" >= 0);
 alter table "better_supabase"."rentals" add column if not exists "deposit" bigint not null default 0 constraint bsb_rentals_deposit_check check ("deposit" >= 0);
+alter table "better_supabase"."rentals" add column if not exists "billing_interval" text not null default 'on_close' constraint bsb_rentals_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month'));
+alter table "better_supabase"."rentals" add column if not exists "billing_anchor" date;
+alter table "better_supabase"."rentals" add column if not exists "billed_until" timestamptz;
 alter table "better_supabase"."rentals" add column if not exists "checked_out_at" timestamptz;
 alter table "better_supabase"."rentals" add column if not exists "out_meter" numeric;
 alter table "better_supabase"."rentals" add column if not exists "out_fuel" smallint constraint bsb_rentals_out_fuel_check check ("out_fuel" is null or "out_fuel" >= 0 and "out_fuel" <= 100);
@@ -6916,6 +7796,8 @@ create index if not exists "rentals_tenant_idx" on "better_supabase"."rentals" (
 create index if not exists "rentals_asset_idx" on "better_supabase"."rentals" ("asset_id", "starts_at");
 create index if not exists "rentals_party_idx" on "better_supabase"."rentals" ("tenant_id", "party_type", "party_id");
 create index if not exists "rentals_rate_idx" on "better_supabase"."rentals" ("rate_id") where "rate_id" is not null;
+create index if not exists "rentals_billing_idx" on "better_supabase"."rentals" ("tenant_id", "billed_until")
+  where "billing_interval" <> 'on_close' and "status" in ('checked_out', 'returned');
 alter table "better_supabase"."rentals" enable row level security;
 grant select on "better_supabase"."rentals" to authenticated;
 grant all on "better_supabase"."rentals" to service_role;
@@ -6936,6 +7818,7 @@ alter table "better_supabase"."rental_lines" add column if not exists "unit_pric
 alter table "better_supabase"."rental_lines" add column if not exists "amount" bigint;
 alter table "better_supabase"."rental_lines" add column if not exists "currency" char(3);
 alter table "better_supabase"."rental_lines" add column if not exists "transaction_id" uuid;
+alter table "better_supabase"."rental_lines" add column if not exists "invoice_id" uuid;
 alter table "better_supabase"."rental_lines" add column if not exists "created_by" uuid;
 alter table "better_supabase"."rental_lines" add column if not exists "created_at" timestamptz not null default clock_timestamp();
 create index if not exists "rental_lines_id_idx" on "better_supabase"."rental_lines" ("id");
@@ -6946,6 +7829,33 @@ alter table "better_supabase"."rental_lines" enable row level security;
 grant select on "better_supabase"."rental_lines" to authenticated;
 grant all on "better_supabase"."rental_lines" to service_role;
 create policy bsb_rental_lines_select on "better_supabase"."rental_lines"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
+
+-- The periods a rental billed every day, week or month has invoiced, one row
+-- each: a period bills once, and the rental's billed_until is the end of the
+-- last one.
+-- better_supabase.rental_periods is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."rental_periods" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."rental_periods" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."rental_periods" add column if not exists "rental_id" uuid references "better_supabase"."rentals" ("id") on delete cascade;
+alter table "better_supabase"."rental_periods" add column if not exists "starts_at" timestamptz;
+alter table "better_supabase"."rental_periods" add column if not exists "ends_at" timestamptz;
+alter table "better_supabase"."rental_periods" add column if not exists "days" integer constraint bsb_rental_periods_days_check check ("days" >= 0);
+alter table "better_supabase"."rental_periods" add column if not exists "nominal_days" integer constraint bsb_rental_periods_nominal_days_check check ("nominal_days" >= 1);
+alter table "better_supabase"."rental_periods" add column if not exists "amount" bigint constraint bsb_rental_periods_amount_check check ("amount" >= 0);
+alter table "better_supabase"."rental_periods" add column if not exists "currency" char(3);
+alter table "better_supabase"."rental_periods" add column if not exists "invoice_id" uuid;
+alter table "better_supabase"."rental_periods" add column if not exists "created_by" uuid;
+alter table "better_supabase"."rental_periods" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists "rental_periods_id_idx" on "better_supabase"."rental_periods" ("id");
+create index if not exists "rental_periods_rental_id_idx" on "better_supabase"."rental_periods" ("rental_id");
+create index if not exists "rental_periods_tenant_idx" on "better_supabase"."rental_periods" ("tenant_id", "starts_at" desc);
+create index if not exists "rental_periods_invoice_idx" on "better_supabase"."rental_periods" ("invoice_id") where "invoice_id" is not null;
+alter table "better_supabase"."rental_periods" enable row level security;
+grant select on "better_supabase"."rental_periods" to authenticated;
+grant all on "better_supabase"."rental_periods" to service_role;
+create policy bsb_rental_periods_select on "better_supabase"."rental_periods"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
@@ -6973,6 +7883,9 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_rental_rate.tenant, 'rentals.manage'), false)) then
     raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  if v_item ->> 'billingInterval' is not null and v_item ->> 'billingInterval' <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
   end if;
   if v_asset is not null and not exists (
     select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."tenant_id" = save_rental_rate.tenant
@@ -7013,6 +7926,7 @@ begin
       "fuel_price" = coalesce((v_item ->> 'fuelPrice')::bigint, x."fuel_price"),
       "deposit" = coalesce((v_item ->> 'deposit')::bigint, x."deposit"),
       "turnover_minutes" = coalesce((v_item ->> 'turnoverMinutes')::integer, x."turnover_minutes"),
+      "billing_interval" = coalesce(v_item ->> 'billingInterval', x."billing_interval"),
       "active" = coalesce((v_item ->> 'active')::boolean, x."active"),
       "updated_at" = now()
     where x."id" = v_row."id"
@@ -7030,7 +7944,7 @@ begin
       'seasonFrom', v_row."season_from", 'seasonTo', v_row."season_to", 'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit",
       'overagePrice', v_row."overage_price"::text, 'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes",
       'fuelPrice', v_row."fuel_price"::text, 'deposit', v_row."deposit"::text, 'turnoverMinutes', v_row."turnover_minutes",
-      'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      'billingInterval', v_row."billing_interval", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow or check_violation or not_null_violation then
     raise exception 'a rate needs a unit of hour, day, night, week or month, a price of zero or more, a currency code and valid dates and amounts' using errcode = '22023', hint = 'RENTAL_RATE_INVALID';
@@ -7064,7 +7978,7 @@ begin
       'seasonFrom', x."season_from", 'seasonTo', x."season_to", 'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit",
       'overagePrice', x."overage_price"::text, 'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes",
       'fuelPrice', x."fuel_price"::text, 'deposit', x."deposit"::text, 'turnoverMinutes', x."turnover_minutes",
-      'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
+      'billingInterval', x."billing_interval", 'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
     from "better_supabase"."rental_rates" x
     where x."tenant_id" = list_rental_rates.tenant
       and (coalesce(list_rental_rates.include_inactive, false) or x."active")
@@ -7125,7 +8039,8 @@ begin
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
     'overagePrice', v_rate."overage_price"::text, 'latePrice', v_rate."late_price"::text, 'graceMinutes', v_rate."grace_minutes",
-    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes");
+    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes",
+    'billingInterval', v_rate."billing_interval");
 end;
 $$;
 revoke execute on function "better_supabase"."rental_price"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
@@ -7223,6 +8138,8 @@ declare
   v_line "better_supabase"."rental_lines"%rowtype;
   v_turnover integer;
   v_price bigint;
+  v_billing text;
+  v_anchor date;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -7251,6 +8168,19 @@ begin
   if v_price < 0 or v_turnover < 0 or coalesce((v_options ->> 'deposit')::bigint, 0) < 0 then
     raise exception 'prices, deposits and turnover are zero or more' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
   end if;
+  v_billing := coalesce(nullif(v_options ->> 'billingInterval', ''), v_quote ->> 'billingInterval', 'on_close');
+  if v_billing is not null and v_billing <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
+  end if;
+  begin
+    v_anchor := nullif(v_options ->> 'billingAnchor', '')::date;
+  exception
+    when invalid_datetime_format or datetime_field_overflow then
+      raise exception 'billingAnchor is a date' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end;
+  if v_anchor is not null and (v_billing = 'on_close' or v_anchor > (create_rental.starts_at at time zone 'UTC')::date) then
+    raise exception 'billingAnchor is a day on or before the start of a rental billed every period' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || create_rental.asset_id::text, 0));
   if not coalesce((v_options ->> 'quote')::boolean, false) and exists (
       select 1 from "better_supabase"."rentals" o
@@ -7263,7 +8193,7 @@ begin
   insert into "better_supabase"."rentals" ("tenant_id", "asset_id", "kind", "party_type", "party_id", "title", "status",
     "starts_at", "ends_at", "turnover_minutes", "blocked_until", "rate_id", "unit", "units", "unit_price",
     "currency", "included_usage", "usage_unit", "overage_price", "late_price", "grace_minutes", "fuel_price",
-    "deposit", "metadata", "created_by")
+    "deposit", "billing_interval", "billing_anchor", "metadata", "created_by")
   values (create_rental.tenant, create_rental.asset_id, 'rental', create_rental.party_type, create_rental.party_id,
     coalesce(nullif(trim(v_options ->> 'title'), ''), left(v_asset, 190) || ' rental'),
     case when coalesce((v_options ->> 'quote')::boolean, false) then 'quote' else 'reserved' end,
@@ -7271,7 +8201,7 @@ begin
     (v_quote ->> 'rateId')::uuid, v_quote ->> 'unit', (v_quote ->> 'units')::integer, v_price, v_quote ->> 'currency',
     (v_quote ->> 'includedUsage')::numeric, v_quote ->> 'usageUnit', (v_quote ->> 'overagePrice')::bigint, (v_quote ->> 'latePrice')::bigint,
     (v_quote ->> 'graceMinutes')::integer, (v_quote ->> 'fuelPrice')::bigint,
-    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint),
+    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint), v_billing, v_anchor,
     coalesce(v_options -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_row;
   null;
@@ -7285,7 +8215,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -7342,7 +8273,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -7398,7 +8330,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -7440,6 +8373,9 @@ begin
   if extend_rental.ends_at is null or extend_rental.ends_at <= v_row."starts_at" then
     raise exception 'a rental ends after it starts' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
   end if;
+  if extend_rental.ends_at < v_row."billed_until" then
+    raise exception 'a rental can''t end before the periods it has billed' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || v_row."asset_id"::text, 0));
   if v_row."status" <> 'quote' and exists (
       select 1 from "better_supabase"."rentals" o
@@ -7475,7 +8411,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -7551,7 +8488,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -7655,7 +8593,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -7712,7 +8651,7 @@ begin
     null;
   return jsonb_build_object('id', v_line."id", 'organizationId', v_line."tenant_id", 'rentalId', v_line."rental_id", 'kind', v_line."kind",
       'description', v_line."description", 'quantity', v_line."quantity"::text, 'unitPrice', v_line."unit_price"::text,
-      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id",
+      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id", 'invoiceId', v_line."invoice_id",
       'createdBy', v_line."created_by", 'createdAt', v_line."created_at");
 end;
 $$;
@@ -7754,7 +8693,7 @@ begin
     raise exception 'only a returned rental can be closed' using errcode = 'PT409', hint = 'RENTAL_STATUS_INVALID';
   end if;
   select coalesce(sum(y."amount"), 0) into v_total from "better_supabase"."rental_lines" y
-    where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   if v_total < 0 then
     raise exception 'the discounts are more than the charges' using errcode = '22023', hint = 'RENTAL_LINE_INVALID';
   end if;
@@ -7769,7 +8708,7 @@ begin
         'rentals', v_row."id"::text, 'Rental charges', 'rentals.charge:' || v_row."id"::text, null,
         jsonb_build_object('rentalId', v_row."id"),
         memo_key => 'rental.charge', memo_params => '{}'::jsonb);
-    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   end if;
   v_held := (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0));
@@ -7814,7 +8753,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -7883,7 +8823,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -7965,7 +8906,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -8086,7 +9028,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -8125,7 +9068,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -8164,7 +9108,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -8203,7 +9148,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -8242,7 +9188,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -8281,7 +9228,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."tenant_id" = x."tenant_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -8350,7 +9298,7 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'rentalId', y."rental_id", 'kind', y."kind",
       'description', y."description", 'quantity', y."quantity"::text, 'unitPrice', y."unit_price"::text,
-      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id",
+      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id", 'invoiceId', y."invoice_id",
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"
   );
@@ -8358,6 +9306,54 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
+
+-- The periods a rental billed every day, week or month has invoiced, oldest
+-- first.
+create or replace function "better_supabase"."list_rental_periods"(rental_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."rentals"%rowtype;
+begin
+  select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_periods.rental_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'rentals.read'), false)) then
+    raise exception 'no such rental you can read' using errcode = 'P0002', hint = 'RENTAL_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'organizationId', p."tenant_id", 'rentalId', p."rental_id",
+      'periodStart', p."starts_at", 'periodEnd', p."ends_at", 'days', p."days", 'nominalDays', p."nominal_days",
+      'amount', p."amount"::text, 'currency', p."currency", 'invoiceId', p."invoice_id",
+      'createdBy', p."created_by", 'createdAt', p."created_at") order by p."starts_at"), '[]'::jsonb)
+    from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_rental_periods"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_rental_periods"(uuid) to authenticated, service_role;
+
+-- Without the invoices block no rental bills every period, so a run invoices
+-- nothing.
+create or replace function "better_supabase"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_billing.tenant, 'rentals.manage'), false)) then
+    raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  return jsonb_build_object('proForma', coalesce(run_rental_billing.pro_forma, false),
+    'asOf', coalesce(run_rental_billing.as_of, current_date), 'invoices', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -8410,6 +9406,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."rental_lines" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."rental_periods" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."rental_periods" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."rental_periods" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."rental_periods" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
   for each row
@@ -8421,29 +9433,30 @@ create trigger bsb_updated_at before update on "better_supabase"."rentals"
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
--- @bsb-hash sha256:156aba9cb9bb7bdf163e422b37b9185778994b3b2c1b36c8d4dfa1333e9743d3
+-- @bsb-hash sha256:3980c7aba2e1b504b60c9c95b2dbccacaa923c07e1c3060f6a3c311cf342abd0
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('rentals', 1, 'managed')
+values ('rentals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
--- @bsb-block rentals@1 managed
--- @bsb-hash sha256:8bdb0836a43579923ae41ddff47941468230ec4aedf9783c16adeec8878d21b3
--- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
+-- @bsb-block rentals@2 managed
+-- @bsb-hash sha256:6cdeed31d2184426c9b7162fd8a3eb885a67d2618b3f04ed51fd045b6ca26cf2
+-- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Rentals: assets rented by the hour, day, night, week or month at rates with
 -- seasons and minimum stays, held against overlap with a turnover buffer,
 -- checked out and in with meter and fuel readings, and charged on the ledger
--- with extras, late returns, usage past the allowance, fuel and damage.
+-- with extras, late returns, usage past the allowance, fuel and damage, or
+-- invoiced every day, week or month through the invoices block.
 
 -- A price for renting one asset, or any asset of a kind, per unit of time.
 -- quote_rental picks the cheapest rate that covers the period.
@@ -8475,6 +9488,9 @@ create table "better_supabase"."rental_rates" (
   "deposit" bigint not null default 0 constraint bsb_rental_rates_deposit_check check ("deposit" >= 0),
   -- Time the asset stays unavailable after a rental, for cleaning or transport.
   "turnover_minutes" integer not null default 0 constraint bsb_rental_rates_turnover_minutes_check check ("turnover_minutes" >= 0),
+  -- How a rental at this rate bills: once when it closes, or every day, week
+  -- or month through the invoices block.
+  "billing_interval" text not null default 'on_close' constraint bsb_rental_rates_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -8521,6 +9537,12 @@ create table "better_supabase"."rentals" (
   "grace_minutes" integer not null default 0 constraint bsb_rentals_grace_minutes_check check ("grace_minutes" >= 0),
   "fuel_price" bigint not null default 0 constraint bsb_rentals_fuel_price_check check ("fuel_price" >= 0),
   "deposit" bigint not null default 0 constraint bsb_rentals_deposit_check check ("deposit" >= 0),
+  "billing_interval" text not null default 'on_close' constraint bsb_rentals_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
+  -- The day billing periods count from, such as the 1st of the month; null
+  -- counts from the start day.
+  "billing_anchor" date,
+  -- The end of the last period billed: the next run starts there.
+  "billed_until" timestamptz,
   "checked_out_at" timestamptz,
   -- The meter (odometer, hour meter) and fuel or charge level, 0 to 100.
   "out_meter" numeric,
@@ -8538,14 +9560,17 @@ create table "better_supabase"."rentals" (
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_rentals_check check ("ends_at" > "starts_at"),
-  constraint bsb_rentals_check1 check ("blocked_until" >= "ends_at"),
-  constraint bsb_rentals_check2 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
+  constraint bsb_rentals_check1 check ("kind" = 'rental' or "billing_interval" = 'on_close'),
+  constraint bsb_rentals_check2 check ("blocked_until" >= "ends_at"),
+  constraint bsb_rentals_check3 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
     and "unit" is not null and "units" is not null and "unit_price" is not null and "currency" is not null))
 );
 create index "rentals_tenant_idx" on "better_supabase"."rentals" ("org_id", "status", "starts_at" desc);
 create index "rentals_asset_idx" on "better_supabase"."rentals" ("asset_id", "starts_at");
 create index "rentals_party_idx" on "better_supabase"."rentals" ("org_id", "party_type", "party_id");
 create index "rentals_rate_idx" on "better_supabase"."rentals" ("rate_id") where "rate_id" is not null;
+create index "rentals_billing_idx" on "better_supabase"."rentals" ("org_id", "billed_until")
+  where "billing_interval" <> 'on_close' and "status" in ('checked_out', 'returned');
 alter table "better_supabase"."rentals" enable row level security;
 revoke all on "better_supabase"."rentals" from public, anon, authenticated;
 grant select on "better_supabase"."rentals" to authenticated;
@@ -8568,6 +9593,8 @@ create table "better_supabase"."rental_lines" (
   "currency" char(3) not null,
   -- The ledger transaction the line posted in; null until the rental closes.
   "transaction_id" uuid,
+  -- The invoice the line went on, for a rental billed every period.
+  "invoice_id" uuid,
   "created_by" uuid,
   -- clock_timestamp, so the lines of one transaction keep their order.
   "created_at" timestamptz not null default clock_timestamp(),
@@ -8581,6 +9608,37 @@ revoke all on "better_supabase"."rental_lines" from public, anon, authenticated;
 grant select on "better_supabase"."rental_lines" to authenticated;
 grant all on "better_supabase"."rental_lines" to service_role;
 create policy bsb_rental_lines_read on "better_supabase"."rental_lines"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
+
+-- The periods a rental billed every day, week or month has invoiced, one row
+-- each: a period bills once, and the rental's billed_until is the end of the
+-- last one.
+create table "better_supabase"."rental_periods" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "rental_id" uuid not null references "better_supabase"."rentals" ("id") on delete cascade,
+  "starts_at" timestamptz not null,
+  "ends_at" timestamptz not null,
+  -- The days the rental held the asset in the period, and the period's days.
+  "days" integer not null constraint bsb_rental_periods_days_check check ("days" >= 0),
+  "nominal_days" integer not null constraint bsb_rental_periods_nominal_days_check check ("nominal_days" >= 1),
+  "amount" bigint not null constraint bsb_rental_periods_amount_check check ("amount" >= 0),
+  "currency" char(3) not null,
+  -- The draft invoice the period went on; null when it charged nothing.
+  "invoice_id" uuid,
+  "created_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_rental_periods_check check ("ends_at" > "starts_at"),
+  unique ("rental_id", "starts_at")
+);
+create index "rental_periods_tenant_idx" on "better_supabase"."rental_periods" ("org_id", "starts_at" desc);
+create index "rental_periods_invoice_idx" on "better_supabase"."rental_periods" ("invoice_id") where "invoice_id" is not null;
+alter table "better_supabase"."rental_periods" enable row level security;
+revoke all on "better_supabase"."rental_periods" from public, anon, authenticated;
+grant select on "better_supabase"."rental_periods" to authenticated;
+grant all on "better_supabase"."rental_periods" to service_role;
+create policy bsb_rental_periods_read on "better_supabase"."rental_periods"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
@@ -8608,6 +9666,9 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', save_rental_rate.tenant, 'rentals.manage'), false)) then
     raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  if v_item ->> 'billingInterval' is not null and v_item ->> 'billingInterval' <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
   end if;
   if v_asset is not null and not exists (
     select 1 from "better_supabase"."assets" a where a."id" = v_asset and a."org_id" = save_rental_rate.tenant
@@ -8648,6 +9709,7 @@ begin
       "fuel_price" = coalesce((v_item ->> 'fuelPrice')::bigint, x."fuel_price"),
       "deposit" = coalesce((v_item ->> 'deposit')::bigint, x."deposit"),
       "turnover_minutes" = coalesce((v_item ->> 'turnoverMinutes')::integer, x."turnover_minutes"),
+      "billing_interval" = coalesce(v_item ->> 'billingInterval', x."billing_interval"),
       "active" = coalesce((v_item ->> 'active')::boolean, x."active"),
       "updated_at" = now()
     where x."id" = v_row."id"
@@ -8665,7 +9727,7 @@ begin
       'seasonFrom', v_row."season_from", 'seasonTo', v_row."season_to", 'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit",
       'overagePrice', v_row."overage_price"::text, 'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes",
       'fuelPrice', v_row."fuel_price"::text, 'deposit', v_row."deposit"::text, 'turnoverMinutes', v_row."turnover_minutes",
-      'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+      'billingInterval', v_row."billing_interval", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when invalid_text_representation or numeric_value_out_of_range or invalid_datetime_format or datetime_field_overflow or check_violation or not_null_violation then
     raise exception 'a rate needs a unit of hour, day, night, week or month, a price of zero or more, a currency code and valid dates and amounts' using errcode = '22023', hint = 'RENTAL_RATE_INVALID';
@@ -8699,7 +9761,7 @@ begin
       'seasonFrom', x."season_from", 'seasonTo', x."season_to", 'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit",
       'overagePrice', x."overage_price"::text, 'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes",
       'fuelPrice', x."fuel_price"::text, 'deposit', x."deposit"::text, 'turnoverMinutes', x."turnover_minutes",
-      'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
+      'billingInterval', x."billing_interval", 'active', x."active", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."asset_kind" nulls first, x."unit", x."price"), '[]'::jsonb)
     from "better_supabase"."rental_rates" x
     where x."org_id" = list_rental_rates.tenant
       and (coalesce(list_rental_rates.include_inactive, false) or x."active")
@@ -8760,7 +9822,8 @@ begin
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
     'overagePrice', v_rate."overage_price"::text, 'latePrice', v_rate."late_price"::text, 'graceMinutes', v_rate."grace_minutes",
-    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes");
+    'fuelPrice', v_rate."fuel_price"::text, 'deposit', v_rate."deposit"::text, 'turnoverMinutes', v_rate."turnover_minutes",
+    'billingInterval', v_rate."billing_interval");
 end;
 $$;
 revoke execute on function "better_supabase"."rental_price"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
@@ -8858,6 +9921,8 @@ declare
   v_line "better_supabase"."rental_lines"%rowtype;
   v_turnover integer;
   v_price bigint;
+  v_billing text;
+  v_anchor date;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -8886,6 +9951,19 @@ begin
   if v_price < 0 or v_turnover < 0 or coalesce((v_options ->> 'deposit')::bigint, 0) < 0 then
     raise exception 'prices, deposits and turnover are zero or more' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
   end if;
+  v_billing := coalesce(nullif(v_options ->> 'billingInterval', ''), v_quote ->> 'billingInterval', 'on_close');
+  if v_billing is not null and v_billing <> 'on_close' then
+    raise exception 'billing every period needs the invoices block' using errcode = '22023', hint = 'RENTAL_BILLING_UNSUPPORTED';
+  end if;
+  begin
+    v_anchor := nullif(v_options ->> 'billingAnchor', '')::date;
+  exception
+    when invalid_datetime_format or datetime_field_overflow then
+      raise exception 'billingAnchor is a date' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end;
+  if v_anchor is not null and (v_billing = 'on_close' or v_anchor > (create_rental.starts_at at time zone 'UTC')::date) then
+    raise exception 'billingAnchor is a day on or before the start of a rental billed every period' using errcode = '22023', hint = 'RENTAL_TERMS_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || create_rental.asset_id::text, 0));
   if not coalesce((v_options ->> 'quote')::boolean, false) and exists (
       select 1 from "better_supabase"."rentals" o
@@ -8898,7 +9976,7 @@ begin
   insert into "better_supabase"."rentals" ("org_id", "asset_id", "kind", "party_type", "party_id", "title", "status",
     "starts_at", "ends_at", "turnover_minutes", "blocked_until", "rate_id", "unit", "units", "unit_price",
     "currency", "included_usage", "usage_unit", "overage_price", "late_price", "grace_minutes", "fuel_price",
-    "deposit", "metadata", "created_by")
+    "deposit", "billing_interval", "billing_anchor", "metadata", "created_by")
   values (create_rental.tenant, create_rental.asset_id, 'rental', create_rental.party_type, create_rental.party_id,
     coalesce(nullif(trim(v_options ->> 'title'), ''), left(v_asset, 190) || ' rental'),
     case when coalesce((v_options ->> 'quote')::boolean, false) then 'quote' else 'reserved' end,
@@ -8906,7 +9984,7 @@ begin
     (v_quote ->> 'rateId')::uuid, v_quote ->> 'unit', (v_quote ->> 'units')::integer, v_price, v_quote ->> 'currency',
     (v_quote ->> 'includedUsage')::numeric, v_quote ->> 'usageUnit', (v_quote ->> 'overagePrice')::bigint, (v_quote ->> 'latePrice')::bigint,
     (v_quote ->> 'graceMinutes')::integer, (v_quote ->> 'fuelPrice')::bigint,
-    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint),
+    coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint), v_billing, v_anchor,
     coalesce(v_options -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_row;
   null;
@@ -8920,7 +9998,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -8977,7 +10056,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -9033,7 +10113,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -9075,6 +10156,9 @@ begin
   if extend_rental.ends_at is null or extend_rental.ends_at <= v_row."starts_at" then
     raise exception 'a rental ends after it starts' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
   end if;
+  if extend_rental.ends_at < v_row."billed_until" then
+    raise exception 'a rental can''t end before the periods it has billed' using errcode = '22023', hint = 'RENTAL_PERIOD_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('rentals.asset:' || v_row."asset_id"::text, 0));
   if v_row."status" <> 'quote' and exists (
       select 1 from "better_supabase"."rentals" o
@@ -9110,7 +10194,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -9186,7 +10271,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -9290,7 +10376,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -9347,7 +10434,7 @@ begin
     null;
   return jsonb_build_object('id', v_line."id", 'organizationId', v_line."org_id", 'rentalId', v_line."rental_id", 'kind', v_line."kind",
       'description', v_line."description", 'quantity', v_line."quantity"::text, 'unitPrice', v_line."unit_price"::text,
-      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id",
+      'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id", 'invoiceId', v_line."invoice_id",
       'createdBy', v_line."created_by", 'createdAt', v_line."created_at");
 end;
 $$;
@@ -9389,7 +10476,7 @@ begin
     raise exception 'only a returned rental can be closed' using errcode = 'PT409', hint = 'RENTAL_STATUS_INVALID';
   end if;
   select coalesce(sum(y."amount"), 0) into v_total from "better_supabase"."rental_lines" y
-    where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   if v_total < 0 then
     raise exception 'the discounts are more than the charges' using errcode = '22023', hint = 'RENTAL_LINE_INVALID';
   end if;
@@ -9404,7 +10491,7 @@ begin
         'rentals', v_row."id"::text, 'Rental charges', 'rentals.charge:' || v_row."id"::text, null,
         jsonb_build_object('rentalId', v_row."id"),
         memo_key => 'rental.charge', memo_params => '{}'::jsonb);
-    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null;
+    update "better_supabase"."rental_lines" y set "transaction_id" = v_tx where y."rental_id" = v_row."id" and y."transaction_id" is null and y."invoice_id" is null and (y."kind" <> 'base' or v_row."billing_interval" = 'on_close');
   end if;
   v_held := (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0));
@@ -9449,7 +10536,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -9518,7 +10606,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -9600,7 +10689,8 @@ begin
       'rateId', v_row."rate_id", 'unit', v_row."unit", 'units', v_row."units", 'unitPrice', v_row."unit_price"::text, 'currency', v_row."currency",
       'includedUsage', v_row."included_usage"::text, 'usageUnit', v_row."usage_unit", 'overagePrice', v_row."overage_price"::text,
       'latePrice', v_row."late_price"::text, 'graceMinutes', v_row."grace_minutes", 'fuelPrice', v_row."fuel_price"::text,
-      'deposit', v_row."deposit"::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', v_row."deposit"::text, 'billingInterval', v_row."billing_interval", 'billingAnchor', v_row."billing_anchor",
+      'billedThrough', v_row."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"), 0)::text, 'depositHeld', case when v_row."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.deposit:' || v_row."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"), 0)::text, 'balanceDue', case when v_row."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = v_row."org_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text end,
@@ -9721,7 +10811,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -9760,7 +10851,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -9799,7 +10891,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -9838,7 +10931,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -9877,7 +10971,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -9916,7 +11011,8 @@ begin
       'rateId', x."rate_id", 'unit', x."unit", 'units', x."units", 'unitPrice', x."unit_price"::text, 'currency', x."currency",
       'includedUsage', x."included_usage"::text, 'usageUnit', x."usage_unit", 'overagePrice', x."overage_price"::text,
       'latePrice', x."late_price"::text, 'graceMinutes', x."grace_minutes", 'fuelPrice', x."fuel_price"::text,
-      'deposit', x."deposit"::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
+      'deposit', x."deposit"::text, 'billingInterval', x."billing_interval", 'billingAnchor', x."billing_anchor",
+      'billedThrough', x."billed_until", 'billedAmount', coalesce((select sum(p."amount") from "better_supabase"."rental_periods" p where p."rental_id" = x."id"), 0)::text, 'depositHeld', case when x."currency" is null then '0' else (-coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.deposit:' || x."id"::text), 0))::text end,
       'total', coalesce((select sum(y."amount") from "better_supabase"."rental_lines" y where y."rental_id" = x."id"), 0)::text, 'balanceDue', case when x."currency" is null then '0' else coalesce((select y."balance" from "better_supabase"."ledger_accounts" x join "better_supabase"."ledger_balances" y on y."account_id" = x."id"
       where x."org_id" = x."org_id" and x."code" = 'rentals.receivable:' || x."id"::text), 0)::text end,
@@ -9985,7 +11081,7 @@ begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."org_id", 'rentalId', y."rental_id", 'kind', y."kind",
       'description', y."description", 'quantity', y."quantity"::text, 'unitPrice', y."unit_price"::text,
-      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id",
+      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id", 'invoiceId', y."invoice_id",
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"
   );
@@ -9993,6 +11089,54 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
+
+-- The periods a rental billed every day, week or month has invoiced, oldest
+-- first.
+create or replace function "better_supabase"."list_rental_periods"(rental_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."rentals"%rowtype;
+begin
+  select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_periods.rental_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'rentals.read'), false)) then
+    raise exception 'no such rental you can read' using errcode = 'P0002', hint = 'RENTAL_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'organizationId', p."org_id", 'rentalId', p."rental_id",
+      'periodStart', p."starts_at", 'periodEnd', p."ends_at", 'days', p."days", 'nominalDays', p."nominal_days",
+      'amount', p."amount"::text, 'currency', p."currency", 'invoiceId', p."invoice_id",
+      'createdBy', p."created_by", 'createdAt', p."created_at") order by p."starts_at"), '[]'::jsonb)
+    from "better_supabase"."rental_periods" p where p."rental_id" = v_row."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_rental_periods"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_rental_periods"(uuid) to authenticated, service_role;
+
+-- Without the invoices block no rental bills every period, so a run invoices
+-- nothing.
+create or replace function "better_supabase"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_billing.tenant, 'rentals.manage'), false)) then
+    raise exception 'not allowed to manage rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
+  end if;
+  return jsonb_build_object('proForma', coalesce(run_rental_billing.pro_forma, false),
+    'asOf', coalesce(run_rental_billing.as_of, current_date), 'invoices', '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -10045,6 +11189,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."rental_lines" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."rental_periods" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."rental_periods" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."rental_periods" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."rental_periods" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
   for each row
@@ -10056,13 +11216,13 @@ create trigger bsb_updated_at before update on "better_supabase"."rentals"
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
--- @bsb-hash sha256:156aba9cb9bb7bdf163e422b37b9185778994b3b2c1b36c8d4dfa1333e9743d3
+-- @bsb-hash sha256:3980c7aba2e1b504b60c9c95b2dbccacaa923c07e1c3060f6a3c311cf342abd0
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('rentals', 1, 'managed')
+values ('rentals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

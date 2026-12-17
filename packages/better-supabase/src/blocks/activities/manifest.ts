@@ -23,6 +23,7 @@ export const activitiesBlock: BlockOf<
     activity: { input: activityInputSchema, change: activityChangeSchema },
   },
   create: createActivities,
+  importTarget: ["activity"],
   category: "crm",
   entities: {
     activity: {

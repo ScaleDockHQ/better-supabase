@@ -25,7 +25,17 @@ export type CampaignsSqlOptions = {
    * { name: "full_name" } } }`. A subject without an entry is not an audience.
    */
   readonly addresses?: Readonly<Record<string, CampaignAddressColumns>>;
+  /**
+   * A launch needs an approved request from the approvals block
+   * (`requestLaunchApproval`), filed under the organization's policy for
+   * `campaign` `launch` or one a holder of `campaigns.manage` decides. Without
+   * the approvals block it does nothing. Default `false`.
+   */
+  readonly launchApproval?: boolean;
 };
 
 export const campaignsSqlOptions: BlockOptionsSchema<CampaignsSqlOptions> =
-  blockOptions<CampaignsSqlOptions>({ addresses: option.unknown() });
+  blockOptions<CampaignsSqlOptions>({
+    addresses: option.unknown(),
+    launchApproval: option.boolean({ default: false }),
+  });

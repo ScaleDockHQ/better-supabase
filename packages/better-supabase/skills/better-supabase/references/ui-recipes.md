@@ -154,6 +154,7 @@ Each recipe has its own file with the install commands and the web and native co
 ## Automation
 
 - [Workflow canvas](ui-recipes/workflow-canvas.md): A node editor for a workflow definition that saves drafts, publishes versions and runs the workflow.
+- [Workflow starter gallery](ui-recipes/workflow-starter-gallery.md): Cards for the starter workflows that create a draft definition from the one a member picks and open it in the canvas.
 - [Workflow runs](ui-recipes/workflow-runs.md): The latest workflow runs with their status, which update while a run is in progress.
 - [Connector credentials](ui-recipes/connector-setup.md): A sheet that stores a connector credential encrypted and revokes it, without reading the secret back.
 - [Rule builder](ui-recipes/rule-builder.md): A condition tree with field, operator and value rows, nested And and Or groups, drag to reorder and a fixed first condition, saved as a versioned rule.

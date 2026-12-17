@@ -3,7 +3,7 @@
 -- ACTOR_APPROVAL_FORBIDDEN before anything else runs. A person with a normal
 -- session and the service role never get it; they fail on the empty arguments.
 begin;
-select plan(9);
+select plan(10);
 
 -- Calls a function with a null for every argument and returns the hint of the
 -- error it raises, null when it raises none.
@@ -30,7 +30,7 @@ end;
 $$;
 grant execute on function public.hint_of(regprocedure) to authenticated, service_role;
 
--- The check is the first statement. Three functions that check inside one branch
+-- The check is the first statement. Four functions that check inside one branch
 -- have their own cases below. A review of generated text and the answer to a
 -- supplier's invoice do too, in ai_transparency and invoice_e_delivery.
 create table public.human_only as
@@ -40,7 +40,7 @@ join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'better_supabase'
   and p.prosrc like '%ACTOR_APPROVAL_FORBIDDEN%'
   and has_function_privilege('authenticated', p.oid, 'execute')
-  and p.proname not in ('record_consent', 'transition_contract', 'run_subscription_billing', 'create_content_entry', 'update_content_entry', 'create_post', 'update_post', 'record_e_invoice_response', 'reserve_e_invoice_response', 'set_e_invoice_delivery_state');
+  and p.proname not in ('record_consent', 'transition_contract', 'run_subscription_billing', 'run_rental_billing', 'create_content_entry', 'update_content_entry', 'create_post', 'update_post', 'record_e_invoice_response', 'reserve_e_invoice_response', 'set_e_invoice_delivery_state');
 grant select on public.human_only to authenticated, service_role;
 
 select cmp_ok((select count(*)::int from public.human_only), '>=', 80, 'the functions with the check are found');
@@ -66,6 +66,10 @@ select throws_ok(
 select throws_ok(
   $$select better_supabase.run_subscription_billing('00000000-0000-4000-8000-000000000001')$$,
   '42501', 'Only the user may do this, not an agent or client acting for them', 'an agent can not bill'
+);
+select throws_ok(
+  $$select better_supabase.run_rental_billing('00000000-0000-4000-8000-000000000001', pro_forma => false)$$,
+  '42501', 'Only the user may do this, not an agent or client acting for them', 'an agent can not bill rentals'
 );
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","client_id":"oauth-client"}', true);

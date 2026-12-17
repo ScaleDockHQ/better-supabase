@@ -13,7 +13,7 @@
     "tenant-table-without-tenant-index": 1
   },
   "activities": {
-    "security-definer-functions": 49,
+    "security-definer-functions": 61,
     "row-triggers": 6,
     "table-without-created-at": 1
   },
@@ -136,7 +136,7 @@
     "table-without-created-at": 2
   },
   "campaigns": {
-    "security-definer-functions": 96,
+    "security-definer-functions": 120,
     "row-triggers": 12
   },
   "care-plans": {
@@ -221,6 +221,12 @@
     "security-definer-functions": 16,
     "row-triggers": 1
   },
+  "credits": {
+    "security-definer-functions": 164,
+    "row-triggers": 30,
+    "fractional-number-column": 10,
+    "table-without-created-at": 2
+  },
   "custom-fields": {
     "security-definer-functions": 110,
     "fractional-number-column": 1,
@@ -247,7 +253,7 @@
     "row-triggers": 6
   },
   "deals": {
-    "security-definer-functions": 84,
+    "security-definer-functions": 96,
     "row-triggers": 12,
     "fractional-number-column": 1,
     "table-without-created-at": 2
@@ -412,7 +418,7 @@
     "row-triggers": 6
   },
   "invoices": {
-    "security-definer-functions": 472,
+    "security-definer-functions": 478,
     "row-triggers": 55,
     "fractional-number-column": 2,
     "table-without-created-at": 1
@@ -507,7 +513,7 @@
     "table-without-created-at": 1
   },
   "metrics": {
-    "security-definer-functions": 18,
+    "security-definer-functions": 36,
     "row-triggers": 6,
     "fractional-number-column": 1,
     "table-without-created-at": 1
@@ -589,7 +595,7 @@
     "security-definer-functions": 9
   },
   "pipelines": {
-    "security-definer-functions": 62,
+    "security-definer-functions": 92,
     "row-triggers": 19,
     "table-without-created-at": 1
   },
@@ -679,7 +685,7 @@
     "table-without-created-at": 3
   },
   "rentals": {
-    "security-definer-functions": 108,
+    "security-definer-functions": 123,
     "row-triggers": 12,
     "fractional-number-column": 5
   },

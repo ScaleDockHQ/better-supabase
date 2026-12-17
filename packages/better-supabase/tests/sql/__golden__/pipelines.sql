@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:4c8305da19b0ade8d7847050b7762da6defb1526a48ff22b586d4278c7f4ea05
+-- @bsb-hash sha256:f62422adad9ba4011b62dd146782f93f56c2e960fc87ede06042482ab0de8ef6
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1007,6 +1007,203 @@ $$;
 revoke execute on function "better_supabase"."get_pipeline"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_pipeline"(uuid) to authenticated, service_role;
 
+-- item.data is { name, key?, subjectType?, scopeId?, isDefault?, archived?,
+-- fields? }. key defaults to the name in lowercase words; a key another pipeline
+-- of the type already has gets a suffix from the external key. subjectType
+-- defaults to the deals type when it is bound, else to the only bound type.
+create or replace function "better_supabase"."import_pipeline"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_scope text := nullif(v_data ->> 'scopeId', '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_id uuid;
+  v_archived timestamptz;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a pipeline needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_type is null then
+    raise exception 'a pipeline needs a subjectType' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_pipeline.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipelines" x
+    where x."id" = better_supabase.try_column_type(import_pipeline.subject_id, (null::"better_supabase"."pipelines")."id")
+      and x."tenant_id" = v_tenant;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipelines" x
+      where x."tenant_id" = v_tenant and x."subject_type" = v_type
+        and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null))
+        and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline"(v_tenant, v_id, v_type, v_key, v_name, v_scope, (v_data ->> 'isDefault')::boolean);
+  select x."id" into v_id from "better_supabase"."pipelines" x
+  where x."tenant_id" = v_tenant and x."subject_type" = v_type
+    and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null)) and x."key" = v_key;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline"(v_id);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipelines" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) to service_role;
+
+-- An existing pipeline of the item's type and key, so a first import adopts it
+-- instead of adding a second one.
+create or replace function "better_supabase"."pipeline_id"(tenant uuid, item jsonb)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_data jsonb := pipeline_id.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_key text := coalesce(nullif(btrim(v_data ->> 'key'), ''), left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56));
+begin
+  return (
+    select x."id"::text from "better_supabase"."pipelines" x
+    where x."tenant_id" = pipeline_id.tenant and x."subject_type" = v_type
+      and x."scope_id" is null and nullif(v_data ->> 'scopeId', '') is null
+      and x."key" = v_key
+    limit 1
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_id"(uuid, jsonb) to service_role;
+
+create or replace function "better_supabase"."pipeline_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipelines" x
+  where x."id" = better_supabase.try_column_type(pipeline_updated_at.subject_id, (null::"better_supabase"."pipelines")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_updated_at"(text) to service_role;
+
+-- item.data is { name, key?, category?, probability?, rottingAfterDays?,
+-- wipLimit?, color?, icon?, archived?, pipelineId? } and the pipeline ref names
+-- its pipeline. category defaults to the type's first open category. A new
+-- open stage goes at the end of the pipeline's open stages, before its won and
+-- lost stages.
+create or replace function "better_supabase"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline_stage.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline_stage.item -> 'data';
+  v_pipeline uuid := nullif(coalesce(import_pipeline_stage.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), '')::uuid;
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_type text;
+  v_category text;
+  v_id uuid;
+  v_archived timestamptz;
+  v_new uuid;
+  v_outcome text;
+  v_closed uuid;
+  v_last text;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null or v_pipeline is null then
+    raise exception 'a pipeline stage needs a name and a pipeline' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  select x."subject_type" into v_type from "better_supabase"."pipelines" x
+  where x."id" = v_pipeline and x."tenant_id" = v_tenant;
+  if v_type is null then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  v_category := coalesce(nullif(v_data ->> 'category', ''), null::text);
+  if import_pipeline_stage.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipeline_stages" x
+    where x."id" = better_supabase.try_column_type(import_pipeline_stage.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+      and x."tenant_id" = v_tenant and x."pipeline_id" = v_pipeline;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 's_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline_stage.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline_stage"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, v_id, v_key, v_name, v_category,
+    nullif(v_data ->> 'probability', '')::integer, nullif(v_data ->> 'rottingAfterDays', '')::integer,
+    nullif(v_data ->> 'wipLimit', '')::integer, nullif(v_data ->> 'color', ''), nullif(v_data ->> 'icon', ''));
+  select x."id", x."outcome"::text into v_new, v_outcome from "better_supabase"."pipeline_stages" x
+  where x."pipeline_id" = v_pipeline and x."key" = v_key;
+  if v_id is null and v_outcome = 'open' then
+    -- A stage the import adds lands after every other stage, so the won and
+    -- lost stages move behind it again.
+    for v_closed in
+      select x."id" from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."outcome" <> 'open'
+        and x."rank" collate "C" < (select y."rank" from "better_supabase"."pipeline_stages" y where y."id" = v_new) collate "C"
+      order by x."rank" collate "C", x."id"
+    loop
+      select max(x."rank" collate "C") into v_last from "better_supabase"."pipeline_stages" x where x."pipeline_id" = v_pipeline;
+      update "better_supabase"."pipeline_stages" x set "rank" = case
+    when v_last is null then 'V'
+    when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
+    else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
+  end where x."id" = v_closed;
+    end loop;
+  end if;
+  v_id := v_new;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline_stage"(v_id, null);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipeline_stages" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."pipeline_stage_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipeline_stages" x
+  where x."id" = better_supabase.try_column_type(pipeline_stage_updated_at.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_stage_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1105,7 +1302,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:8320ca2a2bf377bc3bc30d111c81770e140e675246dd69926da2bfafc6a4c31a
+-- @bsb-hash sha256:efe047de1ba4e1ae73cd7aeb4e66a1e2a7735a657003341caed08853f71fdd95
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2963,6 +3160,203 @@ $$;
 revoke execute on function "better_supabase"."get_pipeline"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_pipeline"(uuid) to authenticated, service_role;
 
+-- item.data is { name, key?, subjectType?, scopeId?, isDefault?, archived?,
+-- fields? }. key defaults to the name in lowercase words; a key another pipeline
+-- of the type already has gets a suffix from the external key. subjectType
+-- defaults to the deals type when it is bound, else to the only bound type.
+create or replace function "better_supabase"."import_pipeline"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), 'deal');
+  v_scope text := nullif(v_data ->> 'scopeId', '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_id uuid;
+  v_archived timestamptz;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a pipeline needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_type is null then
+    raise exception 'a pipeline needs a subjectType' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_pipeline.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipelines" x
+    where x."id" = better_supabase.try_column_type(import_pipeline.subject_id, (null::"better_supabase"."pipelines")."id")
+      and x."tenant_id" = v_tenant;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipelines" x
+      where x."tenant_id" = v_tenant and x."subject_type" = v_type
+        and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null))
+        and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline"(v_tenant, v_id, v_type, v_key, v_name, v_scope, (v_data ->> 'isDefault')::boolean);
+  select x."id" into v_id from "better_supabase"."pipelines" x
+  where x."tenant_id" = v_tenant and x."subject_type" = v_type
+    and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null)) and x."key" = v_key;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline"(v_id);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipelines" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) to service_role;
+
+-- An existing pipeline of the item's type and key, so a first import adopts it
+-- instead of adding a second one.
+create or replace function "better_supabase"."pipeline_id"(tenant uuid, item jsonb)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_data jsonb := pipeline_id.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), 'deal');
+  v_key text := coalesce(nullif(btrim(v_data ->> 'key'), ''), left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56));
+begin
+  return (
+    select x."id"::text from "better_supabase"."pipelines" x
+    where x."tenant_id" = pipeline_id.tenant and x."subject_type" = v_type
+      and x."scope_id" is null and nullif(v_data ->> 'scopeId', '') is null
+      and x."key" = v_key
+    limit 1
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_id"(uuid, jsonb) to service_role;
+
+create or replace function "better_supabase"."pipeline_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipelines" x
+  where x."id" = better_supabase.try_column_type(pipeline_updated_at.subject_id, (null::"better_supabase"."pipelines")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_updated_at"(text) to service_role;
+
+-- item.data is { name, key?, category?, probability?, rottingAfterDays?,
+-- wipLimit?, color?, icon?, archived?, pipelineId? } and the pipeline ref names
+-- its pipeline. category defaults to the type's first open category. A new
+-- open stage goes at the end of the pipeline's open stages, before its won and
+-- lost stages.
+create or replace function "better_supabase"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline_stage.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline_stage.item -> 'data';
+  v_pipeline uuid := nullif(coalesce(import_pipeline_stage.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), '')::uuid;
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_type text;
+  v_category text;
+  v_id uuid;
+  v_archived timestamptz;
+  v_new uuid;
+  v_outcome text;
+  v_closed uuid;
+  v_last text;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null or v_pipeline is null then
+    raise exception 'a pipeline stage needs a name and a pipeline' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  select x."subject_type" into v_type from "better_supabase"."pipelines" x
+  where x."id" = v_pipeline and x."tenant_id" = v_tenant;
+  if v_type is null then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  v_category := coalesce(nullif(v_data ->> 'category', ''), case v_type when 'deal' then 'open' when 'task' then 'triage' when 'application' then 'active' when 'case' then 'open' else null end);
+  if import_pipeline_stage.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipeline_stages" x
+    where x."id" = better_supabase.try_column_type(import_pipeline_stage.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+      and x."tenant_id" = v_tenant and x."pipeline_id" = v_pipeline;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 's_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline_stage.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline_stage"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, v_id, v_key, v_name, v_category,
+    nullif(v_data ->> 'probability', '')::integer, nullif(v_data ->> 'rottingAfterDays', '')::integer,
+    nullif(v_data ->> 'wipLimit', '')::integer, nullif(v_data ->> 'color', ''), nullif(v_data ->> 'icon', ''));
+  select x."id", x."outcome"::text into v_new, v_outcome from "better_supabase"."pipeline_stages" x
+  where x."pipeline_id" = v_pipeline and x."key" = v_key;
+  if v_id is null and v_outcome = 'open' then
+    -- A stage the import adds lands after every other stage, so the won and
+    -- lost stages move behind it again.
+    for v_closed in
+      select x."id" from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."outcome" <> 'open'
+        and x."rank" collate "C" < (select y."rank" from "better_supabase"."pipeline_stages" y where y."id" = v_new) collate "C"
+      order by x."rank" collate "C", x."id"
+    loop
+      select max(x."rank" collate "C") into v_last from "better_supabase"."pipeline_stages" x where x."pipeline_id" = v_pipeline;
+      update "better_supabase"."pipeline_stages" x set "rank" = case
+    when v_last is null then 'V'
+    when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
+    else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
+  end where x."id" = v_closed;
+    end loop;
+  end if;
+  v_id := v_new;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline_stage"(v_id, null);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipeline_stages" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."pipeline_stage_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipeline_stages" x
+  where x."id" = better_supabase.try_column_type(pipeline_stage_updated_at.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_stage_updated_at"(text) to service_role;
+
 -- Seeds the rows every organization starts with for pipelines. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
 create or replace function "better_supabase"."seed_pipelines_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
@@ -3111,7 +3505,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:12490e8a311b3146ef244ff8c8f659e92a8328cf8ad0dcaf4d0d372c8b3516c6
+-- @bsb-hash sha256:a8de3285cdae919c751570fb9e905a5667bfb1d7bf3fb9e95fea99ab53e553e5
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4122,6 +4516,203 @@ $$;
 revoke execute on function "app_private"."get_pipeline"(uuid) from public, anon;
 grant execute on function "app_private"."get_pipeline"(uuid) to authenticated, service_role;
 
+-- item.data is { name, key?, subjectType?, scopeId?, isDefault?, archived?,
+-- fields? }. key defaults to the name in lowercase words; a key another pipeline
+-- of the type already has gets a suffix from the external key. subjectType
+-- defaults to the deals type when it is bound, else to the only bound type.
+create or replace function "app_private"."import_pipeline"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_scope text := nullif(v_data ->> 'scopeId', '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_id uuid;
+  v_archived timestamptz;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a pipeline needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_type is null then
+    raise exception 'a pipeline needs a subjectType' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_pipeline.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "app_private"."pipelines" x
+    where x."id" = better_supabase.try_column_type(import_pipeline.subject_id, (null::"app_private"."pipelines")."id")
+      and x."tenant_id" = v_tenant;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "app_private"."pipelines" x
+      where x."tenant_id" = v_tenant and x."subject_type" = v_type
+        and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null))
+        and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "app_private"."restore_pipeline"(v_id);
+  end if;
+  perform "app_private"."upsert_pipeline"(v_tenant, v_id, v_type, v_key, v_name, v_scope, (v_data ->> 'isDefault')::boolean);
+  select x."id" into v_id from "app_private"."pipelines" x
+  where x."tenant_id" = v_tenant and x."subject_type" = v_type
+    and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null)) and x."key" = v_key;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "app_private"."archive_pipeline"(v_id);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "app_private"."pipelines" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "app_private"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "app_private"."import_pipeline"(uuid, jsonb, text) to service_role;
+
+-- An existing pipeline of the item's type and key, so a first import adopts it
+-- instead of adding a second one.
+create or replace function "app_private"."pipeline_id"(tenant uuid, item jsonb)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_data jsonb := pipeline_id.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_key text := coalesce(nullif(btrim(v_data ->> 'key'), ''), left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56));
+begin
+  return (
+    select x."id"::text from "app_private"."pipelines" x
+    where x."tenant_id" = pipeline_id.tenant and x."subject_type" = v_type
+      and x."scope_id" is null and nullif(v_data ->> 'scopeId', '') is null
+      and x."key" = v_key
+    limit 1
+  );
+end;
+$$;
+revoke execute on function "app_private"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."pipeline_id"(uuid, jsonb) to service_role;
+
+create or replace function "app_private"."pipeline_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "app_private"."pipelines" x
+  where x."id" = better_supabase.try_column_type(pipeline_updated_at.subject_id, (null::"app_private"."pipelines")."id")
+$$;
+revoke execute on function "app_private"."pipeline_updated_at"(text) from public, anon, authenticated;
+grant execute on function "app_private"."pipeline_updated_at"(text) to service_role;
+
+-- item.data is { name, key?, category?, probability?, rottingAfterDays?,
+-- wipLimit?, color?, icon?, archived?, pipelineId? } and the pipeline ref names
+-- its pipeline. category defaults to the type's first open category. A new
+-- open stage goes at the end of the pipeline's open stages, before its won and
+-- lost stages.
+create or replace function "app_private"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline_stage.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline_stage.item -> 'data';
+  v_pipeline uuid := nullif(coalesce(import_pipeline_stage.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), '')::uuid;
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_type text;
+  v_category text;
+  v_id uuid;
+  v_archived timestamptz;
+  v_new uuid;
+  v_outcome text;
+  v_closed uuid;
+  v_last text;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null or v_pipeline is null then
+    raise exception 'a pipeline stage needs a name and a pipeline' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  select x."subject_type" into v_type from "app_private"."pipelines" x
+  where x."id" = v_pipeline and x."tenant_id" = v_tenant;
+  if v_type is null then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  v_category := coalesce(nullif(v_data ->> 'category', ''), null::text);
+  if import_pipeline_stage.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "app_private"."pipeline_stages" x
+    where x."id" = better_supabase.try_column_type(import_pipeline_stage.subject_id, (null::"app_private"."pipeline_stages")."id")
+      and x."tenant_id" = v_tenant and x."pipeline_id" = v_pipeline;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 's_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "app_private"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline_stage.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "app_private"."restore_pipeline_stage"(v_id);
+  end if;
+  perform "app_private"."upsert_pipeline_stage"(v_pipeline, v_id, v_key, v_name, v_category,
+    nullif(v_data ->> 'probability', '')::integer, nullif(v_data ->> 'rottingAfterDays', '')::integer,
+    nullif(v_data ->> 'wipLimit', '')::integer, nullif(v_data ->> 'color', ''), nullif(v_data ->> 'icon', ''));
+  select x."id", x."outcome"::text into v_new, v_outcome from "app_private"."pipeline_stages" x
+  where x."pipeline_id" = v_pipeline and x."key" = v_key;
+  if v_id is null and v_outcome = 'open' then
+    -- A stage the import adds lands after every other stage, so the won and
+    -- lost stages move behind it again.
+    for v_closed in
+      select x."id" from "app_private"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."outcome" <> 'open'
+        and x."rank" collate "C" < (select y."rank" from "app_private"."pipeline_stages" y where y."id" = v_new) collate "C"
+      order by x."rank" collate "C", x."id"
+    loop
+      select max(x."rank" collate "C") into v_last from "app_private"."pipeline_stages" x where x."pipeline_id" = v_pipeline;
+      update "app_private"."pipeline_stages" x set "rank" = case
+    when v_last is null then 'V'
+    when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
+    else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
+  end where x."id" = v_closed;
+    end loop;
+  end if;
+  v_id := v_new;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "app_private"."archive_pipeline_stage"(v_id, null);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "app_private"."pipeline_stages" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "app_private"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "app_private"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
+
+create or replace function "app_private"."pipeline_stage_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "app_private"."pipeline_stages" x
+  where x."id" = better_supabase.try_column_type(pipeline_stage_updated_at.subject_id, (null::"app_private"."pipeline_stages")."id")
+$$;
+revoke execute on function "app_private"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+grant execute on function "app_private"."pipeline_stage_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4220,7 +4811,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:1ebec6b52cb2e5e20e6b9cf0e288c75d4d6be9020e9b9eb446f983d5549d5d5f
+-- @bsb-hash sha256:ffd132d21f3c2b18dd3e4e7f43eaffdf1500492128f7e2da083c1a0d6f35aa0a
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5226,6 +5817,203 @@ $$;
 revoke execute on function "better_supabase"."get_pipeline"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_pipeline"(uuid) to authenticated, service_role;
 
+-- item.data is { name, key?, subjectType?, scopeId?, isDefault?, archived?,
+-- fields? }. key defaults to the name in lowercase words; a key another pipeline
+-- of the type already has gets a suffix from the external key. subjectType
+-- defaults to the deals type when it is bound, else to the only bound type.
+create or replace function "better_supabase"."import_pipeline"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_scope text := nullif(v_data ->> 'scopeId', '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_id uuid;
+  v_archived timestamptz;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a pipeline needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_type is null then
+    raise exception 'a pipeline needs a subjectType' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_pipeline.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipelines" x
+    where x."id" = better_supabase.try_column_type(import_pipeline.subject_id, (null::"better_supabase"."pipelines")."id")
+      and x."tenant_id" = v_tenant;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipelines" x
+      where x."tenant_id" = v_tenant and x."subject_type" = v_type
+        and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null))
+        and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline"(v_tenant, v_id, v_type, v_key, v_name, v_scope, (v_data ->> 'isDefault')::boolean);
+  select x."id" into v_id from "better_supabase"."pipelines" x
+  where x."tenant_id" = v_tenant and x."subject_type" = v_type
+    and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null)) and x."key" = v_key;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline"(v_id);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipelines" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) to service_role;
+
+-- An existing pipeline of the item's type and key, so a first import adopts it
+-- instead of adding a second one.
+create or replace function "better_supabase"."pipeline_id"(tenant uuid, item jsonb)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_data jsonb := pipeline_id.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_key text := coalesce(nullif(btrim(v_data ->> 'key'), ''), left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56));
+begin
+  return (
+    select x."id"::text from "better_supabase"."pipelines" x
+    where x."tenant_id" = pipeline_id.tenant and x."subject_type" = v_type
+      and x."scope_id" is null and nullif(v_data ->> 'scopeId', '') is null
+      and x."key" = v_key
+    limit 1
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_id"(uuid, jsonb) to service_role;
+
+create or replace function "better_supabase"."pipeline_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipelines" x
+  where x."id" = better_supabase.try_column_type(pipeline_updated_at.subject_id, (null::"better_supabase"."pipelines")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_updated_at"(text) to service_role;
+
+-- item.data is { name, key?, category?, probability?, rottingAfterDays?,
+-- wipLimit?, color?, icon?, archived?, pipelineId? } and the pipeline ref names
+-- its pipeline. category defaults to the type's first open category. A new
+-- open stage goes at the end of the pipeline's open stages, before its won and
+-- lost stages.
+create or replace function "better_supabase"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline_stage.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline_stage.item -> 'data';
+  v_pipeline uuid := nullif(coalesce(import_pipeline_stage.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), '')::uuid;
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_type text;
+  v_category text;
+  v_id uuid;
+  v_archived timestamptz;
+  v_new uuid;
+  v_outcome text;
+  v_closed uuid;
+  v_last text;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null or v_pipeline is null then
+    raise exception 'a pipeline stage needs a name and a pipeline' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  select x."subject_type" into v_type from "better_supabase"."pipelines" x
+  where x."id" = v_pipeline and x."tenant_id" = v_tenant;
+  if v_type is null then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  v_category := coalesce(nullif(v_data ->> 'category', ''), null::text);
+  if import_pipeline_stage.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipeline_stages" x
+    where x."id" = better_supabase.try_column_type(import_pipeline_stage.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+      and x."tenant_id" = v_tenant and x."pipeline_id" = v_pipeline;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 's_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline_stage.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline_stage"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, v_id, v_key, v_name, v_category,
+    nullif(v_data ->> 'probability', '')::integer, nullif(v_data ->> 'rottingAfterDays', '')::integer,
+    nullif(v_data ->> 'wipLimit', '')::integer, nullif(v_data ->> 'color', ''), nullif(v_data ->> 'icon', ''));
+  select x."id", x."outcome"::text into v_new, v_outcome from "better_supabase"."pipeline_stages" x
+  where x."pipeline_id" = v_pipeline and x."key" = v_key;
+  if v_id is null and v_outcome = 'open' then
+    -- A stage the import adds lands after every other stage, so the won and
+    -- lost stages move behind it again.
+    for v_closed in
+      select x."id" from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."outcome" <> 'open'
+        and x."rank" collate "C" < (select y."rank" from "better_supabase"."pipeline_stages" y where y."id" = v_new) collate "C"
+      order by x."rank" collate "C", x."id"
+    loop
+      select max(x."rank" collate "C") into v_last from "better_supabase"."pipeline_stages" x where x."pipeline_id" = v_pipeline;
+      update "better_supabase"."pipeline_stages" x set "rank" = case
+    when v_last is null then 'V'
+    when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
+    else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
+  end where x."id" = v_closed;
+    end loop;
+  end if;
+  v_id := v_new;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline_stage"(v_id, null);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipeline_stages" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."pipeline_stage_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipeline_stages" x
+  where x."id" = better_supabase.try_column_type(pipeline_stage_updated_at.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_stage_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5452,6 +6240,54 @@ as $$ select "better_supabase"."get_pipeline"($1) $$;
 revoke execute on function "api"."get_pipeline"(uuid) from public, anon;
 grant execute on function "api"."get_pipeline"(uuid) to authenticated, service_role;
 
+create or replace function "api"."import_pipeline"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_pipeline"($1, $2, $3) $$;
+revoke execute on function "api"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "api"."import_pipeline"(uuid, jsonb, text) to service_role;
+
+create or replace function "api"."pipeline_id"(tenant uuid, item jsonb)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."pipeline_id"($1, $2) $$;
+revoke execute on function "api"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."pipeline_id"(uuid, jsonb) to service_role;
+
+create or replace function "api"."pipeline_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."pipeline_updated_at"($1) $$;
+revoke execute on function "api"."pipeline_updated_at"(text) from public, anon, authenticated;
+grant execute on function "api"."pipeline_updated_at"(text) to service_role;
+
+create or replace function "api"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_pipeline_stage"($1, $2, $3) $$;
+revoke execute on function "api"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "api"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
+
+create or replace function "api"."pipeline_stage_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."pipeline_stage_updated_at"($1) $$;
+revoke execute on function "api"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+grant execute on function "api"."pipeline_stage_updated_at"(text) to service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
@@ -5469,7 +6305,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:a8b693c487d77a452292450ef79d4f33c7ae40cf57705fe89ef5d366d58deb7a
+-- @bsb-hash sha256:1388ecf4a4cd270a225e10b8e543ce380402ded7fb329871f8a081a237851139
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6471,6 +7307,203 @@ $$;
 revoke execute on function "better_supabase"."get_pipeline"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_pipeline"(uuid) to authenticated, service_role;
 
+-- item.data is { name, key?, subjectType?, scopeId?, isDefault?, archived?,
+-- fields? }. key defaults to the name in lowercase words; a key another pipeline
+-- of the type already has gets a suffix from the external key. subjectType
+-- defaults to the deals type when it is bound, else to the only bound type.
+create or replace function "better_supabase"."import_pipeline"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_scope text := nullif(v_data ->> 'scopeId', '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_id uuid;
+  v_archived timestamptz;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a pipeline needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_type is null then
+    raise exception 'a pipeline needs a subjectType' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_pipeline.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipelines" x
+    where x."id" = better_supabase.try_column_type(import_pipeline.subject_id, (null::"better_supabase"."pipelines")."id")
+      and x."tenant_id" = v_tenant;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipelines" x
+      where x."tenant_id" = v_tenant and x."subject_type" = v_type
+        and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null))
+        and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline"(v_tenant, v_id, v_type, v_key, v_name, v_scope, (v_data ->> 'isDefault')::boolean);
+  select x."id" into v_id from "better_supabase"."pipelines" x
+  where x."tenant_id" = v_tenant and x."subject_type" = v_type
+    and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null)) and x."key" = v_key;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline"(v_id);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipelines" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) to service_role;
+
+-- An existing pipeline of the item's type and key, so a first import adopts it
+-- instead of adding a second one.
+create or replace function "better_supabase"."pipeline_id"(tenant uuid, item jsonb)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_data jsonb := pipeline_id.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_key text := coalesce(nullif(btrim(v_data ->> 'key'), ''), left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56));
+begin
+  return (
+    select x."id"::text from "better_supabase"."pipelines" x
+    where x."tenant_id" = pipeline_id.tenant and x."subject_type" = v_type
+      and x."scope_id" is null and nullif(v_data ->> 'scopeId', '') is null
+      and x."key" = v_key
+    limit 1
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_id"(uuid, jsonb) to service_role;
+
+create or replace function "better_supabase"."pipeline_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipelines" x
+  where x."id" = better_supabase.try_column_type(pipeline_updated_at.subject_id, (null::"better_supabase"."pipelines")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_updated_at"(text) to service_role;
+
+-- item.data is { name, key?, category?, probability?, rottingAfterDays?,
+-- wipLimit?, color?, icon?, archived?, pipelineId? } and the pipeline ref names
+-- its pipeline. category defaults to the type's first open category. A new
+-- open stage goes at the end of the pipeline's open stages, before its won and
+-- lost stages.
+create or replace function "better_supabase"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline_stage.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline_stage.item -> 'data';
+  v_pipeline uuid := nullif(coalesce(import_pipeline_stage.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), '')::uuid;
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_type text;
+  v_category text;
+  v_id uuid;
+  v_archived timestamptz;
+  v_new uuid;
+  v_outcome text;
+  v_closed uuid;
+  v_last text;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null or v_pipeline is null then
+    raise exception 'a pipeline stage needs a name and a pipeline' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  select x."subject_type" into v_type from "better_supabase"."pipelines" x
+  where x."id" = v_pipeline and x."tenant_id" = v_tenant;
+  if v_type is null then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  v_category := coalesce(nullif(v_data ->> 'category', ''), null::text);
+  if import_pipeline_stage.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipeline_stages" x
+    where x."id" = better_supabase.try_column_type(import_pipeline_stage.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+      and x."tenant_id" = v_tenant and x."pipeline_id" = v_pipeline;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 's_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline_stage.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline_stage"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, v_id, v_key, v_name, v_category,
+    nullif(v_data ->> 'probability', '')::integer, nullif(v_data ->> 'rottingAfterDays', '')::integer,
+    nullif(v_data ->> 'wipLimit', '')::integer, nullif(v_data ->> 'color', ''), nullif(v_data ->> 'icon', ''));
+  select x."id", x."outcome"::text into v_new, v_outcome from "better_supabase"."pipeline_stages" x
+  where x."pipeline_id" = v_pipeline and x."key" = v_key;
+  if v_id is null and v_outcome = 'open' then
+    -- A stage the import adds lands after every other stage, so the won and
+    -- lost stages move behind it again.
+    for v_closed in
+      select x."id" from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."outcome" <> 'open'
+        and x."rank" collate "C" < (select y."rank" from "better_supabase"."pipeline_stages" y where y."id" = v_new) collate "C"
+      order by x."rank" collate "C", x."id"
+    loop
+      select max(x."rank" collate "C") into v_last from "better_supabase"."pipeline_stages" x where x."pipeline_id" = v_pipeline;
+      update "better_supabase"."pipeline_stages" x set "rank" = case
+    when v_last is null then 'V'
+    when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
+    else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
+  end where x."id" = v_closed;
+    end loop;
+  end if;
+  v_id := v_new;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline_stage"(v_id, null);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipeline_stages" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."pipeline_stage_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipeline_stages" x
+  where x."id" = better_supabase.try_column_type(pipeline_stage_updated_at.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_stage_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -6569,7 +7602,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:97968e63cc86310195f658b3313bbf86c233f0bb1454b29b8c73392cab998a9c
+-- @bsb-hash sha256:f7a66a122ab08dd489fe9fb7d607858dd36294b16ffc808e4b52d1099f72ac0f
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7574,6 +8607,203 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_pipeline"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_pipeline"(uuid) to authenticated, service_role;
+
+-- item.data is { name, key?, subjectType?, scopeId?, isDefault?, archived?,
+-- fields? }. key defaults to the name in lowercase words; a key another pipeline
+-- of the type already has gets a suffix from the external key. subjectType
+-- defaults to the deals type when it is bound, else to the only bound type.
+create or replace function "better_supabase"."import_pipeline"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_scope text := nullif(v_data ->> 'scopeId', '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_id uuid;
+  v_archived timestamptz;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a pipeline needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_type is null then
+    raise exception 'a pipeline needs a subjectType' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if import_pipeline.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipelines" x
+    where x."id" = better_supabase.try_column_type(import_pipeline.subject_id, (null::"better_supabase"."pipelines")."id")
+      and x."org_id" = v_tenant;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipelines" x
+      where x."org_id" = v_tenant and x."subject_type" = v_type
+        and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null))
+        and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline"(v_tenant, v_id, v_type, v_key, v_name, v_scope, (v_data ->> 'isDefault')::boolean);
+  select x."id" into v_id from "better_supabase"."pipelines" x
+  where x."org_id" = v_tenant and x."subject_type" = v_type
+    and (x."scope_id" = v_scope or (x."scope_id" is null and v_scope is null)) and x."key" = v_key;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline"(v_id);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipelines" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) to service_role;
+
+-- An existing pipeline of the item's type and key, so a first import adopts it
+-- instead of adding a second one.
+create or replace function "better_supabase"."pipeline_id"(tenant uuid, item jsonb)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_data jsonb := pipeline_id.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_type text := coalesce(nullif(v_data ->> 'subjectType', ''), null::text);
+  v_key text := coalesce(nullif(btrim(v_data ->> 'key'), ''), left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 'p_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56));
+begin
+  return (
+    select x."id"::text from "better_supabase"."pipelines" x
+    where x."org_id" = pipeline_id.tenant and x."subject_type" = v_type
+      and x."scope_id" is null and nullif(v_data ->> 'scopeId', '') is null
+      and x."key" = v_key
+    limit 1
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_id"(uuid, jsonb) to service_role;
+
+create or replace function "better_supabase"."pipeline_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipelines" x
+  where x."id" = better_supabase.try_column_type(pipeline_updated_at.subject_id, (null::"better_supabase"."pipelines")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_updated_at"(text) to service_role;
+
+-- item.data is { name, key?, category?, probability?, rottingAfterDays?,
+-- wipLimit?, color?, icon?, archived?, pipelineId? } and the pipeline ref names
+-- its pipeline. category defaults to the type's first open category. A new
+-- open stage goes at the end of the pipeline's open stages, before its won and
+-- lost stages.
+create or replace function "better_supabase"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_pipeline_stage.item ->> 'tenant')::uuid;
+  v_data jsonb := import_pipeline_stage.item -> 'data';
+  v_pipeline uuid := nullif(coalesce(import_pipeline_stage.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), '')::uuid;
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_key text := nullif(btrim(v_data ->> 'key'), '');
+  v_type text;
+  v_category text;
+  v_id uuid;
+  v_archived timestamptz;
+  v_new uuid;
+  v_outcome text;
+  v_closed uuid;
+  v_last text;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null or v_pipeline is null then
+    raise exception 'a pipeline stage needs a name and a pipeline' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  select x."subject_type" into v_type from "better_supabase"."pipelines" x
+  where x."id" = v_pipeline and x."org_id" = v_tenant;
+  if v_type is null then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  v_category := coalesce(nullif(v_data ->> 'category', ''), null::text);
+  if import_pipeline_stage.subject_id is not null then
+    select x."id", x."archived_at", coalesce(v_key, x."key") into v_id, v_archived, v_key
+    from "better_supabase"."pipeline_stages" x
+    where x."id" = better_supabase.try_column_type(import_pipeline_stage.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+      and x."org_id" = v_tenant and x."pipeline_id" = v_pipeline;
+  end if;
+  if v_key is null then
+    v_key := left(case when btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') ~ '^[a-z]' then btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') else 's_' || btrim(regexp_replace(lower(v_name), '[^a-z0-9]+', '_', 'g'), '_') end, 56);
+    if exists (
+      select 1 from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."key" = v_key and x."id" is distinct from v_id
+    ) then
+      v_key := v_key || '_' || left(md5(coalesce(import_pipeline_stage.item ->> 'key', '')), 6);
+    end if;
+  end if;
+  if v_archived is not null and not coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."restore_pipeline_stage"(v_id);
+  end if;
+  perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, v_id, v_key, v_name, v_category,
+    nullif(v_data ->> 'probability', '')::integer, nullif(v_data ->> 'rottingAfterDays', '')::integer,
+    nullif(v_data ->> 'wipLimit', '')::integer, nullif(v_data ->> 'color', ''), nullif(v_data ->> 'icon', ''));
+  select x."id", x."outcome"::text into v_new, v_outcome from "better_supabase"."pipeline_stages" x
+  where x."pipeline_id" = v_pipeline and x."key" = v_key;
+  if v_id is null and v_outcome = 'open' then
+    -- A stage the import adds lands after every other stage, so the won and
+    -- lost stages move behind it again.
+    for v_closed in
+      select x."id" from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."outcome" <> 'open'
+        and x."rank" collate "C" < (select y."rank" from "better_supabase"."pipeline_stages" y where y."id" = v_new) collate "C"
+      order by x."rank" collate "C", x."id"
+    loop
+      select max(x."rank" collate "C") into v_last from "better_supabase"."pipeline_stages" x where x."pipeline_id" = v_pipeline;
+      update "better_supabase"."pipeline_stages" x set "rank" = case
+    when v_last is null then 'V'
+    when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
+    else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
+  end where x."id" = v_closed;
+    end loop;
+  end if;
+  v_id := v_new;
+  if coalesce((v_data ->> 'archived')::boolean, false) then
+    perform "better_supabase"."archive_pipeline_stage"(v_id, null);
+  end if;
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipeline_stages" x where x."id" = v_id));
+end;
+$$;
+revoke execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."pipeline_stage_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."pipeline_stages" x
+  where x."id" = better_supabase.try_column_type(pipeline_stage_updated_at.subject_id, (null::"better_supabase"."pipeline_stages")."id")
+$$;
+revoke execute on function "better_supabase"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."pipeline_stage_updated_at"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

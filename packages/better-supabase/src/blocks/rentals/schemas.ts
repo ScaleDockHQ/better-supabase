@@ -5,6 +5,8 @@ import { entitySchema, moneyField } from "../entity-schema.ts";
 
 const UNITS = ["hour", "day", "night", "week", "month"] as const;
 
+const BILLING = ["on_close", "day", "week", "month"] as const;
+
 /** What `create` takes, with the bounds the SQL checks. */
 export const rentalInputSchema: EntitySchema<RentalInput> =
   entitySchema<RentalInput>({
@@ -19,6 +21,8 @@ export const rentalInputSchema: EntitySchema<RentalInput> =
       deposit: { ...moneyField, optional: true },
       turnoverMinutes: { kind: "integer", optional: true, minimum: 0 },
       quote: { kind: "boolean", optional: true },
+      billingInterval: { kind: "enum", values: BILLING, optional: true },
+      billingAnchor: { kind: "plainDate", optional: true },
       title: { kind: "string", optional: true, minLength: 1, maxLength: 200 },
       metadata: { kind: "json", optional: true },
       fields: {
@@ -51,6 +55,7 @@ export const rentalRateInputSchema: EntitySchema<RentalRateInput> =
       fuelPrice: { ...moneyField, optional: true },
       deposit: { ...moneyField, optional: true },
       turnoverMinutes: { kind: "integer", optional: true, minimum: 0 },
+      billingInterval: { kind: "enum", values: BILLING, optional: true },
       active: { kind: "boolean", optional: true },
     },
   });

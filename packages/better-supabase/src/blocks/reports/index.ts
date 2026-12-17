@@ -45,6 +45,7 @@ export {
   type ReportPanel,
   type ReportPanelInput,
   type ReportPanelRun,
+  type ReportEmptyReason,
   type ReportRun,
   type Reports,
   type ReportsOptions,

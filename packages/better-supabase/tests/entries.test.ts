@@ -81,6 +81,7 @@ const PURE_BARRELS = [
   "blocks/connections",
   "blocks/custom-objects",
   "blocks/stored-value",
+  "blocks/credits",
   "blocks/subscriptions",
   "blocks/field-access",
   "blocks/row-scopes",

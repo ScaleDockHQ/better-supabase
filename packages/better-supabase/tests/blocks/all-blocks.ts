@@ -52,6 +52,7 @@ import type { coursesBlock } from "../../src/blocks/courses/manifest.ts";
 import type { BlocksEventMap } from "../../src/blocks/create-blocks.ts";
 import type { createdByBlock } from "../../src/blocks/created-by/manifest.ts";
 import type { credentialsBlock } from "../../src/blocks/credentials/manifest.ts";
+import type { creditsBlock } from "../../src/blocks/credits/manifest.ts";
 import type { crmBlock } from "../../src/blocks/crm/manifest.ts";
 import type { customFieldsBlock } from "../../src/blocks/custom-fields/manifest.ts";
 import type { customObjectsBlock } from "../../src/blocks/custom-objects/manifest.ts";
@@ -311,6 +312,7 @@ export type AllBlocks = {
   readonly "custom-objects": typeof customObjectsBlock;
   readonly subscriptions: typeof subscriptionsBlock;
   readonly "stored-value": typeof storedValueBlock;
+  readonly credits: typeof creditsBlock;
   readonly "field-access": typeof fieldAccessBlock;
   readonly "row-scopes": typeof rowScopesBlock;
   readonly expenses: typeof expensesBlock;

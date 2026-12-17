@@ -329,7 +329,12 @@ describe("forms client", () => {
     expect("createdBy" in form.version).toBe(false);
 
     const sent = await forms
-      .submitPublic({ token: "tok", answers: { name: "Ada" }, botToken: "t" })
+      .submitPublic({
+        token: "tok",
+        answers: { name: "Ada" },
+        botToken: "t",
+        attribution: { utmSource: "newsletter" },
+      })
       .orThrow();
 
     expect(sent.submittedAt?.toString()).toBe(AT);
@@ -342,11 +347,18 @@ describe("forms client", () => {
           answers: { name: "Ada" },
           bot_token: "t",
           submission_id: null,
+          attribution: { utmSource: "newsletter" },
         },
       ],
       [
         "submit_public_form",
-        { token: "tok", answers: {}, bot_token: null, submission_id: null },
+        {
+          token: "tok",
+          answers: {},
+          bot_token: null,
+          submission_id: null,
+          attribution: null,
+        },
       ],
     ]);
   });
@@ -370,7 +382,13 @@ describe("forms client", () => {
       ["start_public_form", { token: "tok" }],
       [
         "submit_public_form",
-        { token: "tok", answers: {}, bot_token: null, submission_id: "s9" },
+        {
+          token: "tok",
+          answers: {},
+          bot_token: null,
+          submission_id: "s9",
+          attribution: null,
+        },
       ],
     ]);
   });

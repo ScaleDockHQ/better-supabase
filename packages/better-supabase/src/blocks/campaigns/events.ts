@@ -24,6 +24,11 @@ export interface CampaignEventData {
   readonly subjectType: string | null;
 }
 
+/** A test send: the campaign and how many addresses it went to. */
+export interface CampaignTestSentEventData extends CampaignEventData {
+  readonly addressCount: number;
+}
+
 /** A recipient of a campaign as its events carry it. */
 export interface CampaignRecipientEventData {
   readonly organizationId: string;
@@ -66,6 +71,7 @@ export type CampaignsEvents = {
   readonly "campaign.launched": CampaignEventData;
   readonly "campaign.sent": CampaignEventData;
   readonly "campaign.cancelled": CampaignEventData;
+  readonly "campaign.test_sent": CampaignTestSentEventData;
   readonly "campaign_recipient.skipped": CampaignRecipientEventData;
   readonly "campaign_recipient.bounced": CampaignRecipientEventData;
   readonly "campaign_recipient.complained": CampaignRecipientEventData;
@@ -82,6 +88,7 @@ export const campaignsEvents: Events<CampaignsEvents> = defineEvents({
   "campaign.launched": event<CampaignEventData>(),
   "campaign.sent": event<CampaignEventData>(),
   "campaign.cancelled": event<CampaignEventData>(),
+  "campaign.test_sent": event<CampaignTestSentEventData>(),
   "campaign_recipient.skipped": event<CampaignRecipientEventData>(),
   "campaign_recipient.bounced": event<CampaignRecipientEventData>(),
   "campaign_recipient.complained": event<CampaignRecipientEventData>(),

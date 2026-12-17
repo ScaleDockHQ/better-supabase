@@ -17,8 +17,20 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       : [{ module: name, fn: other.fn(seedFunctionName(name)) }];
   });
 
+  // Seeded rows can sit in the past, before the metrics' stored points.
+  const metrics = ctx.installedModules.includes("metrics")
+    ? moduleContext("metrics", layout, ctx.installedModules)
+    : undefined;
+
+  const after =
+    metrics === undefined || metrics.mode === "custom"
+      ? []
+      : [
+          `  perform ${metrics.fn("metrics_backfill")}(null, p_tenant, now(), null);`,
+        ];
+
   return `${schemaPreamble(ctx)}
-${renderSeedUmbrella(ctx.schema, ctx.idType, functions, layout.seedDefaults)}`;
+${renderSeedUmbrella(ctx.schema, ctx.idType, functions, layout.seedDefaults, after)}`;
 }
 
 export const SEEDS: BlockSqlDefinition = {
@@ -27,7 +39,7 @@ export const SEEDS: BlockSqlDefinition = {
   names: { tables: {} },
   title: "Seeds",
   description:
-    "seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order. The organizations block calls it when an organization is created.",
+    "seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order, then backfills the metrics for the organization when the metrics block is installed. The organizations block calls it when an organization is created.",
   requires: [],
   target: "schema",
   build,

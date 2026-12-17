@@ -1720,6 +1720,11 @@
       "types": "./dist/blocks/stored-value/index.d.ts",
       "default": "./dist/blocks/stored-value/index.js"
     },
+    "./blocks/credits": {
+      "@better-supabase/source": "./src/blocks/credits/index.ts",
+      "types": "./dist/blocks/credits/index.d.ts",
+      "default": "./dist/blocks/credits/index.js"
+    },
     "./blocks/subscriptions": {
       "@better-supabase/source": "./src/blocks/subscriptions/index.ts",
       "types": "./dist/blocks/subscriptions/index.d.ts",
@@ -3074,6 +3079,10 @@
       "./blocks/stored-value": {
         "types": "./dist/blocks/stored-value/index.d.ts",
         "default": "./dist/blocks/stored-value/index.js"
+      },
+      "./blocks/credits": {
+        "types": "./dist/blocks/credits/index.d.ts",
+        "default": "./dist/blocks/credits/index.js"
       },
       "./blocks/subscriptions": {
         "types": "./dist/blocks/subscriptions/index.d.ts",
