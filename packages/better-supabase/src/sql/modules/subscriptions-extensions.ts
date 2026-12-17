@@ -1,5 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -72,13 +73,19 @@ declare
   _row ${subs}%rowtype;
   _prev numeric;
 begin
-  select * into _row from ${subs} where id = subscription_id;
-  if not found then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`_row.${tc}`, manage)}) then
-    ${forbidden("not allowed to manage subscriptions")}
-  end if;
+  ${loadRecord(
+    `select * into _row from ${subs} where id = subscription_id;`,
+    fail("NOT_FOUND", "Subscription not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `_row.${tc}`,
+      read: ctx.permission("read", OPERATIONS["subscriptions.read"]),
+      write: manage,
+      missing: fail("NOT_FOUND", "Subscription not found", "P0002"),
+      forbidden: forbidden("not allowed to manage subscriptions"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   _prev := _row.quantity;
   update ${subs} set quantity = new_quantity, updated_at = now() where id = subscription_id;
   return jsonb_build_object(

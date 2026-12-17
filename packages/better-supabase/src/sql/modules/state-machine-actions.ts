@@ -3,6 +3,7 @@ import type { Machine, MachineAction } from "./state-machine-options.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { asColumnType } from "../column-type.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, quotedTable, SERVICE_CALLER, userGrant } from "../shared.ts";
 
 const textArray = (values: readonly string[]): string =>
@@ -11,9 +12,7 @@ const textArray = (values: readonly string[]): string =>
     : `array[${values.map(sqlString).join(", ")}]::text[]`;
 
 const idMatches = (item: Machine, alias: string, param: string): string =>
-  item.idType === undefined
-    ? `${alias}.${sqlIdent(item.idColumn)}::text = ${param}`
-    : `${alias}.${sqlIdent(item.idColumn)} = better_supabase.try_cast(${param}, null::${item.idType})`;
+  `${alias}.${sqlIdent(item.idColumn)}::text = ${param}`;
 
 function actionEntrySql(
   ctx: BlockSqlContext,
@@ -166,13 +165,15 @@ ${actions.map((action) => actionBranchSql(ctx, item, action)).join("\n")}
       end case;`;
 
       return `    when ${sqlString(item.name)} then
-      select s.${col}::text, s.${sqlIdent(item.tenantColumn)}::text
+      ${loadRecordUnguarded(
+        `select s.${col}::text, s.${sqlIdent(item.tenantColumn)}::text
       into v_from, v_tenant
       from ${target} s
-      where ${idMatches(item, "s", "run_action.subject_id")};
-      if not found then
-        ${fail("STATE_SUBJECT_NOT_FOUND", "subject was not found", "P0002")}
-      end if;
+      where ${idMatches(item, "s", "run_action.subject_id")};`,
+        fail("STATE_SUBJECT_NOT_FOUND", "subject was not found", "P0002"),
+        "row security",
+        6,
+      )}
       if run_action.expected_status is not null and v_from is distinct from run_action.expected_status then
         ${fail("STATE_STATUS_UNEXPECTED", "record status changed since it was read", "BS409")}
       end if;

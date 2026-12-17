@@ -116,6 +116,7 @@ const NAMES: BlockSqlNames = {
     consumerTenants: {
       name: "outbox_consumer_tenants",
       app: { writes: false },
+      lifecycle: { tenant: "tenant" },
       columns: {
         consumer: "consumer",
         tenant: "tenant_id",
@@ -209,9 +210,11 @@ create table if not exists ${n.ct} (
   attempts integer not null default 0,
   retry_at timestamptz,
   last_error text,
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (consumer, ${n.e("tenant")})
 );
+create index if not exists outbox_consumer_tenants_tenant_idx on ${n.ct} (${n.e("tenant")});
 ${lockTable(n.ct)}
 create table if not exists ${n.ok} (
   event_key text primary key,

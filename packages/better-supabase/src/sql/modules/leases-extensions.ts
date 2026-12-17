@@ -1,5 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -38,6 +39,8 @@ create table if not exists ${indexations} (
   unique (lease_id, effective_on)
 );
 alter table ${indexations} enable row level security;
+create unique index if not exists bsb_${ctx.tableName("indexations").name}_lease_effective_uidx on ${indexations} (lease_id, effective_on);
+create index if not exists bsb_${ctx.tableName("indexations").name}_tenant_idx on ${indexations} (${tc});
 
 create table if not exists ${parties} (
   id uuid primary key default gen_random_uuid(),
@@ -49,6 +52,7 @@ create table if not exists ${parties} (
   created_at timestamptz not null default now()
 );
 alter table ${parties} enable row level security;
+create index if not exists bsb_${ctx.tableName("parties").name}_tenant_idx on ${parties} (${tc});
 
 create table if not exists ${rentFree} (
   id uuid primary key default gen_random_uuid(),
@@ -57,9 +61,11 @@ create table if not exists ${rentFree} (
   starts_on date not null,
   ends_on date not null,
   reason text,
+  created_at timestamptz not null default now(),
   check (ends_on > starts_on)
 );
 alter table ${rentFree} enable row level security;
+create index if not exists bsb_${ctx.tableName("rentFreePeriods").name}_tenant_idx on ${rentFree} (${tc});
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function ${fn("index_lease")}(
@@ -77,17 +83,23 @@ declare
   v_row record;
   v_idx ${indexations}%rowtype;
 begin
-  select x.${l("id")} as id, x.${l("tenant")} as tenant, x.${l("rent")} as rent
+  ${loadRecord(
+    `select x.${l("id")} as id, x.${l("tenant")} as tenant, x.${l("rent")} as rent
     into v_row
     from ${leases} x
     where x.${l("id")} = index_lease.lease_id
-    for update;
-  if not found then
-    ${fail("LEASES_NOT_FOUND", "lease not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant", manage)}) then
-    ${forbidden("not allowed to index leases")}
-  end if;
+    for update;`,
+    fail("LEASES_NOT_FOUND", "lease not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_row.tenant",
+      read: ctx.permission("read", OPERATIONS["leases.read"]),
+      write: manage,
+      missing: fail("LEASES_NOT_FOUND", "lease not found", "P0002"),
+      forbidden: forbidden("not allowed to index leases"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   insert into ${indexations} (${tc}, lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
   on conflict (lease_id, effective_on) do update

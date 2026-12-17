@@ -1,5 +1,6 @@
-import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
+import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import {
   stockPeriodCheckSql,
@@ -235,16 +236,26 @@ declare
   v_tenant ${ctx.idType};
   v_item jsonb;
 begin
-  select o.${po("tenant")} into v_tenant
+  ${loadRecord(
+    `select o.${po("tenant")} into v_tenant
     from ${lines} l
     join ${orders} o on o.${po("id")} = l.${pl("order")}
-    where l.${pl("id")} = set_purchase_order_line_origins.line;
-  if not found then
-    ${fail("INVENTORY_LINE_NOT_FOUND", "purchase order line not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", receivePerm)}) then
-    ${forbidden("not allowed to peg purchase order lines")}
-  end if;
+    where l.${pl("id")} = set_purchase_order_line_origins.line;`,
+    fail("INVENTORY_LINE_NOT_FOUND", "purchase order line not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_tenant",
+      read: ctx.permission("read", OPERATIONS["inventory.read"]),
+      write: receivePerm,
+      missing: fail(
+        "INVENTORY_LINE_NOT_FOUND",
+        "purchase order line not found",
+        "P0002",
+      ),
+      forbidden: forbidden("not allowed to peg purchase order lines"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   delete from ${origins} where line_id = set_purchase_order_line_origins.line;
   if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
     for v_item in select * from jsonb_array_elements(set_purchase_order_line_origins.origins) loop
@@ -367,17 +378,23 @@ declare
   v_result jsonb;
   v_fp text;
 begin
-  select x.${sr("id")} as id, x.${sr("tenant")} as tenant, x.${sr("variant")} as variant${costCol ? `, coalesce(x.${costCol}, 0) as unit_cost` : ", 0::bigint as unit_cost"}
+  ${loadRecord(
+    `select x.${sr("id")} as id, x.${sr("tenant")} as tenant, x.${sr("variant")} as variant${costCol ? `, coalesce(x.${costCol}, 0) as unit_cost` : ", 0::bigint as unit_cost"}
     into v_row
     from ${serials} x
     where x.${sr("id")} = add_serial_cost.serial_id
-    for update;
-  if not found then
-    ${fail("INVENTORY_SERIAL_NOT_FOUND", "serial not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant", adjust)}) then
-    ${forbidden("not allowed to adjust serial cost")}
-  end if;
+    for update;`,
+    fail("INVENTORY_SERIAL_NOT_FOUND", "serial not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_row.tenant",
+      read: ctx.permission("read", OPERATIONS["inventory.read"]),
+      write: adjust,
+      missing: fail("INVENTORY_SERIAL_NOT_FOUND", "serial not found", "P0002"),
+      forbidden: forbidden("not allowed to adjust serial cost"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
   ${stockRequestGuardSql(ctx, {
     tenant: "v_row.tenant",
@@ -473,19 +490,29 @@ begin
   if return_to_supplier.quantity is null or return_to_supplier.quantity <= 0 then
     ${invalid("INVENTORY_QUANTITY_INVALID", "return quantity must be positive")}
   end if;
-  select l.${pl("id")} as id, l.${pl("order")} as order_id, l.${pl("variant")} as variant,
+  ${loadRecord(
+    `select l.${pl("id")} as id, l.${pl("order")} as order_id, l.${pl("variant")} as variant,
     l.${pl("received")} as received, o.${po("tenant")} as tenant, o.${po("location")} as location
     into v_line
     from ${lines} l
     join ${orders} o on o.${po("id")} = l.${pl("order")}
     where l.${pl("id")} = return_to_supplier.purchase_order_line
-    for update;
-  if not found then
-    ${fail("INVENTORY_LINE_NOT_FOUND", "purchase order line not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_line.tenant", receivePerm)}) then
-    ${forbidden("not allowed to return stock to supplier")}
-  end if;
+    for update;`,
+    fail("INVENTORY_LINE_NOT_FOUND", "purchase order line not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_line.tenant",
+      read: ctx.permission("read", OPERATIONS["inventory.read"]),
+      write: receivePerm,
+      missing: fail(
+        "INVENTORY_LINE_NOT_FOUND",
+        "purchase order line not found",
+        "P0002",
+      ),
+      forbidden: forbidden("not allowed to return stock to supplier"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
   ${stockRequestGuardSql(ctx, {
     tenant: "v_line.tenant",
@@ -572,13 +599,23 @@ declare
   v_next integer;
   v_snapshot jsonb;
 begin
-  select x.${cn("tenant")} into v_tenant from ${counts} x where x.${cn("id")} = start_count_round.count for update;
-  if not found then
-    ${fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", countPerm)}) then
-    ${forbidden("not allowed to manage stock counts")}
-  end if;
+  ${loadRecord(
+    `select x.${cn("tenant")} into v_tenant from ${counts} x where x.${cn("id")} = start_count_round.count for update;`,
+    fail("INVENTORY_COUNT_NOT_FOUND", "stock count not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_tenant",
+      read: ctx.permission("read", OPERATIONS["inventory.read"]),
+      write: countPerm,
+      missing: fail(
+        "INVENTORY_COUNT_NOT_FOUND",
+        "stock count not found",
+        "P0002",
+      ),
+      forbidden: forbidden("not allowed to manage stock counts"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   select coalesce(max(round_number), 0) + 1 into v_next from ${rounds} where count_id = start_count_round.count;
   select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from ${countLines} l where l.${cl("count")} = start_count_round.count;
   insert into ${rounds} (${tc}, count_id, round_number, snapshot)
@@ -718,17 +755,27 @@ declare
   v_movement uuid;
   v_result jsonb;
 begin
-  select ${sr("tenant")} as tenant, ${sr("variant")} as variant, ${sr("location")} as location, ${sr("serial")} as serial
+  ${loadRecord(
+    `select ${sr("tenant")} as tenant, ${sr("variant")} as variant, ${sr("location")} as location, ${sr("serial")} as serial
     into v_sr
     from ${serials}
     where ${assetCol} = hand_over_asset_unit.asset_id
-    for update;
-  if not found then
-    ${fail("INVENTORY_SERIAL_NOT_FOUND", "serial for asset not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_sr.tenant", adjust)}) then
-    ${forbidden("not allowed to hand over asset units")}
-  end if;
+    for update;`,
+    fail("INVENTORY_SERIAL_NOT_FOUND", "serial for asset not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_sr.tenant",
+      read: ctx.permission("read", OPERATIONS["inventory.read"]),
+      write: adjust,
+      missing: fail(
+        "INVENTORY_SERIAL_NOT_FOUND",
+        "serial for asset not found",
+        "P0002",
+      ),
+      forbidden: forbidden("not allowed to hand over asset units"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   v_fp := md5(hand_over_asset_unit.asset_id::text || '|' || hand_over_asset_unit.owner_type || '|' || hand_over_asset_unit.owner_id);
   ${stockRequestGuardSql(ctx, {
     tenant: "v_sr.tenant",
@@ -791,17 +838,27 @@ declare
   v_movement uuid;
   v_result jsonb;
 begin
-  select ${sr("tenant")} as tenant, ${sr("variant")} as variant, ${sr("serial")} as serial
+  ${loadRecord(
+    `select ${sr("tenant")} as tenant, ${sr("variant")} as variant, ${sr("serial")} as serial
     into v_sr
     from ${serials}
     where ${assetCol} = take_back_asset_unit.asset_id
-    for update;
-  if not found then
-    ${fail("INVENTORY_SERIAL_NOT_FOUND", "serial for asset not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_sr.tenant", adjust)}) then
-    ${forbidden("not allowed to take back asset units")}
-  end if;
+    for update;`,
+    fail("INVENTORY_SERIAL_NOT_FOUND", "serial for asset not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_sr.tenant",
+      read: ctx.permission("read", OPERATIONS["inventory.read"]),
+      write: adjust,
+      missing: fail(
+        "INVENTORY_SERIAL_NOT_FOUND",
+        "serial for asset not found",
+        "P0002",
+      ),
+      forbidden: forbidden("not allowed to take back asset units"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   v_fp := md5(take_back_asset_unit.asset_id::text || '|' || take_back_asset_unit.location::text || '|' || take_back_asset_unit.ownership);
   ${stockRequestGuardSql(ctx, {
     tenant: "v_sr.tenant",
@@ -859,148 +916,7 @@ ${userGrant(`${fn("take_back_asset_unit")}(uuid, uuid, text, text, text, text, t
     .join("\n");
 }
 
-/**
- * Contract entries for inventory extension functions (B2, B3, B4, B7, B8, B20,
- * B23, B24).
- */
-export function inventoryExtensionContract(
-  ctx: BlockSqlContext,
-): readonly BlockSqlContractFunction[] {
-  return [
-    ...(ctx.hasTable("levels") && ctx.has("levels", "homeBin")
-      ? [
-          {
-            name: "set_home_bin",
-            args: ["{id}", "uuid", "uuid", "uuid"],
-            returns: "boolean",
-          },
-        ]
-      : []),
-    ...(ctx.hasTable("purchaseOrders") && ctx.hasTable("purchaseOrderLines")
-      ? [
-          ...(ctx.has("purchaseOrders", "location")
-            ? [
-                {
-                  name: "reconcile_incoming",
-                  args: ["{id}", "uuid"],
-                  returns: "integer",
-                },
-                {
-                  name: "return_to_supplier",
-                  args: [
-                    "uuid",
-                    "numeric",
-                    "uuid",
-                    "text",
-                    "uuid",
-                    "text",
-                    "timestamptz",
-                  ],
-                  returns: "jsonb",
-                },
-              ]
-            : []),
-          {
-            name: "set_purchase_order_line_origins",
-            args: ["uuid", "jsonb"],
-            returns: "jsonb",
-          },
-          {
-            name: "trace_purchase_demand",
-            args: ["{id}", "text", "text", "text"],
-            returns: "jsonb",
-          },
-          {
-            name: "trace_purchase_order_line",
-            args: ["uuid"],
-            returns: "jsonb",
-          },
-        ]
-      : []),
-    {
-      name: "available_to_promise",
-      args: ["{id}", "uuid", "uuid", "date"],
-      returns: "jsonb",
-    },
-    ...(ctx.hasTable("serials")
-      ? [
-          {
-            name: "add_serial_cost",
-            args: ["uuid", "bigint", "text", "text", "timestamptz"],
-            returns: "jsonb",
-          },
-          {
-            name: "add_landed_cost",
-            args: ["uuid", "bigint", "text", "text", "timestamptz"],
-            returns: "jsonb",
-          },
-        ]
-      : []),
-    ...(ctx.hasTable("counts")
-      ? [{ name: "start_count_round", args: ["uuid"], returns: "jsonb" }]
-      : []),
-    ...(ctx.flag("serialAssets", false) &&
-    ctx.installed("assets") &&
-    ctx.hasTable("serials")
-      ? [
-          {
-            name: "receive_asset_unit",
-            args: [
-              "{id}",
-              "uuid",
-              "uuid",
-              "text",
-              "jsonb",
-              "bigint",
-              "text",
-              "text",
-              "text",
-              "timestamptz",
-            ],
-            returns: "jsonb",
-          },
-          {
-            name: "hand_over_asset_unit",
-            args: [
-              "uuid",
-              "text",
-              "text",
-              "text",
-              "text",
-              "text",
-              "timestamptz",
-            ],
-            returns: "jsonb",
-          },
-          {
-            name: "take_back_asset_unit",
-            args: [
-              "uuid",
-              "uuid",
-              "text",
-              "text",
-              "text",
-              "text",
-              "timestamptz",
-            ],
-            returns: "jsonb",
-          },
-        ]
-      : []),
-  ];
-}
-
-/** Whether purchase order templates are enabled and mapped. */
-export function purchaseTemplates(ctx: BlockSqlContext): boolean {
-  if (!ctx.flag("templates", false) || !ctx.hasTable("purchaseOrders")) {
-    return false;
-  }
-
-  if (!ctx.installed("templates")) {
-    throw new TypeError(
-      "blocks.inventory.options.templates needs the templates block",
-    );
-  }
-
-  return ctx.has("purchaseOrders", "template");
-}
+export {
+  inventoryExtensionContract,
+  purchaseTemplates,
+} from "./inventory-extension-tables.ts";

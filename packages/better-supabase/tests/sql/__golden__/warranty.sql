@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:7d914c82773be36d6a9d241be70463c813d999874866402a8473dadc7e7aa2e7
+-- @bsb-hash sha256:c5a6f0a345ca75e554e00568bc933e95ca3cd10ca1cd08d6a8f8796fdacfbd0d
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1187,6 +1187,9 @@ begin
   if not found then
     raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.read'), false)) then
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.write'), false)) then
     raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -1294,7 +1297,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:0b5cc363a70025306439c1a1f33628edefec0150b473addae8966575623cd884
+-- @bsb-hash sha256:87c69fc6b63e5ed7d9a3fcb34b9035768c96b9e4879a996b4a941f8ce8b33aec
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2480,6 +2483,9 @@ begin
   if not found then
     raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.read'), false)) then
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.write'), false)) then
     raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -2590,7 +2596,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:eef016e9fb7c71499618f51bcc2e1d408992bb8a2cb8c5c66144ca2e7dd1acdb
+-- @bsb-hash sha256:53607b682447fb760974b7509bad06f7acc2a2413e55beae6429abe2c24b3c3a
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3781,6 +3787,9 @@ begin
   if not found then
     raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.read'), false)) then
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.write'), false)) then
     raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -3888,7 +3897,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:a23328609d88f37144dd3d936167a4f0dcf54963afd098b40ea66357534816bc
+-- @bsb-hash sha256:9037bc09aaef6e9c8d209001875a262b3df7b46a5cb807eafd5ab8bd60b0ce77
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5074,6 +5083,9 @@ begin
   if not found then
     raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.read'), false)) then
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.write'), false)) then
     raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -5278,7 +5290,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:4ee2f437cf2f92aa06f6a28d1e8e202a3c6fd397d5204fcb718631026412f80d
+-- @bsb-hash sha256:da25954defff71ce0d2427a399e8989d474649a4d96e8cec4be4d896a9b4bf0b
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6449,6 +6461,9 @@ begin
   if not found then
     raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.read'), false)) then
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.write'), false)) then
     raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -6556,7 +6571,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:19bf20c7435c526bb8f4900648dcfed318f88ef2ca512b40a324a0d3e94cbfb0
+-- @bsb-hash sha256:e99fdc57bc75fb3ebfac6724f157670b413bd63b9f591afe801d7c0a87d62581
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7740,6 +7755,9 @@ declare
 begin
   select * into _row from "better_supabase"."warranty_claims" where id = claim;
   if not found then
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'warranty.read'), false)) then
     raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'warranty.write'), false)) then

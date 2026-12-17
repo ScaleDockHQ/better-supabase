@@ -1,5 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -39,13 +40,19 @@ declare
   _row ${claims}%rowtype;
   _approved numeric;
 begin
-  select * into _row from ${claims} where id = claim;
-  if not found then
-    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`_row.${tc}`, manage)}) then
-    ${forbidden("not allowed to invoice warranty claims")}
-  end if;
+  ${loadRecord(
+    `select * into _row from ${claims} where id = claim;`,
+    fail("NOT_FOUND", "Warranty claim not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `_row.${tc}`,
+      read: ctx.permission("read", OPERATIONS["warranty.read"]),
+      write: manage,
+      missing: fail("NOT_FOUND", "Warranty claim not found", "P0002"),
+      forbidden: forbidden("not allowed to invoice warranty claims"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   select coalesce(sum(coalesce(approved_amount, amount, 0)), 0) into _approved
   from ${lines}
   where claim_id = claim;

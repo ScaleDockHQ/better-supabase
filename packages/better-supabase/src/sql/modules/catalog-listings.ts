@@ -1,5 +1,10 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+} from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -80,7 +85,8 @@ begin
     )
     returning * into v_row;
   else
-    update ${table}
+    ${loadRecordUnguarded(
+      `update ${table}
       set offer = coalesce(attrs ->> 'offer', offer),
           price_minor = coalesce((attrs ->> 'priceMinor')::bigint, price_minor),
           currency = coalesce(attrs ->> 'currency', currency),
@@ -90,10 +96,11 @@ begin
           media = coalesce(attrs -> 'media', media),
           updated_at = now()
       where id = upsert_listing.listing_id and ${tc} = upsert_listing.tenant
-      returning * into v_row;
-    if not found then
-      ${fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002")}
-    end if;
+      returning * into v_row;`,
+      fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002"),
+      "organization argument",
+      4,
+    )}
   end if;
   return to_jsonb(v_row);
 end;
@@ -110,13 +117,19 @@ as $$
 declare
   v_row ${table}%rowtype;
 begin
-  select * into v_row from ${table} where id = publish_listing.listing_id for update;
-  if not found then
-    ${fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, manage)}) then
-    ${forbidden("not allowed to publish listings")}
-  end if;
+  ${loadRecord(
+    `select * into v_row from ${table} where id = publish_listing.listing_id for update;`,
+    fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${tc}`,
+      read: ctx.permission("read", OPERATIONS["catalog.read"]),
+      write: manage,
+      missing: fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002"),
+      forbidden: forbidden("not allowed to publish listings"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   update ${table} set status = 'published', published_at = coalesce(published_at, now()), updated_at = now()
     where id = v_row.id returning * into v_row;
   ${ctx.record({
@@ -142,13 +155,19 @@ as $$
 declare
   v_row ${table}%rowtype;
 begin
-  select * into v_row from ${table} where id = reserve_listing.listing_id for update;
-  if not found then
-    ${fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, manage)}) then
-    ${forbidden("not allowed to reserve listings")}
-  end if;
+  ${loadRecord(
+    `select * into v_row from ${table} where id = reserve_listing.listing_id for update;`,
+    fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${tc}`,
+      read: ctx.permission("read", OPERATIONS["catalog.read"]),
+      write: manage,
+      missing: fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002"),
+      forbidden: forbidden("not allowed to reserve listings"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   update ${table} set status = 'reserved', reserved_at = now(), updated_at = now()
     where id = v_row.id returning * into v_row;
   ${ctx.record({
@@ -174,13 +193,19 @@ as $$
 declare
   v_row ${table}%rowtype;
 begin
-  select * into v_row from ${table} where id = sell_listing.listing_id for update;
-  if not found then
-    ${fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, manage)}) then
-    ${forbidden("not allowed to sell listings")}
-  end if;
+  ${loadRecord(
+    `select * into v_row from ${table} where id = sell_listing.listing_id for update;`,
+    fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${tc}`,
+      read: ctx.permission("read", OPERATIONS["catalog.read"]),
+      write: manage,
+      missing: fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002"),
+      forbidden: forbidden("not allowed to sell listings"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   update ${table} set status = 'sold', sold_at = now(), updated_at = now()
     where id = v_row.id returning * into v_row;
   ${ctx.record({

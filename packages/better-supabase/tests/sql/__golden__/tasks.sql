@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:fdd357f8bb4153ace6f97aca59571e85cebf3b4df3fdc0457037491c3607d492
+-- @bsb-hash sha256:f27352d661403cace1f5b6d73564775eba433c85b801006ee751bbee0055988c
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -489,6 +489,7 @@ create table "better_supabase"."task_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."task_blockers" enable row level security;
+create index bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (tenant_id);
 create unique index bsb_task_blockers_one_open
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
@@ -504,9 +505,11 @@ create table "better_supabase"."task_holds" (
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
-  released_at timestamptz
+  released_at timestamptz,
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."task_holds" enable row level security;
+create index bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (tenant_id);
 create unique index bsb_task_holds_one_open_per_kind
   on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
@@ -3503,6 +3506,9 @@ begin
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.read'), false)) then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -3548,6 +3554,9 @@ begin
     where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.read'), false)) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
@@ -3743,7 +3752,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:ec1f4666ea4305e175ffbde411120bca61e79b55c2345ee776102500d3b83bbf
+-- @bsb-hash sha256:fc881ba38ef2f3833d3eef9981d6f50f79e21369d251b82050dab9108b953d15
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4231,6 +4240,7 @@ create table "better_supabase"."task_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."task_blockers" enable row level security;
+create index bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (tenant_id);
 create unique index bsb_task_blockers_one_open
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
@@ -4246,9 +4256,11 @@ create table "better_supabase"."task_holds" (
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
-  released_at timestamptz
+  released_at timestamptz,
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."task_holds" enable row level security;
+create index bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (tenant_id);
 create unique index bsb_task_holds_one_open_per_kind
   on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
@@ -7701,6 +7713,9 @@ begin
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.read'), false)) then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -7746,6 +7761,9 @@ begin
     where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.read'), false)) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
@@ -7961,7 +7979,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:b7f3fbf23d913ce5fe3ea523c7363ec1617714d23a453a93f17e6966e39acd27
+-- @bsb-hash sha256:864cc2f97d40ce7873a05dc4144f460bbfeb2779934962282e7e45c40bcec3b0
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8454,6 +8472,7 @@ create table "app_private"."task_blockers" (
   released_at timestamptz
 );
 alter table "app_private"."task_blockers" enable row level security;
+create index bsb_task_blockers_tenant_idx on "app_private"."task_blockers" (tenant_id);
 create unique index bsb_task_blockers_one_open
   on "app_private"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
@@ -8469,9 +8488,11 @@ create table "app_private"."task_holds" (
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
-  released_at timestamptz
+  released_at timestamptz,
+  created_at timestamptz not null default now()
 );
 alter table "app_private"."task_holds" enable row level security;
+create index bsb_task_holds_tenant_idx on "app_private"."task_holds" (tenant_id);
 create unique index bsb_task_holds_one_open_per_kind
   on "app_private"."task_holds" ("task_id", kind)
   where released_at is null;
@@ -11468,6 +11489,9 @@ begin
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.read'), false)) then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -11513,6 +11537,9 @@ begin
     where id = "app_private"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.read'), false)) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
@@ -11708,7 +11735,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:f4ff0ebe8cca06a18a9a57b8151e0492c84703a21dd7150c7f588d3361a1525e
+-- @bsb-hash sha256:61ceea331c6a116f8708c569bf65a483292a3a5150660acff6f1d53ad9509dce
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12196,6 +12223,7 @@ create table "better_supabase"."task_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."task_blockers" enable row level security;
+create index bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (tenant_id);
 create unique index bsb_task_blockers_one_open
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
@@ -12211,9 +12239,11 @@ create table "better_supabase"."task_holds" (
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
-  released_at timestamptz
+  released_at timestamptz,
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."task_holds" enable row level security;
+create index bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (tenant_id);
 create unique index bsb_task_holds_one_open_per_kind
   on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
@@ -15210,6 +15240,9 @@ begin
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.read'), false)) then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -15255,6 +15288,9 @@ begin
     where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.read'), false)) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
@@ -16011,7 +16047,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:63b6b24378ace066ff50b9d0f7df9c14dd5afbeab7f99c491f90f3158d863d46
+-- @bsb-hash sha256:9a6d9a7167220cad6cb7dee77a47fc01bbe5401f0f91383450a8316a33198ce8
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16487,6 +16523,7 @@ alter table "better_supabase"."task_blockers" add column if not exists created_a
 alter table "better_supabase"."task_blockers" add column if not exists released_at timestamptz;
 create index if not exists "task_blockers_id_idx" on "better_supabase"."task_blockers" (id);
 alter table "better_supabase"."task_blockers" enable row level security;
+create index if not exists bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (tenant_id);
 create unique index if not exists bsb_task_blockers_one_open
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
@@ -16503,8 +16540,10 @@ alter table "better_supabase"."task_holds" add column if not exists reason text;
 alter table "better_supabase"."task_holds" add column if not exists held_by uuid;
 alter table "better_supabase"."task_holds" add column if not exists held_at timestamptz not null default now();
 alter table "better_supabase"."task_holds" add column if not exists released_at timestamptz;
+alter table "better_supabase"."task_holds" add column if not exists created_at timestamptz not null default now();
 create index if not exists "task_holds_id_idx" on "better_supabase"."task_holds" (id);
 alter table "better_supabase"."task_holds" enable row level security;
+create index if not exists bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (tenant_id);
 create unique index if not exists bsb_task_holds_one_open_per_kind
   on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
@@ -19501,6 +19540,9 @@ begin
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.read'), false)) then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -19546,6 +19588,9 @@ begin
     where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.read'), false)) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
@@ -19741,7 +19786,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:a5f591e40bce454c1953c1137dd3ee98e6eea88b7d2aca4cb0fbdba08f66c3d2
+-- @bsb-hash sha256:a5e1bd39e6a71954e7df372568569d40a8f3771150a50077b0ba57b3217e0ba1
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20229,6 +20274,7 @@ create table "better_supabase"."task_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."task_blockers" enable row level security;
+create index bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (org_id);
 create unique index bsb_task_blockers_one_open
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
@@ -20244,9 +20290,11 @@ create table "better_supabase"."task_holds" (
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
-  released_at timestamptz
+  released_at timestamptz,
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."task_holds" enable row level security;
+create index bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (org_id);
 create unique index bsb_task_holds_one_open_per_kind
   on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
@@ -23243,6 +23291,9 @@ begin
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.read'), false)) then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -23288,6 +23339,9 @@ begin
     where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.org_id, 'tasks.read'), false)) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.org_id, 'tasks.write'), false)) then

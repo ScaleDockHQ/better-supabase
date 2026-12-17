@@ -1,4 +1,8 @@
-import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
+import type {
+  BlockSqlContext,
+  BlockSqlContractFunction,
+  BlockSqlTableSpec,
+} from "../context.ts";
 
 import { columns } from "./inventory-stock.ts";
 
@@ -211,6 +215,7 @@ create table if not exists ${returns} (
   created_at timestamptz not null default now()
 );
 alter table ${returns} enable row level security;
+create index if not exists bsb_supplier_returns_tenant_idx on ${returns} (${tc});
 create index if not exists bsb_supplier_returns_line_idx on ${returns} (${sr("purchaseOrderLine")});`
     : "";
 
@@ -225,7 +230,8 @@ create table if not exists ${rounds} (
   started_at timestamptz not null default now(),
   unique (count_id, round_number)
 );
-alter table ${rounds} enable row level security;`
+alter table ${rounds} enable row level security;
+create index if not exists bsb_stock_count_rounds_tenant_idx on ${rounds} (${tc});`
     : "";
 
   return `
@@ -239,4 +245,150 @@ create table if not exists ${requests} (
   primary key (${tc}, request_key)
 );
 alter table ${requests} enable row level security;${homeBinColumn}${serialExtraColumns}${allocationExtraColumns}${poLineExtraColumns}${countLineExtraColumns}${oneAllocIndex}${serialAssetIndex}${originsTable}${returnsTable}${roundsTable}`;
+}
+
+/**
+ * Contract entries for inventory extension functions (B2, B3, B4, B7, B8, B20,
+ * B23, B24).
+ */
+export function inventoryExtensionContract(
+  ctx: BlockSqlContext,
+): readonly BlockSqlContractFunction[] {
+  return [
+    ...(ctx.hasTable("levels") && ctx.has("levels", "homeBin")
+      ? [
+          {
+            name: "set_home_bin",
+            args: ["{id}", "uuid", "uuid", "uuid"],
+            returns: "boolean",
+          },
+        ]
+      : []),
+    ...(ctx.hasTable("purchaseOrders") && ctx.hasTable("purchaseOrderLines")
+      ? [
+          ...(ctx.has("purchaseOrders", "location")
+            ? [
+                {
+                  name: "reconcile_incoming",
+                  args: ["{id}", "uuid"],
+                  returns: "integer",
+                },
+                {
+                  name: "return_to_supplier",
+                  args: [
+                    "uuid",
+                    "numeric",
+                    "uuid",
+                    "text",
+                    "uuid",
+                    "text",
+                    "timestamptz",
+                  ],
+                  returns: "jsonb",
+                },
+              ]
+            : []),
+          {
+            name: "set_purchase_order_line_origins",
+            args: ["uuid", "jsonb"],
+            returns: "jsonb",
+          },
+          {
+            name: "trace_purchase_demand",
+            args: ["{id}", "text", "text", "text"],
+            returns: "jsonb",
+          },
+          {
+            name: "trace_purchase_order_line",
+            args: ["uuid"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
+    {
+      name: "available_to_promise",
+      args: ["{id}", "uuid", "uuid", "date"],
+      returns: "jsonb",
+    },
+    ...(ctx.hasTable("serials")
+      ? [
+          {
+            name: "add_serial_cost",
+            args: ["uuid", "bigint", "text", "text", "timestamptz"],
+            returns: "jsonb",
+          },
+          {
+            name: "add_landed_cost",
+            args: ["uuid", "bigint", "text", "text", "timestamptz"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
+    ...(ctx.hasTable("counts")
+      ? [{ name: "start_count_round", args: ["uuid"], returns: "jsonb" }]
+      : []),
+    ...(ctx.flag("serialAssets", false) &&
+    ctx.installed("assets") &&
+    ctx.hasTable("serials")
+      ? [
+          {
+            name: "receive_asset_unit",
+            args: [
+              "{id}",
+              "uuid",
+              "uuid",
+              "text",
+              "jsonb",
+              "bigint",
+              "text",
+              "text",
+              "text",
+              "timestamptz",
+            ],
+            returns: "jsonb",
+          },
+          {
+            name: "hand_over_asset_unit",
+            args: [
+              "uuid",
+              "text",
+              "text",
+              "text",
+              "text",
+              "text",
+              "timestamptz",
+            ],
+            returns: "jsonb",
+          },
+          {
+            name: "take_back_asset_unit",
+            args: [
+              "uuid",
+              "uuid",
+              "text",
+              "text",
+              "text",
+              "text",
+              "timestamptz",
+            ],
+            returns: "jsonb",
+          },
+        ]
+      : []),
+  ];
+}
+
+/** Whether purchase order templates are enabled and mapped. */
+export function purchaseTemplates(ctx: BlockSqlContext): boolean {
+  if (!ctx.flag("templates", false) || !ctx.hasTable("purchaseOrders")) {
+    return false;
+  }
+
+  if (!ctx.installed("templates")) {
+    throw new TypeError(
+      "blocks.inventory.options.templates needs the templates block",
+    );
+  }
+
+  return ctx.has("purchaseOrders", "template");
 }

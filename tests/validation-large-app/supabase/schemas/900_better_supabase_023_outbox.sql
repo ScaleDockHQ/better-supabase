@@ -1,6 +1,6 @@
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:32999980454285b43a4aa4ed554415e4851277623f15ca3d335d382a4e95352b
+-- @bsb-hash sha256:ddcf5c3dc08d587691ac77d07024539d22b5f440c5f66e299f83f56f0b3ffea9
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -49,9 +49,11 @@ create table "better_supabase"."outbox_consumer_tenants" (
   attempts integer not null default 0,
   retry_at timestamptz,
   last_error text,
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (consumer, "organization_id")
 );
+create index outbox_consumer_tenants_tenant_idx on "better_supabase"."outbox_consumer_tenants" ("organization_id");
 alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
 revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_consumer_tenants" to service_role;

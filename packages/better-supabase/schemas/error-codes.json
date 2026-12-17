@@ -4764,7 +4764,8 @@
     "message": "A notification needs a type"
   },
   {
-    "code": "NOT_FOUND"
+    "code": "NOT_FOUND",
+    "message": "Coverage decision not found"
   },
   {
     "code": "NUMBER_ENTITY_UNKNOWN",

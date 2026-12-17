@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:0e082813df1479b3a88933b2745b7fd9dad870bcce5ddc31ab73fbc8a8ae0475
+-- @bsb-hash sha256:64d40c00535e2d95c5aa92d3767650d0a3cf9cfaecc8182defcaa5e6bceb6988
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1768,6 +1768,7 @@ create table "better_supabase"."contract_assets" (
 );
 
 alter table "better_supabase"."contract_assets" enable row level security;
+create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 create table "better_supabase"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
@@ -1785,6 +1786,8 @@ create table "better_supabase"."coverage_decisions" (
 );
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
+create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -1836,6 +1839,9 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
@@ -2014,7 +2020,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:64c315e7890d579e1e81e118bb688ad6adfc43c4a0c5e69797e482622367d8f2
+-- @bsb-hash sha256:99085d8570e4c5b93fce2feb43f5b50ec567134ad2e8c1efcfb6443912068b94
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3910,6 +3916,7 @@ create table "better_supabase"."contract_assets" (
 );
 
 alter table "better_supabase"."contract_assets" enable row level security;
+create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 create table "better_supabase"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
@@ -3927,6 +3934,8 @@ create table "better_supabase"."coverage_decisions" (
 );
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
+create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -3978,6 +3987,9 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
@@ -4207,7 +4219,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:25e78d7e0c9cdb9d067976a20596083bb575e775e80fdc8bec9b3d2249bc0c06
+-- @bsb-hash sha256:3304a30526530f289f0ce12695aa7a506d9dc0c747a8060bb2e6e04cf0466393
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5979,6 +5991,7 @@ create table "app_private"."contract_assets" (
 );
 
 alter table "app_private"."contract_assets" enable row level security;
+create index bsb_contract_assets_tenant_idx on "app_private"."contract_assets" ("tenant_id");
 
 create table "app_private"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
@@ -5996,6 +6009,8 @@ create table "app_private"."coverage_decisions" (
 );
 
 alter table "app_private"."coverage_decisions" enable row level security;
+create index bsb_coverage_decisions_tenant_idx on "app_private"."coverage_decisions" ("tenant_id");
+create index bsb_coverage_decisions_coverage_idx on "app_private"."coverage_decisions" (coverage_id);
 
 create or replace function "app_private"."decide_coverage"(
   tenant uuid,
@@ -6047,6 +6062,9 @@ declare
 begin
   select * into _row from "app_private"."coverage_decisions" where id = decision;
   if not found then
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
@@ -6225,7 +6243,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:45cf4df900b7177e639d0162df4ceb20d0fe12073c7bf7ac51b547ff9750207c
+-- @bsb-hash sha256:2ff7fc18495eaf8f0b869ba48d8876d1ae2badd4a968ccec2911ed7dd9d534e6
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7992,6 +8010,7 @@ create table "better_supabase"."contract_assets" (
 );
 
 alter table "better_supabase"."contract_assets" enable row level security;
+create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 create table "better_supabase"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
@@ -8009,6 +8028,8 @@ create table "better_supabase"."coverage_decisions" (
 );
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
+create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -8060,6 +8081,9 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
@@ -8451,7 +8475,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:138d85e7df9b547cd36b2fc9acca998c35c0b53d99256a8ab96d5633a4d72830
+-- @bsb-hash sha256:0b0c2353141049c5358141aa5adafbe56ac42b76b4318e306791cb170b932f80
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10197,6 +10221,7 @@ create index if not exists "contract_assets_id_idx" on "better_supabase"."contra
 create index if not exists "contract_assets_contract_id_idx" on "better_supabase"."contract_assets" (contract_id);
 
 alter table "better_supabase"."contract_assets" enable row level security;
+create index if not exists bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 -- better_supabase.coverage_decisions is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."coverage_decisions" add column if not exists id uuid default gen_random_uuid();
@@ -10212,9 +10237,10 @@ alter table "better_supabase"."coverage_decisions" add column if not exists over
 alter table "better_supabase"."coverage_decisions" add column if not exists override_reason text;
 alter table "better_supabase"."coverage_decisions" add column if not exists decided_at timestamptz not null default now();
 create index if not exists "coverage_decisions_id_idx" on "better_supabase"."coverage_decisions" (id);
-create index if not exists "coverage_decisions_coverage_id_idx" on "better_supabase"."coverage_decisions" (coverage_id);
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+create index if not exists bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
+create index if not exists bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -10266,6 +10292,9 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
@@ -10400,7 +10429,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:b1ac8d4d7d846d4dba14cbcc0f282c81a132093ae9a3660333c358841dd9d40d
+-- @bsb-hash sha256:5df956b713b80e7cb208d108482a53c6573b385bd95263f375cbec79c7e7ab32
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12167,6 +12196,7 @@ create table "better_supabase"."contract_assets" (
 );
 
 alter table "better_supabase"."contract_assets" enable row level security;
+create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("org_id");
 
 create table "better_supabase"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
@@ -12184,6 +12214,8 @@ create table "better_supabase"."coverage_decisions" (
 );
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("org_id");
+create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -12235,6 +12267,9 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'contracts.read'), false)) then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'contracts.manage'), false)) then

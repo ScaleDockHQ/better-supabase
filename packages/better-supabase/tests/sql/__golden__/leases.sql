@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:76af616ba33e0d8bbbf65877b7e73197d1be1de4e2da262ae70bb62838889614
+-- @bsb-hash sha256:d5ccd893648cc0a8f18e4b63b917ce930fc0ff232930e9893cc93f56a151d778
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -827,6 +827,8 @@ create table "better_supabase"."lease_indexations" (
   unique (lease_id, effective_on)
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
+create unique index bsb_lease_indexations_lease_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
+create index bsb_lease_indexations_tenant_idx on "better_supabase"."lease_indexations" ("tenant_id");
 
 create table "better_supabase"."lease_parties" (
   id uuid primary key default gen_random_uuid(),
@@ -838,6 +840,7 @@ create table "better_supabase"."lease_parties" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_parties" enable row level security;
+create index bsb_lease_parties_tenant_idx on "better_supabase"."lease_parties" ("tenant_id");
 
 create table "better_supabase"."lease_rent_free_periods" (
   id uuid primary key default gen_random_uuid(),
@@ -846,9 +849,11 @@ create table "better_supabase"."lease_rent_free_periods" (
   starts_on date not null,
   ends_on date not null,
   reason text,
+  created_at timestamptz not null default now(),
   constraint bsb_lease_rent_free_periods_check check (ends_on > starts_on)
 );
 alter table "better_supabase"."lease_rent_free_periods" enable row level security;
+create index bsb_lease_rent_free_periods_tenant_idx on "better_supabase"."lease_rent_free_periods" ("tenant_id");
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function "better_supabase"."index_lease"(
@@ -875,6 +880,9 @@ begin
     where x."id" = index_lease.lease_id
     for update;
   if not found then
+    raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.read'), false)) then
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
@@ -990,7 +998,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:db6f1378b045028e3af6c774beb3441cf1ab03eded41f3523c299b927db91f59
+-- @bsb-hash sha256:a532289c8b95cc47956d3baa25beb3b8749be7fd893c9cbf3975333e15ae9929
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1880,6 +1888,8 @@ create table "better_supabase"."lease_indexations" (
   unique (lease_id, effective_on)
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
+create unique index bsb_lease_indexations_lease_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
+create index bsb_lease_indexations_tenant_idx on "better_supabase"."lease_indexations" ("tenant_id");
 
 create table "better_supabase"."lease_parties" (
   id uuid primary key default gen_random_uuid(),
@@ -1891,6 +1901,7 @@ create table "better_supabase"."lease_parties" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_parties" enable row level security;
+create index bsb_lease_parties_tenant_idx on "better_supabase"."lease_parties" ("tenant_id");
 
 create table "better_supabase"."lease_rent_free_periods" (
   id uuid primary key default gen_random_uuid(),
@@ -1899,9 +1910,11 @@ create table "better_supabase"."lease_rent_free_periods" (
   starts_on date not null,
   ends_on date not null,
   reason text,
+  created_at timestamptz not null default now(),
   constraint bsb_lease_rent_free_periods_check check (ends_on > starts_on)
 );
 alter table "better_supabase"."lease_rent_free_periods" enable row level security;
+create index bsb_lease_rent_free_periods_tenant_idx on "better_supabase"."lease_rent_free_periods" ("tenant_id");
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function "better_supabase"."index_lease"(
@@ -1928,6 +1941,9 @@ begin
     where x."id" = index_lease.lease_id
     for update;
   if not found then
+    raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.read'), false)) then
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
@@ -2099,7 +2115,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:f54bc507dd87c59f3b253ead1a6af8e519a967710b6523c2f2998277e5709146
+-- @bsb-hash sha256:379715673256abdd4c4fc21bee6ad1322c10855a1e1ad8c08df2d7f887e45459
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2930,6 +2946,8 @@ create table "app_private"."lease_indexations" (
   unique (lease_id, effective_on)
 );
 alter table "app_private"."lease_indexations" enable row level security;
+create unique index bsb_lease_indexations_lease_effective_uidx on "app_private"."lease_indexations" (lease_id, effective_on);
+create index bsb_lease_indexations_tenant_idx on "app_private"."lease_indexations" ("tenant_id");
 
 create table "app_private"."lease_parties" (
   id uuid primary key default gen_random_uuid(),
@@ -2941,6 +2959,7 @@ create table "app_private"."lease_parties" (
   created_at timestamptz not null default now()
 );
 alter table "app_private"."lease_parties" enable row level security;
+create index bsb_lease_parties_tenant_idx on "app_private"."lease_parties" ("tenant_id");
 
 create table "app_private"."lease_rent_free_periods" (
   id uuid primary key default gen_random_uuid(),
@@ -2949,9 +2968,11 @@ create table "app_private"."lease_rent_free_periods" (
   starts_on date not null,
   ends_on date not null,
   reason text,
+  created_at timestamptz not null default now(),
   constraint bsb_lease_rent_free_periods_check check (ends_on > starts_on)
 );
 alter table "app_private"."lease_rent_free_periods" enable row level security;
+create index bsb_lease_rent_free_periods_tenant_idx on "app_private"."lease_rent_free_periods" ("tenant_id");
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function "app_private"."index_lease"(
@@ -2978,6 +2999,9 @@ begin
     where x."id" = index_lease.lease_id
     for update;
   if not found then
+    raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.read'), false)) then
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
@@ -3093,7 +3117,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:efcbd3f59f45c48db58f0dc11380590e84727d380348c793669d49266837eaa3
+-- @bsb-hash sha256:8d7554013c1a29394e33056e8a0fd9a1aba32c601739380bbf0352271eb8f618
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3919,6 +3943,8 @@ create table "better_supabase"."lease_indexations" (
   unique (lease_id, effective_on)
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
+create unique index bsb_lease_indexations_lease_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
+create index bsb_lease_indexations_tenant_idx on "better_supabase"."lease_indexations" ("tenant_id");
 
 create table "better_supabase"."lease_parties" (
   id uuid primary key default gen_random_uuid(),
@@ -3930,6 +3956,7 @@ create table "better_supabase"."lease_parties" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_parties" enable row level security;
+create index bsb_lease_parties_tenant_idx on "better_supabase"."lease_parties" ("tenant_id");
 
 create table "better_supabase"."lease_rent_free_periods" (
   id uuid primary key default gen_random_uuid(),
@@ -3938,9 +3965,11 @@ create table "better_supabase"."lease_rent_free_periods" (
   starts_on date not null,
   ends_on date not null,
   reason text,
+  created_at timestamptz not null default now(),
   constraint bsb_lease_rent_free_periods_check check (ends_on > starts_on)
 );
 alter table "better_supabase"."lease_rent_free_periods" enable row level security;
+create index bsb_lease_rent_free_periods_tenant_idx on "better_supabase"."lease_rent_free_periods" ("tenant_id");
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function "better_supabase"."index_lease"(
@@ -3967,6 +3996,9 @@ begin
     where x."id" = index_lease.lease_id
     for update;
   if not found then
+    raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.read'), false)) then
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
@@ -4188,7 +4220,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:8ac563c0cd20373dd0d7f4e4d10ea6b22afbd7a6f27e0da672a3beb4820cc95d
+-- @bsb-hash sha256:9b2e27a1f05092538cb46b74f5ed3eecc6fdefae8cc50cfdc588faa7d0719ddf
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5005,6 +5037,8 @@ alter table "better_supabase"."lease_indexations" add column if not exists note 
 alter table "better_supabase"."lease_indexations" add column if not exists created_at timestamptz not null default now();
 create index if not exists "lease_indexations_id_idx" on "better_supabase"."lease_indexations" (id);
 alter table "better_supabase"."lease_indexations" enable row level security;
+create unique index if not exists bsb_lease_indexations_lease_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
+create index if not exists bsb_lease_indexations_tenant_idx on "better_supabase"."lease_indexations" ("tenant_id");
 
 -- better_supabase.lease_parties is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."lease_parties" add column if not exists id uuid default gen_random_uuid();
@@ -5016,6 +5050,7 @@ alter table "better_supabase"."lease_parties" add column if not exists role text
 alter table "better_supabase"."lease_parties" add column if not exists created_at timestamptz not null default now();
 create index if not exists "lease_parties_id_idx" on "better_supabase"."lease_parties" (id);
 alter table "better_supabase"."lease_parties" enable row level security;
+create index if not exists bsb_lease_parties_tenant_idx on "better_supabase"."lease_parties" ("tenant_id");
 
 -- better_supabase.lease_rent_free_periods is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."lease_rent_free_periods" add column if not exists id uuid default gen_random_uuid();
@@ -5024,8 +5059,10 @@ alter table "better_supabase"."lease_rent_free_periods" add column if not exists
 alter table "better_supabase"."lease_rent_free_periods" add column if not exists starts_on date;
 alter table "better_supabase"."lease_rent_free_periods" add column if not exists ends_on date;
 alter table "better_supabase"."lease_rent_free_periods" add column if not exists reason text;
+alter table "better_supabase"."lease_rent_free_periods" add column if not exists created_at timestamptz not null default now();
 create index if not exists "lease_rent_free_periods_id_idx" on "better_supabase"."lease_rent_free_periods" (id);
 alter table "better_supabase"."lease_rent_free_periods" enable row level security;
+create index if not exists bsb_lease_rent_free_periods_tenant_idx on "better_supabase"."lease_rent_free_periods" ("tenant_id");
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function "better_supabase"."index_lease"(
@@ -5052,6 +5089,9 @@ begin
     where x."id" = index_lease.lease_id
     for update;
   if not found then
+    raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.read'), false)) then
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
@@ -5167,7 +5207,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:3bd6119e91fd2450c3ab409ae3caaf242c133ca4c22ce0402c2612dfa7d6c6ee
+-- @bsb-hash sha256:c5d3fce7e7485106aee108180b60d32db39988d830f3060181d8dfaf41e7e81a
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5993,6 +6033,8 @@ create table "better_supabase"."lease_indexations" (
   unique (lease_id, effective_on)
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
+create unique index bsb_lease_indexations_lease_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
+create index bsb_lease_indexations_tenant_idx on "better_supabase"."lease_indexations" ("org_id");
 
 create table "better_supabase"."lease_parties" (
   id uuid primary key default gen_random_uuid(),
@@ -6004,6 +6046,7 @@ create table "better_supabase"."lease_parties" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_parties" enable row level security;
+create index bsb_lease_parties_tenant_idx on "better_supabase"."lease_parties" ("org_id");
 
 create table "better_supabase"."lease_rent_free_periods" (
   id uuid primary key default gen_random_uuid(),
@@ -6012,9 +6055,11 @@ create table "better_supabase"."lease_rent_free_periods" (
   starts_on date not null,
   ends_on date not null,
   reason text,
+  created_at timestamptz not null default now(),
   constraint bsb_lease_rent_free_periods_check check (ends_on > starts_on)
 );
 alter table "better_supabase"."lease_rent_free_periods" enable row level security;
+create index bsb_lease_rent_free_periods_tenant_idx on "better_supabase"."lease_rent_free_periods" ("org_id");
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function "better_supabase"."index_lease"(
@@ -6041,6 +6086,9 @@ begin
     where x."id" = index_lease.lease_id
     for update;
   if not found then
+    raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.read'), false)) then
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then

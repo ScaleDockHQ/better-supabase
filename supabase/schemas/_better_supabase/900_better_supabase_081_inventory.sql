@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:1e11e32ee4abc6c9eb2e67382f9857c4b9af32549da28046d3d368def0f02317
+-- @bsb-hash sha256:da64ea1a951f7ec9d92588355d426058f50e10da1f8e6f676feb774c89fffc62
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -530,6 +530,7 @@ create table "better_supabase"."supplier_returns" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."supplier_returns" enable row level security;
+create index bsb_supplier_returns_tenant_idx on "better_supabase"."supplier_returns" (tenant_id);
 create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" ("purchase_order_line_id");
 create table "better_supabase"."stock_count_rounds" (
   id uuid primary key default gen_random_uuid(),
@@ -541,6 +542,7 @@ create table "better_supabase"."stock_count_rounds" (
   unique (count_id, round_number)
 );
 alter table "better_supabase"."stock_count_rounds" enable row level security;
+create index bsb_stock_count_rounds_tenant_idx on "better_supabase"."stock_count_rounds" (tenant_id);
 
 -- Posts a stock movement to the ledger and applies it to its level and
 -- buckets. detail is null or an object with binId, lotId or lot ({ code,
@@ -4418,6 +4420,9 @@ begin
   if not found then
     raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
     raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -4548,6 +4553,9 @@ begin
   if not found then
     raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.read'), false)) then
+    raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
     raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -4654,6 +4662,9 @@ begin
   if not found then
     raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.read'), false)) then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
     raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -4744,6 +4755,9 @@ begin
   end if;
   select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = start_count_round.count for update;
   if not found then
+    raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
     raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then

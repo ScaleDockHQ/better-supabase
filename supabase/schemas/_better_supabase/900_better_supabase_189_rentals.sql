@@ -1,6 +1,6 @@
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:580da457ccb19e89dee6a0534299866fc202822b685a7962ed9021c5023afe79
+-- @bsb-hash sha256:ed3bad570e0783fe503f8499c60004203b397f277d549dc1ad035c1d10fe87db
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2170,6 +2170,7 @@ create table "better_supabase"."rental_extras" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."rental_extras" enable row level security;
+create index bsb_rental_extras_tenant_idx on "better_supabase"."rental_extras" ("tenant_id");
 
 -- Structured handover records (out or in) serving as attachment subjects for photos (R4).
 create table "better_supabase"."rental_handovers" (
@@ -2183,6 +2184,7 @@ create table "better_supabase"."rental_handovers" (
   recorded_at timestamptz not null default now()
 );
 alter table "better_supabase"."rental_handovers" enable row level security;
+create index bsb_rental_handovers_tenant_idx on "better_supabase"."rental_handovers" ("tenant_id");
 create index bsb_rental_handovers_idx on "better_supabase"."rental_handovers" (rental_id, recorded_at);
 
 -- Due event stamp columns so each reminder fires once (R8).

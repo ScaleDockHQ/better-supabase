@@ -1,5 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
+
 /** Renders `outbox_replay_dead_letter(consumer, dead_position)` (B5). */
 export function outboxReplayDeadLetterSql(
   ctx: BlockSqlContext,
@@ -21,13 +23,14 @@ declare
   v_row ${deadTable}%rowtype;
   v_ev jsonb;
 begin
-  delete from ${deadTable} d
+  ${loadRecordUnguarded(
+    `delete from ${deadTable} d
     where d.${deadCol("consumer")} = outbox_replay_dead_letter.consumer
       and d.${deadCol("position")} = outbox_replay_dead_letter.dead_position
-    returning * into v_row;
-  if not found then
-    return false;
-  end if;
+    returning * into v_row;`,
+    "return false;",
+    "service caller",
+  )}
   v_ev := v_row.${deadCol("event")};
   insert into ${eventsTable} (${eventCol("type")}, ${eventCol("payload")}${hasSubject ? `, ${eventCol("subject")}` : ""})
   values (

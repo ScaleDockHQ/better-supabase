@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:0e1ba478dd40ed92fcf13de927eecb9b3facc57c788effa58806caf6b9f82e74
+-- @bsb-hash sha256:7d5126796298555985f59d0ad3e6993205f4fb7fc59f65f8f895382f21989a95
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -389,6 +389,7 @@ create table "better_supabase"."maintenance_request_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."maintenance_request_blockers" enable row level security;
+create index bsb_maintenance_request_blockers_tenant_idx on "better_supabase"."maintenance_request_blockers" (tenant_id);
 create unique index bsb_maintenance_request_blockers_one_open
   on "better_supabase"."maintenance_request_blockers" ("maintenance_request_id", kind, subject_type, subject_id)
   where released_at is null;
@@ -404,9 +405,11 @@ create table "better_supabase"."maintenance_request_holds" (
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
-  released_at timestamptz
+  released_at timestamptz,
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."maintenance_request_holds" enable row level security;
+create index bsb_maintenance_request_holds_tenant_idx on "better_supabase"."maintenance_request_holds" (tenant_id);
 create unique index bsb_maintenance_request_holds_one_open_per_kind
   on "better_supabase"."maintenance_request_holds" ("maintenance_request_id", kind)
   where released_at is null;
@@ -2960,6 +2963,9 @@ begin
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'facilities.read'), false)) then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'facilities.write'), false)) then
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -3005,6 +3011,9 @@ begin
     where id = "better_supabase"."release_maintenance_request_blocker".blocker and released_at is null
     for update;
   if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'facilities.read'), false)) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'facilities.write'), false)) then

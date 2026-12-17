@@ -1,6 +1,6 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:aa99e8e5b502b5b79077b493d56bf8dc0f2fe2172d1657f719ac29aec4f3044a
+-- @bsb-hash sha256:41917b0d709c56ca925e8b368fe58a8e0ba6fbcc2f243b37022e3d91ead2b173
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -730,7 +730,7 @@ begin
       select s."state"::text, s."tenant_id"::text
       into v_from, v_tenant
       from "better_supabase"."work_items" s
-      where s."id" = better_supabase.try_cast(run_action.subject_id, null::uuid);
+      where s."id"::text = run_action.subject_id;
       if not found then
         raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
       end if;
@@ -768,7 +768,7 @@ begin
       select s."status"::text, s."organization_id"::text
       into v_from, v_tenant
       from "public"."change_requests" s
-      where s."id" = better_supabase.try_cast(run_action.subject_id, null::uuid);
+      where s."id"::text = run_action.subject_id;
       if not found then
         raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
       end if;
@@ -806,7 +806,7 @@ begin
       select s."document_status"::text, s."tenant_id"::text
       into v_from, v_tenant
       from "better_supabase"."drive_nodes" s
-      where s."id" = better_supabase.try_cast(run_action.subject_id, null::uuid);
+      where s."id"::text = run_action.subject_id;
       if not found then
         raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
       end if;
@@ -844,7 +844,7 @@ begin
       select s."status"::text, s."tenant_id"::text
       into v_from, v_tenant
       from "better_supabase"."warranty_claims" s
-      where s."id" = better_supabase.try_cast(run_action.subject_id, null::uuid);
+      where s."id"::text = run_action.subject_id;
       if not found then
         raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
       end if;
@@ -882,7 +882,7 @@ begin
       select s."status"::text, s."tenant_id"::text
       into v_from, v_tenant
       from "better_supabase"."subscriptions" s
-      where s."id" = better_supabase.try_cast(run_action.subject_id, null::uuid);
+      where s."id"::text = run_action.subject_id;
       if not found then
         raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
       end if;

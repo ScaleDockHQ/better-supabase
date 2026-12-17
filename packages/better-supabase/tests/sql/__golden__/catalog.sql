@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:8ad4dbb4409cfc60529ca1241bbc60615ec76b3c80a011fab34122acccb4d1be
+-- @bsb-hash sha256:e79950abed83d2b49f31b4f2cf03b41ab2db8f2365c290028ce12cc0ce3311b5
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3882,6 +3882,8 @@ create table "better_supabase"."product_bundle_items" (
 );
 
 alter table "better_supabase"."product_bundle_items" enable row level security;
+create index bsb_product_bundle_items_tenant_idx on "better_supabase"."product_bundle_items" ("tenant_id");
+create index bsb_product_bundle_items_component_idx on "better_supabase"."product_bundle_items" (component_variant_id);
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -4382,7 +4384,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:89b0a33d939eea729e14f7a838395b6ba958577e03f64e3edc75e0091ae8944c
+-- @bsb-hash sha256:4393b84760be61c098eef710d05bb1502bdd1bd7e0ae0d3d78e1f4aaa19c623c
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8497,6 +8499,8 @@ create table "better_supabase"."product_bundle_items" (
 );
 
 alter table "better_supabase"."product_bundle_items" enable row level security;
+create index bsb_product_bundle_items_tenant_idx on "better_supabase"."product_bundle_items" ("tenant_id");
+create index bsb_product_bundle_items_component_idx on "better_supabase"."product_bundle_items" (component_variant_id);
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -9018,7 +9022,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:27ee30116600c6e326171ca353313fa89fcdef49fc8ad12b59e23dc22e33b862
+-- @bsb-hash sha256:3d8e5277df358dfb2f8dcff5f5471e1ca899f1ccb2d8933f4b2a51548d8d25ad
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12904,6 +12908,8 @@ create table "app_private"."product_bundle_items" (
 );
 
 alter table "app_private"."product_bundle_items" enable row level security;
+create index bsb_product_bundle_items_tenant_idx on "app_private"."product_bundle_items" ("tenant_id");
+create index bsb_product_bundle_items_component_idx on "app_private"."product_bundle_items" (component_variant_id);
 
 create or replace function "app_private"."find_variants_by_code"(
   tenant uuid,
@@ -13404,7 +13410,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:78f5f895c120109f92075b1308bcc91d19871a45ba559e6f16980f0c29dd424b
+-- @bsb-hash sha256:8c65a85112a5305848ffed754305b4ed7b74aeae0a17d492d6eb94373c40a123
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17285,6 +17291,8 @@ create table "better_supabase"."product_bundle_items" (
 );
 
 alter table "better_supabase"."product_bundle_items" enable row level security;
+create index bsb_product_bundle_items_tenant_idx on "better_supabase"."product_bundle_items" ("tenant_id");
+create index bsb_product_bundle_items_component_idx on "better_supabase"."product_bundle_items" (component_variant_id);
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -18512,7 +18520,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:2a24427a64c12182515c94c7c0b6ba4e0522b1adf16ded9b6e2957920ff4d494
+-- @bsb-hash sha256:1aee53c80c56ae25e76930a1e1d926c9af5045e351147c67bd61a3c5e23cfa24
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22369,9 +22377,10 @@ alter table "better_supabase"."product_bundle_items" add column if not exists qu
 alter table "better_supabase"."product_bundle_items" add column if not exists created_at timestamptz not null default now();
 create index if not exists "product_bundle_items_id_idx" on "better_supabase"."product_bundle_items" (id);
 create index if not exists "product_bundle_items_bundle_variant_id_idx" on "better_supabase"."product_bundle_items" (bundle_variant_id);
-create index if not exists "product_bundle_items_component_variant_id_idx" on "better_supabase"."product_bundle_items" (component_variant_id);
 
 alter table "better_supabase"."product_bundle_items" enable row level security;
+create index if not exists bsb_product_bundle_items_tenant_idx on "better_supabase"."product_bundle_items" ("tenant_id");
+create index if not exists bsb_product_bundle_items_component_idx on "better_supabase"."product_bundle_items" (component_variant_id);
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -22872,7 +22881,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a38f2778a72b1230e15d405dd713b0b88faef83833f51af90dd8b9b83726465d
+-- @bsb-hash sha256:a6678d2bf1c7e1bb38828716c38bd4b07668a80246df17232220d5b8d1c940f3
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26753,6 +26762,8 @@ create table "better_supabase"."product_bundle_items" (
 );
 
 alter table "better_supabase"."product_bundle_items" enable row level security;
+create index bsb_product_bundle_items_tenant_idx on "better_supabase"."product_bundle_items" ("org_id");
+create index bsb_product_bundle_items_component_idx on "better_supabase"."product_bundle_items" (component_variant_id);
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,

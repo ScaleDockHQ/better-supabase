@@ -1,5 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -77,13 +78,19 @@ declare
   v_at timestamptz := coalesce(set_asset_custody.started_at, now());
   v_row ${table}%rowtype;
 begin
-  select x.${a("tenant")} into v_tenant from ${assets} x where x.${a("id")} = set_asset_custody.asset_id for update;
-  if not found then
-    ${fail("ASSETS_NOT_FOUND", "asset not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", assign)}) then
-    ${forbidden("not allowed to set asset custody")}
-  end if;
+  ${loadRecord(
+    `select x.${a("tenant")} into v_tenant from ${assets} x where x.${a("id")} = set_asset_custody.asset_id for update;`,
+    fail("ASSETS_NOT_FOUND", "asset not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_tenant",
+      read: ctx.permission("read", OPERATIONS["assets.read"]),
+      write: assign,
+      missing: fail("ASSETS_NOT_FOUND", "asset not found", "P0002"),
+      forbidden: forbidden("not allowed to set asset custody"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   update ${table} set ended_at = v_at where asset_id = set_asset_custody.asset_id and ended_at is null;
   insert into ${table} (${tc}, asset_id, holder_type, holder_id, kind, source_type, source_id, place, started_at, note)
   values (v_tenant, set_asset_custody.asset_id, set_asset_custody.holder_type, set_asset_custody.holder_id, set_asset_custody.kind, set_asset_custody.source_type, set_asset_custody.source_id, set_asset_custody.place, v_at, set_asset_custody.note)
@@ -112,13 +119,19 @@ declare
   v_tenant ${ctx.idType};
   v_count integer := 0;
 begin
-  select x.${a("tenant")} into v_tenant from ${assets} x where x.${a("id")} = release_asset_custody.asset_id for update;
-  if not found then
-    ${fail("ASSETS_NOT_FOUND", "asset not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", assign)}) then
-    ${forbidden("not allowed to release asset custody")}
-  end if;
+  ${loadRecord(
+    `select x.${a("tenant")} into v_tenant from ${assets} x where x.${a("id")} = release_asset_custody.asset_id for update;`,
+    fail("ASSETS_NOT_FOUND", "asset not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_tenant",
+      read: ctx.permission("read", OPERATIONS["assets.read"]),
+      write: assign,
+      missing: fail("ASSETS_NOT_FOUND", "asset not found", "P0002"),
+      forbidden: forbidden("not allowed to release asset custody"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   update ${table} set ended_at = coalesce(release_asset_custody.ended_at, now())
     where asset_id = release_asset_custody.asset_id and ended_at is null;
   get diagnostics v_count = row_count;
@@ -215,13 +228,19 @@ declare
   v_id uuid;
 begin
   perform pg_advisory_xact_lock(hashtext('asset_hold:' || hold_asset.asset_id::text));
-  select x.${a("tenant")} into v_tenant from ${assets} x where x.${a("id")} = hold_asset.asset_id;
-  if not found then
-    ${fail("ASSETS_NOT_FOUND", "asset not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", assign)}) then
-    ${forbidden("not allowed to hold assets")}
-  end if;
+  ${loadRecord(
+    `select x.${a("tenant")} into v_tenant from ${assets} x where x.${a("id")} = hold_asset.asset_id;`,
+    fail("ASSETS_NOT_FOUND", "asset not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_tenant",
+      read: ctx.permission("read", OPERATIONS["assets.read"]),
+      write: assign,
+      missing: fail("ASSETS_NOT_FOUND", "asset not found", "P0002"),
+      forbidden: forbidden("not allowed to hold assets"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   select id into v_existing
     from ${table}
     where asset_id = hold_asset.asset_id
@@ -263,17 +282,23 @@ as $$
 declare
   v_row record;
 begin
-  select id, ${tc}, asset_id, kind, source_type, source_id
+  ${loadRecord(
+    `select id, ${tc}, asset_id, kind, source_type, source_id
     into v_row
     from ${table}
     where id = release_asset_hold.hold and released_at is null and expired_at is null
-    for update;
-  if not found then
-    return false;
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, assign)}) then
-    ${forbidden("not allowed to release asset holds")}
-  end if;
+    for update;`,
+    "return false;",
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${tc}`,
+      read: ctx.permission("read", OPERATIONS["assets.read"]),
+      write: assign,
+      missing: "return false;",
+      forbidden: forbidden("not allowed to release asset holds"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   update ${table} set released_at = now() where id = v_row.id;
   ${ctx.record({
     type: "asset.hold_released",

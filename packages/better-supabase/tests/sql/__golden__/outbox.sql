@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:bb7b2ec5f7fa1ec1cf4e5173358d6901984747d58cc4d069b33fbdb155d32f85
+-- @bsb-hash sha256:22be8e6ccb86a77c9dba8d468377af82e1acd47637c1f34fba1a5c562052d21f
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -93,9 +93,11 @@ create table "better_supabase"."outbox_consumer_tenants" (
   attempts integer not null default 0,
   retry_at timestamptz,
   last_error text,
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (consumer, "tenant_id")
 );
+create index outbox_consumer_tenants_tenant_idx on "better_supabase"."outbox_consumer_tenants" ("tenant_id");
 alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
 revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
@@ -710,7 +712,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:59011c6c695375da9052944ae75c3fe81935184833f45ed661785a374c0bdfc8
+-- @bsb-hash sha256:4d74066e3e47641bfe6c1d4be44c56b3d3ef4342f7de02b26f1f8c30893122ee
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -802,9 +804,11 @@ create table "better_supabase"."outbox_consumer_tenants" (
   attempts integer not null default 0,
   retry_at timestamptz,
   last_error text,
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (consumer, "tenant_id")
 );
+create index outbox_consumer_tenants_tenant_idx on "better_supabase"."outbox_consumer_tenants" ("tenant_id");
 alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
 revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
@@ -1430,7 +1434,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:a3cec638ea30ef8d819e133707bbf59f42cb84634eb83c2060f4ce634661729f
+-- @bsb-hash sha256:93d4f85f30d47cf48a92bea0d09b2fd4d78e8a4c71e0c90cbf326b04a761731a
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1527,9 +1531,11 @@ create table "app_private"."outbox_consumer_tenants" (
   attempts integer not null default 0,
   retry_at timestamptz,
   last_error text,
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (consumer, "tenant_id")
 );
+create index outbox_consumer_tenants_tenant_idx on "app_private"."outbox_consumer_tenants" ("tenant_id");
 alter table "app_private"."outbox_consumer_tenants" enable row level security;
 revoke all on "app_private"."outbox_consumer_tenants" from public, anon, authenticated;
 grant all on "app_private"."outbox_consumer_tenants" to service_role;
@@ -2144,7 +2150,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:e5fb59f0d14224cc23c8422d19d24656bf54e73639619c2ccbe00c4dfc62d2db
+-- @bsb-hash sha256:178cb15e20868a3211a591171d34d4c42d6d600f213847ee433da557f903012f
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2236,9 +2242,11 @@ create table "better_supabase"."outbox_consumer_tenants" (
   attempts integer not null default 0,
   retry_at timestamptz,
   last_error text,
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (consumer, "tenant_id")
 );
+create index outbox_consumer_tenants_tenant_idx on "better_supabase"."outbox_consumer_tenants" ("tenant_id");
 alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
 revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
@@ -2959,7 +2967,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:3393338345ac58ad47983fe4c36b7004c550f6b31885592d28270c4058d5ec0b
+-- @bsb-hash sha256:49e021c1cca377b415c25b5576c8c250bd251f7896fcb437aa82c26c8185ce19
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3023,7 +3031,9 @@ alter table "better_supabase"."outbox_consumer_tenants" add column if not exists
 alter table "better_supabase"."outbox_consumer_tenants" add column if not exists attempts integer not null default 0;
 alter table "better_supabase"."outbox_consumer_tenants" add column if not exists retry_at timestamptz;
 alter table "better_supabase"."outbox_consumer_tenants" add column if not exists last_error text;
+alter table "better_supabase"."outbox_consumer_tenants" add column if not exists created_at timestamptz not null default now();
 alter table "better_supabase"."outbox_consumer_tenants" add column if not exists updated_at timestamptz not null default now();
+create index if not exists outbox_consumer_tenants_tenant_idx on "better_supabase"."outbox_consumer_tenants" ("tenant_id");
 alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
 grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
 -- better_supabase.outbox_keys is the app's table: this block adds only the columns it needs.
@@ -3636,7 +3646,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:3143c7e8fc7db6d106a64041bfdfca58f91d32f5921a033da4874bbedc8d10c8
+-- @bsb-hash sha256:cb0e21803aab3dd1fef4c84593c56d3d7a197eb16c920e76c2a05afad9db47cd
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3728,9 +3738,11 @@ create table "better_supabase"."outbox_consumer_tenants" (
   attempts integer not null default 0,
   retry_at timestamptz,
   last_error text,
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (consumer, "org_id")
 );
+create index outbox_consumer_tenants_tenant_idx on "better_supabase"."outbox_consumer_tenants" ("org_id");
 alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
 revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_consumer_tenants" to service_role;

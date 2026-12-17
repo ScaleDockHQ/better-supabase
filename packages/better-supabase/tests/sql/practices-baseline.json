@@ -148,9 +148,9 @@
     "row-triggers": 18
   },
   "catalog": {
-    "security-definer-functions": 394,
+    "security-definer-functions": 418,
     "row-triggers": 78,
-    "fractional-number-column": 1,
+    "fractional-number-column": 3,
     "table-without-created-at": 8
   },
   "channels": {
@@ -206,8 +206,9 @@
     "row-triggers": 6
   },
   "contracts": {
-    "security-definer-functions": 129,
-    "row-triggers": 37
+    "security-definer-functions": 141,
+    "row-triggers": 37,
+    "fractional-number-column": 1
   },
   "courses": {
     "security-definer-functions": 151,
@@ -408,10 +409,10 @@
     "row-triggers": 19
   },
   "inventory": {
-    "security-definer-functions": 371,
+    "security-definer-functions": 431,
     "row-triggers": 111,
-    "fractional-number-column": 25,
-    "table-without-created-at": 10
+    "fractional-number-column": 29,
+    "table-without-created-at": 9
   },
   "invitations": {
     "security-definer-functions": 78,
@@ -434,7 +435,7 @@
     "table-without-created-at": 1
   },
   "leases": {
-    "security-definer-functions": 56,
+    "security-definer-functions": 68,
     "row-triggers": 6
   },
   "leave-self-decide": {
@@ -562,10 +563,14 @@
     "table-without-created-at": 2
   },
   "outbox": {
-    "security-definer-functions": 60,
-    "row-triggers": 7,
+    "security-definer-functions": 66,
+    "row-triggers": 8,
     "table-without-created-at": 1,
     "tenant-table-without-tenant-index": 1
+  },
+  "owner-statements": {
+    "security-definer-functions": 30,
+    "row-triggers": 12
   },
   "partners": {
     "security-definer-functions": 61,
@@ -685,9 +690,9 @@
     "table-without-created-at": 3
   },
   "rentals": {
-    "security-definer-functions": 123,
+    "security-definer-functions": 136,
     "row-triggers": 12,
-    "fractional-number-column": 5
+    "fractional-number-column": 6
   },
   "reports": {
     "security-definer-functions": 30,
@@ -815,7 +820,7 @@
     "security-definer-functions": 55
   },
   "subscriptions": {
-    "security-definer-functions": 192,
+    "security-definer-functions": 204,
     "row-triggers": 30,
     "fractional-number-column": 1,
     "table-without-created-at": 1
@@ -830,7 +835,7 @@
     "row-triggers": 6
   },
   "tasks": {
-    "security-definer-functions": 303,
+    "security-definer-functions": 321,
     "row-triggers": 50,
     "fractional-number-column": 5,
     "table-without-created-at": 1,
@@ -893,9 +898,9 @@
     "table-without-created-at": 3
   },
   "warranty": {
-    "security-definer-functions": 60,
+    "security-definer-functions": 66,
     "row-triggers": 18,
-    "fractional-number-column": 1,
+    "fractional-number-column": 2,
     "table-without-created-at": 1
   },
   "webhooks": {

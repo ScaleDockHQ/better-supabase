@@ -1,5 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -20,6 +21,13 @@ export function contractsCoverageDecisionsSql(ctx: BlockSqlContext): string {
   const decisions = ctx.table("coverageDecisions");
   const contractAssets = ctx.table("contractAssets");
   const manage = ctx.permission("manage", OPERATIONS["contracts.manage"]);
+  const read = ctx.permission("read", OPERATIONS["contracts.read"]);
+
+  const missingDecision = fail(
+    "NOT_FOUND",
+    "Coverage decision not found",
+    "P0002",
+  );
 
   return `
 -- B12 & B13: coverage payer/split/cap/deductible, coverage_decisions, contract_assets
@@ -42,6 +50,7 @@ create table if not exists ${contractAssets} (
 );
 
 alter table ${contractAssets} enable row level security;
+create index if not exists bsb_${ctx.tableName("contractAssets").name}_tenant_idx on ${contractAssets} (${tc});
 
 create table if not exists ${decisions} (
   id uuid primary key default gen_random_uuid(),
@@ -59,6 +68,8 @@ create table if not exists ${decisions} (
 );
 
 alter table ${decisions} enable row level security;
+create index if not exists bsb_${ctx.tableName("coverageDecisions").name}_tenant_idx on ${decisions} (${tc});
+create index if not exists bsb_${ctx.tableName("coverageDecisions").name}_coverage_idx on ${decisions} (coverage_id);
 
 create or replace function ${ctx.fn("decide_coverage")}(
   tenant uuid,
@@ -108,13 +119,19 @@ as $$
 declare
   _row ${decisions}%rowtype;
 begin
-  select * into _row from ${decisions} where id = decision;
-  if not found then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`_row.${tc}`, manage)}) then
-    ${forbidden("not allowed to redecide coverage")}
-  end if;
+  ${loadRecord(
+    `select * into _row from ${decisions} where id = decision;`,
+    missingDecision,
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `_row.${tc}`,
+      read,
+      write: manage,
+      missing: missingDecision,
+      forbidden: forbidden("not allowed to redecide coverage"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   update ${decisions}
   set
     payer_type = coalesce(new_payer_type, payer_type),

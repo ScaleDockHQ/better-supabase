@@ -187,6 +187,8 @@ create table if not exists ${bundleItems} (
 );
 
 alter table ${bundleItems} enable row level security;
+create index if not exists bsb_${ctx.tableName("bundleItems").name}_tenant_idx on ${bundleItems} (${tc});
+create index if not exists bsb_${ctx.tableName("bundleItems").name}_component_idx on ${bundleItems} (component_variant_id);
 
 create or replace function ${ctx.fn("find_variants_by_code")}(
   tenant uuid,

@@ -32,6 +32,7 @@ create table if not exists ${extras} (
   created_at timestamptz not null default now()
 );
 alter table ${extras} enable row level security;
+create index if not exists bsb_${ctx.tableName("extras").name}_tenant_idx on ${extras} (${tc});
 
 -- Structured handover records (out or in) serving as attachment subjects for photos (R4).
 create table if not exists ${handovers} (
@@ -45,6 +46,7 @@ create table if not exists ${handovers} (
   recorded_at timestamptz not null default now()
 );
 alter table ${handovers} enable row level security;
+create index if not exists bsb_${ctx.tableName("handovers").name}_tenant_idx on ${handovers} (${tc});
 create index if not exists bsb_${ctx.tableName("handovers").name}_idx on ${handovers} (rental_id, recorded_at);
 
 -- Due event stamp columns so each reminder fires once (R8).

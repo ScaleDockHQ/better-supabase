@@ -7,6 +7,7 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, schemaPreamble, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -137,6 +138,8 @@ function build(ctx: BlockSqlContext): string {
     OPERATIONS["owner-statements.manage"],
   );
 
+  const read = ctx.permission("read", OPERATIONS["owner-statements.read"]);
+
   return `${schemaPreamble(ctx)}
 -- Periodic owner payout statements over leases and rentals (R9).
 create table if not exists ${agreements} (
@@ -167,6 +170,7 @@ create table if not exists ${costs} (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+create index if not exists bsb_${ctx.tableName("costs").name}_tenant_idx on ${costs} (${tc});
 
 create table if not exists ${statements} (
   id uuid primary key default gen_random_uuid(),
@@ -201,6 +205,8 @@ create table if not exists ${lines} (
   source_id text,
   created_at timestamptz not null default now()
 );
+create index if not exists bsb_${ctx.tableName("lines").name}_tenant_idx on ${lines} (${tc});
+create index if not exists bsb_${ctx.tableName("lines").name}_statement_idx on ${lines} (statement_id);
 
 -- Creates or updates the owner management agreement for an asset (R9).
 create or replace function ${fn("set_owner_agreement")}(
@@ -351,13 +357,23 @@ as $$
 declare
   v_stmt ${statements}%rowtype;
 begin
-  select * into v_stmt from ${statements} where id = approve_owner_statement.statement for update;
-  if not found then
-    ${fail("OWNER_STATEMENT_NOT_FOUND", "owner statement not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_stmt.${tc}`, manage)}) then
-    ${forbidden("not allowed to approve owner statements")}
-  end if;
+  ${loadRecord(
+    `select * into v_stmt from ${statements} where id = approve_owner_statement.statement for update;`,
+    fail("OWNER_STATEMENT_NOT_FOUND", "owner statement not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_stmt.${tc}`,
+      read,
+      write: manage,
+      missing: fail(
+        "OWNER_STATEMENT_NOT_FOUND",
+        "owner statement not found",
+        "P0002",
+      ),
+      forbidden: forbidden("not allowed to approve owner statements"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   if v_stmt.status = 'draft' then
     update ${statements} set status = 'approved', approved_at = now(), updated_at = now()
       where id = v_stmt.id returning * into v_stmt;
@@ -376,6 +392,7 @@ $$;
 ${userGrant(`${fn("approve_owner_statement")}(uuid)`)}
 
 -- Marks an approved owner statement paid, idempotently by idempotency_key (R9).
+-- @bsb-human-only
 create or replace function ${fn("pay_owner_statement")}(statement uuid, idempotency_key text default null)
 returns jsonb
 language plpgsql
@@ -385,13 +402,23 @@ as $$
 declare
   v_stmt ${statements}%rowtype;
 begin
-  select * into v_stmt from ${statements} where id = pay_owner_statement.statement for update;
-  if not found then
-    ${fail("OWNER_STATEMENT_NOT_FOUND", "owner statement not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_stmt.${tc}`, manage)}) then
-    ${forbidden("not allowed to pay owner statements")}
-  end if;
+  ${loadRecord(
+    `select * into v_stmt from ${statements} where id = pay_owner_statement.statement for update;`,
+    fail("OWNER_STATEMENT_NOT_FOUND", "owner statement not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_stmt.${tc}`,
+      read,
+      write: manage,
+      missing: fail(
+        "OWNER_STATEMENT_NOT_FOUND",
+        "owner statement not found",
+        "P0002",
+      ),
+      forbidden: forbidden("not allowed to pay owner statements"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   if v_stmt.status = 'paid' then
     return to_jsonb(v_stmt);
   end if;

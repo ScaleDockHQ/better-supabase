@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:ebad81b04f5812587a0f3c92b1ec08fe4abf297eb104d8c235024c6c3302016f
+-- @bsb-hash sha256:3868f48d6e46427e6cc58088fa59472e2485b520a952e4e019852a23cc41f48b
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -35,6 +35,7 @@ create table "better_supabase"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (tenant_id);
 
 create table "better_supabase"."owner_statements" (
   id uuid primary key default gen_random_uuid(),
@@ -69,6 +70,8 @@ create table "better_supabase"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (tenant_id);
+create index bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
 -- Creates or updates the owner management agreement for an asset (R9).
 create or replace function "better_supabase"."set_owner_agreement"(
@@ -234,6 +237,9 @@ begin
   if not found then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -249,6 +255,7 @@ revoke execute on function "better_supabase"."approve_owner_statement"(uuid) fro
 grant execute on function "better_supabase"."approve_owner_statement"(uuid) to authenticated, service_role;
 
 -- Marks an approved owner statement paid, idempotently by idempotency_key (R9).
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_owner_statement"(statement uuid, idempotency_key text default null)
 returns jsonb
 language plpgsql
@@ -258,11 +265,17 @@ as $$
 declare
   v_stmt "better_supabase"."owner_statements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_stmt from "better_supabase"."owner_statements" where id = pay_owner_statement.statement for update;
   if not found then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
@@ -309,7 +322,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:1c7a5ff0471ecee55c7d415ae50f1b24e04067e07ad03e54e09098d05e4d1320
+-- @bsb-hash sha256:88ea9fe193d9582906047a1b5fe8360208f9aaace3b8f8d2b3b94d2bc7b46b59
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -343,6 +356,7 @@ create table "better_supabase"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (tenant_id);
 
 create table "better_supabase"."owner_statements" (
   id uuid primary key default gen_random_uuid(),
@@ -377,6 +391,8 @@ create table "better_supabase"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (tenant_id);
+create index bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
 -- Creates or updates the owner management agreement for an asset (R9).
 create or replace function "better_supabase"."set_owner_agreement"(
@@ -542,6 +558,9 @@ begin
   if not found then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -557,6 +576,7 @@ revoke execute on function "better_supabase"."approve_owner_statement"(uuid) fro
 grant execute on function "better_supabase"."approve_owner_statement"(uuid) to authenticated, service_role;
 
 -- Marks an approved owner statement paid, idempotently by idempotency_key (R9).
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_owner_statement"(statement uuid, idempotency_key text default null)
 returns jsonb
 language plpgsql
@@ -566,11 +586,17 @@ as $$
 declare
   v_stmt "better_supabase"."owner_statements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_stmt from "better_supabase"."owner_statements" where id = pay_owner_statement.statement for update;
   if not found then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
@@ -620,7 +646,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:c558de36c71fc7d95a42fea80c9138f97175f2f4e5f479749970806f46e0913a
+-- @bsb-hash sha256:a722c33d19e35d86576a732403900aab6da8f8fdb849d104940c10510649f931
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -659,6 +685,7 @@ create table "app_private"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_costs_tenant_idx on "app_private"."owner_costs" (tenant_id);
 
 create table "app_private"."owner_statements" (
   id uuid primary key default gen_random_uuid(),
@@ -693,6 +720,8 @@ create table "app_private"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_statement_lines_tenant_idx on "app_private"."owner_statement_lines" (tenant_id);
+create index bsb_owner_statement_lines_statement_idx on "app_private"."owner_statement_lines" (statement_id);
 
 -- Creates or updates the owner management agreement for an asset (R9).
 create or replace function "app_private"."set_owner_agreement"(
@@ -858,6 +887,9 @@ begin
   if not found then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -873,6 +905,7 @@ revoke execute on function "app_private"."approve_owner_statement"(uuid) from pu
 grant execute on function "app_private"."approve_owner_statement"(uuid) to authenticated, service_role;
 
 -- Marks an approved owner statement paid, idempotently by idempotency_key (R9).
+-- @bsb-human-only
 create or replace function "app_private"."pay_owner_statement"(statement uuid, idempotency_key text default null)
 returns jsonb
 language plpgsql
@@ -882,11 +915,17 @@ as $$
 declare
   v_stmt "app_private"."owner_statements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_stmt from "app_private"."owner_statements" where id = pay_owner_statement.statement for update;
   if not found then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
@@ -933,7 +972,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:02d46ca0cbc7708bbdceb4933cbdd3fdb29fc688cde4f93d356a28295d996283
+-- @bsb-hash sha256:e574ac08497c132cc57bd77872c3137d4d480cf4e5a21f4355f580b18182e439
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -967,6 +1006,7 @@ create table "better_supabase"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (tenant_id);
 
 create table "better_supabase"."owner_statements" (
   id uuid primary key default gen_random_uuid(),
@@ -1001,6 +1041,8 @@ create table "better_supabase"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (tenant_id);
+create index bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
 -- Creates or updates the owner management agreement for an asset (R9).
 create or replace function "better_supabase"."set_owner_agreement"(
@@ -1166,6 +1208,9 @@ begin
   if not found then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -1181,6 +1226,7 @@ revoke execute on function "better_supabase"."approve_owner_statement"(uuid) fro
 grant execute on function "better_supabase"."approve_owner_statement"(uuid) to authenticated, service_role;
 
 -- Marks an approved owner statement paid, idempotently by idempotency_key (R9).
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_owner_statement"(statement uuid, idempotency_key text default null)
 returns jsonb
 language plpgsql
@@ -1190,11 +1236,17 @@ as $$
 declare
   v_stmt "better_supabase"."owner_statements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_stmt from "better_supabase"."owner_statements" where id = pay_owner_statement.statement for update;
   if not found then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
@@ -1290,7 +1342,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:b4851c2e36aae713eaabfc0aae281b2ccadeed08d37cbe5db073681dcdbf44f2
+-- @bsb-hash sha256:f631989164448f261e2d16d361c1a6867089e647d7164cf38852f268c187bda6
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1323,6 +1375,7 @@ alter table "better_supabase"."owner_costs" add column if not exists currency te
 alter table "better_supabase"."owner_costs" add column if not exists statement_id uuid;
 alter table "better_supabase"."owner_costs" add column if not exists created_at timestamptz not null default now();
 create index if not exists "owner_costs_id_idx" on "better_supabase"."owner_costs" (id);
+create index if not exists bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (tenant_id);
 
 -- better_supabase.owner_statements is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."owner_statements" add column if not exists id uuid default gen_random_uuid();
@@ -1356,7 +1409,8 @@ alter table "better_supabase"."owner_statement_lines" add column if not exists s
 alter table "better_supabase"."owner_statement_lines" add column if not exists source_id text;
 alter table "better_supabase"."owner_statement_lines" add column if not exists created_at timestamptz not null default now();
 create index if not exists "owner_statement_lines_id_idx" on "better_supabase"."owner_statement_lines" (id);
-create index if not exists "owner_statement_lines_statement_id_idx" on "better_supabase"."owner_statement_lines" (statement_id);
+create index if not exists bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (tenant_id);
+create index if not exists bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
 -- Creates or updates the owner management agreement for an asset (R9).
 create or replace function "better_supabase"."set_owner_agreement"(
@@ -1522,6 +1576,9 @@ begin
   if not found then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -1537,6 +1594,7 @@ revoke execute on function "better_supabase"."approve_owner_statement"(uuid) fro
 grant execute on function "better_supabase"."approve_owner_statement"(uuid) to authenticated, service_role;
 
 -- Marks an approved owner statement paid, idempotently by idempotency_key (R9).
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_owner_statement"(statement uuid, idempotency_key text default null)
 returns jsonb
 language plpgsql
@@ -1546,11 +1604,17 @@ as $$
 declare
   v_stmt "better_supabase"."owner_statements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_stmt from "better_supabase"."owner_statements" where id = pay_owner_statement.statement for update;
   if not found then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.read'), false)) then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
@@ -1597,7 +1661,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:90c72c2e493d26ac28afcbecde56f95e9bd1cd8a6088737dc271c85160709853
+-- @bsb-hash sha256:81a7746a0ec1a325bfcdd6d91d8faef27a572c44e7c3a9d6b4a64e3cbf101293
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1631,6 +1695,7 @@ create table "better_supabase"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (org_id);
 
 create table "better_supabase"."owner_statements" (
   id uuid primary key default gen_random_uuid(),
@@ -1665,6 +1730,8 @@ create table "better_supabase"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+create index bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (org_id);
+create index bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
 -- Creates or updates the owner management agreement for an asset (R9).
 create or replace function "better_supabase"."set_owner_agreement"(
@@ -1830,6 +1897,9 @@ begin
   if not found then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.org_id, 'owner_statements.read'), false)) then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.org_id, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
@@ -1845,6 +1915,7 @@ revoke execute on function "better_supabase"."approve_owner_statement"(uuid) fro
 grant execute on function "better_supabase"."approve_owner_statement"(uuid) to authenticated, service_role;
 
 -- Marks an approved owner statement paid, idempotently by idempotency_key (R9).
+-- @bsb-human-only
 create or replace function "better_supabase"."pay_owner_statement"(statement uuid, idempotency_key text default null)
 returns jsonb
 language plpgsql
@@ -1854,11 +1925,17 @@ as $$
 declare
   v_stmt "better_supabase"."owner_statements"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_stmt from "better_supabase"."owner_statements" where id = pay_owner_statement.statement for update;
   if not found then
+    raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.org_id, 'owner_statements.read'), false)) then
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.org_id, 'owner_statements.manage'), false)) then

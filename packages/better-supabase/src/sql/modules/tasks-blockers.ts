@@ -1,5 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -29,6 +30,7 @@ create table if not exists ${blockers} (
   released_at timestamptz
 );
 alter table ${blockers} enable row level security;
+create index if not exists bsb_${bkName}_tenant_idx on ${blockers} (${tc});
 create unique index if not exists bsb_${bkName}_one_open
   on ${blockers} (${bkItem}, kind, subject_type, subject_id)
   where released_at is null;
@@ -44,9 +46,11 @@ create table if not exists ${holds} (
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
-  released_at timestamptz
+  released_at timestamptz,
+  created_at timestamptz not null default now()
 );
 alter table ${holds} enable row level security;
+create index if not exists bsb_${hlName}_tenant_idx on ${holds} (${tc});
 create unique index if not exists bsb_${hlName}_one_open_per_kind
   on ${holds} (${hlItem}, kind)
   where released_at is null;
@@ -87,13 +91,19 @@ declare
   v_title text;
   v_id uuid;
 begin
-  select x.${c("tenant")}, x.${c("title")} into v_tenant, v_title from ${items} x where x.${c("id")} = ${fn("add_task_blocker")}.task for update;
-  if not found then
-    ${fail("TASKS_NOT_FOUND", "task not found", "P0002")}
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", write)}) then
-    ${forbidden("not allowed to block tasks")}
-  end if;
+  ${loadRecord(
+    `select x.${c("tenant")}, x.${c("title")} into v_tenant, v_title from ${items} x where x.${c("id")} = ${fn("add_task_blocker")}.task for update;`,
+    fail("TASKS_NOT_FOUND", "task not found", "P0002"),
+    recordGuard({
+      scope: ctx.scope,
+      tenant: "v_tenant",
+      read: ctx.permission("read", OPERATIONS["tasks.read"]),
+      write,
+      missing: fail("TASKS_NOT_FOUND", "task not found", "P0002"),
+      forbidden: forbidden("not allowed to block tasks"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   select id into v_id
     from ${blockers}
     where ${bkItem} = ${fn("add_task_blocker")}.task
@@ -137,17 +147,23 @@ declare
   v_title text;
   v_remaining integer := 0;
 begin
-  select id, ${tc}, ${bkItem} as item_id, kind, subject_type, subject_id
+  ${loadRecord(
+    `select id, ${tc}, ${bkItem} as item_id, kind, subject_type, subject_id
     into v_row
     from ${blockers}
     where id = ${fn("release_task_blocker")}.blocker and released_at is null
-    for update;
-  if not found then
-    return false;
-  end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, write)}) then
-    ${forbidden("not allowed to release task blockers")}
-  end if;
+    for update;`,
+    "return false;",
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${tc}`,
+      read: ctx.permission("read", OPERATIONS["tasks.read"]),
+      write,
+      missing: "return false;",
+      forbidden: forbidden("not allowed to release task blockers"),
+      service: SERVICE_CALLER,
+    }),
+  )}
   select x.${c("title")} into v_title from ${items} x where x.${c("id")} = v_row.item_id;
   update ${blockers} set released_at = now() where id = v_row.id;
   ${

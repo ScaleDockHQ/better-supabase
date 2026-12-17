@@ -1201,7 +1201,7 @@ export const ERROR_CODES = [
   {"code":"NOTIFICATION_SUPPRESSION_ADDRESS","message":"address is required"},
   {"code":"NOTIFICATION_SUPPRESSION_REASON","message":"reason must be bounce, complaint or manual"},
   {"code":"NOTIFICATION_TYPE_REQUIRED","message":"A notification needs a type"},
-  {"code":"NOT_FOUND"},
+  {"code":"NOT_FOUND","message":"Coverage decision not found"},
   {"code":"NUMBER_ENTITY_UNKNOWN","message":"unknown number sequence"},
   {"code":"NUMBER_FIXED_FORBIDDEN","message":"a fixed number is only accepted during an import"},
   {"code":"NUMBER_FIXED_INVALID","message":"a fixed number is 1 to 200 characters"},
