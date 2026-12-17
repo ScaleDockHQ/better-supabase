@@ -223,7 +223,7 @@ interface Counted {
   readonly list: bigint;
   readonly discount: bigint;
   readonly net: bigint;
-  /** The line's tax, rounded on its own, as the invoices block counts it. */
+  /** The line's tax rounded on its own, for an invoice whose stored tax sums it. */
   readonly tax: bigint;
 }
 
@@ -642,23 +642,23 @@ function requireXrechnungTerms(
  * Validate it with the official Schematron before you send it; better-supabase
  * checks only a subset of the rules.
  *
- * Totals follow from the lines the way the invoices block counts them: each
- * line's tax rounds on its own and the VAT breakdown sums it per category and
- * rate, which EN 16931 allows within one unit of the rate times the taxable
- * amount (BR-CO-17), so the document states the invoice's own subtotal and tax
- * to the cent. An invoice whose stored tax rounds once per category and rate
- * instead, as an app that counts its own totals may store it, is stated that
- * way. A total that differs from them by a few cents goes into the rounding
- * amount (BT-114). It throws when the prices include tax, when the stored
- * totals don't follow from the lines, when the invoice has charges added after
- * issue, such as reminder fees, when the currency has more than two decimals,
- * when it has neither a buyer reference nor an order reference, when it mixes
- * lines not subject to VAT (O) with another category (BR-O-11), when a
- * category's stated tax is one currency unit or more from its taxable amount
- * times its rate (BR-CO-17), and when a line's VAT category or unit is unknown.
- * A document not subject to VAT states no seller or buyer VAT id (BR-O-02).
- * With `profile: "xrechnung-3.0"` it also throws, naming every `BR-DE` rule,
- * when a term XRechnung requires is missing.
+ * Totals follow from the lines the way the invoices block counts them: the tax
+ * rounds once per category and rate on its taxable amount (BR-CO-17), so the
+ * document states the invoice's own subtotal and tax to the cent. An invoice
+ * whose stored tax is the sum of each line's rounded tax instead, as one
+ * counted before the block rounded per rate, is stated that way, which EN 16931
+ * allows within one unit of the rate times the taxable amount. A total that
+ * differs from them by a few cents goes into the rounding amount (BT-114). It
+ * throws when the prices include tax, when the stored totals don't follow from
+ * the lines, when the invoice has charges added after issue, such as reminder
+ * fees, when the currency has more than two decimals, when it has neither a
+ * buyer reference nor an order reference, when it mixes lines not subject to
+ * VAT (O) with another category (BR-O-11), when a category's stated tax is one
+ * currency unit or more from its taxable amount times its rate (BR-CO-17), and
+ * when a line's VAT category or unit is unknown. A document not subject to VAT
+ * states no seller or buyer VAT id (BR-O-02). With `profile: "xrechnung-3.0"`
+ * it also throws, naming every `BR-DE` rule, when a term XRechnung requires is
+ * missing.
  */
 export function toUbl(
   invoice: UblSource,
@@ -760,8 +760,10 @@ export function toUbl(
     taxable: group.net - group.allowance,
   }));
 
-  // An app that rounds the tax once per VAT group, as BR-CO-17 counts it,
-  // stores that sum; the document then states each group's own rounding.
+  // The invoices block, like an app that counts its own totals, rounds the
+  // tax once per VAT group, as BR-CO-17 counts it, and stores that sum; the
+  // document then states each group's own rounding. An invoice whose stored
+  // tax sums each line's rounded tax is stated per line.
   const perGroup = perLine.map((group) => ({
     ...group,
     tax: roundDiv(group.taxable * BigInt(group.rateBps), 10_000n),
@@ -772,10 +774,7 @@ export function toUbl(
 
   const storedTax = invoice.totals.taxTotal.amount;
 
-  const taxed =
-    storedTax !== sumOf(perLine) && storedTax === sumOf(perGroup)
-      ? perGroup
-      : perLine;
+  const taxed = storedTax === sumOf(perGroup) ? perGroup : perLine;
 
   // Each line's tax rounds on its own, so a category's tax can drift from its
   // taxable amount times its rate by up to half a cent a line. BR-CO-17

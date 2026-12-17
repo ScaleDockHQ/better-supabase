@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:6ca40f81fb818cfb3b58731b8f940df528c4f107e81b05350cd79eff4e4aead3
+-- @bsb-hash sha256:404075ddd21053e305508d8bcc959e15ea5edc9b25ed9954fac5f0c44c60ecbd
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -965,6 +965,91 @@ grant all on "better_supabase"."invoice_lines" to service_role;
 create policy bsb_invoice_lines_read on "better_supabase"."invoice_lines" for select to authenticated
 using (exists (select 1 from "better_supabase"."invoices" x where x."id" = "parent_id"));
 
+-- The totals a record's counted lines give, as jsonb: tenant, list, discount,
+-- subtotal, tax, total and the groups per rate and code (rate, code, net, tax,
+-- gross, discount). Writes nothing.
+create or replace function "better_supabase"."invoice_totals_by_rate"(parent uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_inclusive boolean;
+  v_record_bps integer;
+  v_record_amount bigint;
+  v_restriction integer;
+  v_list bigint;
+  v_line_discount bigint;
+  v_net bigint;
+  v_record_discount bigint;
+  v_groups jsonb;
+  v_discount bigint;
+  v_subtotal bigint;
+  v_tax bigint;
+  v_total bigint;
+  v_document record;
+begin
+  select x."tenant_id", x."prices_include_tax", x."discount_bps", x."discount_amount", coalesce((select z."credit_restriction_bps" from "better_supabase"."payment_terms" z where z."id" = x."payment_terms_id"), 0)
+    into v_tenant, v_inclusive, v_record_bps, v_record_amount, v_restriction
+  from "better_supabase"."invoices" x where x."id" = invoice_totals_by_rate.parent;
+  select coalesce(sum(round(l."quantity" * l."unit_amount")), 0), coalesce(sum((round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + sign(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * least(abs(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), coalesce(l."discount_amount", 0)))), 0)
+    into v_list, v_line_discount
+  from "better_supabase"."invoice_lines" l where l."parent_id" = invoice_totals_by_rate.parent and true;
+  v_net := v_list - v_line_discount;
+  v_record_discount := case
+    when v_net > 0 then least(v_net, round(v_net * coalesce(v_record_bps, 0) / 10000.0)::bigint + coalesce(v_record_amount, 0))
+    else 0
+  end;
+  for v_document in select x."kind" as kind, coalesce(x."discount_bps", 0) as bps, coalesce(x."amount", 0) as amount
+    from "better_supabase"."document_discounts" x
+    where x."subject_id" = invoice_totals_by_rate.parent and x."subject_type" = 'invoice'
+    order by x."sequence", x."created_at", x."id" loop
+    exit when v_record_discount >= v_net;
+    v_record_discount := v_record_discount + least(v_net - v_record_discount, case v_document.kind
+      when 'percentage' then round((v_net - v_record_discount) * v_document.bps / 10000.0)::bigint
+      else v_document.amount
+    end);
+  end loop;
+  with grouped as (
+    select l."tax_rate_bps" as rate, l."tax_code" as code, sum(round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + sign(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * least(abs(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), coalesce(l."discount_amount", 0)))) as amount,
+      0 as fixed
+    from "better_supabase"."invoice_lines" l where l."parent_id" = invoice_totals_by_rate.parent and true
+    group by 1, 2
+  ), shared as (
+    select g.rate, g.code, g.amount, g.fixed, g.amount as base,
+      case when v_net > 0
+        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        else 0
+      end as share
+    from grouped g
+    window w as (order by g.rate, g.code nulls first rows between unbounded preceding and current row)
+  ), taxed as (
+    select s.rate, s.code, s.share, s.amount - s.share as amount,
+      s.fixed + round((s.base - s.share) * (10000 - v_restriction) * s.rate / (10000.0 * (case when v_inclusive then 10000.0 + s.rate else 10000.0 end))) as tax
+    from shared s
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'rate', x.rate,
+      'code', x.code,
+      'net', case when v_inclusive then x.amount - x.tax else x.amount end,
+      'tax', x.tax,
+      'discount', x.share,
+      'gross', case when v_inclusive then x.amount else x.amount + x.tax end
+    ) order by x.rate, x.code nulls first), '[]'::jsonb)
+    into v_groups
+  from taxed x;
+  select coalesce(sum(r.net), 0), coalesce(sum(r.tax), 0), coalesce(sum(r.gross), 0)
+    into v_subtotal, v_tax, v_total
+  from jsonb_to_recordset(v_groups) r(net bigint, tax bigint, gross bigint);
+  v_discount := v_line_discount + v_record_discount;
+  return jsonb_build_object('tenant', v_tenant, 'list', v_list, 'discount', v_discount, 'subtotal', v_subtotal, 'tax', v_tax, 'total', v_total, 'groups', v_groups);
+end;
+$$;
+revoke execute on function "better_supabase"."invoice_totals_by_rate"(uuid) from public, anon, authenticated;
+
 -- Writes a record's totals from its counted lines: an optional line counts
 -- only when the customer took it. The record discount is spread over the tax
 -- rates in proportion to their amounts, and tax is counted once per rate, so
@@ -991,60 +1076,20 @@ declare
   v_tax bigint;
   v_total bigint;
   v_document record;
+  v_values jsonb;
 begin
-  select x."tenant_id", x."prices_include_tax", x."discount_bps", x."discount_amount", coalesce((select z."credit_restriction_bps" from "better_supabase"."payment_terms" z where z."id" = x."payment_terms_id"), 0)
-    into v_tenant, v_inclusive, v_record_bps, v_record_amount, v_restriction
-  from "better_supabase"."invoices" x where x."id" = set_invoice_lines_recount.parent;
-  select coalesce(sum(round(l."quantity" * l."unit_amount")), 0), coalesce(sum((round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0), 0)))), 0)
-    into v_list, v_line_discount
-  from "better_supabase"."invoice_lines" l where l."parent_id" = set_invoice_lines_recount.parent and true;
-  v_net := v_list - v_line_discount;
-  v_record_discount := case
-    when v_net > 0 then least(v_net, round(v_net * coalesce(v_record_bps, 0) / 10000.0)::bigint + coalesce(v_record_amount, 0))
-    else 0
-  end;
-  for v_document in select x."kind" as kind, coalesce(x."discount_bps", 0) as bps, coalesce(x."amount", 0) as amount
-    from "better_supabase"."document_discounts" x
-    where x."subject_id" = set_invoice_lines_recount.parent and x."subject_type" = 'invoice'
-    order by x."sequence", x."created_at", x."id" loop
-    exit when v_record_discount >= v_net;
-    v_record_discount := v_record_discount + least(v_net - v_record_discount, case v_document.kind
-      when 'percentage' then round((v_net - v_record_discount) * v_document.bps / 10000.0)::bigint
-      else v_document.amount
-    end);
-  end loop;
-  with grouped as (
-    select l."tax_rate_bps" as rate, l."tax_code" as code, sum(round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0), 0)))) as amount,
-      sum(round((round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0), 0)))) * (10000 - v_restriction) * l."tax_rate_bps" / (10000.0 * (case when v_inclusive then 10000.0 + l."tax_rate_bps" else 10000.0 end)))) as tax
-    from "better_supabase"."invoice_lines" l where l."parent_id" = set_invoice_lines_recount.parent and true
-    group by 1, 2
-  ), shared as (
-    select g.rate, g.code, g.amount, g.tax,
-      case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
-        else 0
-      end as share
-    from grouped g
-    window w as (order by g.rate, g.code nulls first rows between unbounded preceding and current row)
-  ), taxed as (
-    select s.rate, s.code, s.share, s.amount - s.share as amount,
-      s.tax - round(s.share * (10000 - v_restriction) * s.rate / (10000.0 * (case when v_inclusive then 10000.0 + s.rate else 10000.0 end))) as tax
-    from shared s
-  )
-  select coalesce(jsonb_agg(jsonb_build_object(
-      'rate', x.rate,
-      'code', x.code,
-      'net', case when v_inclusive then x.amount - x.tax else x.amount end,
-      'tax', x.tax,
-      'discount', x.share,
-      'gross', case when v_inclusive then x.amount else x.amount + x.tax end
-    ) order by x.rate, x.code nulls first), '[]'::jsonb)
-    into v_groups
-  from taxed x;
-  select coalesce(sum(r.net), 0), coalesce(sum(r.tax), 0), coalesce(sum(r.gross), 0)
-    into v_subtotal, v_tax, v_total
-  from jsonb_to_recordset(v_groups) r(net bigint, tax bigint, gross bigint);
-  v_discount := v_line_discount + v_record_discount;
+  v_values := "better_supabase"."invoice_totals_by_rate"(set_invoice_lines_recount.parent);
+  if v_values is null then
+    return;
+  end if;
+  v_tenant := (v_values ->> 'tenant')::uuid;
+  v_list := (v_values ->> 'list')::bigint;
+  v_discount := (v_values ->> 'discount')::bigint;
+  v_subtotal := (v_values ->> 'subtotal')::bigint;
+  v_tax := (v_values ->> 'tax')::bigint;
+  v_total := (v_values ->> 'total')::bigint;
+  v_groups := v_values -> 'groups';
+
   update "better_supabase"."invoices" x set
     "list_total" = v_list,
     "discount_total" = v_discount,
@@ -2669,8 +2714,10 @@ grant execute on function "better_supabase"."invoice_aging"(uuid, text, date, te
 -- a deposit invoice for that share of the quote, and with deposit_amount
 -- one for that amount, tax included; without, the full invoice,
 -- which subtracts the deposits already issued, one line per deposit and tax
--- rate described by deposit_description ({identifier} is the deposit's), and
--- is made once per quote.
+-- rate described by deposit_description ({identifier} is the deposit's,
+-- {date} its issue date), and is made once per quote. A deduction is the
+-- deposit's own breakdown per rate, less its credit notes: its tax lines, else
+-- what invoice_totals_by_rate counts.
 -- The quote's document discount stays on the invoice's header.
 
 create or replace function "better_supabase"."invoice_from_quote"(quote uuid, deposit_bps integer, deposit_amount bigint default null, deposit_description text default null)
@@ -2738,16 +2785,39 @@ begin
         into v_lines
       from "better_supabase"."quote_tax_lines" x where x."parent_id" = v_quote."id" and x."discount" <> 0;
     end if;
-    select v_lines || coalesce(jsonb_agg(jsonb_build_object('description', replace(coalesce(nullif(trim(invoice_from_quote.deposit_description), ''), 'Deposit {identifier}'), '{identifier}', d."identifier"), 'quantity', 1, 'unitAmount', (-(case when d."prices_include_tax" = v_quote."prices_include_tax" then y.amount when d."prices_include_tax" then round(y.amount * 10000.0 / (10000 + y.rate))::bigint else round(y.amount * (10000 + y.rate) / 10000.0)::bigint end))::text,
-        'taxRateBps', y.rate) order by d."identifier", y.rate), '[]'::jsonb)
+    with deposits as (
+      select d."id" as id, d."identifier" as identifier, to_char(d."issued_on", 'YYYY-MM-DD') as issued
+      from "better_supabase"."invoices" d where d."origin_type" = 'quote' and d."origin_id"::text = v_quote."id"::text and (d."deposit_bps" is not null or d."deposit_amount" is not null) and d."status" not in ('draft', 'void') and d."archived_at" is null and not (d."total" > 0 and d."credited_total" >= d."total")
+    ), amounts as (
+      select e.id as deposit, y.rate, sum(y.net)::bigint as net, sum(y.tax)::bigint as tax
+      from deposits e
+      cross join lateral (
+        select tl."tax_rate_bps" as rate, 1 * sum(tl."net") as net, 1 * sum(tl."tax") as tax
+        from "better_supabase"."invoice_tax_lines" tl where tl."invoice_id" = e.id
+        group by 1
+        union all
+        select w.rate, w.net, w.tax from (select (g ->> 'rate')::integer as rate, 1 * sum((g ->> 'net')::bigint) as net, 1 * sum((g ->> 'tax')::bigint) as tax
+        from jsonb_array_elements("better_supabase"."invoice_totals_by_rate"(e.id) -> 'groups') g
+        group by 1) w where not exists (select 1 from "better_supabase"."invoice_tax_lines" tl where tl."invoice_id" = e.id)
+        union all
+        select k.rate, k.net, k.tax
+        from "better_supabase"."invoices" c
+        cross join lateral (select tl."tax_rate_bps" as rate, -1 * sum(tl."net") as net, -1 * sum(tl."tax") as tax
+        from "better_supabase"."invoice_tax_lines" tl where tl."invoice_id" = c."id"
+        group by 1
+        union all
+        select w.rate, w.net, w.tax from (select (g ->> 'rate')::integer as rate, -1 * sum((g ->> 'net')::bigint) as net, -1 * sum((g ->> 'tax')::bigint) as tax
+        from jsonb_array_elements("better_supabase"."invoice_totals_by_rate"(c."id") -> 'groups') g
+        group by 1) w where not exists (select 1 from "better_supabase"."invoice_tax_lines" tl where tl."invoice_id" = c."id")) k
+        where c."original_id" = e.id and c."kind" = 'credit_note' and c."status" not in ('draft', 'void')
+      ) y
+      group by 1, 2
+    )
+    select v_lines || coalesce(jsonb_agg(jsonb_build_object('description', replace(replace(coalesce(nullif(trim(invoice_from_quote.deposit_description), ''), 'Deposit {identifier}'), '{identifier}', coalesce(e.identifier, '')), '{date}', coalesce(e.issued, '')), 'quantity', 1,
+        'unitAmount', (-(case when v_quote."prices_include_tax" then a.net + a.tax else a.net end))::text, 'taxRateBps', a.rate) order by e.identifier, a.rate), '[]'::jsonb)
       into v_lines
-    from "better_supabase"."invoices" d
-    cross join lateral (
-      select dl."tax_rate_bps" as rate, sum(round(dl."quantity" * dl."unit_amount") - (round(round(dl."quantity" * dl."unit_amount") * dl."discount_bps" / 10000.0) + least(coalesce(dl."discount_amount", 0), greatest(round(dl."quantity" * dl."unit_amount") - round(round(dl."quantity" * dl."unit_amount") * dl."discount_bps" / 10000.0), 0))))::bigint as amount
-      from "better_supabase"."invoice_lines" dl where dl."parent_id" = d."id" and true
-      group by 1
-    ) y
-    where d."origin_type" = 'quote' and d."origin_id"::text = v_quote."id"::text and (d."deposit_bps" is not null or d."deposit_amount" is not null) and d."status" not in ('draft', 'void') and d."archived_at" is null and not (d."total" > 0 and d."credited_total" >= d."total") and y.amount <> 0;
+    from amounts a join deposits e on e.id = a.deposit
+    where a.net <> 0 or a.tax <> 0;
   elsif invoice_from_quote.deposit_amount is not null then
     v_lines := jsonb_build_array(jsonb_build_object(
       'description', 'Deposit of ' || v_quote."identifier",
@@ -2797,7 +2867,7 @@ begin
   end if;
   with billed as (
     select il."parent_id" as bill, (il."product_id")::text as variant, sum(il."quantity") as quantity,
-      sum(case when b."prices_include_tax" then round((round(il."quantity" * il."unit_amount") - (round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0) + least(coalesce(il."discount_amount", 0), greatest(round(il."quantity" * il."unit_amount") - round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0), 0)))) * 10000.0 / (10000 + il."tax_rate_bps")) else round(il."quantity" * il."unit_amount") - (round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0) + least(coalesce(il."discount_amount", 0), greatest(round(il."quantity" * il."unit_amount") - round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0), 0))) end) as net
+      sum(case when b."prices_include_tax" then round((round(il."quantity" * il."unit_amount") - (round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0) + sign(round(il."quantity" * il."unit_amount") - round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0)) * least(abs(round(il."quantity" * il."unit_amount") - round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0)), coalesce(il."discount_amount", 0)))) * 10000.0 / (10000 + il."tax_rate_bps")) else round(il."quantity" * il."unit_amount") - (round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0) + sign(round(il."quantity" * il."unit_amount") - round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0)) * least(abs(round(il."quantity" * il."unit_amount") - round(round(il."quantity" * il."unit_amount") * il."discount_bps" / 10000.0)), coalesce(il."discount_amount", 0))) end) as net
     from "better_supabase"."invoice_lines" il join "better_supabase"."invoices" b on b."id" = il."parent_id"
     where b."purchase_order_id" = v_row."purchase_order_id" and b."direction" = 'purchase'
       and b."kind" = 'invoice' and (b."id" = v_row."id" or b."status" in ('issued', 'partially_paid', 'paid'))
@@ -6669,7 +6739,7 @@ as $$
     select l."billing_party" as party, l."billing_party_id" as party_id, l."billing_account_id"::text as account_id,
       jsonb_build_object(
         'billingParty', l."billing_party", 'billingPartyId', l."billing_party_id", 'billingAccountId', l."billing_account_id"::text,
-        'lines', count(*), 'net', sum((round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0), 0)))))::text, 'cost', sum(round(l."quantity" * l."unit_cost"))::text
+        'lines', count(*), 'net', sum((round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + sign(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * least(abs(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), coalesce(l."discount_amount", 0)))))::text, 'cost', sum(round(l."quantity" * l."unit_cost"))::text
       ) as row
     from "better_supabase"."invoice_lines" l
     where l."parent_id" = document and true

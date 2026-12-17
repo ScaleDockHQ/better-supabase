@@ -8,6 +8,7 @@ import { sqlIdent, sqlString } from "../core/template.ts";
 import { asColumnType } from "./column-type.ts";
 import {
   discountMatrixSql,
+  discountOn,
   documentDiscountLoop,
 } from "./line-items-pricing-sql.ts";
 import {
@@ -316,9 +317,9 @@ export function lineAmount(
 
 /**
  * A line's discount: its percentage of `amount` plus its fixed amount, never
- * more than the amount. A credit line (a negative amount) takes no fixed
- * amount. `percent` is the SQL for the percentage column's value in basis
- * points, or `null` when the table has none.
+ * more than the amount (see `discountOn`). `percent` is the SQL for the
+ * percentage column's value in basis points, or `null` when the table has none.
+ * Both parts count, whatever the line's `discountKind` says.
  */
 export function lineDiscount(
   ctx: BlockSqlContext,
@@ -327,12 +328,13 @@ export function lineDiscount(
   amount: string,
   percent: string | null,
 ): string {
-  const share =
-    percent === null ? "0" : `round(${amount} * ${percent} / 10000.0)`;
-
-  return declared(ctx, lines, "discountAmount")
-    ? `(${share} + least(coalesce(${alias}.${ctx.col(lines, "discountAmount")}, 0), greatest(${amount} - ${share}, 0)))`
-    : share;
+  return discountOn(
+    amount,
+    percent,
+    declared(ctx, lines, "discountAmount")
+      ? `${alias}.${ctx.col(lines, "discountAmount")}`
+      : null,
+  );
 }
 
 /**
@@ -533,6 +535,13 @@ export function lineItemsSql(
      * in.
      */
     readonly creditRestriction?: (alias: string) => string;
+    /**
+     * Also renders `<this>(parent)`, the record's totals and its groups per tax
+     * rate and code as the recount counts them, without writing anything. The
+     * recount then always runs on it, and it is rendered when the app keeps the
+     * totals too, so a deposit deduction reads one breakdown.
+     */
+    readonly breakdown?: string;
   },
 ): string {
   const t = ctx.table(items.lines);
@@ -559,11 +568,20 @@ export function lineItemsSql(
 
   const fixed = fixedTax(ctx, items.lines, "l");
 
-  const counted = has("taxRateBps")
-    ? `round((${list} - ${discount}) * ${l("taxRateBps")} / 10000.0)`
-    : "0";
+  // Tax counts once per rate and code on the group's amount after the line
+  // discounts; a line with a fixed tax keeps it, and no line is taxed at 0%.
+  const rateOf = has("taxRateBps") ? l("taxRateBps") : "0";
+  const codeOf = has("taxCode") ? `l.${c("taxCode")}` : "null::text";
+  const net = `(${list} - ${discount})`;
 
-  const tax = fixed === undefined ? counted : `coalesce(${fixed}, ${counted})`;
+  const taxed =
+    fixed === undefined
+      ? `round(sum(${net}) * ${rateOf} / 10000.0)`
+      : `coalesce(sum(${fixed}) filter (where ${rateOf} > 0), 0) + round(coalesce(sum(${net}) filter (where ${fixed} is null), 0) * ${rateOf} / 10000.0)`;
+
+  const groups = `select sum(${list}) as list, sum(${discount}) as discount, ${taxed} as tax
+    from ${t} l where l.${c("parent")} = ${options.setter}_recount.parent
+    group by ${rateOf}, ${codeOf}`;
 
   const optional = (
     column: string,
@@ -745,18 +763,24 @@ using (exists (select 1 from ${p} x where x.${pc("id")} = ${c("parent")}));
 
   const recounted = items.totals !== false;
 
-  const recountSql = documentTotals(ctx, items)
-    ? documentRecountSql(
-        ctx,
-        {
-          ...items,
-          ...(options.creditRestriction === undefined
-            ? {}
-            : { creditRestriction: options.creditRestriction }),
-        },
-        { setter: options.setter, recount },
-      )
-    : `
+  const breakdown =
+    options.breakdown === undefined ? undefined : ctx.fn(options.breakdown);
+
+  const documentItems: LineItems = {
+    ...items,
+    ...(options.creditRestriction === undefined
+      ? {}
+      : { creditRestriction: options.creditRestriction }),
+  };
+
+  const recountSql =
+    breakdown !== undefined || documentTotals(ctx, items)
+      ? documentRecountSql(ctx, documentItems, {
+          setter: options.setter,
+          recount,
+          ...(breakdown === undefined ? {} : { values: breakdown }),
+        })
+      : `
 -- Writes a record's totals from its lines. A record without lines keeps
 -- zero totals.
 create or replace function ${recount}(parent uuid)
@@ -770,9 +794,9 @@ declare
   v_discount bigint;
   v_tax bigint;
 begin
-  select coalesce(sum(${list}), 0), coalesce(sum(${discount}), 0), coalesce(sum(${tax}), 0)
+  select coalesce(sum(g.list), 0), coalesce(sum(g.discount), 0), coalesce(sum(g.tax), 0)
     into v_list, v_discount, v_tax
-  from ${t} l where l.${c("parent")} = ${options.setter}_recount.parent;
+  from (${groups}) g;
   ${updateTotals(p, totalsSet, items.afterTotals, `x.${pc("id")} = ${options.setter}_recount.parent`)}
 end;
 $$;
@@ -839,7 +863,16 @@ drop trigger if exists ${trigger}_update on ${t};
 drop trigger if exists ${trigger}_delete on ${t};
 drop function if exists better_supabase.${trigger}();
 drop function if exists ${recount}(uuid);
-`;
+${
+  breakdown === undefined
+    ? ""
+    : documentRecountSql(ctx, documentItems, {
+        setter: options.setter,
+        recount,
+        values: breakdown,
+        writes: false,
+      })
+}`;
 
   const missing = fail(
     "LINES_RECORD_INVALID",
@@ -1000,10 +1033,12 @@ export function documentTotals(
  * Each counted line rounds once to its amount after the line discount. The
  * record discount (basis points of that sum plus a fixed amount, at most the
  * sum) is spread over the rate groups in proportion, the last group taking the
- * rounding, so the groups add up to it exactly. Each group's tax is its lines'
- * tax less the tax on its share of the discount. With prices that include tax,
- * an amount is gross and the tax is the part of it at `rate / (10000 + rate)`;
- * otherwise an amount is net and tax is added on top.
+ * rounding, so the groups add up to it exactly. Each group's tax is counted
+ * once, on its amount less its share of the discount (EN 16931 counts VAT per
+ * rate, BT-117), plus the fixed tax of its lines; a rate of 0 charges no tax,
+ * fixed or not. With prices that include tax, an amount is gross and the tax is
+ * the part of it at `rate / (10000 + rate)`; otherwise an amount is net and tax
+ * is added on top.
  */
 function documentRecountSql(
   ctx: BlockSqlContext,
@@ -1013,6 +1048,8 @@ function documentRecountSql(
     readonly recount: string;
     /** The function that returns the recount without writing it. */
     readonly values?: string;
+    /** `false` renders only the `values` function. Default `true`. */
+    readonly writes?: boolean;
   },
 ): string {
   const t = ctx.table(items.lines);
@@ -1137,11 +1174,11 @@ ${items.documentDiscounts === undefined ? "" : "  v_document record;\n"}`;
   end;
 ${documentDiscounts}  with grouped as (
     select ${rate} as rate, ${code} as code, sum(${amount} - ${discount}) as amount,
-      sum(${fixed === undefined ? "" : `coalesce(${fixed}, `}${taxOn(`(${amount} - ${discount})`, rate)}${fixed === undefined ? "" : ")"}) as tax${base === undefined ? "" : `,\n      ${base} as base`}
+      ${fixed === undefined ? "0" : `coalesce(sum(${fixed}) filter (where ${rate} > 0), 0)`} as fixed${base === undefined ? "" : `,\n      ${base} as base`}
     from ${t} l where l.${c("parent")} = ${parent} and ${counted}
     group by 1, 2
   ), shared as (
-    select g.rate, g.code, g.amount, g.tax,
+    select g.rate, g.code, g.amount, g.fixed, g.${base === undefined ? "amount" : "base"} as base,
       case when v_net > 0
         then round(v_record_discount * sum(g.${base === undefined ? "amount" : "base"}) over w / v_net) - round(v_record_discount * (sum(g.${base === undefined ? "amount" : "base"}) over w - g.${base === undefined ? "amount" : "base"}) / v_net)
         else 0
@@ -1150,7 +1187,7 @@ ${documentDiscounts}  with grouped as (
     window w as (order by g.rate, g.code nulls first rows between unbounded preceding and current row)
   ), taxed as (
     select s.rate, s.code, s.share, s.amount - s.share as amount,
-      s.tax - ${taxOn("s.share", "s.rate")} as tax
+      s.fixed + ${taxOn("(s.base - s.share)", "s.rate")} as tax
     from shared s
   )
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -1168,7 +1205,9 @@ ${documentDiscounts}  with grouped as (
   from jsonb_to_recordset(v_groups) r(net bigint, tax bigint, gross bigint);
 `;
 
-  const writeSql = `  v_discount := v_line_discount + v_record_discount;${writeTaxLines}
+  const sumDiscount = "  v_discount := v_line_discount + v_record_discount;";
+
+  const writeSql = `${writeTaxLines}
   ${updateTotals(p, totalsSet, items.afterTotals, `x.${pc("id")} = ${parent}`)}`;
 
   if (options.values === undefined) {
@@ -1185,7 +1224,7 @@ set search_path = ''
 as $$
 declare
 ${declarations}begin
-${computed}${writeSql}
+${computed}${sumDiscount}${writeSql}
 end;
 $$;
 revoke execute on function ${options.recount}(uuid) from public, anon, authenticated;
@@ -1194,9 +1233,10 @@ revoke execute on function ${options.recount}(uuid) from public, anon, authentic
 
   // The recount of a record without writing it, for a repair that compares it
   // with the stored totals; the recount itself runs on its result.
-  return `
+  const valuesSql = `
 -- The totals a record's counted lines give, as jsonb: tenant, list, discount,
--- subtotal, tax, total and the groups per rate. Writes nothing.
+-- subtotal, tax, total and the groups per rate and code (rate, code, net, tax,
+-- gross, discount). Writes nothing.
 create or replace function ${options.values}(parent uuid)
 returns jsonb
 language plpgsql
@@ -1211,7 +1251,13 @@ ${computed.replaceAll(parent, `${options.values.split(".").pop()?.replaceAll('"'
 end;
 $$;
 revoke execute on function ${options.values}(uuid) from public, anon, authenticated;
+`;
 
+  if (options.writes === false) {
+    return valuesSql;
+  }
+
+  return `${valuesSql}
 -- Writes a record's totals from its counted lines: an optional line counts
 -- only when the customer took it. The record discount is spread over the tax
 -- rates in proportion to their amounts, and tax is counted once per rate, so

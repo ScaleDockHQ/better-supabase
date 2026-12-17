@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:de39141eca0df221b2790f9c6d727e4faf105fec10901566d6aacff244865675
+-- @bsb-hash sha256:7365624954a5692c9abd73e80eaf328f96d337d6b8f750e6dc0bb308964f6d73
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -678,9 +678,11 @@ declare
   v_discount bigint;
   v_tax bigint;
 begin
-  select coalesce(sum(round(l."quantity" * l."unit_amount")), 0), coalesce(sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), 0), coalesce(sum(round((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * l."tax_rate_bps" / 10000.0)), 0)
+  select coalesce(sum(g.list), 0), coalesce(sum(g.discount), 0), coalesce(sum(g.tax), 0)
     into v_list, v_discount, v_tax
-  from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent;
+  from (select sum(round(l."quantity" * l."unit_amount")) as list, sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) as discount, round(sum((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0))) * l."tax_rate_bps" / 10000.0) as tax
+    from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent
+    group by l."tax_rate_bps", l."tax_code") g;
   update "better_supabase"."deals" x set
     "list_total" = v_list,
     "discount_total" = v_discount,
@@ -1626,7 +1628,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:cc4f965cdef86fc5882d977c040200b30713dd0dce9387be28f88677c30037b8
+-- @bsb-hash sha256:050f643f7e251b34f667c242ab101755b994821e174a2c0a3d1ab2329fae9a03
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2332,9 +2334,11 @@ declare
   v_discount bigint;
   v_tax bigint;
 begin
-  select coalesce(sum(round(l."quantity" * l."unit_amount")), 0), coalesce(sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), 0), coalesce(sum(round((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * l."tax_rate_bps" / 10000.0)), 0)
+  select coalesce(sum(g.list), 0), coalesce(sum(g.discount), 0), coalesce(sum(g.tax), 0)
     into v_list, v_discount, v_tax
-  from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent;
+  from (select sum(round(l."quantity" * l."unit_amount")) as list, sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) as discount, round(sum((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0))) * l."tax_rate_bps" / 10000.0) as tax
+    from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent
+    group by l."tax_rate_bps", l."tax_code") g;
   update "better_supabase"."deals" x set
     "list_total" = v_list,
     "discount_total" = v_discount,
@@ -3435,7 +3439,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:4f0e417cfaa55cf4717459a2d328c7e3122a25af976806e015b30f2a6ef5a346
+-- @bsb-hash sha256:832a06b8e9c6393cbbdea39701a19f685d9a09f3e1054c0feaf3adf6007cfbac
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4117,9 +4121,11 @@ declare
   v_discount bigint;
   v_tax bigint;
 begin
-  select coalesce(sum(round(l."quantity" * l."unit_amount")), 0), coalesce(sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), 0), coalesce(sum(round((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * l."tax_rate_bps" / 10000.0)), 0)
+  select coalesce(sum(g.list), 0), coalesce(sum(g.discount), 0), coalesce(sum(g.tax), 0)
     into v_list, v_discount, v_tax
-  from "app_private"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent;
+  from (select sum(round(l."quantity" * l."unit_amount")) as list, sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) as discount, round(sum((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0))) * l."tax_rate_bps" / 10000.0) as tax
+    from "app_private"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent
+    group by l."tax_rate_bps", l."tax_code") g;
   update "app_private"."deals" x set
     "list_total" = v_list,
     "discount_total" = v_discount,
@@ -5065,7 +5071,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:21bd817ffa0af4a8638221083edc8d25c914fd8310a87c80e3a8a5671e03656c
+-- @bsb-hash sha256:5f670a1a559dbe4c73e4c3498fdd2205f15caf71c26c98b8dd2804b019f58586
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5742,9 +5748,11 @@ declare
   v_discount bigint;
   v_tax bigint;
 begin
-  select coalesce(sum(round(l."quantity" * l."unit_amount")), 0), coalesce(sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), 0), coalesce(sum(round((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * l."tax_rate_bps" / 10000.0)), 0)
+  select coalesce(sum(g.list), 0), coalesce(sum(g.discount), 0), coalesce(sum(g.tax), 0)
     into v_list, v_discount, v_tax
-  from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent;
+  from (select sum(round(l."quantity" * l."unit_amount")) as list, sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) as discount, round(sum((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0))) * l."tax_rate_bps" / 10000.0) as tax
+    from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent
+    group by l."tax_rate_bps", l."tax_code") g;
   update "better_supabase"."deals" x set
     "list_total" = v_list,
     "discount_total" = v_discount,
@@ -6844,7 +6852,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:c8541a22be25a3dbdaf5ea4724bc5d6b2295ddf432f707eab8bc9f3ef07d4b85
+-- @bsb-hash sha256:4bf377d2c2094d0fdc2b4aa71c782dec132f0ca84460026f395820f0b486975c
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7513,9 +7521,11 @@ declare
   v_discount bigint;
   v_tax bigint;
 begin
-  select coalesce(sum(round(l."quantity" * l."unit_amount")), 0), coalesce(sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), 0), coalesce(sum(round((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * l."tax_rate_bps" / 10000.0)), 0)
+  select coalesce(sum(g.list), 0), coalesce(sum(g.discount), 0), coalesce(sum(g.tax), 0)
     into v_list, v_discount, v_tax
-  from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent;
+  from (select sum(round(l."quantity" * l."unit_amount")) as list, sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) as discount, round(sum((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0))) * l."tax_rate_bps" / 10000.0) as tax
+    from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent
+    group by l."tax_rate_bps", l."tax_code") g;
   update "better_supabase"."deals" x set
     "list_total" = v_list,
     "discount_total" = v_discount,
@@ -8462,7 +8472,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:ded3fdf5dadd0dcb2230051741e9f37f7c9430b3d4b41ee3ce756b30f28cb81f
+-- @bsb-hash sha256:1a048a7c11ec936aa09afbcd38e03a44fae5d150ef8dded6bd0d857923e57353
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9139,9 +9149,11 @@ declare
   v_discount bigint;
   v_tax bigint;
 begin
-  select coalesce(sum(round(l."quantity" * l."unit_amount")), 0), coalesce(sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), 0), coalesce(sum(round((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * l."tax_rate_bps" / 10000.0)), 0)
+  select coalesce(sum(g.list), 0), coalesce(sum(g.discount), 0), coalesce(sum(g.tax), 0)
     into v_list, v_discount, v_tax
-  from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent;
+  from (select sum(round(l."quantity" * l."unit_amount")) as list, sum(round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) as discount, round(sum((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0))) * l."tax_rate_bps" / 10000.0) as tax
+    from "better_supabase"."deal_lines" l where l."parent_id" = set_deal_lines_recount.parent
+    group by l."tax_rate_bps", l."tax_code") g;
   update "better_supabase"."deals" x set
     "list_total" = v_list,
     "discount_total" = v_discount,

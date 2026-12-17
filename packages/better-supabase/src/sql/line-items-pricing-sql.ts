@@ -90,3 +90,23 @@ export function documentDiscountLoop(
   end loop;
 `;
 }
+
+/**
+ * The discount on a line of `amount`: its percentage, rounded as an amount of
+ * its own (a line allowance is a monetary amount, EN 16931 BT-136), then the
+ * fixed amount off what is left, never more than that and in its sign, so a
+ * credit line (a negative amount) gets less negative. `percent` and `fixed` are
+ * SQL, or `null` without them. Every count of a line's net uses this.
+ */
+export function discountOn(
+  amount: string,
+  percent: string | null,
+  fixed: string | null,
+): string {
+  const share =
+    percent === null ? "0" : `round(${amount} * ${percent} / 10000.0)`;
+
+  return fixed === null
+    ? share
+    : `(${share} + sign(${amount} - ${share}) * least(abs(${amount} - ${share}), coalesce(${fixed}, 0)))`;
+}
