@@ -25,6 +25,7 @@ export const dealsBlock: BlockOf<
   events: dealsEvents,
   create: createDeals,
   record: dealsBinding,
+  importTarget: ["deal"],
   category: "crm",
   entities: {
     deal: {

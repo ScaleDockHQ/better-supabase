@@ -128,7 +128,7 @@ Templates for invoices, credit notes, quotes, orders, dunning letters, delivery 
 
 ## seeds
 
-seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order. The organizations block calls it when an organization is created.
+seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order, then backfills the metrics for the organization when the metrics block is installed. The organizations block calls it when an organization is created.
 
 - Title: Seeds
 - Docs: https://bettersupabase.com/docs/blocks/sql

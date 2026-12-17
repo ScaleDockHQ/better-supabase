@@ -28,7 +28,7 @@ import {
   supabaseDir,
   tomlGet,
 } from "../supabase-config.ts";
-import { runSeedDefaults, runSeedSample } from "./seed-cloud.ts";
+import { runSeedDefaults, runSeedSample, seededMetrics } from "./seed-cloud.ts";
 import { DB_URL_STDIN_ARG, STACK_ARG } from "./source-args.ts";
 
 const ARGS = {
@@ -177,23 +177,32 @@ export async function runSeed(
 
   if (url !== undefined) {
     const { client, close } = await open(url);
+    let backfill = "";
 
     try {
       await client.query("begin");
 
-      for (const text of statements) {
-        await client.query(text);
+      try {
+        for (const text of statements) {
+          await client.query(text);
+        }
+
+        await client.query("commit");
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
       }
 
-      await client.query("commit");
-    } catch (error) {
-      await client.query("rollback");
-      throw error;
+      backfill = await seededMetrics(config, client, [null]);
     } finally {
       await close();
     }
 
     lines.push("Inserted the fixtures (existing rows were kept).");
+
+    if (backfill !== "") {
+      lines.push(backfill.trim());
+    }
   }
 
   const dir = supabaseDir(config.root);
@@ -300,6 +309,7 @@ async function runTenantSeed(
 
   const { client, close } = await open(url);
   let tenants: TenantRow[];
+  let backfill = "";
 
   try {
     const result = await client.query<TenantRow>(query.text, [...query.values]);
@@ -337,6 +347,12 @@ async function runTenantSeed(
       await client.query("rollback");
       throw error;
     }
+
+    backfill = await seededMetrics(
+      config,
+      client,
+      tenants.map((row) => row.id),
+    );
   } finally {
     await close();
   }
@@ -345,7 +361,7 @@ async function runTenantSeed(
 
   return {
     code: 0,
-    output: `Inserted ${display(config.root, entry)} for ${labels.join(", ")} (existing rows were kept).`,
+    output: `Inserted ${display(config.root, entry)} for ${labels.join(", ")} (existing rows were kept).${backfill}`,
     data: { tenant, applied: true, tenants: labels },
   };
 }

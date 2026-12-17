@@ -38,7 +38,8 @@ import {
   withLineIds,
 } from "./trade-document.ts";
 import { attribute, child, children, text } from "./ubl-tree.ts";
-import { addressOf, decimalOf } from "./ubl.ts";
+import { addressOf } from "./ubl.ts";
+import { decimalOf } from "./ubl-numbers.ts";
 import { isTaxCategoryCode } from "./vat-categories.ts";
 
 /** A line of the order; a line of the inventory block's purchase order fits. */

@@ -8,7 +8,8 @@ import { minorUnits, toDecimal } from "../commerce/money.ts";
 import { unitCodeOf } from "../commerce/units.ts";
 import { temporal } from "../core/temporal-required.ts";
 import { el } from "../core/xml.ts";
-import { addressOf, percentText, quantityText } from "./ubl.ts";
+import { addressOf } from "./ubl.ts";
+import { percentText, quantityText } from "./ubl-numbers.ts";
 
 // What the Peppol ordering, despatch and catalogue documents share.
 

@@ -127,6 +127,11 @@ const BODY = `
 
   v_run := better_supabase.run_report('${TENANT}', '{"entity":"invoice","measures":[{"agg":"count"}]}', '{"type":"rule","path":["customer"],"operator":"contains","value":"ac"}');
   assert (v_run -> 'totals' ->> 'count')::integer = 3, 'an extra filter applies on top';
+  assert not (v_run ? 'empty') or v_run -> 'empty' = 'null'::jsonb, 'a run that matched rows has no empty reason: ' || v_run::text;
+  v_run := better_supabase.run_report('${TENANT}', '{"entity":"invoice","measures":[{"agg":"count"}]}', '{"type":"rule","path":["status"],"operator":"is","value":"void"}');
+  assert v_run ->> 'empty' = 'filtered', 'an ungrouped run the filter empties says so: ' || v_run::text;
+  v_run := better_supabase.run_report('${TENANT}', '{"entity":"invoice","rows":[{"field":"status"}],"measures":[{"agg":"count"}],"filter":{"type":"rule","path":["customer"],"operator":"is","value":"Nobody"}}');
+  assert jsonb_array_length(v_run -> 'cells') = 0 and v_run ->> 'empty' = 'filtered', 'a grouped run the filter empties says so: ' || v_run::text;
 
   begin
     perform better_supabase.run_report('${TENANT}', '{"entity":"invoice","measures":[{"agg":"sum","field":"secret"}]}');
@@ -181,6 +186,9 @@ ${AS_MEMBER_NL}
   v_run := better_supabase.run_report_dashboard(v_mixed);
   assert v_run -> 'panels' -> 0 ? 'result' and (v_run -> 'panels' -> 0 -> 'result' -> 'totals' ->> 'count')::integer = 3, 'the allowed panel runs: ' || v_run::text;
   assert v_run -> 'panels' -> 1 -> 'error' ->> 'code' = 'REPORT_ENTITY_FORBIDDEN', 'the denied panel carries its error: ' || v_run::text;
+  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated","tenant_id":"${TENANT}","entity":"de"}', true);
+  v_run := better_supabase.run_report('${TENANT}', '{"entity":"invoice","measures":[{"agg":"count"}]}', '{"type":"rule","path":["status"],"operator":"is","value":"paid"}');
+  assert v_run ->> 'empty' = 'no_rows', 'a caller who sees no row at all gets no_rows, not filtered: ' || v_run::text;
 
   reset role;
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);

@@ -3,6 +3,7 @@ import type {
   WorkflowNodeKindRow,
 } from "better-supabase/blocks/workflow-editor";
 
+import { validateGraph } from "better-supabase/blocks/workflow-editor";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -19,7 +20,10 @@ import {
 } from "@/features/workflows/builder/editor-model";
 import { nodeKinds } from "@/features/workflows/builder/node-kinds";
 import { stepLibrary } from "@/features/workflows/builder/step-library";
-import { workflowTemplates } from "@/features/workflows/builder/workflow-templates";
+import {
+  workflowStarters,
+  workflowTemplates,
+} from "@/features/workflows/builder/workflow-templates";
 
 const kinds: readonly WorkflowNodeKindRow[] = nodeKinds.map(
   (kind): WorkflowNodeKindRow => ({
@@ -99,6 +103,19 @@ describe("editor model", () => {
         id: template.id,
         errors: [],
       });
+    }
+  });
+
+  it("offers every template as a starter the builder accepts", () => {
+    expect(workflowStarters.map((starter) => starter.key)).toEqual(
+      workflowTemplates.map((template) => template.id),
+    );
+
+    for (const starter of workflowStarters) {
+      expect({
+        key: starter.key,
+        errors: validateGraph(starter.graph, { nodes: nodeKinds }),
+      }).toEqual({ key: starter.key, errors: [] });
     }
   });
 

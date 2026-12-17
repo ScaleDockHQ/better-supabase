@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:76018d16aed1f3e4903eff2de2982aa736f1575e8a16b0ca2e802b267dce56db
+-- @bsb-hash sha256:f3df4fa3784c4e105a4688dd05503cffcd452dd9cfd2e458e76d1be2e919f00f
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2098,6 +2098,7 @@ as $$
     ('user', 'better_supabase.report_exports', '"better_supabase"."report_exports"', 'requested_by', true, '{}'::text[], true),
     ('user', 'better_supabase.campaigns', '"better_supabase"."campaigns"', 'created_by', true, '{}'::text[], true),
     ('user', 'better_supabase.campaign_suppressions', '"better_supabase"."campaign_suppressions"', 'created_by', true, '{}'::text[], true),
+    ('user', 'better_supabase.campaign_test_sends', '"better_supabase"."campaign_test_sends"', 'sent_by', true, '{}'::text[], true),
     ('user', 'better_supabase.calls', '"better_supabase"."calls"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.row_scopes', '"better_supabase"."row_scopes"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.attendance_records', '"better_supabase"."attendance_records"', 'user_id', true, '{}'::text[], true),
@@ -2719,6 +2720,7 @@ as $$
     ('organization', 'better_supabase.rental_rates', '"better_supabase"."rental_rates"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.rentals', '"better_supabase"."rentals"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.rental_lines', '"better_supabase"."rental_lines"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.rental_periods', '"better_supabase"."rental_periods"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.financing_agreements', '"better_supabase"."financing_agreements"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.financing_installments', '"better_supabase"."financing_installments"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.subscription_plans', '"better_supabase"."subscription_plans"', 'tenant_id', true, '{}'::text[], true),
@@ -2756,6 +2758,7 @@ as $$
     ('organization', 'better_supabase.campaign_recipients', '"better_supabase"."campaign_recipients"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.campaign_suppressions', '"better_supabase"."campaign_suppressions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.campaign_conversions', '"better_supabase"."campaign_conversions"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.campaign_test_sends', '"better_supabase"."campaign_test_sends"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.calls', '"better_supabase"."calls"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.phone_numbers', '"better_supabase"."phone_numbers"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.row_scopes', '"better_supabase"."row_scopes"', 'tenant_id', true, '{}'::text[], true),
@@ -2777,7 +2780,16 @@ as $$
     ('organization', 'better_supabase.duplicate_merges', '"better_supabase"."duplicate_merges"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.connections', '"better_supabase"."connections"', 'tenant_id', true, array['refresh_claim', 'credential_ref']::text[], true),
     ('organization', 'better_supabase.connection_syncs', '"better_supabase"."connection_syncs"', 'tenant_id', true, array['claim']::text[], true),
-    ('organization', 'better_supabase.connection_mappings', '"better_supabase"."connection_mappings"', 'tenant_id', true, '{}'::text[], true)
+    ('organization', 'better_supabase.connection_mappings', '"better_supabase"."connection_mappings"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.credit_accounts', '"better_supabase"."credit_accounts"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.credit_grants', '"better_supabase"."credit_grants"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.credit_transactions', '"better_supabase"."credit_transactions"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.credit_allowances', '"better_supabase"."credit_allowances"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_objects', '"better_supabase"."custom_objects"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_fields', '"better_supabase"."custom_object_fields"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_records', '"better_supabase"."custom_object_records"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_unique_values', '"better_supabase"."custom_object_unique_values"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.custom_object_index_values', '"better_supabase"."custom_object_index_values"', 'tenant_id', true, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
@@ -3168,6 +3180,12 @@ begin
       from "better_supabase"."value_wallets" s where s."id" = (request_subject_export.subject_id)::uuid;
       v_name := 'better_supabase.value_wallets';
       v_reveal := 'value_wallets_reveal';
+      v_reveal_schema := 'better_supabase';
+    when 'custom_object_record' then
+      select to_jsonb(s.*), s."tenant_id" into v_record, v_tenant
+      from "better_supabase"."custom_object_records" s where s."id" = (request_subject_export.subject_id)::uuid;
+      v_name := 'better_supabase.custom_object_records';
+      v_reveal := 'custom_object_records_reveal';
       v_reveal_schema := 'better_supabase';
     when 'expense_report' then
       select to_jsonb(s.*), s."tenant_id" into v_record, v_tenant

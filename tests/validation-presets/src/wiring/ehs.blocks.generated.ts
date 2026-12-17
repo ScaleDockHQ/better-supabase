@@ -309,6 +309,7 @@ export const blockEvents: Events<BlockEvents> = {
     "evidence_task.missed",
     "form.created",
     "form_submission.archived",
+    "form_submission.converted",
     "form_submission.purged",
     "form_submission.restored",
     "form_submission.reviewed",

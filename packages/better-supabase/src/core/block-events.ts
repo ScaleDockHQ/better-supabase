@@ -788,6 +788,17 @@ export interface FormSubmissionEventData extends SubjectEventData {
   readonly maxScore?: number;
   /** Against the pass mark; absent without one. */
   readonly passed?: boolean;
+  /** For `form_submission.converted`: the person the lead form wrote. */
+  readonly personId?: string;
+  /** For `form_submission.converted`: the company, when the form names one. */
+  readonly companyId?: string;
+  /** For `form_submission.converted`: the deal, with the deals block. */
+  readonly dealId?: string;
+  /**
+   * For `form_submission.converted`: whether the person existed before, matched
+   * by email or phone.
+   */
+  readonly matched?: boolean;
 }
 
 /**

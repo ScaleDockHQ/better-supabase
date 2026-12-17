@@ -104,7 +104,16 @@ export interface ReportRun {
   readonly rowCount: number;
   /** The run found more groups than the limit. */
   readonly truncated: boolean;
+  /**
+   * Why no row matched, for the empty state: `no_rows` when the caller sees no
+   * row of the entity in the tenant at all, `filtered` when the definition's or
+   * the run's filters excluded every row. Left out when a row matched.
+   */
+  readonly empty?: ReportEmptyReason;
 }
+
+/** Why a run matched no row: see `ReportRun.empty`. */
+export type ReportEmptyReason = "no_rows" | "filtered";
 
 export interface RunReportOptions {
   /** Narrows every group, such as a dashboard's date range. */
@@ -400,6 +409,9 @@ function runOf(value: unknown): ReportRun {
     ),
     rowCount: Number(row["rowCount"]),
     truncated: row["truncated"] === true,
+    ...(row["empty"] === "no_rows" || row["empty"] === "filtered"
+      ? { empty: row["empty"] }
+      : {}),
   };
 }
 

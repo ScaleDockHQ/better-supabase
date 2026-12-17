@@ -75,6 +75,8 @@ const OPTIONAL = new Set([
   // Recorded only when blocks.catalog.columns.variants names a status.
   "product_variant.archived",
   "product_variant.restored",
+  // Recorded only with blocks.forms.options.leads.
+  "form_submission.converted",
   "invoice.restored",
   "timesheet.rejected",
   "leave_request.rejected",

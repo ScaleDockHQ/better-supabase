@@ -323,4 +323,69 @@ describe.skipIf(!live)("metrics", () => {
       await s.close();
     }
   });
+
+  it("backfills the history on the first rollup and reports what is pending", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.client.query(TABLES);
+      await s.install(["organizations", "usage", "metrics"], layout);
+      const owner = await s.user("owner");
+      const tenant = await s.organization(owner);
+      await s.service();
+      await s.client.query(
+        `insert into metrics_it.orders (organization_id, channel, total, placed_at)
+         select $1, 'web', 1, now() - make_interval(days => d)
+           from generate_series(1, 90) d`,
+        [tenant],
+      );
+
+      await s.as(owner);
+
+      const before = await s.value<{
+        pending: boolean;
+        oldestPoint: string | null;
+      }>("better_supabase.metric_status('orders', $1)", [tenant]);
+
+      expect(before).toMatchObject({ pending: true, oldestPoint: null });
+
+      await s.service();
+      await s.value("better_supabase.metrics_rollup()");
+
+      expect(
+        await s.value<number>(
+          "(select sum(value)::int from better_supabase.metric_points where metric = 'orders' and grain = 'day' and tenant_id = $1)",
+          [tenant],
+        ),
+      ).toBe(90);
+
+      await s.as(owner);
+      expect(
+        await s.value<{ pending: boolean }>(
+          "better_supabase.metric_status('orders', $1)",
+          [tenant],
+        ),
+      ).toMatchObject({ pending: false });
+      await s.asRole(owner);
+      expect(await s.hint("better_supabase.metrics_backfill()")).toMatch(
+        /permission denied/u,
+      );
+
+      await s.service();
+
+      const metrics = createMetrics({
+        transport: sqlTransport(s.sql),
+        service: sqlTransport(s.sql),
+        metrics: [orders, revenue, basket, apiCalls],
+      });
+
+      const done = await metrics
+        .backfill({ metric: "orders", organizationId: tenant })
+        .orThrow();
+
+      expect(done).toMatchObject({ rows: 0, complete: true });
+    } finally {
+      await s.close();
+    }
+  });
 });

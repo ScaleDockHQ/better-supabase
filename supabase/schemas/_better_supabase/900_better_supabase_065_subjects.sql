@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:94b5155ee18874feeb6029986779076ff09bfbbc6f7a9b8f719359d36f8cfe86
+-- @bsb-hash sha256:0272f82f465874697a316f5f5b8156d7c784afd445bab0ab5782260939a80218
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -98,7 +98,7 @@ language sql
 immutable
 set search_path = ''
 as $$
-  select '{message,conversation,channel,company,person,deal,course,post,activity,quote,work_item,work_project,employee,ledger_account,invoice,product,product_variant,rfq,till,order,calendar_event,booking,asset,asset_location,lease,rental,financing_agreement,subscription,value_wallet,expense_report,expense_line,donation_fund,warranty_claim,work_order,shipment,contract,control,compliance_policy,qualification_type,risk,case,inspection,inspection_program,inspection_finding,form,meeting,meeting_decision,maintenance_plan,dam_usage_right,lims_sample,tax_code,production_order,work_center,bank_account,care_plan,incident,advisory,advisory_product,vulnerability,content_entry,document,customer,drive_node,organization,application,change_request,project,task}'::text[]
+  select '{message,conversation,channel,company,person,deal,course,post,activity,quote,work_item,work_project,employee,ledger_account,invoice,product,product_variant,rfq,till,order,calendar_event,booking,asset,asset_location,lease,rental,financing_agreement,subscription,value_wallet,custom_object_record,expense_report,expense_line,donation_fund,warranty_claim,work_order,shipment,contract,control,compliance_policy,qualification_type,risk,case,inspection,inspection_program,inspection_finding,form,meeting,meeting_decision,maintenance_plan,dam_usage_right,lims_sample,tax_code,production_order,work_center,bank_account,care_plan,incident,advisory,advisory_product,vulnerability,content_entry,document,customer,drive_node,organization,application,change_request,project,task}'::text[]
 $$;
 revoke execute on function "better_supabase"."subject_types"() from public, anon;
 grant execute on function "better_supabase"."subject_types"() to authenticated, service_role;
@@ -170,6 +170,8 @@ begin
       return (select s."title"::text from "better_supabase"."subscriptions" s where s."id" = (subject_title.subject_id)::uuid);
     when 'value_wallet' then
       return (select s."name"::text from "better_supabase"."value_wallets" s where s."id" = (subject_title.subject_id)::uuid);
+    when 'custom_object_record' then
+      return (select s."title"::text from "better_supabase"."custom_object_records" s where s."id" = (subject_title.subject_id)::uuid and s."archived_at" is null);
     when 'expense_report' then
       return (select s."title"::text from "better_supabase"."expense_reports" s where s."id" = (subject_title.subject_id)::uuid);
     when 'expense_line' then
@@ -518,6 +520,12 @@ begin
       'title', s."name"::text, 'url', null::text))
     from "better_supabase"."value_wallets" s
     where s."id" = any(array(select r ->> 'id' from jsonb_array_elements(subject_titles.refs) r where r ->> 'type' = 'value_wallet')::uuid[])), '[]'::jsonb);
+  found := found || coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'type', 'custom_object_record', 'id', s."id"::text,
+      'title', s."title"::text, 'url', null::text))
+    from "better_supabase"."custom_object_records" s
+    where s."id" = any(array(select r ->> 'id' from jsonb_array_elements(subject_titles.refs) r where r ->> 'type' = 'custom_object_record')::uuid[]) and s."archived_at" is null), '[]'::jsonb);
   found := found || coalesce((
     select jsonb_agg(jsonb_build_object(
       'type', 'expense_report', 'id', s."id"::text,
@@ -1067,6 +1075,16 @@ begin
           and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or case can_subject.action
           when 'read' then coalesce(better_supabase.can('tenant', s."tenant_id", 'stored_value.read'), false)
           when 'write' then coalesce(better_supabase.can('tenant', s."tenant_id", 'stored_value.manage'), false)
+          else true
+        end)
+      );
+    when 'custom_object_record' then
+      return exists (
+        select 1 from "better_supabase"."custom_object_records" s
+        where s."id" = (can_subject.subject_id)::uuid and s."archived_at" is null
+          and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or case can_subject.action
+          when 'read' then coalesce(better_supabase.can('tenant', s."tenant_id", 'custom_objects.read'), false)
+          when 'write' then coalesce(better_supabase.can('tenant', s."tenant_id", 'custom_objects.write'), false)
           else true
         end)
       );
@@ -1733,6 +1751,15 @@ begin
           and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or case can_subjects.action
           when 'read' then coalesce(better_supabase.can('tenant', s."tenant_id", 'stored_value.read'), false)
           when 'write' then coalesce(better_supabase.can('tenant', s."tenant_id", 'stored_value.manage'), false)
+          else true
+        end);
+    when 'custom_object_record' then
+      return query
+        select s."id"::text from "better_supabase"."custom_object_records" s
+        where s."id" = any ((can_subjects.subject_ids)::uuid[]) and s."archived_at" is null
+          and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or case can_subjects.action
+          when 'read' then coalesce(better_supabase.can('tenant', s."tenant_id", 'custom_objects.read'), false)
+          when 'write' then coalesce(better_supabase.can('tenant', s."tenant_id", 'custom_objects.write'), false)
           else true
         end);
     when 'expense_report' then
@@ -2454,6 +2481,16 @@ begin
           and case can_subject_for.action
           when 'read' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."tenant_id", 'stored_value.read'), false)
           when 'write' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."tenant_id", 'stored_value.manage'), false)
+          else false
+        end
+      );
+    when 'custom_object_record' then
+      return exists (
+        select 1 from "better_supabase"."custom_object_records" s
+        where s."id" = (can_subject_for.subject_id)::uuid and s."archived_at" is null
+          and case can_subject_for.action
+          when 'read' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."tenant_id", 'custom_objects.read'), false)
+          when 'write' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."tenant_id", 'custom_objects.write'), false)
           else false
         end
       );

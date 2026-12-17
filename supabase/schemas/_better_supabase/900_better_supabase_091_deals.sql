@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:6c37ae6331b2ac3cde191f5f704704181abb237d088e5bf9c268a67e5651c84c
+-- @bsb-hash sha256:99e603009bb9666dc1fa5ef18145bb13ad769de06eae073efac907acb96e1461
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -277,6 +277,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_company_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_deal.tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_company_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_deal.tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_company_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_deal.tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (v_company_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_deal.tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_company_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_deal.tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_company_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_deal.tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_company_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_deal.tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -484,6 +485,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = ((v_change -> 'value' ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = ((v_change -> 'value' ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = ((v_change -> 'value' ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = ((v_change -> 'value' ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = ((v_change -> 'value' ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = ((v_change -> 'value' ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = ((v_change -> 'value' ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -796,6 +798,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -1939,6 +1942,288 @@ $$;
 revoke execute on function "better_supabase"."deal_board"(uuid) from public, anon;
 grant execute on function "better_supabase"."deal_board"(uuid) to authenticated, service_role;
 
+-- item.data is { name, closeOn?, amount? (minor units), currency?, status?
+-- (open, won or lost), lostReason?, probability?, valuePeriod?, source?,
+-- nextStep?, note?, openedOn?, closedAt?, ownerId? or ownerEmail?, pipelineId?,
+-- stageId?, companyId?, personId? }, and the pipeline, stage, company and
+-- person refs name imported records. closeOn defaults to the close date, then
+-- today, with the warning IMPORT_CLOSE_DATE_DEFAULT.
+create or replace function "better_supabase"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_deal.item ->> 'tenant')::uuid;
+  v_data jsonb := import_deal.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_outcome text := coalesce(lower(nullif(btrim(v_data ->> 'status'), '')), 'open');
+  v_pipeline uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'))::uuid end;
+  v_stage uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'))::uuid end;
+  v_company text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'company', v_data ->> 'companyId'), '');
+  v_person text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'person', v_data ->> 'personId'), '');
+  v_owner uuid;
+  v_owner_given boolean := nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null;
+  v_close date := coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closeOn', ''), 'date') then (v_data ->> 'closeOn')::date end, case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end::date);
+  v_warnings jsonb := '[]'::jsonb;
+  v_id uuid;
+  v_current text;
+  v_closing uuid;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a deal needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_outcome not in ('open', 'won', 'lost') then
+    raise exception 'a deal''s status is open, won or lost' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_close is null then
+    v_close := current_date;
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_CLOSE_DATE_DEFAULT', 'message', 'the deal has no close date; it closes today'));
+  end if;
+  if v_stage is not null then
+    select y."pipeline_id" into v_pipeline from "better_supabase"."pipeline_stages" y
+    where y."id" = v_stage and y."tenant_id" = v_tenant and (v_pipeline is null or y."pipeline_id" = v_pipeline);
+    if v_pipeline is null then
+      raise exception 'the stage isn''t a stage of the deal''s pipeline in this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+  elsif v_pipeline is not null and not exists (select 1 from "better_supabase"."pipelines" y where y."id" = v_pipeline and y."tenant_id" = v_tenant) then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_company is not null and not (case 'company'
+      when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."messages")."tenant_id"))
+      when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."conversations")."tenant_id"))
+      when 'channel' then exists (select 1 from "better_supabase"."channels" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."channels")."tenant_id"))
+      when 'company' then exists (select 1 from "better_supabase"."companies" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."companies")."tenant_id"))
+      when 'person' then exists (select 1 from "better_supabase"."people" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."people")."tenant_id"))
+      when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."deals")."tenant_id"))
+      when 'course' then exists (select 1 from "better_supabase"."courses" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."courses")."tenant_id"))
+      when 'post' then exists (select 1 from "better_supabase"."posts" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."posts")."tenant_id"))
+      when 'activity' then exists (select 1 from "better_supabase"."activities" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."activities")."tenant_id"))
+      when 'quote' then exists (select 1 from "better_supabase"."quotes" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."quotes")."tenant_id"))
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_items")."tenant_id"))
+      when 'work_project' then exists (select 1 from "better_supabase"."work_projects" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_projects")."tenant_id"))
+      when 'employee' then exists (select 1 from "better_supabase"."employees" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."employees")."tenant_id"))
+      when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."ledger_accounts")."tenant_id"))
+      when 'invoice' then exists (select 1 from "better_supabase"."invoices" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."invoices")."tenant_id"))
+      when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."products")."tenant_id"))
+      when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."product_variants")."tenant_id"))
+      when 'rfq' then exists (select 1 from "better_supabase"."rfqs" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."rfqs")."tenant_id"))
+      when 'till' then exists (select 1 from "better_supabase"."tills" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."tills")."tenant_id"))
+      when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."orders")."tenant_id"))
+      when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."calendar_events")."tenant_id"))
+      when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."bookings")."tenant_id"))
+      when 'asset' then exists (select 1 from "better_supabase"."assets" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."assets")."tenant_id"))
+      when 'asset_location' then exists (select 1 from "better_supabase"."asset_locations" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."asset_locations")."tenant_id"))
+      when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."leases")."tenant_id"))
+      when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."rentals")."tenant_id"))
+      when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
+      when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
+      when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
+      when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
+      when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
+      when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
+      when 'warranty_claim' then exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."warranty_claims")."tenant_id"))
+      when 'work_order' then exists (select 1 from "better_supabase"."work_orders" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_orders")."tenant_id"))
+      when 'shipment' then exists (select 1 from "better_supabase"."shipments" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."shipments")."tenant_id"))
+      when 'contract' then exists (select 1 from "better_supabase"."contracts" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."contracts")."tenant_id"))
+      when 'control' then exists (select 1 from "better_supabase"."controls" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."controls")."tenant_id"))
+      when 'compliance_policy' then exists (select 1 from "better_supabase"."compliance_policies" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."compliance_policies")."tenant_id"))
+      when 'qualification_type' then exists (select 1 from "better_supabase"."qualification_types" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."qualification_types")."tenant_id"))
+      when 'risk' then exists (select 1 from "better_supabase"."risks" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."risks")."tenant_id"))
+      when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."cases")."tenant_id"))
+      when 'inspection' then exists (select 1 from "better_supabase"."inspections" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspections")."tenant_id"))
+      when 'inspection_program' then exists (select 1 from "better_supabase"."inspection_programs" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspection_programs")."tenant_id"))
+      when 'inspection_finding' then exists (select 1 from "better_supabase"."inspection_findings" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspection_findings")."tenant_id"))
+      when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."forms")."tenant_id"))
+      when 'meeting' then exists (select 1 from "better_supabase"."meetings" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."meetings")."tenant_id"))
+      when 'meeting_decision' then exists (select 1 from "better_supabase"."meeting_decisions" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."meeting_decisions")."tenant_id"))
+      when 'maintenance_plan' then exists (select 1 from "better_supabase"."maintenance_plans" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."maintenance_plans")."tenant_id"))
+      when 'dam_usage_right' then exists (select 1 from "better_supabase"."dam_usage_rights" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."dam_usage_rights")."tenant_id"))
+      when 'lims_sample' then exists (select 1 from "better_supabase"."lims_samples" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."lims_samples")."tenant_id"))
+      when 'tax_code' then exists (select 1 from "better_supabase"."tax_codes" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."tax_codes")."tenant_id"))
+      when 'production_order' then exists (select 1 from "better_supabase"."production_orders" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."production_orders")."tenant_id"))
+      when 'work_center' then exists (select 1 from "better_supabase"."work_centers" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_centers")."tenant_id"))
+      when 'bank_account' then exists (select 1 from "better_supabase"."bank_accounts" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."bank_accounts")."tenant_id"))
+      when 'care_plan' then exists (select 1 from "better_supabase"."care_plans" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."care_plans")."tenant_id"))
+      when 'incident' then exists (select 1 from "better_supabase"."incidents" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."incidents")."tenant_id"))
+      when 'advisory' then exists (select 1 from "better_supabase"."advisories" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."advisories")."tenant_id"))
+      when 'advisory_product' then exists (select 1 from "better_supabase"."advisory_products" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."advisory_products")."tenant_id"))
+      when 'vulnerability' then exists (select 1 from "better_supabase"."vulnerabilities" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."vulnerabilities")."tenant_id"))
+      when 'content_entry' then exists (select 1 from "better_supabase"."content_entries" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."content_entries")."tenant_id"))
+      when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."documents")."tenant_id"))
+      when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (v_company)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."customers")."organization_id"))
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."drive_nodes")."tenant_id"))
+      when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = (v_company)::uuid and s."id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."organizations")."id"))
+      when 'application' then exists (select 1 from "better_supabase"."applications" s where s."id" = (v_company)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."applications")."tenant_id"))
+      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = (v_company)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."change_requests")."organization_id"))
+      when 'project' then exists (select 1 from "public"."projects" s where s."id" = (v_company)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."projects")."organization_id"))
+      when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (v_company)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."tasks")."organization_id"))
+      else false
+    end and "better_supabase"."can_subject"('company', v_company, 'read')) then
+    raise exception 'the company isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_person is not null and not (case 'person'
+      when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."messages")."tenant_id"))
+      when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."conversations")."tenant_id"))
+      when 'channel' then exists (select 1 from "better_supabase"."channels" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."channels")."tenant_id"))
+      when 'company' then exists (select 1 from "better_supabase"."companies" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."companies")."tenant_id"))
+      when 'person' then exists (select 1 from "better_supabase"."people" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."people")."tenant_id"))
+      when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."deals")."tenant_id"))
+      when 'course' then exists (select 1 from "better_supabase"."courses" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."courses")."tenant_id"))
+      when 'post' then exists (select 1 from "better_supabase"."posts" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."posts")."tenant_id"))
+      when 'activity' then exists (select 1 from "better_supabase"."activities" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."activities")."tenant_id"))
+      when 'quote' then exists (select 1 from "better_supabase"."quotes" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."quotes")."tenant_id"))
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_items")."tenant_id"))
+      when 'work_project' then exists (select 1 from "better_supabase"."work_projects" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_projects")."tenant_id"))
+      when 'employee' then exists (select 1 from "better_supabase"."employees" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."employees")."tenant_id"))
+      when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."ledger_accounts")."tenant_id"))
+      when 'invoice' then exists (select 1 from "better_supabase"."invoices" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."invoices")."tenant_id"))
+      when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."products")."tenant_id"))
+      when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."product_variants")."tenant_id"))
+      when 'rfq' then exists (select 1 from "better_supabase"."rfqs" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."rfqs")."tenant_id"))
+      when 'till' then exists (select 1 from "better_supabase"."tills" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."tills")."tenant_id"))
+      when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."orders")."tenant_id"))
+      when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."calendar_events")."tenant_id"))
+      when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."bookings")."tenant_id"))
+      when 'asset' then exists (select 1 from "better_supabase"."assets" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."assets")."tenant_id"))
+      when 'asset_location' then exists (select 1 from "better_supabase"."asset_locations" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."asset_locations")."tenant_id"))
+      when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."leases")."tenant_id"))
+      when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."rentals")."tenant_id"))
+      when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
+      when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
+      when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
+      when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
+      when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
+      when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
+      when 'warranty_claim' then exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."warranty_claims")."tenant_id"))
+      when 'work_order' then exists (select 1 from "better_supabase"."work_orders" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_orders")."tenant_id"))
+      when 'shipment' then exists (select 1 from "better_supabase"."shipments" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."shipments")."tenant_id"))
+      when 'contract' then exists (select 1 from "better_supabase"."contracts" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."contracts")."tenant_id"))
+      when 'control' then exists (select 1 from "better_supabase"."controls" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."controls")."tenant_id"))
+      when 'compliance_policy' then exists (select 1 from "better_supabase"."compliance_policies" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."compliance_policies")."tenant_id"))
+      when 'qualification_type' then exists (select 1 from "better_supabase"."qualification_types" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."qualification_types")."tenant_id"))
+      when 'risk' then exists (select 1 from "better_supabase"."risks" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."risks")."tenant_id"))
+      when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."cases")."tenant_id"))
+      when 'inspection' then exists (select 1 from "better_supabase"."inspections" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspections")."tenant_id"))
+      when 'inspection_program' then exists (select 1 from "better_supabase"."inspection_programs" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspection_programs")."tenant_id"))
+      when 'inspection_finding' then exists (select 1 from "better_supabase"."inspection_findings" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."inspection_findings")."tenant_id"))
+      when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."forms")."tenant_id"))
+      when 'meeting' then exists (select 1 from "better_supabase"."meetings" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."meetings")."tenant_id"))
+      when 'meeting_decision' then exists (select 1 from "better_supabase"."meeting_decisions" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."meeting_decisions")."tenant_id"))
+      when 'maintenance_plan' then exists (select 1 from "better_supabase"."maintenance_plans" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."maintenance_plans")."tenant_id"))
+      when 'dam_usage_right' then exists (select 1 from "better_supabase"."dam_usage_rights" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."dam_usage_rights")."tenant_id"))
+      when 'lims_sample' then exists (select 1 from "better_supabase"."lims_samples" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."lims_samples")."tenant_id"))
+      when 'tax_code' then exists (select 1 from "better_supabase"."tax_codes" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."tax_codes")."tenant_id"))
+      when 'production_order' then exists (select 1 from "better_supabase"."production_orders" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."production_orders")."tenant_id"))
+      when 'work_center' then exists (select 1 from "better_supabase"."work_centers" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."work_centers")."tenant_id"))
+      when 'bank_account' then exists (select 1 from "better_supabase"."bank_accounts" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."bank_accounts")."tenant_id"))
+      when 'care_plan' then exists (select 1 from "better_supabase"."care_plans" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."care_plans")."tenant_id"))
+      when 'incident' then exists (select 1 from "better_supabase"."incidents" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."incidents")."tenant_id"))
+      when 'advisory' then exists (select 1 from "better_supabase"."advisories" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."advisories")."tenant_id"))
+      when 'advisory_product' then exists (select 1 from "better_supabase"."advisory_products" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."advisory_products")."tenant_id"))
+      when 'vulnerability' then exists (select 1 from "better_supabase"."vulnerabilities" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."vulnerabilities")."tenant_id"))
+      when 'content_entry' then exists (select 1 from "better_supabase"."content_entries" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."content_entries")."tenant_id"))
+      when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."documents")."tenant_id"))
+      when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (v_person)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."customers")."organization_id"))
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."drive_nodes")."tenant_id"))
+      when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = (v_person)::uuid and s."id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."organizations")."id"))
+      when 'application' then exists (select 1 from "better_supabase"."applications" s where s."id" = (v_person)::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."applications")."tenant_id"))
+      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = (v_person)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."change_requests")."organization_id"))
+      when 'project' then exists (select 1 from "public"."projects" s where s."id" = (v_person)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."projects")."organization_id"))
+      when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (v_person)::uuid and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."tasks")."organization_id"))
+      else false
+    end and "better_supabase"."can_subject"('person', v_person, 'read')) then
+    raise exception 'the person isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null then
+    v_owner := case when pg_input_is_valid(coalesce(v_data ->> 'ownerId', ''), 'uuid') then (v_data ->> 'ownerId')::uuid end;
+    if v_owner is null then
+      select u.id into v_owner from auth.users u where lower(u.email) = lower(btrim(v_data ->> 'ownerEmail')) limit 1;
+    end if;
+    if v_owner is null or not exists (select 1 from "public"."memberships" om where om."organization_id" = v_tenant and om."user_id" = v_owner) then
+      v_owner := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;
+  if import_deal.subject_id is not null then
+    select x."id" into v_id from "better_supabase"."deals" x
+    where x."id" = better_supabase.try_column_type(import_deal.subject_id, (null::"better_supabase"."deals")."id") and x."tenant_id" = v_tenant;
+  end if;
+  if v_id is null then
+    v_id := ("better_supabase"."create_deal"(v_tenant, jsonb_strip_nulls(jsonb_build_object('name', v_name, 'closeOn', v_close, 'amount', case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, 'currency', upper(nullif(btrim(v_data ->> 'currency'), '')), 'company', case when v_company is not null then jsonb_build_object('type', 'company', 'id', v_company) end, 'ownerId', v_owner, 'pipelineId', v_pipeline, 'stageId', v_stage, 'probability', case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end, 'valuePeriod', nullif(btrim(v_data ->> 'valuePeriod'), ''), 'source', nullif(btrim(v_data ->> 'source'), ''), 'nextStep', nullif(btrim(v_data ->> 'nextStep'), ''), 'note', nullif(btrim(v_data ->> 'note'), ''))), case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end) ->> 'id')::uuid;
+  else
+    update "better_supabase"."deals" x set
+      "name" = v_name,
+      "expected_close_on" = v_close,
+      "amount" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, x."amount"),
+      "currency" = coalesce(upper(nullif(btrim(v_data ->> 'currency'), '')), x."currency"),
+      "company_type" = case when v_company is null then null else 'company' end,
+      "company_id" = v_company,
+      "owner_id" = case when v_owner_given then v_owner else x."owner_id" end,
+      "probability" = case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end,
+      "note" = nullif(btrim(v_data ->> 'note'), ''),
+      "source" = nullif(btrim(v_data ->> 'source'), ''),
+      "next_step" = nullif(btrim(v_data ->> 'nextStep'), '')
+    where x."id" = v_id;
+    if v_outcome = 'open' and v_stage is not null then
+      update "better_supabase"."deals" x set "pipeline_id" = v_pipeline, "stage_id" = v_stage
+      where x."id" = v_id and x."stage_id" is distinct from v_stage;
+    end if;
+    if v_person is not null then
+      perform "better_supabase"."set_deal_contacts"(v_id, case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end);
+    end if;
+    perform "better_supabase".emit_event('deal.updated', jsonb_build_object('organizationId', v_tenant, 'dealId', v_id, 'subjectType', 'deal', 'subjectId', v_id::text, 'name', v_name, 'fields', jsonb_build_array('name', 'closeOn', 'amount', 'currency', 'company', 'owner', 'probability', 'note', 'stage')), 'deals/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/deals');
+  end if;
+  select x."outcome"::text, x."pipeline_id" into v_current, v_pipeline from "better_supabase"."deals" x where x."id" = v_id;
+  if v_outcome <> 'open' and v_current is distinct from v_outcome then
+    select y."id" into v_closing from "better_supabase"."pipeline_stages" y
+    where y."pipeline_id" = v_pipeline and y."archived_at" is null
+      and y."outcome" = case v_outcome when 'won' then 'success' else 'failure' end
+    order by y."rank" collate "C" limit 1;
+    if v_closing is null then
+      perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, null, v_outcome, initcap(v_outcome), v_outcome,
+        case v_outcome when 'won' then 100 else 0 end, null, null, null, null);
+      select y."id" into v_closing from "better_supabase"."pipeline_stages" y where y."pipeline_id" = v_pipeline and y."key" = v_outcome;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_STAGE_ADDED', 'message', 'the pipeline had no ' || v_outcome || ' stage; the import added one'));
+    end if;
+    update "better_supabase"."deals" x set "stage_id" = v_closing,
+      "lost_reason" = case when v_outcome = 'lost' then nullif(btrim(v_data ->> 'lostReason'), '') end
+    where x."id" = v_id;
+  elsif v_outcome = 'open' and v_current is distinct from 'open' then
+    update "better_supabase"."deals" x set "stage_id" = coalesce(v_stage, (
+      select y."id" from "better_supabase"."pipeline_stages" y
+      where y."pipeline_id" = v_pipeline and y."archived_at" is null and y."outcome" = 'open'
+      order by y."rank" collate "C" limit 1))
+    where x."id" = v_id;
+  end if;
+  update "better_supabase"."deals" x set
+    "opened_on" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on"),
+    "closed_at" = case when x."outcome" <> 'open' then coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at") end
+  where x."id" = v_id
+    and (x."opened_on" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on")
+      or (x."outcome" <> 'open' and x."closed_at" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at")));
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."deals" x where x."id" = v_id), 'warnings', v_warnings);
+end;
+$$;
+revoke execute on function "better_supabase"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."deals" x
+  where x."id" = better_supabase.try_column_type(deal_updated_at.subject_id, (null::"better_supabase"."deals")."id")
+$$;
+revoke execute on function "better_supabase"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."deal_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2198,3 +2483,22 @@ set search_path = ''
 as $$ select "better_supabase"."deal_board"($1) $$;
 revoke execute on function "api"."deal_board"(uuid) from public, anon;
 grant execute on function "api"."deal_board"(uuid) to authenticated, service_role;
+
+create or replace function "api"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_deal"($1, $2, $3) $$;
+revoke execute on function "api"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "api"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "api"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."deal_updated_at"($1) $$;
+revoke execute on function "api"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "api"."deal_updated_at"(text) to service_role;

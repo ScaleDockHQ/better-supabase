@@ -87,6 +87,8 @@ const config: KnipConfig = {
     "packages/mollie": {},
     "packages/moneybird": {},
     "packages/exact-online": {},
+    "packages/visma-eaccounting": {},
+    "packages/pipedrive": {},
     // Registry items are copied into apps by the shadcn CLI, so each one is
     // an entry; the stubs stand in for the app files they import.
     "packages/registry": { entry: ["items/**/*.ts"] },

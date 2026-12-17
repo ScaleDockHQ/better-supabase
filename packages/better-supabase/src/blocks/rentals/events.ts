@@ -48,6 +48,25 @@ export interface RentalPaidEventData {
   readonly currency: string;
 }
 
+/**
+ * `rental.invoiced`: a rental billed every period drafted an invoice for the
+ * periods that ended, the charges added since its last invoice, or both.
+ */
+export interface RentalInvoicedEventData {
+  readonly organizationId: string;
+  /** The rental. */
+  readonly id: string;
+  readonly invoiceId: string;
+  /** The first and last instant of the periods billed; null without one. */
+  readonly periodStart: string | null;
+  readonly periodEnd: string | null;
+  /** The end of the last period the rental has billed. */
+  readonly billedThrough: string | null;
+  /** Minor units, as text. */
+  readonly amount: string;
+  readonly currency: string;
+}
+
 /** A rental rate as its events carry it. */
 export interface RentalRateEventData {
   readonly organizationId: string;
@@ -72,6 +91,7 @@ export type RentalsEvents = {
   readonly "rental.cancelled": RentalEventData;
   readonly "rental.line_added": RentalLineAddedEventData;
   readonly "rental.paid": RentalPaidEventData;
+  readonly "rental.invoiced": RentalInvoicedEventData;
   readonly "rental_rate.created": RentalRateEventData;
   readonly "rental_rate.updated": RentalRateEventData;
 };
@@ -87,6 +107,7 @@ export const rentalsEvents: Events<RentalsEvents> = defineEvents({
   "rental.cancelled": event<RentalEventData>(),
   "rental.line_added": event<RentalLineAddedEventData>(),
   "rental.paid": event<RentalPaidEventData>(),
+  "rental.invoiced": event<RentalInvoicedEventData>(),
   "rental_rate.created": event<RentalRateEventData>(),
   "rental_rate.updated": event<RentalRateEventData>(),
 });

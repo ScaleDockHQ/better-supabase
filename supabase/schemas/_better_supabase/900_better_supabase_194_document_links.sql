@@ -1,6 +1,6 @@
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:4f73d525650928aff0ef8982b76821878b71cb3f59cbeedb7c00e07e08593c75
+-- @bsb-hash sha256:66cf24ece37533c88bd297e4cbe5b834c9b738aa4c850f04de3add460d80447f
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -72,6 +72,7 @@ create policy bsb_document_links_read on "better_supabase"."document_links"
     and ("source_type" not in ('financing_agreement') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
     and ("source_type" not in ('subscription') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
     and ("source_type" not in ('value_wallet') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
+    and ("source_type" not in ('custom_object_record') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
     and ("source_type" not in ('expense_report', 'expense_line') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
     and ("source_type" not in ('donation_fund') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
     and ("source_type" not in ('warranty_claim') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
@@ -126,6 +127,7 @@ create policy bsb_document_links_read on "better_supabase"."document_links"
     and ("target_type" not in ('financing_agreement') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
     and ("target_type" not in ('subscription') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
     and ("target_type" not in ('value_wallet') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
+    and ("target_type" not in ('custom_object_record') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
     and ("target_type" not in ('expense_report', 'expense_line') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
     and ("target_type" not in ('donation_fund') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
     and ("target_type" not in ('warranty_claim') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
@@ -1071,6 +1073,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', hidden_document_types.tenant, 'stored_value.read'), false)) then
     v_hidden := v_hidden || array['value_wallet'];
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', hidden_document_types.tenant, 'custom_objects.read'), false)) then
+    v_hidden := v_hidden || array['custom_object_record'];
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', hidden_document_types.tenant, 'expenses.read'), false)) then
     v_hidden := v_hidden || array['expense_report', 'expense_line'];
   end if;
@@ -1262,6 +1267,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (document_readable.doc_id)::uuid and s."tenant_id" = better_supabase.try_column_type(document_readable.tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (document_readable.doc_id)::uuid and s."tenant_id" = better_supabase.try_column_type(document_readable.tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (document_readable.doc_id)::uuid and s."tenant_id" = better_supabase.try_column_type(document_readable.tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (document_readable.doc_id)::uuid and s."tenant_id" = better_supabase.try_column_type(document_readable.tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (document_readable.doc_id)::uuid and s."tenant_id" = better_supabase.try_column_type(document_readable.tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (document_readable.doc_id)::uuid and s."tenant_id" = better_supabase.try_column_type(document_readable.tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (document_readable.doc_id)::uuid and s."tenant_id" = better_supabase.try_column_type(document_readable.tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -1672,6 +1678,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."document_links" as r
     and ("source_type" not in ('financing_agreement') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
     and ("source_type" not in ('subscription') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
     and ("source_type" not in ('value_wallet') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
+    and ("source_type" not in ('custom_object_record') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
     and ("source_type" not in ('expense_report', 'expense_line') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
     and ("source_type" not in ('donation_fund') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
     and ("source_type" not in ('warranty_claim') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
@@ -1726,6 +1733,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."document_links" as r
     and ("target_type" not in ('financing_agreement') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
     and ("target_type" not in ('subscription') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))))
     and ("target_type" not in ('value_wallet') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('stored_value.read'))))
+    and ("target_type" not in ('custom_object_record') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('custom_objects.read'))))
     and ("target_type" not in ('expense_report', 'expense_line') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
     and ("target_type" not in ('donation_fund') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
     and ("target_type" not in ('warranty_claim') or "tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))

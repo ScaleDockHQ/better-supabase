@@ -3700,7 +3700,12 @@ export const PRESET_CATALOG: PresetCatalog = {
         "share-links",
         "rate-limit",
         "outbox",
-        "audit"
+        "audit",
+        "contacts",
+        "deals",
+        "pipelines",
+        "activities",
+        "assignment"
       ],
       "manifest": "forms",
       "scopes": [
@@ -4022,11 +4027,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "audit",
         "state-machine",
-        "notifications"
+        "notifications",
+        "imports"
       ],
       "manifest": "pipelines",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "imports"
       ],
       "seeds": {
         "variants": [
@@ -4224,11 +4233,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         "queue",
         "bookings",
         "contacts",
-        "tasks"
+        "tasks",
+        "imports"
       ],
       "manifest": "activities",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "imports"
       ],
       "entities": {
         "specs": {
@@ -4309,6 +4322,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "numbering",
         "activities",
         "custom-fields",
+        "imports",
         "document-links",
         "pipelines"
       ],
@@ -4317,6 +4331,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tenant"
       ],
       "contributes": [
+        "imports",
         "document-links",
         "pipelines"
       ],
@@ -5965,6 +5980,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "quotes",
         "outbox",
         "audit",
+        "state-machine",
         "imports"
       ],
       "manifest": "assets",
@@ -5972,6 +5988,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tenant"
       ],
       "contributes": [
+        "state-machine",
         "accounting",
         "imports"
       ],
@@ -13335,11 +13352,16 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "outbox",
-        "audit"
+        "audit",
+        "invoices",
+        "housekeeping"
       ],
       "manifest": "rentals",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "housekeeping"
       ],
       "entities": {
         "specs": {
@@ -13392,6 +13414,9 @@ export const PRESET_CATALOG: PresetCatalog = {
               "graceMinutes": "grace_minutes",
               "fuelPrice": "fuel_price",
               "deposit": "deposit",
+              "billingInterval": "billing_interval",
+              "billingAnchor": "billing_anchor",
+              "billedThrough": "billed_until",
               "checkedOutAt": "checked_out_at",
               "outMeter": "out_meter",
               "outFuel": "out_fuel",
@@ -13431,6 +13456,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "fuelPrice": "fuel_price",
               "deposit": "deposit",
               "turnoverMinutes": "turnover_minutes",
+              "billingInterval": "billing_interval",
               "active": "active",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
@@ -14232,6 +14258,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "consents",
+        "approvals",
         "outbox",
         "audit",
         "data-lifecycle"
@@ -14239,6 +14266,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       "manifest": "campaigns",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "approvals"
       ],
       "entities": {
         "specs": {
@@ -15082,6 +15112,241 @@ export const PRESET_CATALOG: PresetCatalog = {
           "read": "payments.read",
           "write": "payments.write",
           "manage": "payments.manage"
+        }
+      }
+    },
+    {
+      "name": "credits",
+      "title": "Credits",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "usage"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "notifications",
+        "entitlements",
+        "ledger",
+        "state-machine"
+      ],
+      "manifest": "credits",
+      "scopes": [
+        "tenant"
+      ],
+      "contributes": [
+        "state-machine"
+      ],
+      "entities": {
+        "specs": {
+          "credit_grant": {
+            "table": "grants",
+            "singular": "credit_grant",
+            "primary": true
+          },
+          "credit_account": {
+            "table": "accounts",
+            "singular": "credit_account"
+          },
+          "credit_transaction": {
+            "table": "transactions",
+            "singular": "credit_transaction"
+          },
+          "credit_rate": {
+            "table": "rates",
+            "singular": "credit_rate"
+          },
+          "credit_allowance": {
+            "table": "allowances",
+            "singular": "credit_allowance"
+          }
+        },
+        "tables": {
+          "grants": {
+            "name": "credit_grants",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "kind": "kind",
+              "amount": "amount",
+              "remaining": "remaining",
+              "expiresAt": "expires_at",
+              "periodStart": "period_starts_at",
+              "status": "status",
+              "reason": "reason",
+              "referenceType": "reference_type",
+              "referenceId": "reference_id",
+              "requestKey": "request_key",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          },
+          "accounts": {
+            "name": "credit_accounts",
+            "columns": {
+              "tenant": "tenant_id",
+              "threshold": "low_threshold",
+              "notifiedAt": "low_notified_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "transactions": {
+            "name": "credit_transactions",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "kind": "kind",
+              "amount": "amount",
+              "uncovered": "uncovered",
+              "grant": "grant_id",
+              "meter": "meter",
+              "quantity": "quantity",
+              "slices": "slices",
+              "balanceAfter": "balance_after",
+              "reason": "reason",
+              "requestKey": "request_key",
+              "actor": "actor_id",
+              "createdAt": "created_at"
+            }
+          },
+          "rates": {
+            "name": "credit_rates",
+            "columns": {
+              "meter": "meter",
+              "credits": "credits",
+              "per": "per",
+              "unit": "unit",
+              "label": "label",
+              "updatedAt": "updated_at"
+            }
+          },
+          "allowances": {
+            "name": "credit_allowances",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "plan": "plan",
+              "amount": "amount",
+              "period": "period",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "credits.read",
+          "manage": "credits.manage",
+          "grant": "credits.grant"
+        }
+      }
+    },
+    {
+      "name": "custom-objects",
+      "title": "Custom objects",
+      "category": "database",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "custom-objects",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "custom_object": {
+            "table": "objects",
+            "singular": "custom_object",
+            "primary": true
+          },
+          "custom_object_field": {
+            "table": "fields",
+            "singular": "custom_object_field"
+          },
+          "custom_object_record": {
+            "table": "records",
+            "singular": "custom_object_record",
+            "subject": {
+              "title": "title",
+              "deletedAt": "archivedAt",
+              "permissions": {
+                "read": "read",
+                "write": "write"
+              },
+              "search": {
+                "title": "title",
+                "body": []
+              }
+            }
+          }
+        },
+        "tables": {
+          "objects": {
+            "name": "custom_objects",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "key": "key",
+              "singularLabel": "singular_label",
+              "pluralLabel": "plural_label",
+              "icon": "icon",
+              "titleField": "title_field",
+              "version": "version",
+              "archivedAt": "archived_at",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "fields": {
+            "name": "custom_object_fields",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "object": "object_id",
+              "key": "key",
+              "label": "label",
+              "type": "type",
+              "settings": "settings",
+              "target": "target",
+              "required": "required",
+              "unique": "is_unique",
+              "indexed": "indexed",
+              "position": "position",
+              "archivedAt": "archived_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "records": {
+            "name": "custom_object_records",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "object": "object_id",
+              "objectKey": "object_key",
+              "data": "data",
+              "title": "title",
+              "createdBy": "created_by",
+              "updatedBy": "updated_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at",
+              "archivedAt": "archived_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "custom_objects.read",
+          "write": "custom_objects.write",
+          "manage": "custom_objects.manage"
         }
       }
     }
@@ -20275,6 +20540,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AssetInput"
         },
         {
+          "name": "AssetLifecycleOption"
+        },
+        {
           "name": "AssetLineRef"
         },
         {
@@ -22494,6 +22762,18 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "RentalBill"
+        },
+        {
+          "name": "RentalBilledPeriod"
+        },
+        {
+          "name": "RentalBillingInterval"
+        },
+        {
+          "name": "RentalBillingRun"
+        },
+        {
           "name": "RentalEventData"
         },
         {
@@ -22502,6 +22782,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         {
           "name": "RentalInput",
           "fields": true
+        },
+        {
+          "name": "RentalInvoicedEventData"
         },
         {
           "name": "RentalKind"
@@ -22529,6 +22812,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "RentalPaymentInput"
+        },
+        {
+          "name": "RentalPeriod"
         },
         {
           "name": "RentalQuote"
@@ -22600,6 +22886,20 @@ export const PRESET_CATALOG: PresetCatalog = {
               },
               "quote": {
                 "kind": "boolean",
+                "optional": true
+              },
+              "billingInterval": {
+                "kind": "enum",
+                "values": [
+                  "on_close",
+                  "day",
+                  "week",
+                  "month"
+                ],
+                "optional": true
+              },
+              "billingAnchor": {
+                "kind": "plainDate",
                 "optional": true
               },
               "title": {
@@ -22691,6 +22991,19 @@ export const PRESET_CATALOG: PresetCatalog = {
                 },
                 "quote": {
                   "type": "boolean"
+                },
+                "billingInterval": {
+                  "type": "string",
+                  "enum": [
+                    "on_close",
+                    "day",
+                    "week",
+                    "month"
+                  ]
+                },
+                "billingAnchor": {
+                  "type": "string",
+                  "format": "date"
                 },
                 "title": {
                   "type": "string",
@@ -22796,6 +23109,16 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "integer",
                 "optional": true,
                 "minimum": 0
+              },
+              "billingInterval": {
+                "kind": "enum",
+                "values": [
+                  "on_close",
+                  "day",
+                  "week",
+                  "month"
+                ],
+                "optional": true
               },
               "active": {
                 "kind": "boolean",
@@ -22966,6 +23289,15 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "type": "integer",
                   "minimum": 0
                 },
+                "billingInterval": {
+                  "type": "string",
+                  "enum": [
+                    "on_close",
+                    "day",
+                    "week",
+                    "month"
+                  ]
+                },
                 "active": {
                   "type": "boolean"
                 }
@@ -22993,6 +23325,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "rental.cancelled",
           "rental.line_added",
           "rental.paid",
+          "rental.invoiced",
           "rental_rate.created",
           "rental_rate.updated"
         ]
@@ -23275,6 +23608,124 @@ export const PRESET_CATALOG: PresetCatalog = {
         "connection": {
           "read": "connections.read",
           "manage": "connections.manage"
+        }
+      }
+    },
+    {
+      "name": "custom-objects",
+      "sql": [
+        "custom-objects"
+      ],
+      "category": "database",
+      "client": {
+        "export": "customObjectsBlock",
+        "subpath": "better-supabase/blocks/custom-objects"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "CustomObject"
+        },
+        {
+          "name": "CustomObjectChanges"
+        },
+        {
+          "name": "CustomObjectData"
+        },
+        {
+          "name": "CustomObjectDataOf"
+        },
+        {
+          "name": "CustomObjectEventData"
+        },
+        {
+          "name": "CustomObjectField"
+        },
+        {
+          "name": "CustomObjectFieldChanges"
+        },
+        {
+          "name": "CustomObjectFieldConfig"
+        },
+        {
+          "name": "CustomObjectFieldInput"
+        },
+        {
+          "name": "CustomObjectFieldType"
+        },
+        {
+          "name": "CustomObjectFilter"
+        },
+        {
+          "name": "CustomObjectFilterOp"
+        },
+        {
+          "name": "CustomObjectInput"
+        },
+        {
+          "name": "CustomObjectOption"
+        },
+        {
+          "name": "CustomObjectRecord"
+        },
+        {
+          "name": "CustomObjectRecordEventData"
+        },
+        {
+          "name": "CustomObjectRecordPage"
+        },
+        {
+          "name": "CustomObjectRecordsQuery"
+        },
+        {
+          "name": "CustomObjects"
+        },
+        {
+          "name": "CustomObjectSchemas"
+        },
+        {
+          "name": "CustomObjectsEvents"
+        },
+        {
+          "name": "CustomObjectsOptions"
+        },
+        {
+          "name": "CustomObjectSqlInput"
+        },
+        {
+          "name": "CustomObjectsSqlOptions"
+        }
+      ],
+      "events": {
+        "type": "CustomObjectsEvents",
+        "types": [
+          "custom_object.created",
+          "custom_object.updated",
+          "custom_object.archived",
+          "custom_object.restored",
+          "custom_object_record.created",
+          "custom_object_record.updated",
+          "custom_object_record.deleted"
+        ]
+      },
+      "entityPermissions": {
+        "custom_object": {
+          "read": "custom_objects.read",
+          "manage": "custom_objects.manage"
+        },
+        "custom_object_record": {
+          "read": "custom_objects.read",
+          "create": "custom_objects.write",
+          "update": "custom_objects.write",
+          "delete": "custom_objects.write"
+        }
+      },
+      "entityLists": {
+        "custom_object_record": {
+          "search": [
+            "title"
+          ]
         }
       }
     },
@@ -24054,6 +24505,115 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "credits",
+      "sql": [
+        "credits"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "creditsBlock",
+        "subpath": "better-supabase/blocks/credits"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "CreditAccountEventData"
+        },
+        {
+          "name": "CreditAllowance"
+        },
+        {
+          "name": "CreditAllowanceEventData"
+        },
+        {
+          "name": "CreditAllowancePeriod"
+        },
+        {
+          "name": "CreditGrant",
+          "fields": true
+        },
+        {
+          "name": "CreditGrantEventData"
+        },
+        {
+          "name": "CreditGrantInput",
+          "fields": true
+        },
+        {
+          "name": "CreditGrantKind"
+        },
+        {
+          "name": "CreditGrantResult",
+          "fields": true
+        },
+        {
+          "name": "CreditGrantStatus"
+        },
+        {
+          "name": "CreditRate"
+        },
+        {
+          "name": "CreditRateEventData"
+        },
+        {
+          "name": "CreditTransaction"
+        },
+        {
+          "name": "CreditTransactionEventData"
+        },
+        {
+          "name": "CreditTransactionKind"
+        }
+      ],
+      "events": {
+        "type": "CreditsEvents",
+        "types": [
+          "credit_grant.created",
+          "credit_grant.expired",
+          "credit_grant.revoked",
+          "credit_grant.status_changed",
+          "credit_transaction.consumed",
+          "credit_account.updated",
+          "credit_account.low_balance_reached",
+          "credit_rate.created",
+          "credit_rate.updated",
+          "credit_rate.deleted",
+          "credit_allowance.created",
+          "credit_allowance.updated",
+          "credit_allowance.deleted"
+        ]
+      },
+      "schedules": [
+        {
+          "name": "expire",
+          "cron": "17 * * * *",
+          "runs": "expireDue()",
+          "description": "Expires grants past their date and writes their expire transactions and events."
+        }
+      ],
+      "entityPermissions": {
+        "credit_grant": {
+          "read": "credits.read",
+          "create": "credits.grant"
+        },
+        "credit_account": {
+          "read": "credits.read",
+          "update": "credits.manage"
+        },
+        "credit_rate": {
+          "create": "credits.grant",
+          "update": "credits.grant",
+          "delete": "credits.grant"
+        },
+        "credit_allowance": {
+          "create": "credits.grant",
+          "update": "credits.grant",
+          "delete": "credits.grant"
+        }
+      }
+    },
+    {
       "name": "reports",
       "sql": [
         "reports"
@@ -24099,6 +24659,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "ReportDeletedEventData"
+        },
+        {
+          "name": "ReportEmptyReason"
         },
         {
           "name": "ReportEntity"
@@ -37982,6 +38545,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "FormAnswers"
         },
         {
+          "name": "FormAttribution"
+        },
+        {
           "name": "FormCondition"
         },
         {
@@ -38076,7 +38642,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "form_submission.reviewed",
           "form_submission.archived",
           "form_submission.restored",
-          "form_submission.purged"
+          "form_submission.purged",
+          "form_submission.converted"
         ]
       },
       "entityLists": {
@@ -40578,6 +41145,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "CampaignAddressColumns"
         },
         {
+          "name": "CampaignAudienceMember"
+        },
+        {
+          "name": "CampaignAudiencePreview"
+        },
+        {
           "name": "CampaignChannel"
         },
         {
@@ -40593,7 +41166,13 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "CampaignFeedbackKind"
         },
         {
+          "name": "CampaignHeldBackReason"
+        },
+        {
           "name": "CampaignInput"
+        },
+        {
+          "name": "CampaignLaunchApproval"
         },
         {
           "name": "CampaignMessage"
@@ -40627,6 +41206,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "CampaignSuppressionReason"
+        },
+        {
+          "name": "CampaignTestReport"
         },
         {
           "name": "CampaignUnsubscribeOptions"

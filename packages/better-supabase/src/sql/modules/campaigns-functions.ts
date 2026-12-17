@@ -17,6 +17,7 @@ import {
   serviceGrant,
   userGrant,
 } from "../shared.ts";
+import { campaignLaunchFunctions } from "./campaigns-launch.ts";
 import { keysetBefore } from "./keyset.ts";
 
 /** The `campaign.*` event of `row`, a campaigns row. */
@@ -78,53 +79,6 @@ function suppressionRecord(
     tenant: `${row}.${n.s("tenant")}::text`,
     audit: false,
   });
-}
-
-/** The recipient rows a segment's members become, one branch per subject type. */
-function recipientBranches(ctx: BlockSqlContext, n: CampaignNames): string {
-  const unknown = fail(
-    "CAMPAIGN_AUDIENCE_UNKNOWN",
-    "No campaign audience is configured for the segment's subject type; set blocks.campaigns.options.addresses",
-    "22023",
-  );
-
-  if (n.audiences.length === 0) {
-    return unknown;
-  }
-
-  const branch = (audience: (typeof n.audiences)[number]): string => {
-    const { subject } = audience;
-
-    const address = Object.entries(audience.channels)
-      .map(
-        ([channel, column]) =>
-          `when ${sqlString(channel)} then nullif(lower(btrim(s.${column}::text)), '')`,
-      )
-      .join("\n            ");
-
-    const variables = Object.entries(audience.variables)
-      .map(([name, column]) => `${sqlString(name)}, s.${column}`)
-      .join(", ");
-
-    return `if v_type = ${sqlString(subject.type)} then
-    insert into ${n.t("recipients")} (${n.r("campaign")}, ${n.r("tenant")}, ${n.r("subjectType")}, ${n.r("subjectId")}, ${n.r("address")}, ${n.r("variables")}, ${n.r("status")}, ${n.r("reason")})
-    select v_row.${n.c("id")}, v_row.${n.c("tenant")}, v_type, m.subject_id, a.address, jsonb_build_object(${variables}), case when a.address is null then 'skipped' else 'queued' end, case when a.address is null then 'no_address' end
-    from (
-      select y.${n.segments.col("members", "subjectId")} as subject_id
-      from ${n.segments.table("members")} y
-      where y.${n.segments.col("members", "segment")} = v_row.${n.c("segment")}
-    ) m
-    join ${subject.qualified} s on s.${subject.id}::text = m.subject_id and ${ctx.scope.eq(`s.${subject.tenant ?? ""}`, `v_row.${n.c("tenant")}`)}
-    cross join lateral (select case v_row.${n.c("channel")}
-            ${address}
-            end as address) a
-    on conflict do nothing;`;
-  };
-
-  return `${n.audiences.map(branch).join("\n  els")}
-  else
-    ${unknown}
-  end if;`;
 }
 
 export function campaignFunctions(
@@ -367,55 +321,14 @@ end;
 $$;
 revoke execute on function ${fn("campaign_settle")}(uuid) from public, anon, authenticated;
 
--- Refreshes the campaign's segment, turns its members into recipients (a record
--- without an address is skipped as no_address) and moves the campaign to
--- scheduled, or to sending when at is null or past. Needs campaigns.send.
-create or replace function ${fn("launch_campaign")}(campaign uuid, at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${t("campaigns")};
-  v_type text;
-  v_when timestamptz;
-  v_count integer;
-begin
-  select * into v_row from ${t("campaigns")} x where x.${c("id")} = launch_campaign.campaign for update;
-  if v_row.${c("id")} is null then
-    ${campaignMissing}
-  end if;
-  ${campaignGuard("You need campaigns.send to launch a campaign")}
-  if v_row.${c("status")} <> 'draft' then
-    ${fail("CAMPAIGN_STATE", "Only a draft campaign can launch", "55000")}
-  end if;
-  if v_row.${c("segment")} is null then
-    ${fail("CAMPAIGN_AUDIENCE_MISSING", "A campaign needs a segment before it launches", "22023")}
-  end if;
-  perform ${n.segments.fn("evaluate_segment")}(v_row.${c("segment")});
-  select x.${n.segments.col("segments", "subjectType")} into v_type from ${n.segments.table("segments")} x
-  where x.${n.segments.col("segments", "id")} = v_row.${c("segment")};
-  if v_type is null then
-    ${fail("CAMPAIGN_AUDIENCE_MISSING", "The campaign's segment no longer exists", "22023")}
-  end if;
-  ${recipientBranches(ctx, n)}
-  select count(*) into v_count from ${t("recipients")} y
-  where y.${r("campaign")} = v_row.${c("id")} and y.${r("status")} = 'queued';
-  v_when := coalesce(launch_campaign.at, v_row.${c("scheduledAt")}, now());
-  update ${t("campaigns")} x set
-    ${c("status")} = case when v_when > now() then 'scheduled' else 'sending' end,
-    ${c("subjectType")} = v_type, ${c("scheduledAt")} = v_when, ${c("launchedAt")} = now(),
-    ${c("recipientCount")} = v_count, ${c("updatedAt")} = now()
-  where x.${c("id")} = v_row.${c("id")}
-  returning * into v_row;
-  ${campaignRecord(ctx, n, "campaign.launched", "v_row")}
-  ${settle}(v_row.${c("id")});
-  return ${campaignJson("v_row")};
-end;
-$$;
-${userGrant(`${fn("launch_campaign")}(uuid, timestamptz)`)}
-
+${campaignLaunchFunctions(ctx, n, {
+  campaignId,
+  campaignJson,
+  campaignMissing,
+  campaignGuard,
+  settle,
+  launched: campaignRecord(ctx, n, "campaign.launched", "v_row"),
+})}
 -- Cancels a draft, scheduled or sending campaign: its queued recipients are
 -- skipped as cancelled. Needs campaigns.send.
 create or replace function ${fn("cancel_campaign")}(campaign uuid)

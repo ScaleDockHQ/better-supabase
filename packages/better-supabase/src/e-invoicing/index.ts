@@ -104,10 +104,14 @@ export type { XmlParserModule } from "../core/xml.ts";
 
 export {
   toUbl,
+  toUblDebitNote,
   type UblAttachment,
   type UblAttachmentMimeCode,
+  type UblDebitCharge,
+  type UblDebitNoteOptions,
   type UblOptions,
   type UblPayee,
+  type UblReason,
   type UblSource,
   type UblTaxCode,
 } from "./ubl.ts";

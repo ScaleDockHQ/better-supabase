@@ -260,6 +260,7 @@ export const MODULE_PERMISSION_SCOPES: {
   acknowledgements: { read: "tenant", manage: "tenant", acknowledge: "tenant" },
   duplicates: { read: "tenant", manage: "tenant", merge: "tenant" },
   incidents: { read: "tenant", write: "tenant", manage: "tenant" },
+  "custom-objects": { read: "tenant", write: "tenant", manage: "tenant" },
   courses: { read: "tenant", enroll: "tenant", manage: "tenant" },
   sequences: { read: "tenant", enroll: "tenant", manage: "tenant" },
   posts: {
@@ -395,6 +396,7 @@ export const MODULE_PERMISSION_SCOPES: {
   connections: { read: "tenant", manage: "tenant" },
   subscriptions: { read: "tenant", manage: "tenant", collect: "tenant" },
   "stored-value": { read: "tenant", manage: "tenant", redeem: "tenant" },
+  credits: { read: "tenant", manage: "tenant", grant: "platform" },
   "document-lifecycle": {
     read: "tenant",
     submit: "tenant",

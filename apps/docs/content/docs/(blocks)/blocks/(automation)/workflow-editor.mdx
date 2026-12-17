@@ -279,6 +279,101 @@ without it keeps the schema, and a fork copies it. The builder doesn't
 check `run` inputs against it; a [template](/docs/blocks/templates) checks
 the inputs it attaches against the published version's schema.
 
+## Starter workflows
+
+`builder.starters` offers ready-made workflows a member starts from, so an
+empty editor shows something useful. Each starter has a `key`, a `title`, a
+`description`, a `category`, a `graph` and the `triggers` and
+`subjectTypes` the created definition gets. `DEFAULT_STARTER_WORKFLOWS`
+holds four:
+
+| Key                       | Category    | Does                                                                                     |
+| ------------------------- | ----------- | ---------------------------------------------------------------------------------------- |
+| `quote-follow-up`         | `sales`     | On `quote.sent`, waits `days` (3) and emails the customer when the quote is still `sent` |
+| `unpaid-invoice-reminder` | `billing`   | On `invoice.issued`, waits `days` (14) and emails a reminder unless it is `paid`         |
+| `welcome-customer`        | `customers` | On `person.created`, emails a welcome                                                    |
+| `new-lead-owner`          | `sales`     | On `deal.created`, notifies the deal's owner                                             |
+
+Their step nodes name placeholder steps, because the step library is the
+app's: `email.send` (config `template`), `notification.send` (config `to`
+and `title`) and `record.status`, which returns `{ status }` for the run's
+record. `starters.create` maps them to your own steps through `steps`:
+
+```ts
+const starters = await builder.starters.list({ category: "sales" }).orThrow();
+
+const { definition, version, triggers } = await builder.starters
+  .create({
+    starter: "quote-follow-up",
+    tenant: organizationId,
+    params: { days: 5 },
+    steps: { "email.send": "mail.sendTemplate", "record.status": "quotes.get" },
+  })
+  .orThrow();
+```
+
+`create` fills each `{{name}}` placeholder in the nodes' `config` and
+`label` from `params` (a parameter left out takes its default, and a value
+out of range is an `invalid_input` error), checks the graph with
+`validateGraph` (`WORKFLOW_STARTER_INVALID`), then calls
+`definitions.upsert` (slug: the starter's `key` unless you pass `slug`),
+`versions.upsert` and `triggers.upsert`. It needs what those calls need,
+`workflow_editor.write`, and their hooks run. The version is a draft and
+the triggers are created disabled, so nothing runs until a member publishes
+the draft and enables a trigger. Creating the same slug again updates its
+draft and keeps the triggers it already has. The library check runs when the
+draft is published, so a placeholder step you didn't map fails the publish
+with the step's name.
+
+Add your own starters with the `starters` option. One whose `key` matches a
+default replaces it, and `defaultStarters: false` leaves the defaults out:
+
+```ts title="src/lib/workflows/starters.ts"
+import type { StarterWorkflow } from "better-supabase/blocks/workflow-editor";
+
+export const STARTERS: readonly StarterWorkflow[] = [
+  {
+    key: "renewal-call",
+    title: "Call before a renewal",
+    description:
+      "Creates a task to call the customer a set number of days before a renewal.",
+    category: "customers",
+    subjectTypes: ["subscription"],
+    triggers: [{ kind: "event", config: { event: "subscription.renewing" } }],
+    parameters: [
+      {
+        key: "days",
+        title: "Days before",
+        type: "integer",
+        default: 14,
+        min: 1,
+        max: 60,
+      },
+    ],
+    graph: {
+      nodes: [
+        { id: "start", kind: "trigger" },
+        {
+          id: "call",
+          kind: "step",
+          step: "task.create",
+          config: { dueInDays: "{{days}}" },
+        },
+      ],
+      edges: [{ id: "e1", source: "start", target: "call" }],
+    },
+  },
+];
+
+const builder = createWorkflowEditor({ transport, starters: STARTERS });
+```
+
+A string that is only a placeholder, such as `"{{days}}"`, takes the value
+as is (a number stays a number); a longer string gets it as text. The
+[starter gallery recipe](/docs/registry/ui-recipes/workflow-starter-gallery)
+shows the starters as cards that create the draft and open it in the
+canvas.
+
 ## Runs on a record
 
 A definition lists the record types its runs can belong to in

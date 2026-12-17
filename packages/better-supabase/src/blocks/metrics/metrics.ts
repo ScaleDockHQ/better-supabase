@@ -134,6 +134,57 @@ export interface MetricsRollupRequest {
   readonly until?: Temporal.Instant;
 }
 
+export interface MetricsBackfillRequest {
+  /** One metric. Default: all of them. */
+  readonly metric?: string;
+  /** One organization's rows. Default: every organization's. */
+  readonly organizationId?: string;
+  /**
+   * Rolls up the rows before this instant. Default: the metric's oldest stored
+   * bucket, or now when it has none, so a call carries on where the last one
+   * stopped.
+   */
+  readonly before?: Temporal.Instant;
+  /** The most chunks (`options.backfillChunk` each) per metric. Default 24. */
+  readonly maxChunks?: number;
+}
+
+/** What one metric's backfill did. */
+export interface MetricBackfill {
+  readonly metric: string;
+  /** The points written. */
+  readonly rows: number;
+  readonly chunks: number;
+  /** Whether it reached the oldest row. */
+  readonly complete: boolean;
+  /** Where to carry on when it stopped early: pass it as `before`. */
+  readonly before: Temporal.Instant | null;
+}
+
+export interface MetricsBackfillResult {
+  readonly rows: number;
+  /** Whether every metric reached its oldest row. */
+  readonly complete: boolean;
+  readonly metrics: readonly MetricBackfill[];
+}
+
+/** Whether a metric's history is rolled up in an organization. */
+export interface MetricStatus {
+  readonly metric: string;
+  /** Whether the metric keeps stored points at all (`rollup` is not `false`). */
+  readonly rolledUp: boolean;
+  /** The organization's oldest row, `null` without rows. */
+  readonly oldestRow: Temporal.Instant | null;
+  /** The oldest stored bucket at the finest grain, `null` without points. */
+  readonly oldestPoint: Temporal.Instant | null;
+  readonly newestPoint: Temporal.Instant | null;
+  /**
+   * Rows are older than every stored point: the rollup or the backfill has not
+   * reached them yet, so a chart over that range shows nothing.
+   */
+  readonly pending: boolean;
+}
+
 export interface Metrics<
   M extends readonly MetricDefinition[] = readonly MetricDefinition[],
 > {
@@ -158,6 +209,23 @@ export interface Metrics<
    * Service only. Resolves to the number of points written.
    */
   rollup(request?: MetricsRollupRequest): AsyncResult<number>;
+  /**
+   * Rolls up the history before the stored points, oldest row first reached
+   * last, in chunks. Service only. `rollup()` without `since` runs it for a
+   * metric with no points, and the seeding paths run it for the seeded
+   * organization.
+   */
+  backfill(
+    request?: MetricsBackfillRequest,
+  ): AsyncResult<MetricsBackfillResult>;
+  /**
+   * Whether the metric's history is rolled up in the organization, for an empty
+   * chart: `pending` means rows exist that no point covers yet.
+   */
+  status<K extends MetricKey<M>>(input: {
+    metric: K;
+    organizationId: string;
+  }): AsyncResult<MetricStatus>;
   /**
    * The handler for `metrics.rollup` jobs, whose payload is a
    * `MetricsRollupRequest` as JSON.
@@ -185,6 +253,38 @@ function pointOf(row: Record<string, unknown>): MetricPoint {
           ),
         }
       : {}),
+  };
+}
+
+const instantOrNull = (value: unknown, label: string) =>
+  value === null || value === undefined ? null : requiredInstant(value, label);
+
+function backfillOf(value: unknown): MetricsBackfillResult {
+  const row = recordOf(value, "metrics_backfill");
+
+  return {
+    rows: Number(row["rows"] ?? 0),
+    complete: row["complete"] === true,
+    metrics: recordsOf(row["metrics"], "metrics_backfill").map((entry) => ({
+      metric: textOf(entry["metric"]),
+      rows: Number(entry["rows"] ?? 0),
+      chunks: Number(entry["chunks"] ?? 0),
+      complete: entry["complete"] === true,
+      before: instantOrNull(entry["before"], "before"),
+    })),
+  };
+}
+
+function statusOf(value: unknown): MetricStatus {
+  const row = recordOf(value, "metric_status");
+
+  return {
+    metric: textOf(row["metric"]),
+    rolledUp: row["rolledUp"] === true,
+    oldestRow: instantOrNull(row["oldestRow"], "oldestRow"),
+    oldestPoint: instantOrNull(row["oldestPoint"], "oldestPoint"),
+    newestPoint: instantOrNull(row["newestPoint"], "newestPoint"),
+    pending: row["pending"] === true,
   };
 }
 
@@ -344,6 +444,23 @@ export function createMetrics<
         recordsOf(value, "metric_definitions").map(infoOf),
       ),
     rollup,
+    backfill: (request = {}) =>
+      service(
+        "metrics_backfill",
+        {
+          p_metric: request.metric ?? null,
+          p_tenant: request.organizationId ?? null,
+          p_before: request.before?.toString() ?? null,
+          p_max_chunks: request.maxChunks ?? null,
+        },
+        backfillOf,
+      ),
+    status: ({ metric, organizationId }) =>
+      call(
+        "metric_status",
+        { p_metric: metric, p_tenant: organizationId },
+        statusOf,
+      ),
     job: async (payload) => {
       await rollup(requestOf(payload)).orThrow();
     },

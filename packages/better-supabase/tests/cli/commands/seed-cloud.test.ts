@@ -184,6 +184,38 @@ describe("seed --defaults and --sample", () => {
       expect(open.closed()).toBe(1);
     });
 
+    it("backfills the metrics of the seeded organizations", async () => {
+      const fake = fakeSql([
+        ["from", [{ id: "o1", slug: "acme", name: "Acme" }]],
+        ["metrics_backfill", [{ result: { metrics: [] } }]],
+      ]);
+
+      const open = fakeConnect(fake.pg);
+
+      const result = await runSeedDefaults(
+        resolveConfig({ blocks: ["organizations", "leave", "metrics"] }, root),
+        {},
+        env,
+        open.connect,
+        LOCAL,
+        consent,
+      );
+
+      const backfill = fake.calls.filter((call) =>
+        call.text.includes("metrics_backfill"),
+      );
+
+      expect(result).toHaveProperty(
+        "output",
+        expect.stringContaining("Rolled up the metrics"),
+      );
+      expect(backfill).toHaveLength(1);
+      expect(backfill[0]?.values.slice(0, 2)).toEqual([null, "o1"]);
+      expect(fake.texts().indexOf("commit")).toBeLessThan(
+        fake.calls.indexOf(backfill[0]!),
+      );
+    });
+
     it("reports an organization that does not exist", async () => {
       const result = await runSeedDefaults(
         withDefaults(),

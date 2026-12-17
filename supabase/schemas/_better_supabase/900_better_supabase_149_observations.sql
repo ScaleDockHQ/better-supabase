@@ -1,6 +1,6 @@
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:647c005053d36a0b16d0d89b470335710ecb33089e37b4299ab0fdb0b84c2697
+-- @bsb-hash sha256:7246af0599f0a3924a27ec47449f0126d476a23258fd65bba7b40a43e414ed3c
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -763,6 +763,7 @@ begin
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (record_observation.subject_id)::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (record_observation.subject_id)::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (record_observation.subject_id)::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = (record_observation.subject_id)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (record_observation.subject_id)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (record_observation.subject_id)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (record_observation.subject_id)::uuid)
@@ -833,6 +834,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (record_observation.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(record_observation.tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (record_observation.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(record_observation.tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (record_observation.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(record_observation.tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (record_observation.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(record_observation.tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (record_observation.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(record_observation.tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (record_observation.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(record_observation.tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (record_observation.subject_id)::uuid and s."tenant_id" = better_supabase.try_column_type(record_observation.tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -946,6 +948,7 @@ begin
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (v_item ->> 'subjectId')::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (v_item ->> 'subjectId')::uuid)
@@ -1016,6 +1019,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(record_observations.tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(record_observations.tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(record_observations.tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(record_observations.tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(record_observations.tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(record_observations.tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(record_observations.tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -1149,6 +1153,7 @@ begin
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (v_item ->> 'subjectId')::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (v_item ->> 'subjectId')::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (v_item ->> 'subjectId')::uuid)
@@ -1219,6 +1224,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(ingest_observations.tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(ingest_observations.tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(ingest_observations.tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(ingest_observations.tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(ingest_observations.tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(ingest_observations.tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_item ->> 'subjectId')::uuid and s."tenant_id" = better_supabase.try_column_type(ingest_observations.tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -1358,6 +1364,7 @@ begin
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (v_old."subject_id")::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (v_old."subject_id")::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (v_old."subject_id")::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = (v_old."subject_id")::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (v_old."subject_id")::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (v_old."subject_id")::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (v_old."subject_id")::uuid)
@@ -1428,6 +1435,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_old."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_old."tenant_id"::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_old."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_old."tenant_id"::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_old."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_old."tenant_id"::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (v_old."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_old."tenant_id"::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_old."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_old."tenant_id"::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_old."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_old."tenant_id"::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_old."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_old."tenant_id"::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -1586,6 +1594,7 @@ begin
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (v_row."subject_id")::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (v_row."subject_id")::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (v_row."subject_id")::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = (v_row."subject_id")::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (v_row."subject_id")::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (v_row."subject_id")::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (v_row."subject_id")::uuid)
@@ -1656,6 +1665,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_row."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_row."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_row."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (v_row."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_row."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_row."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_row."subject_id")::uuid and s."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."donation_funds")."tenant_id"))
@@ -2503,6 +2513,7 @@ begin
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = (v_sub."subject_id"::text)::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = (v_sub."subject_id"::text)::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = (v_sub."subject_id"::text)::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = (v_sub."subject_id"::text)::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = (v_sub."subject_id"::text)::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = (v_sub."subject_id"::text)::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = (v_sub."subject_id"::text)::uuid)
@@ -2573,6 +2584,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (v_sub."subject_id"::text)::uuid and s."tenant_id" = better_supabase.try_column_type(v_sub."tenant_id"::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (v_sub."subject_id"::text)::uuid and s."tenant_id" = better_supabase.try_column_type(v_sub."tenant_id"::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (v_sub."subject_id"::text)::uuid and s."tenant_id" = better_supabase.try_column_type(v_sub."tenant_id"::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (v_sub."subject_id"::text)::uuid and s."tenant_id" = better_supabase.try_column_type(v_sub."tenant_id"::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (v_sub."subject_id"::text)::uuid and s."tenant_id" = better_supabase.try_column_type(v_sub."tenant_id"::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (v_sub."subject_id"::text)::uuid and s."tenant_id" = better_supabase.try_column_type(v_sub."tenant_id"::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (v_sub."subject_id"::text)::uuid and s."tenant_id" = better_supabase.try_column_type(v_sub."tenant_id"::text, (null::"better_supabase"."donation_funds")."tenant_id"))

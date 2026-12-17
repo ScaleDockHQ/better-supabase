@@ -357,6 +357,7 @@ export const PRESET_AREA = {
   events: "commerce",
   "field-service": "service",
   logistics: "service",
+  "vehicle-dealer": "service",
   property: "service",
   helpdesk: "support",
   itsm: "support",

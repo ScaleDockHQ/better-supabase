@@ -1,4 +1,7 @@
-import type { WorkflowGraph } from "better-supabase/blocks/workflow-editor";
+import type {
+  StarterWorkflow,
+  WorkflowGraph,
+} from "better-supabase/blocks/workflow-editor";
 
 import { autoLayout } from "./editor-model";
 
@@ -260,3 +263,16 @@ export const workflowTemplates: readonly WorkflowTemplate[] = raw.map(
 export function templateOf(id: string): WorkflowTemplate | undefined {
   return workflowTemplates.find((template) => template.id === id);
 }
+
+/**
+ * The templates as the builder's starter workflows: `builderFor` passes them,
+ * and `starters.create` makes the draft.
+ */
+export const workflowStarters: readonly StarterWorkflow[] =
+  workflowTemplates.map((template) => ({
+    key: template.id,
+    title: template.name,
+    description: template.description,
+    category: "examples",
+    graph: template.graph,
+  }));

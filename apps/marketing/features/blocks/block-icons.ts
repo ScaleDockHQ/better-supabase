@@ -14,6 +14,7 @@ import {
   BanknoteIcon,
   BellIcon,
   BellRingIcon,
+  BlocksIcon,
   BookCheckIcon,
   BookmarkIcon,
   BookOpenIcon,
@@ -191,6 +192,7 @@ import {
   ClockArrowUpIcon,
   PhoneCallIcon,
   PhoneIncomingIcon,
+  WalletCardsIcon,
 } from "lucide-react";
 
 import { categoryStyle } from "./categories";
@@ -421,6 +423,7 @@ export const BLOCK_ICONS = {
   campaigns: MegaphoneIcon,
   telephony: PhoneIncomingIcon,
   duplicates: CopyIcon,
+  "custom-objects": BlocksIcon,
   "field-access": EyeOffIcon,
   "row-scopes": ListFilterIcon,
   "public-holidays": CalendarHeartIcon,
@@ -428,6 +431,7 @@ export const BLOCK_ICONS = {
   "sick-leave": ThermometerIcon,
   "time-rules": Clock4Icon,
   "project-budgets": ChartPieIcon,
+  credits: WalletCardsIcon,
 } as const satisfies Record<string, LucideIcon>;
 
 const byName = new Map<string, LucideIcon>(Object.entries(BLOCK_ICONS));

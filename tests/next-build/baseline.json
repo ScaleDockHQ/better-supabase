@@ -1350,9 +1350,9 @@
     "brotli": 459189
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 1415519,
-    "gzip": 453305,
-    "brotli": 395325
+    "raw": 1420988,
+    "gzip": 456216,
+    "brotli": 396987
   },
   "/[locale]/(app)/workflows/runs/page": {
     "raw": 1650690,
