@@ -798,7 +798,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'facilities.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "better_supabase"."maintenance_request_blockers"
@@ -851,7 +851,7 @@ begin
     raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
-    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
   
@@ -920,7 +920,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "better_supabase"."work_item_blockers"
@@ -1567,7 +1567,7 @@ declare
   v_buckets jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', available_to_promise.tenant, 'inventory.read'), false)) then
-    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   select coalesce(sum(x."on_hand" - x."reserved"), 0)
     into v_on_hand
@@ -1750,13 +1750,13 @@ declare
 begin
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.read'), false)) then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
   end if;
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
@@ -3701,7 +3701,7 @@ declare
   _id uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
-    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
@@ -4019,7 +4019,7 @@ declare
   _rows jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
-    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'CATALOG_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
@@ -4139,7 +4139,7 @@ begin
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   insert into "better_supabase"."lease_indexations" ("tenant_id", lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
@@ -4247,13 +4247,13 @@ declare
 begin
   select * into _row from "better_supabase"."warranty_claims" where id = claim;
   if not found then
-    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.read'), false)) then
-    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.write'), false)) then
-    raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
   end if;
   select coalesce(sum(coalesce(approved_amount, amount, 0)), 0) into _approved
   from "better_supabase"."warranty_claim_lines"
@@ -4640,7 +4640,7 @@ declare
   _limit integer := least(greatest(coalesce(max_rows, 50), 1), 200);
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
-    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'CATALOG_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
@@ -5237,7 +5237,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
-    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   with expected as (
     select l."variant_id" as variant_id,
@@ -5717,13 +5717,13 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
-    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   update "better_supabase"."coverage_decisions"
   set
@@ -5767,7 +5767,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'facilities.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "better_supabase"."maintenance_requests" x where x."id" = v_row.item_id;
   update "better_supabase"."maintenance_request_blockers" set released_at = now() where id = v_row.id;
@@ -5835,7 +5835,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "better_supabase"."work_items" x where x."id" = v_row.item_id;
   update "better_supabase"."work_item_blockers" set released_at = now() where id = v_row.id;
@@ -7113,7 +7113,7 @@ begin
     raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
-    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
   
@@ -7651,10 +7651,10 @@ begin
   end if;
   if run_lease_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_lease_due_events.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   for v_row in
     update "better_supabase"."leases" x
@@ -7690,10 +7690,10 @@ begin
   end if;
   if run_rental_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running rental due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running rental due events across tenants requires service_role' using errcode = '42501', hint = 'RENTAL_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_due_events.tenant, 'rentals.manage'), false)) then
-    raise exception 'not allowed to run rental due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run rental due events' using errcode = '42501', hint = 'RENTAL_FORBIDDEN';
   end if;
   for v_row in
     update "better_supabase"."rentals" x
@@ -7943,7 +7943,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_home_bin.tenant, 'inventory.manage'), false)) then
-    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   insert into "better_supabase"."stock_levels" ("tenant_id", "variant_id", "location_id", "home_bin")
   values (set_home_bin.tenant, set_home_bin.variant, set_home_bin.location, set_home_bin.bin)
@@ -7980,7 +7980,7 @@ begin
     raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
-    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   delete from "better_supabase"."purchase_order_line_origins" where line_id = set_purchase_order_line_origins.line;
   if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
@@ -8035,7 +8035,7 @@ begin
     raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
-    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   select coalesce(max(round_number), 0) + 1 into v_next from "better_supabase"."stock_count_rounds" where count_id = start_count_round.count;
   select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from "better_supabase"."stock_count_lines" l where l."count_id" = start_count_round.count;
@@ -8066,7 +8066,7 @@ begin
       and status = 'draft'
   loop
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
     end if;
     update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
     _started := _started + 1;
@@ -8207,7 +8207,7 @@ CREATE OR REPLACE FUNCTION better_supabase.trace_purchase_demand (
   AS $function$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', trace_purchase_demand.tenant, 'inventory.read'), false)) then
-    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object(
@@ -9073,7 +9073,7 @@ declare
   _hash text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_supplier_items.tenant, 'catalog.manage'), false)) then
-    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'CATALOG_FORBIDDEN';
   end if;
   for _item in select value from jsonb_array_elements(coalesce(items, '[]'::jsonb)) loop
     _code := _item->>'supplierCode';

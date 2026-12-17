@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:23a3e73b908289afc4e6bf92de3e193e7298d8e41751fd92b69aef2490c0a019
+-- @bsb-hash sha256:f5e857e53f032cf27ae94fa333bdd4d30372edd4bdd58485f9909a71d75d06a0
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -885,7 +885,7 @@ begin
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   insert into "better_supabase"."lease_indexations" ("tenant_id", lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
@@ -916,10 +916,10 @@ begin
   end if;
   if run_lease_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_lease_due_events.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   for v_row in
     update "better_supabase"."leases" x
@@ -997,7 +997,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:d1d0afe60c6bf11ed8c666518f30bff1676d9a6f9fed6e6ce63629b3b2a0e2ee
+-- @bsb-hash sha256:26c4f2f83233be8eb32f79aa0147ef5d8123ea7f4d298da1124c4a6ccbe831fa
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1945,7 +1945,7 @@ begin
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   insert into "better_supabase"."lease_indexations" ("tenant_id", lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
@@ -1976,10 +1976,10 @@ begin
   end if;
   if run_lease_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_lease_due_events.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   for v_row in
     update "better_supabase"."leases" x
@@ -2113,7 +2113,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:15620c2fd42f1ab1b8383fc623bb41406481a91ab468285bd26dded4675d6f14
+-- @bsb-hash sha256:dabfb69acdbce47904e915e04c50a6de1c74fe9c993c4a915734e3be13143895
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3002,7 +3002,7 @@ begin
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   insert into "app_private"."lease_indexations" ("tenant_id", lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
@@ -3033,10 +3033,10 @@ begin
   end if;
   if run_lease_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_lease_due_events.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   for v_row in
     update "app_private"."leases" x
@@ -3114,7 +3114,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:22601d663444e55f56783226f302bf1d2234fcfb336ff210e02124ec45cb9541
+-- @bsb-hash sha256:7c9990c6f5feff6a7d49628bc79d4407aad755c1bff313d2c6d38a3adea0ca50
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3998,7 +3998,7 @@ begin
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   insert into "better_supabase"."lease_indexations" ("tenant_id", lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
@@ -4029,10 +4029,10 @@ begin
   end if;
   if run_lease_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_lease_due_events.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   for v_row in
     update "better_supabase"."leases" x
@@ -4216,7 +4216,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:e2ddb6c89a9982e91dd810d562ecdddbf3da0448589450543867d7cbd6ff4c0d
+-- @bsb-hash sha256:c2751a130ee4cc31166d84bd74366590bfefaf823ac0d2f7a1f6ededc4254da9
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5091,7 +5091,7 @@ begin
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   insert into "better_supabase"."lease_indexations" ("tenant_id", lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
@@ -5122,10 +5122,10 @@ begin
   end if;
   if run_lease_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_lease_due_events.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   for v_row in
     update "better_supabase"."leases" x
@@ -5203,7 +5203,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:e45726620c120864447e8ab694f804faf0a16844c5c38263ab8529e3314e08ed
+-- @bsb-hash sha256:d360d211411fe5a380c8b366f8eb84b036d60dae2c314ca7a416c32b77c51671
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6087,7 +6087,7 @@ begin
     raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   insert into "better_supabase"."lease_indexations" ("org_id", lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
@@ -6118,10 +6118,10 @@ begin
   end if;
   if run_lease_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_lease_due_events.tenant, 'leases.manage'), false)) then
-    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
   end if;
   for v_row in
     update "better_supabase"."leases" x

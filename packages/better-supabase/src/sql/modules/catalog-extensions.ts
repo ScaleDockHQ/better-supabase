@@ -4,7 +4,7 @@ import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("CATALOG_FORBIDDEN", message, "42501");
 
 /**
  * Catalog extensions for B9 (supplier catalog batch + fields) and B16

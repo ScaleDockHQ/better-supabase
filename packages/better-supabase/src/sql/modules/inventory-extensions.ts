@@ -11,7 +11,7 @@ import { columns } from "./inventory-stock.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("INVENTORY_FORBIDDEN", message, "42501");
 
 const invalid = (hint: string, message: string): string =>
   fail(hint, message, "22023");

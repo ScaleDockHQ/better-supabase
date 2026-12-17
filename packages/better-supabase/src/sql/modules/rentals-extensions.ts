@@ -4,7 +4,7 @@ import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("RENTAL_FORBIDDEN", message, "42501");
 
 /**
  * Tables and functions for R2 (extras), R4 (`rental_handovers`), R7

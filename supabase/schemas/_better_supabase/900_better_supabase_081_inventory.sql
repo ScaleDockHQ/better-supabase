@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:da64ea1a951f7ec9d92588355d426058f50e10da1f8e6f676feb774c89fffc62
+-- @bsb-hash sha256:ed38c05f882a5b2299e9115843db1dfa2fb259544cc58c758c44aa24602d3365
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4276,7 +4276,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_home_bin.tenant, 'inventory.manage'), false)) then
-    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   insert into "better_supabase"."stock_levels" ("tenant_id", "variant_id", "location_id", "home_bin")
   values (set_home_bin.tenant, set_home_bin.variant, set_home_bin.location, set_home_bin.bin)
@@ -4302,7 +4302,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
-    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   with expected as (
     select l."variant_id" as variant_id,
@@ -4345,7 +4345,7 @@ declare
   v_buckets jsonb := '[]'::jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', available_to_promise.tenant, 'inventory.read'), false)) then
-    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   select coalesce(sum(x."on_hand" - x."reserved"), 0)
     into v_on_hand
@@ -4424,7 +4424,7 @@ begin
     raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
-    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   delete from "better_supabase"."purchase_order_line_origins" where line_id = set_purchase_order_line_origins.line;
   if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
@@ -4467,7 +4467,7 @@ set search_path = ''
 as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', trace_purchase_demand.tenant, 'inventory.read'), false)) then
-    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object(
@@ -4557,7 +4557,7 @@ begin
     raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
-    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
   
@@ -4666,7 +4666,7 @@ begin
     raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
-    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
   
@@ -4761,7 +4761,7 @@ begin
     raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
-    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
   select coalesce(max(round_number), 0) + 1 into v_next from "better_supabase"."stock_count_rounds" where count_id = start_count_round.count;
   select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from "better_supabase"."stock_count_lines" l where l."count_id" = start_count_round.count;

@@ -2,18 +2,33 @@ import * as v from "valibot";
 import { describe, expect, it, vi } from "vitest";
 
 import { operationTools as aiOperationTools } from "../../src/ai-sdk/operation.ts";
+import { resolveConfig } from "../../src/config/resolve.ts";
 import { dbError } from "../../src/core/errors.ts";
-import { err, ok } from "../../src/core/result.ts";
+import { AsyncResult, err, ok } from "../../src/core/result.ts";
 import { operationTool as mcpOperationTool } from "../../src/mcp/operation.ts";
 import { operationRoute } from "../../src/next/operation.ts";
-import { inventoryOperations } from "../../src/operations/blocks.ts";
+import {
+  assetsOperations,
+  blockOperations,
+  bookingsOperations,
+  contractsOperations,
+  inventoryOperations,
+  leasesOperations,
+  rentalsOperations,
+  subscriptionsOperations,
+} from "../../src/operations/blocks.ts";
 import {
   defineOperation,
+  describeOperation,
   extractIdempotencyKey,
+  maskOperationResult,
   operationActionSpec,
+  operationAuthorization,
   runOperation,
+  toOperationError,
 } from "../../src/operations/operation.ts";
 import { operationAction } from "../../src/server/operation.ts";
+import { listOperations } from "../../src/sql/listings.ts";
 
 describe("operation projections and runtime branches", () => {
   const sampleOp = defineOperation({
@@ -278,9 +293,46 @@ describe("operation projections and runtime branches", () => {
     expect(
       await groupTool.execute({ action: "items.update", id: "g1" }),
     ).toMatchObject({ ok: true });
+    expect(
+      await groupTool.execute({
+        action: "items.update",
+        input: { id: "g2" },
+        idempotencyKey: "k-ai",
+      }),
+    ).toMatchObject({ ok: true });
+    expect(await groupTool.execute("not-an-object")).toMatchObject({
+      ok: false,
+    });
+    expect(await groupTool.execute({ action: 42 })).toMatchObject({
+      ok: false,
+    });
     expect(await groupTool.execute({ action: "unknown" })).toMatchObject({
       ok: false,
     });
+
+    const richOp = defineOperation({
+      name: "items.rich",
+      title: "Rich",
+      description: "Rich op.",
+      meta: { risk: "high", effects: ["write"] },
+      idempotent: false,
+      handler: (raw) => ok(raw),
+    });
+
+    const richGrouped = aiOperationTools([richOp], { group: { name: "rich" } });
+
+    expect(
+      await Object.values(richGrouped.tools)[0]!.execute({
+        action: "items.rich",
+        input: { ok: true },
+      }),
+    ).toMatchObject({ ok: true });
+
+    const richSingle = aiOperationTools([richOp]);
+
+    expect(
+      await Object.values(richSingle.tools)[0]!.execute("primitive-arg"),
+    ).toMatchObject({ ok: true, data: "primitive-arg" });
 
     const denied = await runOperation(
       sampleOp,
@@ -355,5 +407,179 @@ describe("operation projections and runtime branches", () => {
     expect(
       (await runOperation(adjust!, { variant_id: "v1" }, { db: { rpc } })).ok,
     ).toBe(false);
+  });
+
+  it("covers defineOperation validation, maskOperationResult, toOperationError, describeOperation, and all block operation sets", async () => {
+    expect(() =>
+      defineOperation({
+        name: "Invalid Name!",
+        title: "Bad",
+        description: "Bad",
+        handler: () => ok(true),
+      }),
+    ).toThrow(TypeError);
+
+    const openOp = defineOperation({
+      name: "items.list",
+      title: "List items",
+      description: "Lists items.",
+      method: "GET",
+      handler: () => ok([{ id: "1", secret: "x" }, "plain"]),
+    });
+
+    expect(operationAuthorization(openOp)).toBeUndefined();
+
+    const approvedOp = defineOperation({
+      name: "items.approve",
+      title: "Approve",
+      description: "Approves.",
+      permission: "items.approve",
+      approval: { steps: [{ role: "manager" }] },
+      subject: { type: "item", id: (input: { id: string }) => input.id },
+      handler: (input: { id: string }) => ok(input),
+    });
+
+    expect(operationAuthorization(approvedOp)).toMatchObject({
+      permission: "items.approve",
+      approval: { steps: [{ role: "manager" }] },
+    });
+
+    expect(describeOperation(approvedOp)).toMatchObject({
+      name: "items.approve",
+      idempotent: false,
+      expectedVersion: false,
+    });
+
+    expect(toOperationError(dbError("conflict", "dup"))).toMatchObject({
+      kind: "conflict",
+    });
+
+    expect(maskOperationResult(null, hideSecret)).toEqual({
+      data: null,
+      hidden: [],
+    });
+    expect(maskOperationResult("str", hideSecret)).toEqual({
+      data: "str",
+      hidden: [],
+    });
+    expect(
+      maskOperationResult([{ id: "1", secret: "s" }, "raw"], hideSecret),
+    ).toEqual({ data: [{ id: "1" }, "raw"], hidden: ["secret"] });
+
+    const getRes = await runOperation(openOp, undefined, {
+      rowFields: hideSecret,
+    });
+
+    expect(getRes).toMatchObject({
+      ok: true,
+      data: { data: [{ id: "1" }, "plain"], hidden: ["secret"] },
+    });
+
+    const authGet = await runOperation(
+      approvedOp,
+      { id: "i1" },
+      {
+        actor: { kind: "agent", id: "a1" },
+        authorizer: {
+          apiVersion: 1,
+          name: "test",
+          key: (r: string) => r,
+          evaluate: () => ({ outcome: "granted" }),
+        },
+      },
+    );
+
+    expect(authGet.ok).toBe(true);
+
+    // Exercise idempotentCall branch (first run + replay)
+    const store = new Map<string, { fingerprint: string; body: unknown }>();
+
+    const claims = {
+      begin: ({ key, fingerprint }: { key: string; fingerprint: string }) => {
+        const hit = store.get(key);
+
+        if (hit !== undefined) {
+          return new AsyncResult(
+            Promise.resolve(
+              ok({
+                state: "replay" as const,
+                status: 200,
+                body: hit.body,
+                holder: undefined,
+              }),
+            ),
+          );
+        }
+
+        store.set(key, { fingerprint, body: null });
+
+        return new AsyncResult(
+          Promise.resolve(
+            ok({
+              state: "started" as const,
+              status: null,
+              body: null,
+              holder: "h1",
+            }),
+          ),
+        );
+      },
+      complete: ({ key, body }: { key: string; body: unknown }) => {
+        const hit = store.get(key);
+
+        if (hit !== undefined) {
+          hit.body = body;
+        }
+
+        return new AsyncResult(Promise.resolve(ok(true)));
+      },
+      release: () => new AsyncResult(Promise.resolve(ok(true))),
+    };
+
+    const first = await runOperation(
+      sampleOp,
+      { id: "id-1" },
+      { idempotencyKey: "k-idem", claims, callerId: "c1" },
+    );
+
+    expect(first).toMatchObject({ ok: true, data: { data: { id: "id-1" } } });
+
+    const second = await runOperation(
+      sampleOp,
+      { id: "id-1" },
+      { idempotencyKey: "k-idem", claims, callerId: "c1" },
+    );
+
+    expect(second).toMatchObject({ ok: true, data: { replayed: true } });
+
+    // Exercise every block operation helper + blockOperations + listOperations
+    expect(assetsOperations().length).toBeGreaterThan(0);
+    expect(rentalsOperations().length).toBeGreaterThan(0);
+    expect(leasesOperations().length).toBeGreaterThan(0);
+    expect(bookingsOperations().length).toBeGreaterThan(0);
+    expect(contractsOperations().length).toBeGreaterThan(0);
+    expect(subscriptionsOperations().length).toBeGreaterThan(0);
+
+    const allOps = blockOperations({
+      blocks: {
+        inventory: {},
+        assets: {},
+        rentals: {},
+        leases: {},
+        bookings: {},
+        contracts: {},
+        subscriptions: {},
+        unknownBlock: {},
+      },
+    });
+
+    expect(allOps.length).toBeGreaterThan(10);
+
+    const cfg = resolveConfig(
+      { blocks: { inventory: {}, assets: {}, leases: {} } },
+      ".",
+    );
+
+    expect(listOperations(cfg).length).toBeGreaterThan(0);
   });
 });

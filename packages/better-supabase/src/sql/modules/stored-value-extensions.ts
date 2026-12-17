@@ -4,7 +4,7 @@ import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("STORED_VALUE_FORBIDDEN", message, "42501");
 
 /**
  * B18 stored value extensions: `options.products: true` adds

@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:9bc03fd26be0c04400eb3c95d6c0338f412ce6a977b72124ce03fea7bce16294
+-- @bsb-hash sha256:95c4b3c19d415c579362fb00d883266611d3ae443c50f2ea5a11d264a47bd0e9
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4002,7 +4002,7 @@ declare
   _hash text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_supplier_items.tenant, 'catalog.manage'), false)) then
-    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'CATALOG_FORBIDDEN';
   end if;
   for _item in select value from jsonb_array_elements(coalesce(items, '[]'::jsonb)) loop
     _code := _item->>'supplierCode';
@@ -4086,7 +4086,7 @@ declare
   _limit integer := least(greatest(coalesce(max_rows, 50), 1), 200);
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
-    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'CATALOG_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
@@ -4132,7 +4132,7 @@ declare
   _rows jsonb;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
-    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'CATALOG_FORBIDDEN';
   end if;
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (

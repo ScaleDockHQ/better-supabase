@@ -5,7 +5,7 @@ import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("SUBSCRIPTION_FORBIDDEN", message, "42501");
 
 /**
  * B14 subscriptions extensions: origin columns, `start_subscription_for`,
@@ -75,13 +75,17 @@ declare
 begin
   ${loadRecord(
     `select * into _row from ${subs} where id = subscription_id;`,
-    fail("NOT_FOUND", "Subscription not found", "P0002"),
+    fail("SUBSCRIPTION_NOT_FOUND", "Subscription not found", "P0002"),
     recordGuard({
       scope: ctx.scope,
       tenant: `_row.${tc}`,
       read: ctx.permission("read", OPERATIONS["subscriptions.read"]),
       write: manage,
-      missing: fail("NOT_FOUND", "Subscription not found", "P0002"),
+      missing: fail(
+        "SUBSCRIPTION_NOT_FOUND",
+        "Subscription not found",
+        "P0002",
+      ),
       forbidden: forbidden("not allowed to manage subscriptions"),
       service: SERVICE_CALLER,
     }),

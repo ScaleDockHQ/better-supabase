@@ -12,7 +12,7 @@ import { fail, schemaPreamble, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("STATEMENT_FORBIDDEN", message, "42501");
 
 const PAYLOAD = [
   "organizationId",

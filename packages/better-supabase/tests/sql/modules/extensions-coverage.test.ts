@@ -195,4 +195,97 @@ describe("block SQL extension option branches", () => {
     expect(outboxDefault.length).toBeGreaterThan(0);
     expect(inventoryDefault.length).toBeGreaterThan(0);
   });
+
+  it("renders owner-statements, leases, contracts, warranty, subscriptions, tasks, maintenance, and stored-value extensions", () => {
+    const files = renderBlocks(
+      [
+        "assets",
+        "contacts",
+        "invoices",
+        "rentals",
+        "leases",
+        "contracts",
+        "warranty",
+        "subscriptions",
+        "tasks",
+        "maintenance",
+        "stored-value",
+        "owner-statements",
+      ],
+      {
+        modules: {
+          leases: { options: { dueEvents: true } },
+          rentals: { options: { dueEvents: true, pricing: true } },
+          maintenance: { options: { workItems: "tasks" } },
+          "stored-value": { options: { products: true } },
+          "owner-statements": { options: {} },
+        },
+      },
+    );
+
+    const byModule = new Map<string, string>();
+
+    for (const file of files) {
+      byModule.set(
+        file.module,
+        `${byModule.get(file.module) ?? ""}\n${file.contents}`,
+      );
+    }
+
+    expect(byModule.get("owner-statements")).toContain("pay_owner_statement");
+    expect(byModule.get("leases")).toContain("index_lease");
+    expect(byModule.get("contracts")).toContain("decide_coverage");
+    expect(byModule.get("warranty")).toContain("invoice_warranty_claim");
+    expect(byModule.get("subscriptions")).toContain(
+      "change_subscription_quantity",
+    );
+    expect(byModule.get("tasks")).toContain("add_task_blocker");
+    expect(byModule.get("maintenance")).toContain("maintenance_task_runs");
+    expect(byModule.get("stored-value")).toContain(
+      "issue_stored_value_for_invoice",
+    );
+
+    // Also render with outbox + scope: "none" + alternate inventory/extension options to cover branch pairs.
+    const withOutbox = renderBlocks(
+      [
+        "outbox",
+        "assets",
+        "catalog",
+        "contacts",
+        "invoices",
+        "inventory",
+        "rentals",
+        "leases",
+        "contracts",
+        "warranty",
+        "subscriptions",
+        "tasks",
+        "maintenance",
+        "stored-value",
+        "owner-statements",
+      ],
+      {
+        modules: {
+          assets: { options: { custody: true, holds: true } },
+          catalog: { options: { listings: true, relationKinds: ["part"] } },
+          inventory: {
+            options: {
+              serialAssets: true,
+              oneAllocationPerLine: false,
+              incoming: "stored",
+              counts: { rounds: false },
+            },
+          },
+          leases: { options: { dueEvents: false } },
+          rentals: { options: { dueEvents: false, pricing: false } },
+          maintenance: { options: { workItems: "dispatch" } },
+          "stored-value": { options: { products: false } },
+          outbox: { options: { isolateTenants: false } },
+          "owner-statements": { options: {} },
+        },
+      },
+    );
+
+    expect(withOutbox.length).toBeGreaterThan(10);
+  });
 });

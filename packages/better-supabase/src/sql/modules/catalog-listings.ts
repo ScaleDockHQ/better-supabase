@@ -9,7 +9,7 @@ import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("CATALOG_FORBIDDEN", message, "42501");
 
 /** Whether `blocks.catalog.options.listings` is enabled (B10). */
 function listingsEnabled(ctx: BlockSqlContext): boolean {

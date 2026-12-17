@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:f27352d661403cace1f5b6d73564775eba433c85b801006ee751bbee0055988c
+-- @bsb-hash sha256:da74d18275bd9eba208f4e4dbced914b4f682495c2aaff4ef9b0f8870b77ae73
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3510,7 +3510,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "better_supabase"."task_blockers"
@@ -3560,7 +3560,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
   update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
@@ -3752,7 +3752,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:fc881ba38ef2f3833d3eef9981d6f50f79e21369d251b82050dab9108b953d15
+-- @bsb-hash sha256:d3a2dec11383f646e0dfe0203dfc8602a788e07217f7dbab79d57f548bd9ec27
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7717,7 +7717,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "better_supabase"."task_blockers"
@@ -7767,7 +7767,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
   update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
@@ -7979,7 +7979,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:864cc2f97d40ce7873a05dc4144f460bbfeb2779934962282e7e45c40bcec3b0
+-- @bsb-hash sha256:614762474f9bc28a6ffc3a92119ed7d949ab778151b765e583a9e76d3a3e926f
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11493,7 +11493,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "app_private"."task_blockers"
@@ -11543,7 +11543,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "app_private"."tasks" x where x."id" = v_row.item_id;
   update "app_private"."task_blockers" set released_at = now() where id = v_row.id;
@@ -11735,7 +11735,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:61ceea331c6a116f8708c569bf65a483292a3a5150660acff6f1d53ad9509dce
+-- @bsb-hash sha256:cbd03c4ae268dc8c568e499f6da1009cfee4a2cbbb96b1ae0b1011c3bdbe47c1
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15244,7 +15244,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "better_supabase"."task_blockers"
@@ -15294,7 +15294,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
   update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
@@ -16047,7 +16047,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:9a6d9a7167220cad6cb7dee77a47fc01bbe5401f0f91383450a8316a33198ce8
+-- @bsb-hash sha256:a233c0bdf5402d3cb07f0d476bccc5691a7c8ff133f53298b55c6e7687716456
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19544,7 +19544,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "better_supabase"."task_blockers"
@@ -19594,7 +19594,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
   update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
@@ -19786,7 +19786,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:a5e1bd39e6a71954e7df372568569d40a8f3771150a50077b0ba57b3217e0ba1
+-- @bsb-hash sha256:6e3a435c9183dc2c8c8ad375e757342899a90ed3de9c5617d35c6cf21f5757eb
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23295,7 +23295,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "better_supabase"."task_blockers"
@@ -23345,7 +23345,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.org_id, 'tasks.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
   update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;

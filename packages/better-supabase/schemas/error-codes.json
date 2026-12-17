@@ -1806,7 +1806,7 @@
   },
   {
     "code": "CONTRACT_NOT_FOUND",
-    "message": "contract not found"
+    "message": "Coverage decision not found"
   },
   {
     "code": "CONTRACT_OBLIGATION_NOT_FOUND",
@@ -4764,10 +4764,6 @@
     "message": "A notification needs a type"
   },
   {
-    "code": "NOT_FOUND",
-    "message": "Coverage decision not found"
-  },
-  {
     "code": "NUMBER_ENTITY_UNKNOWN",
     "message": "unknown number sequence"
   },
@@ -6892,7 +6888,7 @@
   },
   {
     "code": "SUBSCRIPTION_NOT_FOUND",
-    "message": "no such subscription you can read"
+    "message": "Subscription not found"
   },
   {
     "code": "SUBSCRIPTION_PERIOD_NOT_FOUND",
@@ -7576,7 +7572,7 @@
   },
   {
     "code": "WARRANTY_NOT_FOUND",
-    "message": "no such warranty claim"
+    "message": "Warranty claim not found"
   },
   {
     "code": "WARRANTY_RECEIPT_INVALID",

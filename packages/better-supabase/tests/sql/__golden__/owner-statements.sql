@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:3868f48d6e46427e6cc58088fa59472e2485b520a952e4e019852a23cc41f48b
+-- @bsb-hash sha256:0835b27ff4834142e53ca0e11719196af78d126d191a8ddff5e4bc4a33687ead
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -95,7 +95,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_owner_agreement.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_agreements" (tenant_id, asset_id, owner_type, owner_id, fee_bps, period, currency, active)
   values (set_owner_agreement.tenant, set_owner_agreement.asset_id, set_owner_agreement.owner_type, set_owner_agreement.owner_id, set_owner_agreement.fee_bps, set_owner_agreement.period, set_owner_agreement.currency, true)
@@ -137,7 +137,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
@@ -172,7 +172,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_owner_statements.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   for v_owner in
     select distinct owner_type, owner_id, currency
@@ -241,7 +241,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'draft' then
     update "better_supabase"."owner_statements" set status = 'approved', approved_at = now(), updated_at = now()
@@ -279,7 +279,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'paid' then
     return to_jsonb(v_stmt);
@@ -322,7 +322,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:88ea9fe193d9582906047a1b5fe8360208f9aaace3b8f8d2b3b94d2bc7b46b59
+-- @bsb-hash sha256:15618c57f899cfaad7ebf3536df37ee9b24721f5594647e434418477e09a1351
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -416,7 +416,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_owner_agreement.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_agreements" (tenant_id, asset_id, owner_type, owner_id, fee_bps, period, currency, active)
   values (set_owner_agreement.tenant, set_owner_agreement.asset_id, set_owner_agreement.owner_type, set_owner_agreement.owner_id, set_owner_agreement.fee_bps, set_owner_agreement.period, set_owner_agreement.currency, true)
@@ -458,7 +458,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
@@ -493,7 +493,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_owner_statements.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   for v_owner in
     select distinct owner_type, owner_id, currency
@@ -562,7 +562,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'draft' then
     update "better_supabase"."owner_statements" set status = 'approved', approved_at = now(), updated_at = now()
@@ -600,7 +600,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'paid' then
     return to_jsonb(v_stmt);
@@ -646,7 +646,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:a722c33d19e35d86576a732403900aab6da8f8fdb849d104940c10510649f931
+-- @bsb-hash sha256:832a1546b4bf78680500b1acc14c1c52a909d765ef3c53de270c311296cc66d4
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -745,7 +745,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_owner_agreement.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "app_private"."owner_agreements" (tenant_id, asset_id, owner_type, owner_id, fee_bps, period, currency, active)
   values (set_owner_agreement.tenant, set_owner_agreement.asset_id, set_owner_agreement.owner_type, set_owner_agreement.owner_id, set_owner_agreement.fee_bps, set_owner_agreement.period, set_owner_agreement.currency, true)
@@ -787,7 +787,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "app_private"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
@@ -822,7 +822,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_owner_statements.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   for v_owner in
     select distinct owner_type, owner_id, currency
@@ -891,7 +891,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'draft' then
     update "app_private"."owner_statements" set status = 'approved', approved_at = now(), updated_at = now()
@@ -929,7 +929,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'paid' then
     return to_jsonb(v_stmt);
@@ -972,7 +972,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:e574ac08497c132cc57bd77872c3137d4d480cf4e5a21f4355f580b18182e439
+-- @bsb-hash sha256:600e9eaaea7295bdff33d125f17a79b1960f05da2f4bb5be7954069e5dff7d91
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1066,7 +1066,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_owner_agreement.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_agreements" (tenant_id, asset_id, owner_type, owner_id, fee_bps, period, currency, active)
   values (set_owner_agreement.tenant, set_owner_agreement.asset_id, set_owner_agreement.owner_type, set_owner_agreement.owner_id, set_owner_agreement.fee_bps, set_owner_agreement.period, set_owner_agreement.currency, true)
@@ -1108,7 +1108,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
@@ -1143,7 +1143,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_owner_statements.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   for v_owner in
     select distinct owner_type, owner_id, currency
@@ -1212,7 +1212,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'draft' then
     update "better_supabase"."owner_statements" set status = 'approved', approved_at = now(), updated_at = now()
@@ -1250,7 +1250,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'paid' then
     return to_jsonb(v_stmt);
@@ -1342,7 +1342,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:f631989164448f261e2d16d361c1a6867089e647d7164cf38852f268c187bda6
+-- @bsb-hash sha256:5313420ff1986552afd0486df4790256511d4d0efac9ade1a173b957d6938eb2
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1434,7 +1434,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_owner_agreement.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_agreements" (tenant_id, asset_id, owner_type, owner_id, fee_bps, period, currency, active)
   values (set_owner_agreement.tenant, set_owner_agreement.asset_id, set_owner_agreement.owner_type, set_owner_agreement.owner_id, set_owner_agreement.fee_bps, set_owner_agreement.period, set_owner_agreement.currency, true)
@@ -1476,7 +1476,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
@@ -1511,7 +1511,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_owner_statements.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   for v_owner in
     select distinct owner_type, owner_id, currency
@@ -1580,7 +1580,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'draft' then
     update "better_supabase"."owner_statements" set status = 'approved', approved_at = now(), updated_at = now()
@@ -1618,7 +1618,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.tenant_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'paid' then
     return to_jsonb(v_stmt);
@@ -1661,7 +1661,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:81a7746a0ec1a325bfcdd6d91d8faef27a572c44e7c3a9d6b4a64e3cbf101293
+-- @bsb-hash sha256:1eef402c8c0d433c1499b9ea3725a90f1b06b66f5d39363692976a5a61a11d41
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1755,7 +1755,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_owner_agreement.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage owner agreements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_agreements" (org_id, asset_id, owner_type, owner_id, fee_bps, period, currency, active)
   values (set_owner_agreement.tenant, set_owner_agreement.asset_id, set_owner_agreement.owner_type, set_owner_agreement.owner_id, set_owner_agreement.fee_bps, set_owner_agreement.period, set_owner_agreement.currency, true)
@@ -1797,7 +1797,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   insert into "better_supabase"."owner_costs" (org_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
@@ -1832,7 +1832,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_owner_statements.tenant, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   for v_owner in
     select distinct owner_type, owner_id, currency
@@ -1901,7 +1901,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.org_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to approve owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'draft' then
     update "better_supabase"."owner_statements" set status = 'approved', approved_at = now(), updated_at = now()
@@ -1939,7 +1939,7 @@ begin
     raise exception 'owner statement not found' using errcode = 'P0002', hint = 'OWNER_STATEMENT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_stmt.org_id, 'owner_statements.manage'), false)) then
-    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to pay owner statements' using errcode = '42501', hint = 'STATEMENT_FORBIDDEN';
   end if;
   if v_stmt.status = 'paid' then
     return to_jsonb(v_stmt);

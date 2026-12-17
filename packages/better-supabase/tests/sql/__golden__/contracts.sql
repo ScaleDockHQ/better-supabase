@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:64d40c00535e2d95c5aa92d3767650d0a3cf9cfaecc8182defcaa5e6bceb6988
+-- @bsb-hash sha256:b92857e640681327b43df4d5eeacef30ced5ef4b83dcadaf109fb39f793e6657
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1808,7 +1808,7 @@ declare
   _id uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
-    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
@@ -1839,13 +1839,13 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
-    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   update "better_supabase"."coverage_decisions"
   set
@@ -2020,7 +2020,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:99085d8570e4c5b93fce2feb43f5b50ec567134ad2e8c1efcfb6443912068b94
+-- @bsb-hash sha256:5e760e3c79eacde24168f184ad238ce54eba065c45ee863a7b46737aacda1140
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3956,7 +3956,7 @@ declare
   _id uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
-    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
@@ -3987,13 +3987,13 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
-    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   update "better_supabase"."coverage_decisions"
   set
@@ -4219,7 +4219,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:3304a30526530f289f0ce12695aa7a506d9dc0c747a8060bb2e6e04cf0466393
+-- @bsb-hash sha256:357ede71527762c76def5ba9012e42cb6388e82a64726970753105dcef9125f3
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6031,7 +6031,7 @@ declare
   _id uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
-    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   insert into "app_private"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
@@ -6062,13 +6062,13 @@ declare
 begin
   select * into _row from "app_private"."coverage_decisions" where id = decision;
   if not found then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
-    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   update "app_private"."coverage_decisions"
   set
@@ -6243,7 +6243,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:2ff7fc18495eaf8f0b869ba48d8876d1ae2badd4a968ccec2911ed7dd9d534e6
+-- @bsb-hash sha256:bcb435c34dbad2382bfebaef481df4ef5b508cd1819d94d179c22843d9bf5946
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8050,7 +8050,7 @@ declare
   _id uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
-    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
@@ -8081,13 +8081,13 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
-    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   update "better_supabase"."coverage_decisions"
   set
@@ -8475,7 +8475,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:0b0c2353141049c5358141aa5adafbe56ac42b76b4318e306791cb170b932f80
+-- @bsb-hash sha256:6a505fda6c663260fb963e4bfe4ac654ac4eb8a3e35c0730006f1ae76bcfcdf8
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10261,7 +10261,7 @@ declare
   _id uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
-    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
@@ -10292,13 +10292,13 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.read'), false)) then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
-    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   update "better_supabase"."coverage_decisions"
   set
@@ -10429,7 +10429,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5df956b713b80e7cb208d108482a53c6573b385bd95263f375cbec79c7e7ab32
+-- @bsb-hash sha256:902717770dcf6f3da131e32c28ab6218dff6676d36aa8dcd81f7559deb0eec7d
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12236,7 +12236,7 @@ declare
   _id uuid;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
-    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   insert into "better_supabase"."coverage_decisions" (
     "org_id", work_line_type, work_line_id, coverage_id,
@@ -12267,13 +12267,13 @@ declare
 begin
   select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'contracts.read'), false)) then
-    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'CONTRACT_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'contracts.manage'), false)) then
-    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'CONTRACT_FORBIDDEN';
   end if;
   update "better_supabase"."coverage_decisions"
   set

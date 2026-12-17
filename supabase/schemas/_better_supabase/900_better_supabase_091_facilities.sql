@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:7d5126796298555985f59d0ad3e6993205f4fb7fc59f65f8f895382f21989a95
+-- @bsb-hash sha256:8c815f09929ae0d5d0c0c5b39059dcd631e7e15b58e1c81a050ebdc0f27c466c
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2967,7 +2967,7 @@ begin
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'facilities.write'), false)) then
-    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select id into v_id
     from "better_supabase"."maintenance_request_blockers"
@@ -3017,7 +3017,7 @@ begin
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'facilities.write'), false)) then
-    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   select x."title" into v_title from "better_supabase"."maintenance_requests" x where x."id" = v_row.item_id;
   update "better_supabase"."maintenance_request_blockers" set released_at = now() where id = v_row.id;

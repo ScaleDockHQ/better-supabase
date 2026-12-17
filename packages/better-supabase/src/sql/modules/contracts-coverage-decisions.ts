@@ -5,7 +5,7 @@ import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("CONTRACT_FORBIDDEN", message, "42501");
 
 /**
  * B12 & B13 extensions on `contracts`:
@@ -24,7 +24,7 @@ export function contractsCoverageDecisionsSql(ctx: BlockSqlContext): string {
   const read = ctx.permission("read", OPERATIONS["contracts.read"]);
 
   const missingDecision = fail(
-    "NOT_FOUND",
+    "CONTRACT_NOT_FOUND",
     "Coverage decision not found",
     "P0002",
   );

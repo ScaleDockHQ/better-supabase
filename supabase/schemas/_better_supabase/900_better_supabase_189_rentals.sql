@@ -1,6 +1,6 @@
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:ed3bad570e0783fe503f8499c60004203b397f277d549dc1ad035c1d10fe87db
+-- @bsb-hash sha256:b74878ecd3d623977fd17a2f47b5bfb5348e9267263b67d1e81d44dc1bdc4876
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2235,10 +2235,10 @@ begin
   end if;
   if run_rental_due_events.tenant is null then
     if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
-      raise exception 'running rental due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'running rental due events across tenants requires service_role' using errcode = '42501', hint = 'RENTAL_FORBIDDEN';
     end if;
   elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_due_events.tenant, 'rentals.manage'), false)) then
-    raise exception 'not allowed to run rental due events' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to run rental due events' using errcode = '42501', hint = 'RENTAL_FORBIDDEN';
   end if;
   for v_row in
     update "better_supabase"."rentals" x

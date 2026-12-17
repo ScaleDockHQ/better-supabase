@@ -1,6 +1,6 @@
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:e807ce5e836f98f0307a8ce7b21fa75355c014d6b5368e4362caf78a438fe8b7
+-- @bsb-hash sha256:4ab66301bf38f26e9c5b63859971373b7ba92b7710ff19c75e6158d9bbe24847
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1184,13 +1184,13 @@ declare
 begin
   select * into _row from "better_supabase"."warranty_claims" where id = claim;
   if not found then
-    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.read'), false)) then
-    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'WARRANTY_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'warranty.write'), false)) then
-    raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'WARRANTY_FORBIDDEN';
   end if;
   select coalesce(sum(coalesce(approved_amount, amount, 0)), 0) into _approved
   from "better_supabase"."warranty_claim_lines"

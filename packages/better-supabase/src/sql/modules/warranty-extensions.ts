@@ -5,7 +5,7 @@ import { fail, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("WARRANTY_FORBIDDEN", message, "42501");
 
 /**
  * B12 warranty extensions: claim line coverage decision link, approved amount,
@@ -42,13 +42,13 @@ declare
 begin
   ${loadRecord(
     `select * into _row from ${claims} where id = claim;`,
-    fail("NOT_FOUND", "Warranty claim not found", "P0002"),
+    fail("WARRANTY_NOT_FOUND", "Warranty claim not found", "P0002"),
     recordGuard({
       scope: ctx.scope,
       tenant: `_row.${tc}`,
       read: ctx.permission("read", OPERATIONS["warranty.read"]),
       write: manage,
-      missing: fail("NOT_FOUND", "Warranty claim not found", "P0002"),
+      missing: fail("WARRANTY_NOT_FOUND", "Warranty claim not found", "P0002"),
       forbidden: forbidden("not allowed to invoice warranty claims"),
       service: SERVICE_CALLER,
     }),

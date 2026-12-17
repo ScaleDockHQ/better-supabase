@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:33cfeecd095b5cbe06a3a3490accb1ab53771d3c8eb70e63ea44c5deca716ca2
+-- @bsb-hash sha256:fbe27e92ce6dd03517e37d00ea155e9a7ad9b5fca16b77be21f5fb4679d6fcd0
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2282,7 +2282,7 @@ begin
       and status = 'draft'
   loop
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
     end if;
     update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
     _started := _started + 1;
@@ -2308,13 +2308,13 @@ declare
 begin
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.read'), false)) then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
   end if;
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
@@ -2475,7 +2475,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:aa22174f536951a2ae3a5fa6dc6f9591067cc392735a97f090e92947b2aff7c1
+-- @bsb-hash sha256:3aa634aec55e29be9d61fee01afa71a8ec6756b7a63fea93120d01a5cb1e7040
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4936,7 +4936,7 @@ begin
       and status = 'draft'
   loop
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
     end if;
     update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
     _started := _started + 1;
@@ -4962,13 +4962,13 @@ declare
 begin
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.read'), false)) then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
   end if;
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
@@ -5133,7 +5133,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:fcf417a361b1c501f369f4711d2ee09eba3cce3f40b6a0c0089995277adf4678
+-- @bsb-hash sha256:7fd2a1ddcbe9a7bd50264c9c294ffe17ea123ba4120682a84c2a6ab6ed2ce47d
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7419,7 +7419,7 @@ begin
       and status = 'draft'
   loop
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
     end if;
     update "app_private"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
     _started := _started + 1;
@@ -7445,13 +7445,13 @@ declare
 begin
   select * into _row from "app_private"."subscriptions" where id = subscription_id;
   if not found then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.read'), false)) then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
   end if;
   _prev := _row.quantity;
   update "app_private"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
@@ -7612,7 +7612,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:07fd963119e51d5ca873eb59933717fad5d159cca2a201be151efb849fb65755
+-- @bsb-hash sha256:6e8cdd6137a326e491b82b128fcffde758a60ae03457bdaf069683730be50038
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9893,7 +9893,7 @@ begin
       and status = 'draft'
   loop
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
     end if;
     update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
     _started := _started + 1;
@@ -9919,13 +9919,13 @@ declare
 begin
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.read'), false)) then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
   end if;
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
@@ -10343,7 +10343,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:d7ef61bfabc6b941f0d8e15f6d961cccc664bd64f9b9a8509a6d694b61331ff1
+-- @bsb-hash sha256:c06dc310ee919c120224fcdf2a91ec4b0f6b9889c732c99151bd29c14c76ec6d
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12596,7 +12596,7 @@ begin
       and status = 'draft'
   loop
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
     end if;
     update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
     _started := _started + 1;
@@ -12622,13 +12622,13 @@ declare
 begin
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.read'), false)) then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
-    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
   end if;
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
@@ -12789,7 +12789,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:01b5b2e441b6d8fd2d1d9adc4506e90a5cda724c6c84e759eca518bed27bf4fb
+-- @bsb-hash sha256:1f2a59240a6b86a874f8cf998d30272e449564c16fe6919a4644e81456c3005f
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15070,7 +15070,7 @@ begin
       and status = 'draft'
   loop
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'subscriptions.manage'), false)) then
-      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
     end if;
     update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
     _started := _started + 1;
@@ -15096,13 +15096,13 @@ declare
 begin
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'subscriptions.read'), false)) then
-    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'subscriptions.manage'), false)) then
-    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'SUBSCRIPTION_FORBIDDEN';
   end if;
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;

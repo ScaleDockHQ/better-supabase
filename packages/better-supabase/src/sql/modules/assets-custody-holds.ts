@@ -5,7 +5,7 @@ import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
-  fail("FORBIDDEN", message, "42501");
+  fail("ASSETS_FORBIDDEN", message, "42501");
 
 /** Whether `options.custody` is enabled on the assets block (B11). */
 function custodyEnabled(ctx: BlockSqlContext): boolean {
