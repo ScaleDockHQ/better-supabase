@@ -321,6 +321,57 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
+  it("publishes the next version of a quote the customer opened", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_id uuid;
+  v_token text;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_quote('${TENANT}', '{"title": "Hosting", "currency": "EUR"}'::jsonb,
+    '[{"description": "Plan", "quantity": 1, "unitAmount": "1000"}]'::jsonb) ->> 'id')::uuid;
+  v_token := better_supabase.send_quote(v_id) ->> 'token';
+  ${ANON}
+  perform better_supabase.public_quote(v_token);
+  ${SERVICE}
+  if (select status from better_supabase.quotes where id = v_id) <> 'viewed' then
+    raise exception 'the customer did not open the quote';
+  end if;
+  perform better_supabase.set_quote_lines(v_id, '[{"description": "Plan", "quantity": 2, "unitAmount": "1000"}]'::jsonb);
+  perform better_supabase.send_quote(v_id);
+  if (select status || ' ' || revision from better_supabase.quotes where id = v_id) <> 'sent 2' then
+    raise exception 'not sent again: %', (select status || ' ' || revision from better_supabase.quotes where id = v_id);
+  end if;
+  ${ANON}
+  if better_supabase.public_quote(v_token) ->> 'total' <> '2000' then
+    raise exception 'the link shows %', better_supabase.public_quote(v_token);
+  end if;
+end;
+$$;`,
+        WORKING_COPY,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses to send a quote the customer opened without the option", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_quote('${TENANT}', '{"title": "Hosting", "currency": "EUR"}'::jsonb,
+    '[{"description": "Plan", "quantity": 1, "unitAmount": "1000"}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.send_quote(v_id);
+  update better_supabase.quotes set status = 'viewed' where id = v_id;
+  update better_supabase.quotes set status = 'sent' where id = v_id;
+end;
+$$;`),
+    ).rejects.toThrow(/can't move from viewed to sent/);
+  });
+
   it("never changes a version line", async () => {
     await expect(
       run(

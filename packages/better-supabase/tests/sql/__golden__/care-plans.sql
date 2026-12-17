@@ -1987,7 +1987,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:bfa93338052db06f24bb522f9f695ee5b5815cad0ee1a7eb6a0ffbe5f0a6245a
+-- @bsb-hash sha256:b3e087a5a3d2bba09eb57f66d9e6d3bc441e1b0372b7657cfdfc24776983c7aa
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4057,7 +4057,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."care_plan_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_care_plans_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" = 'completed')
+  for each row when (old."status" <> 'completed' and new."status" = 'completed')
   execute function "better_supabase"."care_plan_signature_settled"();
 
 -- Reports each active plan whose review date has come, once per date, and

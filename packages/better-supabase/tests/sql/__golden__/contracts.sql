@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:4639e4bc9f708d27de00198b5662d56034d83ee21eeff4195b704c2233b51abe
+-- @bsb-hash sha256:8f3326b5a1fada90898b204cbddad5459ae0bc701d280490bcde7244d38809c1
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -464,7 +464,9 @@ $$;
 revoke execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function "better_supabase"."contract_signature_settled"()
 returns trigger
 language plpgsql
@@ -485,7 +487,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."contract_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_contracts_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" <> 'pending')
+  for each row when (old."status" in ('pending', 'awaiting_verification') and new."status" not in ('pending', 'awaiting_verification'))
   execute function "better_supabase"."contract_signature_settled"();
 
 create or replace function "better_supabase"."get_contract"(contract_id uuid)
@@ -1905,7 +1907,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:2dc3ace15bcce9c6989d83d2e1c32745f31cb9e6f9aa87fd60e907bd1f93d085
+-- @bsb-hash sha256:1345c4f6adee215d4e8eb0e88932d2774642d33205f4aa66a94e76b5b78c5132
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2395,7 +2397,9 @@ $$;
 revoke execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function "better_supabase"."contract_signature_settled"()
 returns trigger
 language plpgsql
@@ -2416,7 +2420,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."contract_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_contracts_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" <> 'pending')
+  for each row when (old."status" in ('pending', 'awaiting_verification') and new."status" not in ('pending', 'awaiting_verification'))
   execute function "better_supabase"."contract_signature_settled"();
 
 create or replace function "better_supabase"."get_contract"(contract_id uuid)
@@ -3989,7 +3993,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:2b2ab8232170ac448c8c1572afa3c7c729ed410b929e42a82cc570767646d205
+-- @bsb-hash sha256:fc030986ba68519f36f6bebba456a212248a52669e0562f06fce25d13b1df6b9
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4457,7 +4461,9 @@ $$;
 revoke execute on function "app_private"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
 grant execute on function "app_private"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function "app_private"."contract_signature_settled"()
 returns trigger
 language plpgsql
@@ -4478,7 +4484,7 @@ end;
 $$;
 revoke execute on function "app_private"."contract_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_contracts_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" <> 'pending')
+  for each row when (old."status" in ('pending', 'awaiting_verification') and new."status" not in ('pending', 'awaiting_verification'))
   execute function "app_private"."contract_signature_settled"();
 
 create or replace function "app_private"."get_contract"(contract_id uuid)
@@ -5898,7 +5904,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:25e5498746bb939a520559809ea6d7b997b8b831500c6e8626cc4e1411a6a016
+-- @bsb-hash sha256:0a76a848fc94c20aa0d0e8ed69e6eb303154489fb48b0c224dc885d01bdd05e2
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6361,7 +6367,9 @@ $$;
 revoke execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function "better_supabase"."contract_signature_settled"()
 returns trigger
 language plpgsql
@@ -6382,7 +6390,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."contract_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_contracts_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" <> 'pending')
+  for each row when (old."status" in ('pending', 'awaiting_verification') and new."status" not in ('pending', 'awaiting_verification'))
   execute function "better_supabase"."contract_signature_settled"();
 
 create or replace function "better_supabase"."get_contract"(contract_id uuid)
@@ -8015,7 +8023,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:23d5616e4b4329ecb4dac7786b68393366ccd7f18bf9196276408b731e035dce
+-- @bsb-hash sha256:d44c3932709ca0de4df2358e08855804bc0753c01dd5fa3f433e0b5cd0554226
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8457,7 +8465,9 @@ $$;
 revoke execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function "better_supabase"."contract_signature_settled"()
 returns trigger
 language plpgsql
@@ -8478,7 +8488,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."contract_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_contracts_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" <> 'pending')
+  for each row when (old."status" in ('pending', 'awaiting_verification') and new."status" not in ('pending', 'awaiting_verification'))
   execute function "better_supabase"."contract_signature_settled"();
 
 create or replace function "better_supabase"."get_contract"(contract_id uuid)
@@ -9854,7 +9864,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:741ef73a97cbdac5f9953509293f04645257d6dbadd8469484ceb3cacb166894
+-- @bsb-hash sha256:3096538b9326b100fe92f06002aa5b894ff1d94abfeaa0f211b47ac67ddbe32e
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10317,7 +10327,9 @@ $$;
 revoke execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function "better_supabase"."contract_signature_settled"()
 returns trigger
 language plpgsql
@@ -10338,7 +10350,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."contract_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_contracts_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" <> 'pending')
+  for each row when (old."status" in ('pending', 'awaiting_verification') and new."status" not in ('pending', 'awaiting_verification'))
   execute function "better_supabase"."contract_signature_settled"();
 
 create or replace function "better_supabase"."get_contract"(contract_id uuid)

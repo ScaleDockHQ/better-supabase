@@ -24,823 +24,823 @@
     "raw": 1631681
   },
   "/[locale]/(app)/advisories/page": {
-    "raw": 4395592
+    "raw": 4396438
   },
   "/[locale]/(app)/advisories/vulnerabilities/[id]/page": {
-    "raw": 4489768
+    "raw": 4490614
   },
   "/[locale]/(app)/advisories/vulnerabilities/page": {
-    "raw": 4389334
+    "raw": 4390180
   },
   "/[locale]/(app)/announcements/[id]/page": {
-    "raw": 4382248
+    "raw": 4383094
   },
   "/[locale]/(app)/announcements/page": {
-    "raw": 4383990
+    "raw": 4384836
   },
   "/[locale]/(app)/appraisals/[id]/page": {
-    "raw": 4391686
+    "raw": 4392532
   },
   "/[locale]/(app)/appraisals/page": {
-    "raw": 4379301
+    "raw": 4380147
   },
   "/[locale]/(app)/approvals/page": {
-    "raw": 4390480
+    "raw": 4391326
   },
   "/[locale]/(app)/areas/[area]/page": {
-    "raw": 4387133
+    "raw": 4387979
   },
   "/[locale]/(app)/areas/page": {
-    "raw": 4378223
+    "raw": 4379069
   },
   "/[locale]/(app)/assets/[id]/page": {
-    "raw": 4383859
+    "raw": 4384705
   },
   "/[locale]/(app)/assets/page": {
-    "raw": 4377288
+    "raw": 4378134
   },
   "/[locale]/(app)/assistant/[id]/page": {
-    "raw": 4374416
+    "raw": 4375262
   },
   "/[locale]/(app)/assistant/activity/page": {
-    "raw": 5948433
+    "raw": 5949279
   },
   "/[locale]/(app)/assistant/agents/[id]/page": {
-    "raw": 5975708
+    "raw": 5976554
   },
   "/[locale]/(app)/assistant/agents/approvals/page": {
-    "raw": 5959824
+    "raw": 5960670
   },
   "/[locale]/(app)/assistant/agents/memory/page": {
-    "raw": 5950326
+    "raw": 5951172
   },
   "/[locale]/(app)/assistant/agents/page": {
-    "raw": 5961005
+    "raw": 5961851
   },
   "/[locale]/(app)/assistant/agents/runs/[id]/page": {
-    "raw": 5962478
+    "raw": 5963324
   },
   "/[locale]/(app)/assistant/agents/runs/page": {
-    "raw": 4392786
+    "raw": 4393632
   },
   "/[locale]/(app)/assistant/agents/tools/page": {
-    "raw": 5952371
+    "raw": 5953217
   },
   "/[locale]/(app)/assistant/evals/[name]/page": {
-    "raw": 4383297
+    "raw": 4384143
   },
   "/[locale]/(app)/assistant/evals/[name]/runs/[run]/page": {
-    "raw": 4391367
+    "raw": 4392213
   },
   "/[locale]/(app)/assistant/evals/page": {
-    "raw": 4378521
+    "raw": 4379367
   },
   "/[locale]/(app)/assistant/guardrails/page": {
-    "raw": 4379787
+    "raw": 4380633
   },
   "/[locale]/(app)/assistant/page": {
-    "raw": 4377146
+    "raw": 4377992
   },
   "/[locale]/(app)/assistant/prompts/[name]/page": {
-    "raw": 4373967
+    "raw": 4374813
   },
   "/[locale]/(app)/assistant/prompts/page": {
-    "raw": 4376162
+    "raw": 4377008
   },
   "/[locale]/(app)/assistant/tasks/page": {
-    "raw": 4373001
+    "raw": 4373847
   },
   "/[locale]/(app)/assistant/tour/page": {
-    "raw": 4368432
+    "raw": 4369278
   },
   "/[locale]/(app)/assistant/usage/page": {
-    "raw": 4382473
+    "raw": 4383319
   },
   "/[locale]/(app)/banking/accounts/[id]/page": {
-    "raw": 4530444
+    "raw": 4531290
   },
   "/[locale]/(app)/banking/accounts/page": {
-    "raw": 4530377
+    "raw": 4531223
   },
   "/[locale]/(app)/banking/page": {
-    "raw": 4425585
+    "raw": 4426431
   },
   "/[locale]/(app)/banking/transactions/[id]/page": {
-    "raw": 4530461
+    "raw": 4531307
   },
   "/[locale]/(app)/banking/transactions/page": {
-    "raw": 4530398
+    "raw": 4531244
   },
   "/[locale]/(app)/beta/page": {
-    "raw": 4369264
+    "raw": 4370110
   },
   "/[locale]/(app)/calendar/availability/page": {
-    "raw": 4390307
+    "raw": 4391153
   },
   "/[locale]/(app)/calendar/front-desk/page": {
-    "raw": 4385566
+    "raw": 4386412
   },
   "/[locale]/(app)/calendar/page": {
-    "raw": 4394855
+    "raw": 4395701
   },
   "/[locale]/(app)/care-alerts/page": {
-    "raw": 4376040
+    "raw": 4376886
   },
   "/[locale]/(app)/care-plans/[id]/page": {
-    "raw": 4458955
+    "raw": 4459801
   },
   "/[locale]/(app)/care-plans/page": {
-    "raw": 4400953
+    "raw": 4401799
   },
   "/[locale]/(app)/care/[clientId]/page": {
-    "raw": 4476496
+    "raw": 4477342
   },
   "/[locale]/(app)/care/page": {
-    "raw": 4396764
+    "raw": 4397610
   },
   "/[locale]/(app)/cases/[id]/page": {
-    "raw": 4493559
+    "raw": 4494405
   },
   "/[locale]/(app)/cases/page": {
-    "raw": 4444503
+    "raw": 4445349
   },
   "/[locale]/(app)/change-requests/page": {
-    "raw": 5911685
+    "raw": 5912531
   },
   "/[locale]/(app)/chat/page": {
-    "raw": 4372093
+    "raw": 4372939
   },
   "/[locale]/(app)/community/page": {
-    "raw": 4388158
+    "raw": 4389004
   },
   "/[locale]/(app)/compliance/[framework]/page": {
-    "raw": 4390885
+    "raw": 4391731
   },
   "/[locale]/(app)/compliance/controls/[id]/page": {
-    "raw": 4396492
+    "raw": 4397338
   },
   "/[locale]/(app)/compliance/page": {
-    "raw": 4406831
+    "raw": 4407677
   },
   "/[locale]/(app)/content/[id]/page": {
-    "raw": 4462436
+    "raw": 4463282
   },
   "/[locale]/(app)/content/page": {
-    "raw": 4387807
+    "raw": 4388653
   },
   "/[locale]/(app)/courses/[courseId]/lessons/[lessonId]/page": {
-    "raw": 4390039
+    "raw": 4390885
   },
   "/[locale]/(app)/courses/[courseId]/page": {
-    "raw": 4501256
+    "raw": 4502102
   },
   "/[locale]/(app)/courses/page": {
-    "raw": 4404464
+    "raw": 4405310
   },
   "/[locale]/(app)/crm/commissions/page": {
-    "raw": 4437917
+    "raw": 4438763
   },
   "/[locale]/(app)/crm/commissions/statements/[id]/page": {
-    "raw": 4517356
+    "raw": 4518202
   },
   "/[locale]/(app)/crm/companies/[id]/page": {
-    "raw": 4491858
+    "raw": 4492704
   },
   "/[locale]/(app)/crm/companies/page": {
-    "raw": 4428018
+    "raw": 4428864
   },
   "/[locale]/(app)/crm/contacts/[id]/page": {
-    "raw": 4491835
+    "raw": 4492681
   },
   "/[locale]/(app)/crm/contacts/page": {
-    "raw": 4428000
+    "raw": 4428846
   },
   "/[locale]/(app)/crm/contracts/[id]/page": {
-    "raw": 4517255
+    "raw": 4518101
   },
   "/[locale]/(app)/crm/contracts/page": {
-    "raw": 4427762
+    "raw": 4428608
   },
   "/[locale]/(app)/crm/deals/[id]/page": {
-    "raw": 4535473
+    "raw": 4536319
   },
   "/[locale]/(app)/crm/deals/page": {
-    "raw": 4472411
+    "raw": 4473257
   },
   "/[locale]/(app)/crm/forecasts/[id]/page": {
-    "raw": 4429525
+    "raw": 4430371
   },
   "/[locale]/(app)/crm/forecasts/page": {
-    "raw": 4421461
+    "raw": 4422307
   },
   "/[locale]/(app)/crm/page": {
-    "raw": 4404217
+    "raw": 4405063
   },
   "/[locale]/(app)/crm/pipelines/[id]/page": {
-    "raw": 4429525
+    "raw": 4430371
   },
   "/[locale]/(app)/crm/pipelines/page": {
-    "raw": 4420742
+    "raw": 4421588
   },
   "/[locale]/(app)/crm/queues/[id]/page": {
-    "raw": 4418525
+    "raw": 4419371
   },
   "/[locale]/(app)/crm/queues/page": {
-    "raw": 4427745
+    "raw": 4428591
   },
   "/[locale]/(app)/crm/quotes/[id]/page": {
-    "raw": 4435429
+    "raw": 4436275
   },
   "/[locale]/(app)/crm/quotes/page": {
-    "raw": 4430284
+    "raw": 4431130
   },
   "/[locale]/(app)/crm/referrals/page": {
-    "raw": 4437811
+    "raw": 4438657
   },
   "/[locale]/(app)/crm/scoring/[id]/page": {
-    "raw": 4418529
+    "raw": 4419375
   },
   "/[locale]/(app)/crm/scoring/page": {
-    "raw": 4427748
+    "raw": 4428594
   },
   "/[locale]/(app)/crm/segments/[id]/page": {
-    "raw": 4418536
+    "raw": 4419382
   },
   "/[locale]/(app)/crm/segments/page": {
-    "raw": 4427756
+    "raw": 4428602
   },
   "/[locale]/(app)/crm/sequences/[id]/page": {
-    "raw": 4388927
+    "raw": 4389773
   },
   "/[locale]/(app)/crm/sequences/page": {
-    "raw": 4432406
+    "raw": 4433252
   },
   "/[locale]/(app)/crm/success/page": {
-    "raw": 4427053
+    "raw": 4427899
   },
   "/[locale]/(app)/customers/[id]/page": {
-    "raw": 4462432
+    "raw": 4463278
   },
   "/[locale]/(app)/customers/page": {
-    "raw": 4387291
+    "raw": 4388137
   },
   "/[locale]/(app)/dam/page": {
-    "raw": 4375813
+    "raw": 4376659
   },
   "/[locale]/(app)/deadlines/[id]/page": {
-    "raw": 4389620
+    "raw": 4390466
   },
   "/[locale]/(app)/deadlines/page": {
-    "raw": 4385666
+    "raw": 4386512
   },
   "/[locale]/(app)/documents/[id]/page": {
-    "raw": 4373878
+    "raw": 4374724
   },
   "/[locale]/(app)/documents/page": {
-    "raw": 4382835
+    "raw": 4383681
   },
   "/[locale]/(app)/documents/register/[id]/page": {
-    "raw": 4398521
+    "raw": 4399367
   },
   "/[locale]/(app)/documents/register/page": {
-    "raw": 4386084
+    "raw": 4386930
   },
   "/[locale]/(app)/documents/templates/[id]/page": {
-    "raw": 4389972
+    "raw": 4390818
   },
   "/[locale]/(app)/documents/templates/page": {
-    "raw": 4386743
+    "raw": 4387589
   },
   "/[locale]/(app)/drive/[folderId]/page": {
-    "raw": 4433448
+    "raw": 4434294
   },
   "/[locale]/(app)/drive/page": {
-    "raw": 4439666
+    "raw": 4440512
   },
   "/[locale]/(app)/field/day/page": {
-    "raw": 4403307
+    "raw": 4404153
   },
   "/[locale]/(app)/field/dispatch/[id]/page": {
-    "raw": 4504046
+    "raw": 4504892
   },
   "/[locale]/(app)/field/dispatch/page": {
-    "raw": 4426211
+    "raw": 4427057
   },
   "/[locale]/(app)/field/shipments/[id]/page": {
-    "raw": 4465031
+    "raw": 4465877
   },
   "/[locale]/(app)/field/shipments/page": {
-    "raw": 4424352
+    "raw": 4425198
   },
   "/[locale]/(app)/finance/accounting/[id]/page": {
-    "raw": 4530427
+    "raw": 4531273
   },
   "/[locale]/(app)/finance/accounting/page": {
-    "raw": 4530371
+    "raw": 4531217
   },
   "/[locale]/(app)/finance/billable-time/[id]/page": {
-    "raw": 4530452
+    "raw": 4531298
   },
   "/[locale]/(app)/finance/billable-time/page": {
-    "raw": 4530392
+    "raw": 4531238
   },
   "/[locale]/(app)/finance/expenses/[id]/page": {
-    "raw": 4530427
+    "raw": 4531273
   },
   "/[locale]/(app)/finance/expenses/page": {
-    "raw": 4530360
+    "raw": 4531206
   },
   "/[locale]/(app)/finance/invoices/[id]/page": {
-    "raw": 4530428
+    "raw": 4531274
   },
   "/[locale]/(app)/finance/invoices/page": {
-    "raw": 4538249
+    "raw": 4539095
   },
   "/[locale]/(app)/finance/ledger/[id]/page": {
-    "raw": 4530417
+    "raw": 4531263
   },
   "/[locale]/(app)/finance/ledger/page": {
-    "raw": 4530349
+    "raw": 4531195
   },
   "/[locale]/(app)/finance/page": {
-    "raw": 4389864
+    "raw": 4390710
   },
   "/[locale]/(app)/finance/payables/[id]/page": {
-    "raw": 4530429
+    "raw": 4531275
   },
   "/[locale]/(app)/finance/payables/page": {
-    "raw": 4535634
+    "raw": 4536480
   },
   "/[locale]/(app)/finance/periods/[id]/page": {
-    "raw": 4530422
+    "raw": 4531268
   },
   "/[locale]/(app)/finance/periods/page": {
-    "raw": 4530356
+    "raw": 4531202
   },
   "/[locale]/(app)/finance/recurring/[id]/page": {
-    "raw": 4530435
+    "raw": 4531281
   },
   "/[locale]/(app)/finance/recurring/page": {
-    "raw": 4530366
+    "raw": 4531212
   },
   "/[locale]/(app)/finance/tax/[id]/page": {
-    "raw": 4530399
+    "raw": 4531245
   },
   "/[locale]/(app)/finance/tax/page": {
-    "raw": 4530332
+    "raw": 4531178
   },
   "/[locale]/(app)/forbidden/page": {
-    "raw": 4366119
+    "raw": 4366965
   },
   "/[locale]/(app)/forms/[id]/page": {
-    "raw": 4392663
+    "raw": 4393509
   },
   "/[locale]/(app)/forms/page": {
-    "raw": 4391881
+    "raw": 4392727
   },
   "/[locale]/(app)/funding/[id]/page": {
-    "raw": 4530349
+    "raw": 4531195
   },
   "/[locale]/(app)/funding/page": {
-    "raw": 4534110
+    "raw": 4534956
   },
   "/[locale]/(app)/imports/page": {
-    "raw": 4371581
+    "raw": 4372427
   },
   "/[locale]/(app)/inbox/[conversation]/page": {
-    "raw": 4387806
+    "raw": 4388652
   },
   "/[locale]/(app)/inbox/page": {
-    "raw": 4373324
+    "raw": 4374170
   },
   "/[locale]/(app)/incidents/[id]/page": {
-    "raw": 4386119
+    "raw": 4386965
   },
   "/[locale]/(app)/incidents/page": {
-    "raw": 4388293
+    "raw": 4389139
   },
   "/[locale]/(app)/inspections/[id]/page": {
-    "raw": 4462434
+    "raw": 4463280
   },
   "/[locale]/(app)/inspections/page": {
-    "raw": 4379954
+    "raw": 4380800
   },
   "/[locale]/(app)/inspections/register/page": {
-    "raw": 4432517
+    "raw": 4433363
   },
   "/[locale]/(app)/knowledge/page": {
-    "raw": 4372096
+    "raw": 4372942
   },
   "/[locale]/(app)/legal-entities/[id]/page": {
-    "raw": 4530403
+    "raw": 4531249
   },
   "/[locale]/(app)/legal-entities/page": {
-    "raw": 4539496
+    "raw": 4540342
   },
   "/[locale]/(app)/lims/[id]/page": {
-    "raw": 4411532
+    "raw": 4412378
   },
   "/[locale]/(app)/lims/page": {
-    "raw": 4388723
+    "raw": 4389569
   },
   "/[locale]/(app)/maintenance/[id]/page": {
-    "raw": 4415535
+    "raw": 4416381
   },
   "/[locale]/(app)/maintenance/meters/[id]/page": {
-    "raw": 4415504
+    "raw": 4416350
   },
   "/[locale]/(app)/maintenance/page": {
-    "raw": 4402935
+    "raw": 4403781
   },
   "/[locale]/(app)/manufacturing/orders/[id]/page": {
-    "raw": 4464141
+    "raw": 4464987
   },
   "/[locale]/(app)/manufacturing/orders/page": {
-    "raw": 4432637
+    "raw": 4433483
   },
   "/[locale]/(app)/manufacturing/page": {
-    "raw": 4390776
+    "raw": 4391622
   },
   "/[locale]/(app)/medications/page": {
-    "raw": 4383630
+    "raw": 4384476
   },
   "/[locale]/(app)/meetings/[id]/page": {
-    "raw": 4378379
+    "raw": 4379225
   },
   "/[locale]/(app)/meetings/page": {
-    "raw": 4379763
+    "raw": 4380609
   },
   "/[locale]/(app)/members/invitations/page": {
-    "raw": 4368986
+    "raw": 4369832
   },
   "/[locale]/(app)/metrics/[key]/page": {
-    "raw": 4386477
+    "raw": 4387323
   },
   "/[locale]/(app)/metrics/page": {
-    "raw": 4382714
+    "raw": 4383560
   },
   "/[locale]/(app)/moderation/[type]/[id]/page": {
-    "raw": 4385579
+    "raw": 4386425
   },
   "/[locale]/(app)/moderation/page": {
-    "raw": 4391906
+    "raw": 4392752
   },
   "/[locale]/(app)/my-work/page": {
-    "raw": 4391431
+    "raw": 4392277
   },
   "/[locale]/(app)/notifications/page": {
-    "raw": 4376979
+    "raw": 4377825
   },
   "/[locale]/(app)/observations/page": {
-    "raw": 4391390
+    "raw": 4392236
   },
   "/[locale]/(app)/page": {
-    "raw": 4377830
+    "raw": 4378676
   },
   "/[locale]/(app)/payroll/[id]/page": {
-    "raw": 4530351
+    "raw": 4531197
   },
   "/[locale]/(app)/payroll/page": {
-    "raw": 4539385
+    "raw": 4540231
   },
   "/[locale]/(app)/people/[id]/page": {
-    "raw": 4499645
+    "raw": 4500491
   },
   "/[locale]/(app)/people/encryption/page": {
-    "raw": 4390418
+    "raw": 4391264
   },
   "/[locale]/(app)/people/hiring/[id]/page": {
-    "raw": 4493722
+    "raw": 4494568
   },
   "/[locale]/(app)/people/hiring/page": {
-    "raw": 4412003
+    "raw": 4412849
   },
   "/[locale]/(app)/people/leave/[id]/page": {
-    "raw": 4394505
+    "raw": 4395351
   },
   "/[locale]/(app)/people/leave/page": {
-    "raw": 4397127
+    "raw": 4397973
   },
   "/[locale]/(app)/people/onboarding/page": {
-    "raw": 4387993
+    "raw": 4388839
   },
   "/[locale]/(app)/people/page": {
-    "raw": 4440562
+    "raw": 4441408
   },
   "/[locale]/(app)/people/time/page": {
-    "raw": 4405718
+    "raw": 4406564
   },
   "/[locale]/(app)/prescriptions/[id]/page": {
-    "raw": 4395317
+    "raw": 4396163
   },
   "/[locale]/(app)/prescriptions/page": {
-    "raw": 4401142
+    "raw": 4401988
   },
   "/[locale]/(app)/production/page": {
-    "raw": 4391621
+    "raw": 4392467
   },
   "/[locale]/(app)/projects/[id]/page": {
-    "raw": 4417819
+    "raw": 4418665
   },
   "/[locale]/(app)/projects/page": {
-    "raw": 4410313
+    "raw": 4411159
   },
   "/[locale]/(app)/projects/portfolio/page": {
-    "raw": 4424915
+    "raw": 4425761
   },
   "/[locale]/(app)/property/leases/[id]/page": {
-    "raw": 4384472
+    "raw": 4385318
   },
   "/[locale]/(app)/property/leases/page": {
-    "raw": 4377296
+    "raw": 4378142
   },
   "/[locale]/(app)/qualifications/[id]/page": {
-    "raw": 4390230
+    "raw": 4391076
   },
   "/[locale]/(app)/qualifications/page": {
-    "raw": 4397089
+    "raw": 4397935
   },
   "/[locale]/(app)/rfqs/[id]/page": {
-    "raw": 4424085
+    "raw": 4424931
   },
   "/[locale]/(app)/rfqs/page": {
-    "raw": 4404470
+    "raw": 4405316
   },
   "/[locale]/(app)/risks/[id]/page": {
-    "raw": 4498006
+    "raw": 4498852
   },
   "/[locale]/(app)/risks/page": {
-    "raw": 4401672
+    "raw": 4402518
   },
   "/[locale]/(app)/rules/[rule]/page": {
-    "raw": 4371363
+    "raw": 4372209
   },
   "/[locale]/(app)/rules/page": {
-    "raw": 4384462
+    "raw": 4385308
   },
   "/[locale]/(app)/search/page": {
-    "raw": 4385600
+    "raw": 4386446
   },
   "/[locale]/(app)/settings/access-requests/page": {
-    "raw": 4391817
+    "raw": 4392663
   },
   "/[locale]/(app)/settings/ai-providers/page": {
-    "raw": 4374127
+    "raw": 4374973
   },
   "/[locale]/(app)/settings/api-keys/[id]/page": {
-    "raw": 4414983
+    "raw": 4415829
   },
   "/[locale]/(app)/settings/api-keys/page": {
-    "raw": 4395386
+    "raw": 4396232
   },
   "/[locale]/(app)/settings/audit/page": {
-    "raw": 4387078
+    "raw": 4387924
   },
   "/[locale]/(app)/settings/billing/account/page": {
-    "raw": 4389326
+    "raw": 4390172
   },
   "/[locale]/(app)/settings/billing/credits/[id]/page": {
-    "raw": 4389629
+    "raw": 4390475
   },
   "/[locale]/(app)/settings/billing/credits/page": {
-    "raw": 4380682
+    "raw": 4381528
   },
   "/[locale]/(app)/settings/billing/page": {
-    "raw": 4404095
+    "raw": 4404941
   },
   "/[locale]/(app)/settings/custom-fields/page": {
-    "raw": 4391236
+    "raw": 4392082
   },
   "/[locale]/(app)/settings/domains/page": {
-    "raw": 4375389
+    "raw": 4376235
   },
   "/[locale]/(app)/settings/flags/page": {
-    "raw": 4373886
+    "raw": 4374732
   },
   "/[locale]/(app)/settings/integrations/[id]/page": {
-    "raw": 4383082
+    "raw": 4383928
   },
   "/[locale]/(app)/settings/integrations/page": {
-    "raw": 4392342
+    "raw": 4393188
   },
   "/[locale]/(app)/settings/jobs/page": {
-    "raw": 4489715
+    "raw": 4490561
   },
   "/[locale]/(app)/settings/jobs/runs/[queue]/[id]/page": {
-    "raw": 4486525
+    "raw": 4487371
   },
   "/[locale]/(app)/settings/jobs/runs/page": {
-    "raw": 4475970
+    "raw": 4476816
   },
   "/[locale]/(app)/settings/marketplace/[resource]/page": {
-    "raw": 4391127
+    "raw": 4391973
   },
   "/[locale]/(app)/settings/marketplace/page": {
-    "raw": 4388910
+    "raw": 4389756
   },
   "/[locale]/(app)/settings/members/[userId]/page": {
-    "raw": 4394104
+    "raw": 4394950
   },
   "/[locale]/(app)/settings/members/page": {
-    "raw": 4415206
+    "raw": 4416052
   },
   "/[locale]/(app)/settings/numbering/page": {
-    "raw": 4373820
+    "raw": 4374666
   },
   "/[locale]/(app)/settings/oauth-apps/[id]/page": {
-    "raw": 4382606
+    "raw": 4383452
   },
   "/[locale]/(app)/settings/oauth-apps/page": {
-    "raw": 4373905
+    "raw": 4374751
   },
   "/[locale]/(app)/settings/option-sets/[id]/page": {
-    "raw": 4388755
+    "raw": 4389601
   },
   "/[locale]/(app)/settings/option-sets/page": {
-    "raw": 4375021
+    "raw": 4375867
   },
   "/[locale]/(app)/settings/organization/page": {
-    "raw": 4384076
+    "raw": 4384922
   },
   "/[locale]/(app)/settings/page": {
-    "raw": 4367225
+    "raw": 4368071
   },
   "/[locale]/(app)/settings/preferences/page": {
-    "raw": 4372481
+    "raw": 4373327
   },
   "/[locale]/(app)/settings/privacy/page": {
-    "raw": 4399458
+    "raw": 4400304
   },
   "/[locale]/(app)/settings/profile/page": {
-    "raw": 4379145
+    "raw": 4379991
   },
   "/[locale]/(app)/settings/roles/[roleId]/page": {
-    "raw": 4391793
+    "raw": 4392639
   },
   "/[locale]/(app)/settings/roles/page": {
-    "raw": 4375361
+    "raw": 4376207
   },
   "/[locale]/(app)/settings/search/page": {
-    "raw": 4373747
+    "raw": 4374593
   },
   "/[locale]/(app)/settings/security/events/[id]/page": {
-    "raw": 4382974
+    "raw": 4383820
   },
   "/[locale]/(app)/settings/security/events/page": {
-    "raw": 4374143
+    "raw": 4374989
   },
   "/[locale]/(app)/settings/security/page": {
-    "raw": 4390279
+    "raw": 4391125
   },
   "/[locale]/(app)/settings/signing-keys/page": {
-    "raw": 4389133
+    "raw": 4389979
   },
   "/[locale]/(app)/settings/sso/page": {
-    "raw": 4390884
+    "raw": 4391730
   },
   "/[locale]/(app)/settings/support/page": {
-    "raw": 4386551
+    "raw": 4387397
   },
   "/[locale]/(app)/settings/teams/[teamId]/page": {
-    "raw": 4390325
+    "raw": 4391171
   },
   "/[locale]/(app)/settings/teams/page": {
-    "raw": 4380042
+    "raw": 4380888
   },
   "/[locale]/(app)/settings/webhooks/[id]/page": {
-    "raw": 4405644
+    "raw": 4406490
   },
   "/[locale]/(app)/settings/webhooks/incoming/page": {
-    "raw": 4377556
+    "raw": 4378402
   },
   "/[locale]/(app)/settings/webhooks/page": {
-    "raw": 4401059
+    "raw": 4401905
   },
   "/[locale]/(app)/shifts/[id]/page": {
-    "raw": 4386329
+    "raw": 4387175
   },
   "/[locale]/(app)/shifts/page": {
-    "raw": 4393134
+    "raw": 4393980
   },
   "/[locale]/(app)/shop/checkout-sessions/[id]/page": {
-    "raw": 4381206
+    "raw": 4382052
   },
   "/[locale]/(app)/shop/checkout-sessions/page": {
-    "raw": 4374505
+    "raw": 4375351
   },
   "/[locale]/(app)/shop/collections/[id]/page": {
-    "raw": 4381483
+    "raw": 4382329
   },
   "/[locale]/(app)/shop/collections/page": {
-    "raw": 4376532
+    "raw": 4377378
   },
   "/[locale]/(app)/shop/donations/[id]/page": {
-    "raw": 4382051
+    "raw": 4382897
   },
   "/[locale]/(app)/shop/donations/page": {
-    "raw": 4376770
+    "raw": 4377616
   },
   "/[locale]/(app)/shop/inventory/[variantId]/page": {
-    "raw": 4419106
+    "raw": 4419953
   },
   "/[locale]/(app)/shop/inventory/lots/page": {
-    "raw": 4389717
+    "raw": 4390563
   },
   "/[locale]/(app)/shop/inventory/movements/page": {
-    "raw": 4389766
+    "raw": 4390612
   },
   "/[locale]/(app)/shop/inventory/page": {
-    "raw": 4404587
+    "raw": 4405434
   },
   "/[locale]/(app)/shop/kitchen/board/page": {
-    "raw": 4390838
+    "raw": 4391685
   },
   "/[locale]/(app)/shop/kitchen/page": {
-    "raw": 4393488
+    "raw": 4394335
   },
   "/[locale]/(app)/shop/orders/[id]/page": {
-    "raw": 4508711
+    "raw": 4509558
   },
   "/[locale]/(app)/shop/orders/page": {
-    "raw": 4407112
+    "raw": 4407959
   },
   "/[locale]/(app)/shop/page": {
-    "raw": 4402386
+    "raw": 4403233
   },
   "/[locale]/(app)/shop/passes/[id]/page": {
-    "raw": 4389770
+    "raw": 4390616
   },
   "/[locale]/(app)/shop/passes/page": {
-    "raw": 4376325
+    "raw": 4377171
   },
   "/[locale]/(app)/shop/products/[id]/page": {
-    "raw": 4463190
+    "raw": 4464037
   },
   "/[locale]/(app)/shop/reviews/[id]/page": {
-    "raw": 4381506
+    "raw": 4382352
   },
   "/[locale]/(app)/shop/reviews/page": {
-    "raw": 4374577
+    "raw": 4375423
   },
   "/[locale]/(app)/shop/warranty/[id]/page": {
-    "raw": 4382132
+    "raw": 4382978
   },
   "/[locale]/(app)/shop/warranty/page": {
-    "raw": 4376985
+    "raw": 4377831
   },
   "/[locale]/(app)/templates/page": {
-    "raw": 4387059
+    "raw": 4387905
   },
   "/[locale]/(app)/tills/[id]/page": {
-    "raw": 4476016
+    "raw": 4476862
   },
   "/[locale]/(app)/tills/page": {
-    "raw": 4401479
+    "raw": 4402325
   },
   "/[locale]/(app)/trash/page": {
-    "raw": 4389111
+    "raw": 4389957
   },
   "/[locale]/(app)/warehouse/[id]/page": {
-    "raw": 4433196
+    "raw": 4434042
   },
   "/[locale]/(app)/warehouse/counts/[id]/page": {
-    "raw": 4433168
+    "raw": 4434014
   },
   "/[locale]/(app)/warehouse/page": {
-    "raw": 4424154
+    "raw": 4425000
   },
   "/[locale]/(app)/warehouse/rules/[id]/page": {
-    "raw": 4433160
+    "raw": 4434006
   },
   "/[locale]/(app)/warehouse/waves/[id]/page": {
-    "raw": 4433162
+    "raw": 4434008
   },
   "/[locale]/(app)/work/grid/page": {
-    "raw": 4386118
+    "raw": 4386964
   },
   "/[locale]/(app)/work/page": {
-    "raw": 4388646
+    "raw": 4389492
   },
   "/[locale]/(app)/workflows/[definition]/page": {
-    "raw": 5911978
+    "raw": 5912824
   },
   "/[locale]/(app)/workflows/builder/[definition]/page": {
-    "raw": 5910752
+    "raw": 5911598
   },
   "/[locale]/(app)/workflows/page": {
-    "raw": 5915108
+    "raw": 5915954
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 5916162
+    "raw": 5917008
   },
   "/[locale]/(app)/workflows/runs/page": {
-    "raw": 5912420
+    "raw": 5913266
   },
   "/[locale]/(app)/workflows/templates/page": {
-    "raw": 5908612
+    "raw": 5909458
   },
   "/[locale]/(auth)/book/[token]/page": {
-    "raw": 3576209
+    "raw": 3577055
   },
   "/[locale]/(auth)/forgot-password/page": {
     "raw": 437674
@@ -864,34 +864,34 @@
     "raw": 1587567
   },
   "/[locale]/(auth)/send/[token]/page": {
-    "raw": 4099554
+    "raw": 4100400
   },
   "/[locale]/(auth)/share/[token]/page": {
-    "raw": 3609579
+    "raw": 3610425
   },
   "/[locale]/(auth)/signup/page": {
     "raw": 1662616
   },
   "/[locale]/(auth)/waitlist/page": {
-    "raw": 3560225
+    "raw": 3561071
   },
   "/[locale]/(public)/portal/page": {
-    "raw": 3573342
+    "raw": 3574188
   },
   "/[locale]/(public)/status/[slug]/page": {
-    "raw": 3577872
+    "raw": 3578718
   },
   "/[locale]/(public)/status/probe/[kind]/page": {
     "raw": 626542
   },
   "/[locale]/(public)/store/[org]/[product]/page": {
-    "raw": 3581027
+    "raw": 3581873
   },
   "/[locale]/(public)/store/[org]/cart/page": {
-    "raw": 3582022
+    "raw": 3582868
   },
   "/[locale]/(public)/store/[org]/page": {
-    "raw": 3582262
+    "raw": 3583108
   },
   "/[locale]/[...rest]/page": {
     "raw": 435380
@@ -900,7 +900,7 @@
     "raw": 1650135
   },
   "/[locale]/islands/page": {
-    "raw": 3580420
+    "raw": 3581272
   },
   "/_global-error/page": {
     "raw": 292146

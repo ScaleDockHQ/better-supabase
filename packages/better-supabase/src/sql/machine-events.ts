@@ -1,7 +1,7 @@
 import type { BlockSqlLayout } from "./module-types.ts";
 
 import { moduleContext } from "./module-context.ts";
-import { machines } from "./modules/state-machine-options.ts";
+import { machines, otherRecorder } from "./modules/state-machine-options.ts";
 
 /** The machines whose events the `state-machine` block records. */
 export interface RecordedMachines {
@@ -29,13 +29,12 @@ export function recordedMachines(
     return { names: [], lifecycles: [] };
   }
 
-  const recorded = ctx.recordedEvents();
   const all = machines(ctx);
 
   return {
     names: all
-      .map((item) => item.name)
-      .filter((name) => !recorded.has(`${name}.status_changed`)),
+      .filter((item) => otherRecorder(ctx, item) === undefined)
+      .map((item) => item.name),
     lifecycles: all.filter((item) => item.lifecycle).map((item) => item.name),
   };
 }
