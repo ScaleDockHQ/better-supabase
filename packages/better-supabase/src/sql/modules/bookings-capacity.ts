@@ -45,6 +45,7 @@ type CapacityEventType =
   | "booking.charge_paid"
   | "booking.charge_waived"
   | "booking.no_show_recorded"
+  | "booking.start_reminded"
   | "booking_waitlist_entry.created"
   | "booking_waitlist_entry.offered"
   | "booking_waitlist_entry.claimed"
@@ -60,6 +61,10 @@ export const CAPACITY_EVENTS: Pick<
   "booking.charge_paid": { subject: "bookings", payload: CHARGE_PAYLOAD },
   "booking.charge_waived": { subject: "bookings", payload: CHARGE_PAYLOAD },
   "booking.no_show_recorded": {
+    subject: "bookings",
+    payload: ["organizationId", "id", "resourceId", "serviceId"],
+  },
+  "booking.start_reminded": {
     subject: "bookings",
     payload: ["organizationId", "id", "resourceId", "serviceId"],
   },

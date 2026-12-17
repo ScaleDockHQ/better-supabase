@@ -65,6 +65,7 @@ export type BookingsEvents = {
   readonly "booking_pencil.released": BookingPencilEventData;
   readonly "booking_loan_car.reserved": BookingLoanCarEventData;
   readonly "booking_loan_car.returned": BookingLoanCarEventData;
+  readonly "booking.start_reminded": SchedulingEventData;
 };
 
 /** The `bookings` block's event types, for its manifest and `onBlockEvent`. */
@@ -77,6 +78,7 @@ export const bookingsEvents: Events<BookingsEvents> = defineEvents({
   "booking.archived": event<SchedulingEventData>(),
   "booking.restored": event<SchedulingEventData>(),
   "booking.no_show_recorded": event<SchedulingEventData>(),
+  "booking.start_reminded": event<SchedulingEventData>(),
   "booking.charge_added": event<BookingChargeEventData>(),
   "booking.charge_paid": event<BookingChargeEventData>(),
   "booking.charge_waived": event<BookingChargeEventData>(),

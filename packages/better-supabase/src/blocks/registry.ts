@@ -105,6 +105,7 @@ import { knowledgeBlock } from "./knowledge/manifest.ts";
 import { leadScoringBlock } from "./lead-scoring/manifest.ts";
 import { learningBlock } from "./learning/manifest.ts";
 import { leasesBlock } from "./leases/manifest.ts";
+import { ownerStatementsBlock } from "./owner-statements/manifest.ts";
 import { leaveBlock } from "./leave/manifest.ts";
 import { ledgerBlock } from "./ledger/manifest.ts";
 import { legalEntitiesBlock } from "./legal-entities/manifest.ts";
@@ -293,6 +294,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   passesBlock,
   billableTimeBlock,
   leasesBlock,
+  ownerStatementsBlock,
   financingBlock,
   timeRulesBlock,
   publicHolidaysBlock,

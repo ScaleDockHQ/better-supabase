@@ -15,6 +15,10 @@ import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { rentalsBilling } from "./rentals-billing.ts";
+import {
+  RENTALS_EXTENSIONS_CONTRACT,
+  rentalsExtensionsSql,
+} from "./rentals-extensions.ts";
 import { RENTAL_RESERVED, rentalsFunctions } from "./rentals-functions.ts";
 import { BILLING_INTERVALS } from "./rentals-units.ts";
 
@@ -77,6 +81,18 @@ const EVENTS: BlockSqlEvents<RentalsEvents> = {
     subject: "rentals",
     payload: ["organizationId", "id", "transactionId", "amount", "currency"],
   },
+  "rental.pickup_reminded": {
+    subject: "rentals",
+    payload: ["organizationId", "id"],
+  },
+  "rental.return_reminded": {
+    subject: "rentals",
+    payload: ["organizationId", "id"],
+  },
+  "rental.became_overdue": {
+    subject: "rentals",
+    payload: ["organizationId", "id"],
+  },
   "rental_rate.created": { subject: "rental-rates", payload: RATE_PAYLOAD },
   "rental_rate.updated": { subject: "rental-rates", payload: RATE_PAYLOAD },
 };
@@ -104,7 +120,7 @@ const NAMES: BlockSqlNames = {
     "before_rental_check_in",
     "after_rental_check_in",
   ],
-  options: ["noOverlap", "timeZone"],
+  options: ["noOverlap", "timeZone", "assetKind", "pricing", "dueEvents"],
   tables: {
     rates: {
       name: "rental_rates",
@@ -489,7 +505,7 @@ function build(ctx: BlockSqlContext): string {
 -- checked out and in with meter and fuel readings, and charged on the ledger
 -- with extras, late returns, usage past the allowance, fuel and damage, or
 -- invoiced every day, week or month through the invoices block.
-${tables(ctx)}${rentalsFunctions(ctx)}${rentalsBilling(ctx)}${partyMerges(ctx)}`;
+${tables(ctx)}${rentalsFunctions(ctx)}${rentalsBilling(ctx)}${rentalsExtensionsSql(ctx)}${partyMerges(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -498,6 +514,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ).contract;
 
   return [
+    ...RENTALS_EXTENSIONS_CONTRACT,
     { name: "save_rental_rate", args: ["{id}", "jsonb"], returns: "jsonb" },
     {
       name: "list_rental_rates",

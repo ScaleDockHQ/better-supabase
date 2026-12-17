@@ -1670,6 +1670,11 @@
       "types": "./dist/blocks/leases/index.d.ts",
       "default": "./dist/blocks/leases/index.js"
     },
+    "./blocks/owner-statements": {
+      "@better-supabase/source": "./src/blocks/owner-statements/index.ts",
+      "types": "./dist/blocks/owner-statements/index.d.ts",
+      "default": "./dist/blocks/owner-statements/index.js"
+    },
     "./blocks/financing": {
       "@better-supabase/source": "./src/blocks/financing/index.ts",
       "types": "./dist/blocks/financing/index.d.ts",
@@ -3054,6 +3059,10 @@
       "./blocks/leases": {
         "types": "./dist/blocks/leases/index.d.ts",
         "default": "./dist/blocks/leases/index.js"
+      },
+      "./blocks/owner-statements": {
+        "types": "./dist/blocks/owner-statements/index.d.ts",
+        "default": "./dist/blocks/owner-statements/index.js"
       },
       "./blocks/financing": {
         "types": "./dist/blocks/financing/index.d.ts",

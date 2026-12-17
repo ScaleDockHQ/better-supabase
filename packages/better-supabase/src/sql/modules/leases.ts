@@ -18,6 +18,10 @@ import { extraFieldsArg, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { leaseAccountingSources } from "./leases-accounting.ts";
+import {
+  LEASES_EXTENSIONS_CONTRACT,
+  leasesExtensionsSql,
+} from "./leases-extensions.ts";
 import { LEASE_RESERVED, leasesFunctions } from "./leases-functions.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -56,6 +60,10 @@ const EVENTS: BlockSqlEvents<LeasesEvents> = {
     subject: "leases",
     payload: ["organizationId", "id", "transactionId", "amount", "currency"],
   },
+  "lease.end_reminded": {
+    subject: "leases",
+    payload: ["organizationId", "id"],
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -73,7 +81,7 @@ const NAMES: BlockSqlNames = {
     },
   },
   events: EVENTS,
-  options: ["noOverlap"],
+  options: ["noOverlap", "billing", "dueEvents"],
   tables: {
     leases: {
       name: "leases",
@@ -270,7 +278,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Leases: units (assets) let to parties, rent posted on the ledger once per
 -- period, and deposits held through ledger holds.
-${tables(ctx)}${leasesFunctions(ctx)}${partyMerges(ctx)}${accountingSourcesSql(ctx, leaseAccountingSources(ctx))}`;
+${tables(ctx)}${leasesFunctions(ctx)}${leasesExtensionsSql(ctx)}${partyMerges(ctx)}${accountingSourcesSql(ctx, leaseAccountingSources(ctx))}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -279,6 +287,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ).contract;
 
   return [
+    ...LEASES_EXTENSIONS_CONTRACT,
     {
       name: "create_lease",
       args: [

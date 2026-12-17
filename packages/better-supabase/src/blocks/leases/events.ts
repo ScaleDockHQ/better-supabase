@@ -40,6 +40,11 @@ export interface LeasePaidEventData {
   readonly currency: string;
 }
 
+export interface LeaseDueEventData {
+  readonly organizationId: string;
+  readonly id: string;
+}
+
 /** The events of the `leases` block: type to data. */
 export type LeasesEvents = {
   readonly "lease.created": LeaseEventData;
@@ -48,6 +53,7 @@ export type LeasesEvents = {
   readonly "lease.terminated": LeaseEventData;
   readonly "lease.charged": LeaseChargedEventData;
   readonly "lease.paid": LeasePaidEventData;
+  readonly "lease.end_reminded": LeaseDueEventData;
 };
 
 /** The `leases` block's event types, for its manifest and `onBlockEvent`. */
@@ -58,4 +64,5 @@ export const leasesEvents: Events<LeasesEvents> = defineEvents({
   "lease.terminated": event<LeaseEventData>(),
   "lease.charged": event<LeaseChargedEventData>(),
   "lease.paid": event<LeasePaidEventData>(),
+  "lease.end_reminded": event<LeaseDueEventData>(),
 });

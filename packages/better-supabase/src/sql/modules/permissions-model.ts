@@ -613,6 +613,8 @@ export const OPERATIONS = {
   "leases.read": "leases.read",
   "leases.manage": "leases.manage",
   "leases.maintain": "leases.maintain",
+  "owner-statements.read": "owner_statements.read",
+  "owner-statements.manage": "owner_statements.manage",
   "expenses.read": "expenses.read",
   "expenses.submit": "expenses.submit",
   "expenses.approve": "expenses.approve",

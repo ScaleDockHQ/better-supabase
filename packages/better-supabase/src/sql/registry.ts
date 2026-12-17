@@ -114,6 +114,7 @@ import { JSONB_SCHEMAS } from "./modules/jsonb-schemas.ts";
 import { KNOWLEDGE } from "./modules/knowledge.ts";
 import { LEAD_SCORING } from "./modules/lead-scoring.ts";
 import { LEASES } from "./modules/leases.ts";
+import { OWNER_STATEMENTS } from "./modules/owner-statements.ts";
 import { LEAVE } from "./modules/leave.ts";
 import { LEDGER } from "./modules/ledger.ts";
 import { LEGAL_ENTITIES } from "./modules/legal-entities.ts";
@@ -476,6 +477,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(PASSES),
       built(BILLABLE_TIME),
       built(LEASES),
+      built(OWNER_STATEMENTS),
       built(EXPENSES),
       built(DONATIONS),
       built(DISPATCH),
