@@ -1,6 +1,6 @@
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:357e0f4067a17bdf698b8f599299eacf0936f8938ec89ddd2267e60aa3cdab1a
+-- @bsb-hash sha256:580da457ccb19e89dee6a0534299866fc202822b685a7962ed9021c5023afe79
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1836,28 +1836,19 @@ grant execute on function "better_supabase"."list_rentals"(uuid, jsonb) to authe
 
 -- A rental's charges, oldest first.
 create or replace function "better_supabase"."list_rental_lines"(rental_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."rentals"%rowtype;
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_row "better_supabase"."rentals"%rowtype;
 begin
   select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_lines.rental_id;
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'rentals.read'), false)) then
     raise exception 'no such rental you can read' using errcode = 'P0002', hint = 'RENTAL_NOT_FOUND';
   end if;
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'rentalId', y."rental_id", 'kind', y."kind",
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'rentalId', y."rental_id", 'kind', y."kind",
       'description', y."description", 'quantity', y."quantity"::text, 'unitPrice', y."unit_price"::text,
       'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id", 'invoiceId', y."invoice_id",
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
-    from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id"
-  );
-end;
-$$;
+    from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id");
+end; $$;
 revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
 
@@ -2168,9 +2159,9 @@ revoke execute on function "better_supabase"."bill_due_rentals"() from public, a
 grant execute on function "better_supabase"."bill_due_rentals"() to service_role;
 
 -- Catalog extras attachable to a rental with per_rental, per_unit or per_person_per_unit rules (R2).
-create table "better_supabase".rental_extras (
+create table "better_supabase"."rental_extras" (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  "tenant_id" uuid not null,
   variant_id uuid not null,
   rule text not null default 'per_rental' constraint bsb_rental_extras_rule_check check (rule in ('per_rental', 'per_unit', 'per_person_per_unit')),
   unit_price bigint not null default 0,
@@ -2178,11 +2169,12 @@ create table "better_supabase".rental_extras (
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
+alter table "better_supabase"."rental_extras" enable row level security;
 
 -- Structured handover records (out or in) serving as attachment subjects for photos (R4).
-create table "better_supabase".rental_handovers (
+create table "better_supabase"."rental_handovers" (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  "tenant_id" uuid not null,
   rental_id uuid not null,
   direction text not null constraint bsb_rental_handovers_direction_check check (direction in ('out', 'in')),
   meter numeric,
@@ -2190,7 +2182,8 @@ create table "better_supabase".rental_handovers (
   notes text,
   recorded_at timestamptz not null default now()
 );
-create index bsb_rental_handovers_rental_idx on "better_supabase".rental_handovers (rental_id, recorded_at);
+alter table "better_supabase"."rental_handovers" enable row level security;
+create index bsb_rental_handovers_idx on "better_supabase"."rental_handovers" (rental_id, recorded_at);
 
 -- Due event stamp columns so each reminder fires once (R8).
 alter table "better_supabase"."rentals" add column pickup_reminded_at timestamptz;
@@ -2524,6 +2517,25 @@ revoke execute on function "api"."list_rentals"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_rentals"(uuid, jsonb) to authenticated, service_role;
 
 create or replace function "api"."list_rental_lines"(rental_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_row "better_supabase"."rentals"%rowtype;
+begin
+  select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_lines.rental_id;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'rentals.read'), false)) then
+    raise exception 'no such rental you can read' using errcode = 'P0002', hint = 'RENTAL_NOT_FOUND';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'rentalId', y."rental_id", 'kind', y."kind",
+      'description', y."description", 'quantity', y."quantity"::text, 'unitPrice', y."unit_price"::text,
+      'amount', y."amount"::text, 'currency', y."currency", 'transactionId', y."transaction_id", 'invoiceId', y."invoice_id",
+      'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
+    from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id");
+end; $$;
+revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
+
+-- The periods a rental billed every day, week or month has invoiced, oldest
+-- first.
+create or replace function "better_supabase"."list_rental_periods"(rental_id uuid)
 returns jsonb
 language sql
 stable

@@ -1026,7 +1026,10 @@ export function specPaths(
   ]);
 }
 
-/** The meta a built-in command's `defineCliCommand` takes, read from the manifest. */
+/**
+ * The meta a built-in command's `defineCliCommand` takes, read from the
+ * manifest.
+ */
 export function commandMeta(path: string): {
   readonly name: string;
   readonly description: string;

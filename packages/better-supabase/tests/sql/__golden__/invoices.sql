@@ -5420,7 +5420,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:79028d20b0684537b36e929fb9bcf6068f83317cab1a5698fb88a2c1181d12ec
+-- @bsb-hash sha256:368f749a5e2e6fc097abb9bba52e8887cbc2b3d84f84ab6d6d4da76f4620cad4
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8421,7 +8421,7 @@ begin
         perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
       end if;
     end if;
-    perform "better_supabase".emit_event('invoice.dunning_escalated', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'level', v_level."level", 'templateKey', v_level."template_key", 'textKey', v_level."text_key", 'fee', v_level."fee"::text, 'final', v_level."final", 'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text, 'dueOn', v_row."due_on"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.dunning_escalated:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, ''), 'better-supabase/invoices');
+    perform "better_supabase".emit_event('invoice.dunning_escalated', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'level', v_level."level", 'templateKey', v_level."template_key", 'textKey', v_level."text_key", 'fee', v_level."fee"::text, 'final', v_level."final", 'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text, 'dueOn', v_row."due_on"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.dunning_escalated:' || v_row."id"::text || ':' || v_level."level", 'better-supabase/invoices');
   perform better_supabase.audit_event(
     event_type => 'invoice.dunning_escalated',
     category => 'billing',
@@ -8431,7 +8431,7 @@ begin
     summary => 'invoice dunning_escalated',
     tenant => (v_row."tenant_id"::text)::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'level', v_level."level", 'templateKey', v_level."template_key", 'textKey', v_level."text_key", 'fee', v_level."fee"::text, 'final', v_level."final", 'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text, 'dueOn', v_row."due_on"),
-    idempotency_key => 'invoice.dunning_escalated:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, '')
+    idempotency_key => 'invoice.dunning_escalated:' || v_row."id"::text || ':' || v_level."level"
   );
 
     if v_run is null or v_run_tenant is distinct from v_row."tenant_id" then

@@ -454,6 +454,19 @@ const NAMES: BlockSqlNames = {
         updatedAt: "updated_at",
       },
     },
+    bundleItems: {
+      name: "product_bundle_items",
+      lifecycle: tenantExport,
+      app: {},
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        bundleVariant: "bundle_variant_id",
+        componentVariant: "component_variant_id",
+        quantity: "quantity",
+        createdAt: "created_at",
+      },
+    },
     ...DISCOUNT_ENTITIES,
   },
 };

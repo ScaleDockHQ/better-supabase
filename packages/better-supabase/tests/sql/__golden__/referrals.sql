@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_175_referrals.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
 -- @bsb-hash sha256:8db397a7cd092b684d52d1715e77658007816f03c1d22550c9a661243c3446b0
@@ -668,7 +668,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_175_referrals.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block-data referrals
 -- @bsb-hash sha256:f6a41382256f607dc49c3ea0b221b12e6533bd3c272bdf9809f0b0a45097f029
@@ -682,7 +682,7 @@ values ('referrals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_175_referrals.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
 -- @bsb-hash sha256:01043293f3f23cb06f70f69e8fff0a73cb6f1f28dc48d23f1e0c26a338b32d17
@@ -1402,7 +1402,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restri
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.referral_codes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"referral_code","event_prefix":"referral_code"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.referrals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"referral","event_prefix":"referral"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_175_referrals.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block-data referrals
 -- @bsb-hash sha256:f6a41382256f607dc49c3ea0b221b12e6533bd3c272bdf9809f0b0a45097f029
@@ -1416,7 +1416,7 @@ values ('referrals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_175_referrals.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
 -- @bsb-hash sha256:db9380664d770ade8993878295fd67bcb823ff229dd0d1aa9554539ace52430f
@@ -2091,7 +2091,7 @@ create policy bsb_tenant_scope_delete on "app_private"."referrals" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_175_referrals.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block-data referrals
 -- @bsb-hash sha256:f6a41382256f607dc49c3ea0b221b12e6533bd3c272bdf9809f0b0a45097f029
@@ -2105,7 +2105,7 @@ values ('referrals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_175_referrals.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
 -- @bsb-hash sha256:5fd3e7bef7ea24d0c49f5996f6073985497d6f82402c10c451f3a4f8d9a6c949
@@ -2844,7 +2844,7 @@ as $$ select "better_supabase"."list_referral_codes"($1, $2) $$;
 revoke execute on function "api"."list_referral_codes"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_referral_codes"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_175_referrals.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block-data referrals
 -- @bsb-hash sha256:f6a41382256f607dc49c3ea0b221b12e6533bd3c272bdf9809f0b0a45097f029
@@ -2858,7 +2858,7 @@ values ('referrals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_175_referrals.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
 -- @bsb-hash sha256:81b6b932f6cc4d5edcb656d185bdb2ef85a838f4a690dd7692c87ef8f8d100cb
@@ -3518,7 +3518,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_175_referrals.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block-data referrals
 -- @bsb-hash sha256:f6a41382256f607dc49c3ea0b221b12e6533bd3c272bdf9809f0b0a45097f029
@@ -3532,7 +3532,7 @@ values ('referrals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_175_referrals.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
 -- @bsb-hash sha256:89d621cb64de88b69136b99e02eba389f50d828342c4a814c2fa6d2f16aa3a50
@@ -4202,7 +4202,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restri
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_175_referrals.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block-data referrals
 -- @bsb-hash sha256:f6a41382256f607dc49c3ea0b221b12e6533bd3c272bdf9809f0b0a45097f029

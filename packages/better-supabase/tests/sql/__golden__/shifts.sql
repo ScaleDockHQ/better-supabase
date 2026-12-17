@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:f3ed24628e35b58619bdaeea06d57a29fb43a5e64d04d5899dcf6823a8845ad9
@@ -1390,7 +1390,7 @@ create trigger bsb_updated_at before update on "better_supabase"."shift_assignme
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -1406,7 +1406,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:008dc546fd4fa8f57e2ce3435de06feb2b7a3b6b5922755fa89bed04e05cec5c
@@ -3247,7 +3247,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_swaps deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_swap","event_prefix":"shift_swap"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_availability deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_availability","event_prefix":"shift_availability"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -3263,7 +3263,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:976f3473642caba7447966a88cbdd91759305a1d22116ba658939a235dbb42aa
@@ -4660,7 +4660,7 @@ create trigger bsb_updated_at before update on "app_private"."shift_assignments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -4676,7 +4676,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:123ab4d057812104314127438fc063f38cdf9eeddfae5d2d0af20156ab8db26d
@@ -6248,7 +6248,7 @@ as $$ select "better_supabase"."shift_hours"($1, $2) $$;
 revoke execute on function "api"."shift_hours"(uuid, date) from public, anon;
 grant execute on function "api"."shift_hours"(uuid, date) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -6264,7 +6264,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:8031143e390d2bb4c8678d05c9d3db845623c21a5bb596918e851085df46a94c
@@ -7553,7 +7553,7 @@ create trigger bsb_updated_at before update on "better_supabase"."shift_assignme
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -7569,7 +7569,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:f387d0d6a66f8f0ec80786b1c3445c113b1c57ed364c14145ac87cd9b0836fff
@@ -8961,7 +8961,7 @@ create trigger bsb_updated_at before update on "better_supabase"."shift_assignme
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545

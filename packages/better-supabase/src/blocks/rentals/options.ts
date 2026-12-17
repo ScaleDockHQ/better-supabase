@@ -16,10 +16,19 @@ export type RentalsSqlOptions = {
    * a day across a daylight saving change is still one day. Default `UTC`.
    */
   readonly timeZone?: string;
+  /** Asset kind filter for rental units (R1). */
+  readonly assetKind?: string;
+  /** Enables due-event reminder runner (R8). */
+  readonly dueEvents?: boolean;
+  /** Pricing options (R2). */
+  readonly pricing?: unknown;
 };
 
 export const rentalsSqlOptions: BlockOptionsSchema<RentalsSqlOptions> =
   blockOptions<RentalsSqlOptions>({
     noOverlap: option.boolean({ default: false }),
     timeZone: option.string({ default: "UTC" }),
+    assetKind: option.string(),
+    dueEvents: option.boolean({ default: false }),
+    pricing: option.unknown(),
   });

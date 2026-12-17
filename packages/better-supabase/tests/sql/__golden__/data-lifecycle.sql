@@ -2335,7 +2335,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:7eb363018b793002ec38d3c24d696b7baacd28d6e98a7db1a13b3f443cf180b1
+-- @bsb-hash sha256:bcf49c1e8139e847e45f12ef9a877eacabf1efc8e0c53147302f8525dd5c3ff3
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4521,6 +4521,7 @@ as $$
     ('organization', 'better_supabase.status_history', '"better_supabase"."status_history"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.status_stages', '"better_supabase"."status_stages"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.subject_lifecycles', '"better_supabase"."subject_lifecycles"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.status_action_requests', '"better_supabase"."status_action_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.field_definitions', '"better_supabase"."field_definitions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.field_values', '"better_supabase"."field_values"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.share_links', '"better_supabase"."share_links"', 'tenant_id', true, array['token_hash', 'password_hash']::text[], true),
@@ -4556,6 +4557,7 @@ as $$
     ('organization', 'better_supabase.product_relations', '"better_supabase"."product_relations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.supplier_items', '"better_supabase"."supplier_items"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.supplier_item_mappings', '"better_supabase"."supplier_item_mappings"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.product_bundle_items', '"better_supabase"."product_bundle_items"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.discount_groups', '"better_supabase"."discount_groups"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.discount_group_parties', '"better_supabase"."discount_group_parties"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.discount_rules', '"better_supabase"."discount_rules"', 'tenant_id', true, '{}'::text[], true),
@@ -4668,6 +4670,8 @@ as $$
     ('organization', 'better_supabase.tasks', '"better_supabase"."tasks"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.task_claims', '"better_supabase"."task_claims"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.task_specification_lines', '"better_supabase"."task_specification_lines"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.task_blockers', '"better_supabase"."task_blockers"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.task_holds', '"better_supabase"."task_holds"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.task_material_lines', '"better_supabase"."task_material_lines"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.task_checklist_items', '"better_supabase"."task_checklist_items"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.task_assignees', '"better_supabase"."task_assignees"', 'tenant_id', true, '{}'::text[], true),
@@ -4765,9 +4769,9 @@ as $$
     ('organization', 'better_supabase.billing_charges', '"better_supabase"."billing_charges"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.leases', '"better_supabase"."leases"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.lease_charges', '"better_supabase"."lease_charges"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.owner_agreements', '"better_supabase"."owner_agreements"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.owner_statements', '"better_supabase"."owner_statements"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.owner_statement_lines', '"better_supabase"."owner_statement_lines"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.lease_indexations', '"better_supabase"."lease_indexations"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.lease_parties', '"better_supabase"."lease_parties"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.lease_rent_free_periods', '"better_supabase"."lease_rent_free_periods"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.expense_categories', '"better_supabase"."expense_categories"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.expense_reports', '"better_supabase"."expense_reports"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.expense_lines', '"better_supabase"."expense_lines"', 'tenant_id', true, '{}'::text[], true),
@@ -4793,6 +4797,8 @@ as $$
     ('organization', 'better_supabase.contracts', '"better_supabase"."contracts"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.contract_obligations', '"better_supabase"."contract_obligations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.contract_coverages', '"better_supabase"."contract_coverages"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.contract_assets', '"better_supabase"."contract_assets"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.coverage_decisions', '"better_supabase"."coverage_decisions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.control_frameworks', '"better_supabase"."control_frameworks"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.controls', '"better_supabase"."controls"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.control_evidence', '"better_supabase"."control_evidence"', 'tenant_id', true, '{}'::text[], true),
@@ -5027,6 +5033,8 @@ as $$
     ('organization', 'better_supabase.rentals', '"better_supabase"."rentals"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.rental_lines', '"better_supabase"."rental_lines"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.rental_periods', '"better_supabase"."rental_periods"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.rental_extras', '"better_supabase"."rental_extras"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.rental_handovers', '"better_supabase"."rental_handovers"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.financing_agreements', '"better_supabase"."financing_agreements"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.financing_installments', '"better_supabase"."financing_installments"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.subscription_plans', '"better_supabase"."subscription_plans"', 'tenant_id', true, '{}'::text[], true),
@@ -5095,7 +5103,11 @@ as $$
     ('organization', 'better_supabase.custom_object_fields', '"better_supabase"."custom_object_fields"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.custom_object_records', '"better_supabase"."custom_object_records"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.custom_object_unique_values', '"better_supabase"."custom_object_unique_values"', 'tenant_id', true, '{}'::text[], false),
-    ('organization', 'better_supabase.custom_object_index_values', '"better_supabase"."custom_object_index_values"', 'tenant_id', true, '{}'::text[], false)
+    ('organization', 'better_supabase.custom_object_index_values', '"better_supabase"."custom_object_index_values"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.owner_agreements', '"better_supabase"."owner_agreements"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.owner_statements', '"better_supabase"."owner_statements"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.owner_statement_lines', '"better_supabase"."owner_statement_lines"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.owner_costs', '"better_supabase"."owner_costs"', 'tenant_id', true, '{}'::text[], true)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 
@@ -5520,6 +5532,11 @@ begin
   from "better_supabase"."template_applications" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
     v_parts := v_parts || jsonb_build_object('better_supabase.template_applications', v_rows);
+  end if;
+  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
+  from "better_supabase"."task_blockers" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
+  if jsonb_array_length(v_rows) > 0 then
+    v_parts := v_parts || jsonb_build_object('better_supabase.task_blockers', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
   from "better_supabase"."pipeline_stage_history" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:2911d573005c6c08ad568dbce6886f275452841cfc14c9319b067361f678bd4b
@@ -1452,7 +1452,7 @@ create trigger bsb_updated_at before update on "better_supabase"."course_lesson_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -1466,7 +1466,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:f8039250b12ad90514f508d4cef8b8d5d0e447d22eebb204843ea09701e13ccd
@@ -3079,7 +3079,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.course_lessons deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course_lesson","event_prefix":"course_lesson"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.course_certificates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course_certificate","event_prefix":"course_certificate"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -3093,7 +3093,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:a0e58f77aa1cae6ca1408e3974446ed4f2b1657648116759a7de109e1ed47042
@@ -4552,7 +4552,7 @@ create trigger bsb_updated_at before update on "app_private"."course_lesson_prog
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -4566,7 +4566,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:a1c01bf54a12cd8ee7ef028805ead35e4baefc507689a2ff2a991b5c43889ff2
@@ -6201,7 +6201,7 @@ as $$ select "better_supabase"."verify_course_certificate"($1) $$;
 revoke execute on function "api"."verify_course_certificate"(text) from public;
 grant execute on function "api"."verify_course_certificate"(text) to anon, authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -6215,7 +6215,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:14372e360f70f3b7e739fe03c90ba6c91ee297aa4f2def5b27424059a8b8a865
@@ -7660,7 +7660,7 @@ create trigger bsb_updated_at before update on "better_supabase"."course_lesson_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -7674,7 +7674,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:c1e6fe99158c3f18c3081a1975cf33bbbf9cd500ddc04098fb389e7660a63062
@@ -9128,7 +9128,7 @@ create trigger bsb_updated_at before update on "better_supabase"."course_lesson_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5

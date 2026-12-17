@@ -628,7 +628,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "tables": [
           "events",
           "consumers",
-          "deadLetters"
+          "deadLetters",
+          "consumerTenants",
+          "keys"
         ]
       }
     },
@@ -1969,7 +1971,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "tables": [
           "history",
           "stages",
-          "lifecycles"
+          "lifecycles",
+          "actionRequests"
         ]
       }
     },
@@ -2769,6 +2772,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "relations",
           "supplierItems",
           "supplierItemMappings",
+          "bundleItems",
           "discountGroups",
           "discountGroupParties",
           "discountRules"
@@ -3589,6 +3593,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "items",
           "claims",
           "specification",
+          "blockers",
+          "holds",
           "materials",
           "checklist",
           "assignees",
@@ -4646,43 +4652,10 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "level": "full",
         "tables": [
           "leases",
-          "charges"
-        ]
-      }
-    },
-    {
-      "name": "owner-statements",
-      "title": "Owner statements",
-      "category": "Billing & commerce",
-      "description": "Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.",
-      "requires": [
-        "memberships",
-        "permissions",
-        "assets"
-      ],
-      "integrates": [
-        "leases",
-        "rentals",
-        "outbox"
-      ],
-      "modes": [
-        "managed",
-        "custom"
-      ],
-      "events": [
-        "owner_statement.approved",
-        "owner_statement.created",
-        "owner_statement.paid"
-      ],
-      "subpath": "better-supabase/blocks/owner-statements",
-      "react": null,
-      "docs": "/docs/blocks/owner-statements",
-      "mapping": {
-        "level": "full",
-        "tables": [
-          "agreements",
-          "statements",
-          "lines"
+          "charges",
+          "indexations",
+          "parties",
+          "rentFreePeriods"
         ]
       }
     },
@@ -4921,7 +4894,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "tables": [
           "contracts",
           "obligations",
-          "coverages"
+          "coverages",
+          "contractAssets",
+          "coverageDecisions"
         ]
       }
     },
@@ -7539,7 +7514,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "rates",
           "rentals",
           "lines",
-          "periods"
+          "periods",
+          "extras",
+          "handovers"
         ]
       }
     },
@@ -8422,6 +8399,43 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "records",
           "uniqueValues",
           "indexValues"
+        ]
+      }
+    },
+    {
+      "name": "owner-statements",
+      "title": "Owner statements",
+      "category": "Billing & commerce",
+      "description": "Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "assets"
+      ],
+      "integrates": [
+        "leases",
+        "rentals",
+        "outbox"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "owner_statement.approved",
+        "owner_statement.created",
+        "owner_statement.paid"
+      ],
+      "subpath": "better-supabase/blocks/owner-statements",
+      "react": null,
+      "docs": "/docs/blocks/owner-statements",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "agreements",
+          "statements",
+          "lines",
+          "costs"
         ]
       }
     }
@@ -10744,7 +10758,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "connections",
         "payments",
         "credits",
-        "custom-objects"
+        "custom-objects",
+        "owner-statements"
       ]
     }
   ]

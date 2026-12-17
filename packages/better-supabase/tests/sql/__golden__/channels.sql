@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:640d0c1823508869559f141066d15be53f40629d61886266295ad224e4714200
@@ -677,7 +677,7 @@ create trigger bsb_updated_at before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -691,7 +691,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:3e1d864a05700aa513e396dfd58a471a5c8421f99295773be3f316a656685b6a
@@ -1391,7 +1391,7 @@ create trigger bsb_updated_at before update on "better_supabase"."channels"
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.channels deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"channel","event_prefix":"channel"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -1405,7 +1405,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:8a62db0ecc1e32b5455a1f1c891c8a8a9d074a38ceebd0bca28ab02a3b46e226
@@ -2089,7 +2089,7 @@ create trigger bsb_updated_at before update on "app_private"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -2103,7 +2103,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:233f6da4a8fb62ff7a0e4143595300f493aec166e961b9e9119c925e4c63cbb4
@@ -2890,7 +2890,7 @@ as $$ select "better_supabase"."channels_for_record"($1, $2) $$;
 revoke execute on function "api"."channels_for_record"(text, text) from public, anon;
 grant execute on function "api"."channels_for_record"(text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -2904,7 +2904,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:8304705d5c5b3a7d8a12da05f4bf3a974373d5700570de2bfd04dfe103111cf1
@@ -3581,7 +3581,7 @@ create trigger bsb_updated_at before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -3595,7 +3595,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:7b563c83a57971e8207accacef2b56caa4c6d6f547fcb10a883563e7838c7b09
@@ -4274,7 +4274,7 @@ create trigger bsb_updated_at before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2

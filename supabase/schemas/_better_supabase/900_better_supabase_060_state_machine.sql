@@ -1,6 +1,6 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:a078c085a7839adcc526d8d67ff60953e54341f4b4eb95b127202e7e66a54ca4
+-- @bsb-hash sha256:aa99e8e5b502b5b79077b493d56bf8dc0f2fe2172d1657f719ac29aec4f3044a
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -688,7 +688,7 @@ $$;
 revoke execute on function "better_supabase"."transition"(text, text, text, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
-create table "better_supabase".status_action_requests (
+create table "better_supabase"."status_action_requests" (
   tenant_id text not null,
   subject_type text not null,
   subject_id text not null,
@@ -698,6 +698,7 @@ create table "better_supabase".status_action_requests (
   created_at timestamptz not null default now(),
   primary key (tenant_id, idempotency_key)
 );
+alter table "better_supabase"."status_action_requests" enable row level security;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 
@@ -739,7 +740,7 @@ begin
       if run_action.idempotency_key is not null then
         perform pg_advisory_xact_lock(hashtextextended('state_machine.action:' || v_tenant || ':' || run_action.idempotency_key, 0));
         select r.result into v_cached
-        from "better_supabase".status_action_requests r
+        from "better_supabase"."status_action_requests" r
         where r.tenant_id = v_tenant and r.idempotency_key = run_action.idempotency_key;
         if found then
           return v_cached;
@@ -747,11 +748,7 @@ begin
       end if;
       perform set_config('better_supabase.transition_reason', coalesce(run_action.reason, ''), true);
       perform set_config('better_supabase.transition_action', run_action.action, true);
-      case run_action.action
-
-      else
-        raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
-      end case;
+      raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
       perform set_config('better_supabase.transition_reason', '', true);
       perform set_config('better_supabase.transition_action', '', true);
       v_out := jsonb_build_object(
@@ -762,7 +759,7 @@ begin
         'result', coalesce(v_result, '{}'::jsonb)
       );
       if run_action.idempotency_key is not null then
-        insert into "better_supabase".status_action_requests (tenant_id, subject_type, subject_id, action, idempotency_key, result)
+        insert into "better_supabase"."status_action_requests" (tenant_id, subject_type, subject_id, action, idempotency_key, result)
         values (v_tenant, run_action.subject_type, run_action.subject_id, run_action.action, run_action.idempotency_key, v_out)
         on conflict (tenant_id, idempotency_key) do nothing;
       end if;
@@ -781,7 +778,7 @@ begin
       if run_action.idempotency_key is not null then
         perform pg_advisory_xact_lock(hashtextextended('state_machine.action:' || v_tenant || ':' || run_action.idempotency_key, 0));
         select r.result into v_cached
-        from "better_supabase".status_action_requests r
+        from "better_supabase"."status_action_requests" r
         where r.tenant_id = v_tenant and r.idempotency_key = run_action.idempotency_key;
         if found then
           return v_cached;
@@ -789,11 +786,7 @@ begin
       end if;
       perform set_config('better_supabase.transition_reason', coalesce(run_action.reason, ''), true);
       perform set_config('better_supabase.transition_action', run_action.action, true);
-      case run_action.action
-
-      else
-        raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
-      end case;
+      raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
       perform set_config('better_supabase.transition_reason', '', true);
       perform set_config('better_supabase.transition_action', '', true);
       v_out := jsonb_build_object(
@@ -804,7 +797,7 @@ begin
         'result', coalesce(v_result, '{}'::jsonb)
       );
       if run_action.idempotency_key is not null then
-        insert into "better_supabase".status_action_requests (tenant_id, subject_type, subject_id, action, idempotency_key, result)
+        insert into "better_supabase"."status_action_requests" (tenant_id, subject_type, subject_id, action, idempotency_key, result)
         values (v_tenant, run_action.subject_type, run_action.subject_id, run_action.action, run_action.idempotency_key, v_out)
         on conflict (tenant_id, idempotency_key) do nothing;
       end if;
@@ -823,7 +816,7 @@ begin
       if run_action.idempotency_key is not null then
         perform pg_advisory_xact_lock(hashtextextended('state_machine.action:' || v_tenant || ':' || run_action.idempotency_key, 0));
         select r.result into v_cached
-        from "better_supabase".status_action_requests r
+        from "better_supabase"."status_action_requests" r
         where r.tenant_id = v_tenant and r.idempotency_key = run_action.idempotency_key;
         if found then
           return v_cached;
@@ -831,11 +824,7 @@ begin
       end if;
       perform set_config('better_supabase.transition_reason', coalesce(run_action.reason, ''), true);
       perform set_config('better_supabase.transition_action', run_action.action, true);
-      case run_action.action
-
-      else
-        raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
-      end case;
+      raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
       perform set_config('better_supabase.transition_reason', '', true);
       perform set_config('better_supabase.transition_action', '', true);
       v_out := jsonb_build_object(
@@ -846,7 +835,7 @@ begin
         'result', coalesce(v_result, '{}'::jsonb)
       );
       if run_action.idempotency_key is not null then
-        insert into "better_supabase".status_action_requests (tenant_id, subject_type, subject_id, action, idempotency_key, result)
+        insert into "better_supabase"."status_action_requests" (tenant_id, subject_type, subject_id, action, idempotency_key, result)
         values (v_tenant, run_action.subject_type, run_action.subject_id, run_action.action, run_action.idempotency_key, v_out)
         on conflict (tenant_id, idempotency_key) do nothing;
       end if;
@@ -865,7 +854,7 @@ begin
       if run_action.idempotency_key is not null then
         perform pg_advisory_xact_lock(hashtextextended('state_machine.action:' || v_tenant || ':' || run_action.idempotency_key, 0));
         select r.result into v_cached
-        from "better_supabase".status_action_requests r
+        from "better_supabase"."status_action_requests" r
         where r.tenant_id = v_tenant and r.idempotency_key = run_action.idempotency_key;
         if found then
           return v_cached;
@@ -873,11 +862,7 @@ begin
       end if;
       perform set_config('better_supabase.transition_reason', coalesce(run_action.reason, ''), true);
       perform set_config('better_supabase.transition_action', run_action.action, true);
-      case run_action.action
-
-      else
-        raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
-      end case;
+      raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
       perform set_config('better_supabase.transition_reason', '', true);
       perform set_config('better_supabase.transition_action', '', true);
       v_out := jsonb_build_object(
@@ -888,7 +873,7 @@ begin
         'result', coalesce(v_result, '{}'::jsonb)
       );
       if run_action.idempotency_key is not null then
-        insert into "better_supabase".status_action_requests (tenant_id, subject_type, subject_id, action, idempotency_key, result)
+        insert into "better_supabase"."status_action_requests" (tenant_id, subject_type, subject_id, action, idempotency_key, result)
         values (v_tenant, run_action.subject_type, run_action.subject_id, run_action.action, run_action.idempotency_key, v_out)
         on conflict (tenant_id, idempotency_key) do nothing;
       end if;
@@ -907,7 +892,7 @@ begin
       if run_action.idempotency_key is not null then
         perform pg_advisory_xact_lock(hashtextextended('state_machine.action:' || v_tenant || ':' || run_action.idempotency_key, 0));
         select r.result into v_cached
-        from "better_supabase".status_action_requests r
+        from "better_supabase"."status_action_requests" r
         where r.tenant_id = v_tenant and r.idempotency_key = run_action.idempotency_key;
         if found then
           return v_cached;
@@ -915,11 +900,7 @@ begin
       end if;
       perform set_config('better_supabase.transition_reason', coalesce(run_action.reason, ''), true);
       perform set_config('better_supabase.transition_action', run_action.action, true);
-      case run_action.action
-
-      else
-        raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
-      end case;
+      raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
       perform set_config('better_supabase.transition_reason', '', true);
       perform set_config('better_supabase.transition_action', '', true);
       v_out := jsonb_build_object(
@@ -930,7 +911,7 @@ begin
         'result', coalesce(v_result, '{}'::jsonb)
       );
       if run_action.idempotency_key is not null then
-        insert into "better_supabase".status_action_requests (tenant_id, subject_type, subject_id, action, idempotency_key, result)
+        insert into "better_supabase"."status_action_requests" (tenant_id, subject_type, subject_id, action, idempotency_key, result)
         values (v_tenant, run_action.subject_type, run_action.subject_id, run_action.action, run_action.idempotency_key, v_out)
         on conflict (tenant_id, idempotency_key) do nothing;
       end if;
@@ -1185,7 +1166,7 @@ as $$
     ),
     '{}'::jsonb
   )
-  from unnest(coalesce(status_states.subject_ids, '{}'::text[])[1:200]) as id;
+  from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
 $$;
 revoke execute on function "better_supabase"."status_states"(text, text[]) from public, anon;
 grant execute on function "better_supabase"."status_states"(text, text[]) to authenticated, service_role;

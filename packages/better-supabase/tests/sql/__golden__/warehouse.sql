@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_168_warehouse.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
 -- @bsb-hash sha256:de3899707966150fd2851151b20815f9c07d2a0f72e343c615836e395b11eb5e
@@ -2953,7 +2953,7 @@ create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:442e9e27fb51833947c5aada64896377242b394a08e836c01d2cbbfdc8fdb3b9
@@ -2967,7 +2967,7 @@ values ('warehouse', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_168_warehouse.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
 -- @bsb-hash sha256:092468ce9547748ebcba15084c602ef8a1ff0b6ebbae35ae9241e7a73a236e8d
@@ -6024,7 +6024,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.variant_sizes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"variant_size","event_prefix":"variant_size"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tyre_sets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tyre_set","event_prefix":"tyre_set"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:442e9e27fb51833947c5aada64896377242b394a08e836c01d2cbbfdc8fdb3b9
@@ -6038,7 +6038,7 @@ values ('warehouse', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_warehouse.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
 -- @bsb-hash sha256:c7ee25b5ee27333f0e277ef22cd77fd7cd6edb98cb4040350463d250a7956b4b
@@ -8998,7 +8998,7 @@ create trigger bsb_updated_at before update on "app_private"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:442e9e27fb51833947c5aada64896377242b394a08e836c01d2cbbfdc8fdb3b9
@@ -9012,7 +9012,7 @@ values ('warehouse', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_168_warehouse.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
 -- @bsb-hash sha256:26f35529d47f4380740799a8fab7e8cd513666fb0f78314e0bcdc374fae4dafa
@@ -12294,7 +12294,7 @@ as $$ select "better_supabase"."list_tyre_swaps_due"($1, $2) $$;
 revoke execute on function "api"."list_tyre_swaps_due"(uuid, integer) from public, anon;
 grant execute on function "api"."list_tyre_swaps_due"(uuid, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:442e9e27fb51833947c5aada64896377242b394a08e836c01d2cbbfdc8fdb3b9
@@ -12308,7 +12308,7 @@ values ('warehouse', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_warehouse.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
 -- @bsb-hash sha256:89c3d183b1ccf752f06e231bbfad9c86b14af28dfabd34a778d7a6b8d256aae0
@@ -15250,7 +15250,7 @@ create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:442e9e27fb51833947c5aada64896377242b394a08e836c01d2cbbfdc8fdb3b9
@@ -15264,7 +15264,7 @@ values ('warehouse', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_warehouse.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@2 managed
 -- @bsb-hash sha256:2714b36fe6cf83b38d4829544d6ac9a4a03225d4d61bc81b48171f4132597b22
@@ -18219,7 +18219,7 @@ create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:442e9e27fb51833947c5aada64896377242b394a08e836c01d2cbbfdc8fdb3b9

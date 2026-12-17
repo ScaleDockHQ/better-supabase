@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a94bfc122df830cae600c05b471d0f87cf0a57cb8a31d28da8bd328e5e10eb54
+-- @bsb-hash sha256:8ad4dbb4409cfc60529ca1241bbc60615ec76b3c80a011fab34122acccb4d1be
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3735,12 +3735,12 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 -- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
 
-alter table "better_supabase".supplier_items
+alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
   add column availability_as_of timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
-  add column min_order_quantity numeric,
+  add column min_purchase_quantity numeric,
   add column price_breaks jsonb not null default '[]'::jsonb,
   add column discontinued boolean not null default false,
   add column replaced_by text,
@@ -3775,7 +3775,7 @@ begin
     _code := _item->>'supplierCode';
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
     limit 1;
 
@@ -3785,10 +3785,10 @@ begin
     end if;
 
     if _existing_id is null then
-      insert into "better_supabase".supplier_items (
+      insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
         available_quantity, availability_as_of, lead_days, pack_size,
-        min_order_quantity, price_breaks, discontinued, replaced_by,
+        min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
         tenant, supplier, _code, coalesce(_item->>'title', _code),
@@ -3808,14 +3808,14 @@ begin
       );
       _inserted := _inserted + 1;
     else
-      update "better_supabase".supplier_items set
+      update "better_supabase"."supplier_items" set
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
-        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
         price_breaks = coalesce(_item->'priceBreaks', price_breaks),
         discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
         replaced_by = coalesce(_item->>'replacedBy', replaced_by),
@@ -3858,7 +3858,7 @@ begin
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
     select *
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
       and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
@@ -3871,7 +3871,7 @@ end;
 $$;
 
 
-create table "better_supabase".product_bundle_items (
+create table "better_supabase"."product_bundle_items" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
@@ -3881,7 +3881,7 @@ create table "better_supabase".product_bundle_items (
   unique (bundle_variant_id, component_variant_id)
 );
 
-alter table "better_supabase".product_bundle_items enable row level security;
+alter table "better_supabase"."product_bundle_items" enable row level security;
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -3934,7 +3934,7 @@ begin
     'variantId', component_variant_id,
     'quantity', bi.quantity * explode_bundle.quantity
   )), '[]'::jsonb) into _rows
-  from "better_supabase".product_bundle_items bi
+  from "better_supabase"."product_bundle_items" bi
   where bi.bundle_variant_id = variant;
   return _rows;
 end;
@@ -4382,7 +4382,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a74d1f6819fece3106f545921c9789e2a29fc96f4b5bc6d838fdbb5127f8d292
+-- @bsb-hash sha256:89b0a33d939eea729e14f7a838395b6ba958577e03f64e3edc75e0091ae8944c
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8350,12 +8350,12 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 -- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
 
-alter table "better_supabase".supplier_items
+alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
   add column availability_as_of timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
-  add column min_order_quantity numeric,
+  add column min_purchase_quantity numeric,
   add column price_breaks jsonb not null default '[]'::jsonb,
   add column discontinued boolean not null default false,
   add column replaced_by text,
@@ -8390,7 +8390,7 @@ begin
     _code := _item->>'supplierCode';
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
     limit 1;
 
@@ -8400,10 +8400,10 @@ begin
     end if;
 
     if _existing_id is null then
-      insert into "better_supabase".supplier_items (
+      insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
         available_quantity, availability_as_of, lead_days, pack_size,
-        min_order_quantity, price_breaks, discontinued, replaced_by,
+        min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
         tenant, supplier, _code, coalesce(_item->>'title', _code),
@@ -8423,14 +8423,14 @@ begin
       );
       _inserted := _inserted + 1;
     else
-      update "better_supabase".supplier_items set
+      update "better_supabase"."supplier_items" set
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
-        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
         price_breaks = coalesce(_item->'priceBreaks', price_breaks),
         discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
         replaced_by = coalesce(_item->>'replacedBy', replaced_by),
@@ -8473,7 +8473,7 @@ begin
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
     select *
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
       and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
@@ -8486,7 +8486,7 @@ end;
 $$;
 
 
-create table "better_supabase".product_bundle_items (
+create table "better_supabase"."product_bundle_items" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
@@ -8496,7 +8496,7 @@ create table "better_supabase".product_bundle_items (
   unique (bundle_variant_id, component_variant_id)
 );
 
-alter table "better_supabase".product_bundle_items enable row level security;
+alter table "better_supabase"."product_bundle_items" enable row level security;
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -8549,7 +8549,7 @@ begin
     'variantId', component_variant_id,
     'quantity', bi.quantity * explode_bundle.quantity
   )), '[]'::jsonb) into _rows
-  from "better_supabase".product_bundle_items bi
+  from "better_supabase"."product_bundle_items" bi
   where bi.bundle_variant_id = variant;
   return _rows;
 end;
@@ -9018,7 +9018,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:d744d762469546fb2dc4839cb97fd1e249da56414d0fca705298c47768324eb2
+-- @bsb-hash sha256:27ee30116600c6e326171ca353313fa89fcdef49fc8ad12b59e23dc22e33b862
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12757,12 +12757,12 @@ grant execute on function "app_private"."import_party_discount_group"(uuid, json
 
 -- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
 
-alter table "app_private".supplier_items
+alter table "app_private"."supplier_items"
   add column available_quantity numeric,
   add column availability_as_of timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
-  add column min_order_quantity numeric,
+  add column min_purchase_quantity numeric,
   add column price_breaks jsonb not null default '[]'::jsonb,
   add column discontinued boolean not null default false,
   add column replaced_by text,
@@ -12797,7 +12797,7 @@ begin
     _code := _item->>'supplierCode';
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
-    from "app_private".supplier_items
+    from "app_private"."supplier_items"
     where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
     limit 1;
 
@@ -12807,10 +12807,10 @@ begin
     end if;
 
     if _existing_id is null then
-      insert into "app_private".supplier_items (
+      insert into "app_private"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
         available_quantity, availability_as_of, lead_days, pack_size,
-        min_order_quantity, price_breaks, discontinued, replaced_by,
+        min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
         tenant, supplier, _code, coalesce(_item->>'title', _code),
@@ -12830,14 +12830,14 @@ begin
       );
       _inserted := _inserted + 1;
     else
-      update "app_private".supplier_items set
+      update "app_private"."supplier_items" set
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
-        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
         price_breaks = coalesce(_item->'priceBreaks', price_breaks),
         discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
         replaced_by = coalesce(_item->>'replacedBy', replaced_by),
@@ -12880,7 +12880,7 @@ begin
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
     select *
-    from "app_private".supplier_items
+    from "app_private"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
       and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
@@ -12893,7 +12893,7 @@ end;
 $$;
 
 
-create table "app_private".product_bundle_items (
+create table "app_private"."product_bundle_items" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   bundle_variant_id uuid not null references "app_private"."product_variants"("id") on delete cascade,
@@ -12903,7 +12903,7 @@ create table "app_private".product_bundle_items (
   unique (bundle_variant_id, component_variant_id)
 );
 
-alter table "app_private".product_bundle_items enable row level security;
+alter table "app_private"."product_bundle_items" enable row level security;
 
 create or replace function "app_private"."find_variants_by_code"(
   tenant uuid,
@@ -12956,7 +12956,7 @@ begin
     'variantId', component_variant_id,
     'quantity', bi.quantity * explode_bundle.quantity
   )), '[]'::jsonb) into _rows
-  from "app_private".product_bundle_items bi
+  from "app_private"."product_bundle_items" bi
   where bi.bundle_variant_id = variant;
   return _rows;
 end;
@@ -13404,7 +13404,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:cecf98a76ddadac1066e3f20dc284453f73fd3ee8add1aef5960797234ee15bf
+-- @bsb-hash sha256:78f5f895c120109f92075b1308bcc91d19871a45ba559e6f16980f0c29dd424b
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17138,12 +17138,12 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 -- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
 
-alter table "better_supabase".supplier_items
+alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
   add column availability_as_of timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
-  add column min_order_quantity numeric,
+  add column min_purchase_quantity numeric,
   add column price_breaks jsonb not null default '[]'::jsonb,
   add column discontinued boolean not null default false,
   add column replaced_by text,
@@ -17178,7 +17178,7 @@ begin
     _code := _item->>'supplierCode';
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
     limit 1;
 
@@ -17188,10 +17188,10 @@ begin
     end if;
 
     if _existing_id is null then
-      insert into "better_supabase".supplier_items (
+      insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
         available_quantity, availability_as_of, lead_days, pack_size,
-        min_order_quantity, price_breaks, discontinued, replaced_by,
+        min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
         tenant, supplier, _code, coalesce(_item->>'title', _code),
@@ -17211,14 +17211,14 @@ begin
       );
       _inserted := _inserted + 1;
     else
-      update "better_supabase".supplier_items set
+      update "better_supabase"."supplier_items" set
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
-        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
         price_breaks = coalesce(_item->'priceBreaks', price_breaks),
         discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
         replaced_by = coalesce(_item->>'replacedBy', replaced_by),
@@ -17261,7 +17261,7 @@ begin
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
     select *
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
       and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
@@ -17274,7 +17274,7 @@ end;
 $$;
 
 
-create table "better_supabase".product_bundle_items (
+create table "better_supabase"."product_bundle_items" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
@@ -17284,7 +17284,7 @@ create table "better_supabase".product_bundle_items (
   unique (bundle_variant_id, component_variant_id)
 );
 
-alter table "better_supabase".product_bundle_items enable row level security;
+alter table "better_supabase"."product_bundle_items" enable row level security;
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -17337,7 +17337,7 @@ begin
     'variantId', component_variant_id,
     'quantity', bi.quantity * explode_bundle.quantity
   )), '[]'::jsonb) into _rows
-  from "better_supabase".product_bundle_items bi
+  from "better_supabase"."product_bundle_items" bi
   where bi.bundle_variant_id = variant;
   return _rows;
 end;
@@ -18512,7 +18512,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:d0a0df2b332e0fed94532b78f0bae4b7086389bb3588012d265d5e4dae355794
+-- @bsb-hash sha256:2a24427a64c12182515c94c7c0b6ba4e0522b1adf16ded9b6e2957920ff4d494
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22224,12 +22224,12 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 -- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
 
-alter table "better_supabase".supplier_items
+alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
   add column availability_as_of timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
-  add column min_order_quantity numeric,
+  add column min_purchase_quantity numeric,
   add column price_breaks jsonb not null default '[]'::jsonb,
   add column discontinued boolean not null default false,
   add column replaced_by text,
@@ -22264,7 +22264,7 @@ begin
     _code := _item->>'supplierCode';
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
     limit 1;
 
@@ -22274,10 +22274,10 @@ begin
     end if;
 
     if _existing_id is null then
-      insert into "better_supabase".supplier_items (
+      insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
         available_quantity, availability_as_of, lead_days, pack_size,
-        min_order_quantity, price_breaks, discontinued, replaced_by,
+        min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
         tenant, supplier, _code, coalesce(_item->>'title', _code),
@@ -22297,14 +22297,14 @@ begin
       );
       _inserted := _inserted + 1;
     else
-      update "better_supabase".supplier_items set
+      update "better_supabase"."supplier_items" set
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
-        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
         price_breaks = coalesce(_item->'priceBreaks', price_breaks),
         discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
         replaced_by = coalesce(_item->>'replacedBy', replaced_by),
@@ -22347,7 +22347,7 @@ begin
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
     select *
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
       and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
@@ -22360,17 +22360,18 @@ end;
 $$;
 
 
-create table "better_supabase".product_bundle_items (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
-  component_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete restrict,
-  quantity numeric not null constraint bsb_product_bundle_items_quantity_check check (quantity > 0),
-  created_at timestamptz not null default now(),
-  unique (bundle_variant_id, component_variant_id)
-);
+-- better_supabase.product_bundle_items is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."product_bundle_items" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."product_bundle_items" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."product_bundle_items" add column if not exists bundle_variant_id uuid references "better_supabase"."product_variants"("id") on delete cascade;
+alter table "better_supabase"."product_bundle_items" add column if not exists component_variant_id uuid references "better_supabase"."product_variants"("id") on delete restrict;
+alter table "better_supabase"."product_bundle_items" add column if not exists quantity numeric constraint bsb_product_bundle_items_quantity_check check (quantity > 0);
+alter table "better_supabase"."product_bundle_items" add column if not exists created_at timestamptz not null default now();
+create index if not exists "product_bundle_items_id_idx" on "better_supabase"."product_bundle_items" (id);
+create index if not exists "product_bundle_items_bundle_variant_id_idx" on "better_supabase"."product_bundle_items" (bundle_variant_id);
+create index if not exists "product_bundle_items_component_variant_id_idx" on "better_supabase"."product_bundle_items" (component_variant_id);
 
-alter table "better_supabase".product_bundle_items enable row level security;
+alter table "better_supabase"."product_bundle_items" enable row level security;
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -22423,7 +22424,7 @@ begin
     'variantId', component_variant_id,
     'quantity', bi.quantity * explode_bundle.quantity
   )), '[]'::jsonb) into _rows
-  from "better_supabase".product_bundle_items bi
+  from "better_supabase"."product_bundle_items" bi
   where bi.bundle_variant_id = variant;
   return _rows;
 end;
@@ -22871,7 +22872,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:5fa58ecd530820363a24394b0e4015147029483d7b36d380b75423596e101320
+-- @bsb-hash sha256:a38f2778a72b1230e15d405dd713b0b88faef83833f51af90dd8b9b83726465d
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26605,12 +26606,12 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 -- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
 
-alter table "better_supabase".supplier_items
+alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
   add column availability_as_of timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
-  add column min_order_quantity numeric,
+  add column min_purchase_quantity numeric,
   add column price_breaks jsonb not null default '[]'::jsonb,
   add column discontinued boolean not null default false,
   add column replaced_by text,
@@ -26645,7 +26646,7 @@ begin
     _code := _item->>'supplierCode';
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "org_id" = tenant and supplier_id = supplier and supplier_sku = _code
     limit 1;
 
@@ -26655,10 +26656,10 @@ begin
     end if;
 
     if _existing_id is null then
-      insert into "better_supabase".supplier_items (
+      insert into "better_supabase"."supplier_items" (
         "org_id", supplier_id, supplier_sku, title, currency, unit_cost,
         available_quantity, availability_as_of, lead_days, pack_size,
-        min_order_quantity, price_breaks, discontinued, replaced_by,
+        min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
         tenant, supplier, _code, coalesce(_item->>'title', _code),
@@ -26678,14 +26679,14 @@ begin
       );
       _inserted := _inserted + 1;
     else
-      update "better_supabase".supplier_items set
+      update "better_supabase"."supplier_items" set
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
-        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
         price_breaks = coalesce(_item->'priceBreaks', price_breaks),
         discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
         replaced_by = coalesce(_item->>'replacedBy', replaced_by),
@@ -26728,7 +26729,7 @@ begin
   select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
   from (
     select *
-    from "better_supabase".supplier_items
+    from "better_supabase"."supplier_items"
     where "org_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
       and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
@@ -26741,7 +26742,7 @@ end;
 $$;
 
 
-create table "better_supabase".product_bundle_items (
+create table "better_supabase"."product_bundle_items" (
   id uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
   bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
@@ -26751,7 +26752,7 @@ create table "better_supabase".product_bundle_items (
   unique (bundle_variant_id, component_variant_id)
 );
 
-alter table "better_supabase".product_bundle_items enable row level security;
+alter table "better_supabase"."product_bundle_items" enable row level security;
 
 create or replace function "better_supabase"."find_variants_by_code"(
   tenant uuid,
@@ -26804,7 +26805,7 @@ begin
     'variantId', component_variant_id,
     'quantity', bi.quantity * explode_bundle.quantity
   )), '[]'::jsonb) into _rows
-  from "better_supabase".product_bundle_items bi
+  from "better_supabase"."product_bundle_items" bi
   where bi.bundle_variant_id = variant;
   return _rows;
 end;

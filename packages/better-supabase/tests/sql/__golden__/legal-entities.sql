@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:e81d263f14d104d9516d746cb69dc1622378e7c21886ec1f3197e10eb27cd5b5
@@ -809,7 +809,7 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entity_s
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6
@@ -823,7 +823,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:d5cfc2531c3fdff75d0d81f4954c027982135d2481b6f9498dac3500f673fec0
@@ -1678,7 +1678,7 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entity_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.legal_entities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity","event_prefix":"legal_entity","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.legal_entity_settings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity_setting","event_prefix":"legal_entity_setting"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:773f444cb0e1d9ea5c00dca78917f80da680b89eca39f1567506cf56d1199705
@@ -1838,7 +1838,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:17ab8c58e46fdddca8d9a3e60a4550a07914b8df1cebf1bdb64a1b6a147b85eb
@@ -2654,7 +2654,7 @@ create trigger bsb_updated_at before update on "app_private"."legal_entity_setti
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6
@@ -2668,7 +2668,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:d0db76972100c26b7f0f5c00e7915374d1ab9dae88430d04140d638cb37bcae6
@@ -3587,7 +3587,7 @@ as $$ select "better_supabase"."resolve_setting"($1, $2, $3) $$;
 revoke execute on function "api"."resolve_setting"(uuid, text, uuid) from public, anon;
 grant execute on function "api"."resolve_setting"(uuid, text, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6
@@ -3601,7 +3601,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:95633e584e2069febb5f5ac9381d30724fee7c397c31bbd4e0126570bf874f6e
@@ -4402,7 +4402,7 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entity_s
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6
@@ -4416,7 +4416,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:b2fec67d18148b6d4f0ab0005c4629c4778d8073fa63c38b48f617b8e9f34e88
@@ -5227,7 +5227,7 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entity_s
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6

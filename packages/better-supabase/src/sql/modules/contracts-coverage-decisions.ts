@@ -16,9 +16,9 @@ const forbidden = (message: string): string =>
 export function contractsCoverageDecisionsSql(ctx: BlockSqlContext): string {
   const contracts = ctx.table("contracts");
   const tc = ctx.col("contracts", "tenant");
-  const coverages = `${ctx.schema}.contract_coverages`;
-  const decisions = `${ctx.schema}.coverage_decisions`;
-  const contractAssets = `${ctx.schema}.contract_assets`;
+  const coverages = ctx.table("coverages");
+  const decisions = ctx.table("coverageDecisions");
+  const contractAssets = ctx.table("contractAssets");
   const manage = ctx.permission("manage", OPERATIONS["contracts.manage"]);
 
   return `

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_202_row_scopes.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
 -- @bsb-hash sha256:28cd8cc8d9fa16e8d9e6c9e0b278377b5e3ef0db304b9a55de2f512d834f0faa
@@ -251,7 +251,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_202_row_scopes.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
 -- @bsb-hash sha256:2b01cb05ccbf8736343b98035b139e9fbb9720af9e827804bf4379c840b2fbcf
@@ -265,7 +265,7 @@ values ('row-scopes', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_202_row_scopes.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
 -- @bsb-hash sha256:04adb82c0995677da4ef512a2c486d464264fe94558ce399c43e03f8a87be9eb
@@ -548,7 +548,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restr
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.row_scopes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"row_scope","event_prefix":"row_scope"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_202_row_scopes.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
 -- @bsb-hash sha256:2b01cb05ccbf8736343b98035b139e9fbb9720af9e827804bf4379c840b2fbcf
@@ -562,7 +562,7 @@ values ('row-scopes', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_202_row_scopes.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
 -- @bsb-hash sha256:41fdb1a7bc33fd7fb9b8c48f776dda6f6583ffe72cde8696198d1cb2d71f55aa
@@ -820,7 +820,7 @@ create policy bsb_tenant_scope_delete on "app_private"."row_scopes" as restricti
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_202_row_scopes.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
 -- @bsb-hash sha256:2b01cb05ccbf8736343b98035b139e9fbb9720af9e827804bf4379c840b2fbcf
@@ -834,7 +834,7 @@ values ('row-scopes', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_202_row_scopes.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
 -- @bsb-hash sha256:b493480c0d62d13b7bfe3c3d5e6748ab883d55715507dfc5578e153bfddfc5f7
@@ -1132,7 +1132,7 @@ as $$ select "better_supabase"."row_scope_kinds"() $$;
 revoke execute on function "api"."row_scope_kinds"() from public, anon;
 grant execute on function "api"."row_scope_kinds"() to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_202_row_scopes.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
 -- @bsb-hash sha256:2b01cb05ccbf8736343b98035b139e9fbb9720af9e827804bf4379c840b2fbcf
@@ -1146,7 +1146,7 @@ values ('row-scopes', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_202_row_scopes.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
 -- @bsb-hash sha256:61c73bc3b897bf7a5453b78ce6470918b5c1f52215d7e02f248104994466bb4a
@@ -1398,7 +1398,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_202_row_scopes.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
 -- @bsb-hash sha256:2b01cb05ccbf8736343b98035b139e9fbb9720af9e827804bf4379c840b2fbcf
@@ -1412,7 +1412,7 @@ values ('row-scopes', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_202_row_scopes.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
 -- @bsb-hash sha256:a9f8e6bbf7f8c948c2c2b79dc0aa5fe71de806640145acf0800342b12601b962
@@ -1665,7 +1665,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restr
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_202_row_scopes.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
 -- @bsb-hash sha256:2b01cb05ccbf8736343b98035b139e9fbb9720af9e827804bf4379c840b2fbcf

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://bettersupabase.com/schemas/record-actions-v1.json",
+  "$id": "https://unpkg.com/better-supabase/schemas/record-actions-v1.json",
   "title": "RecordAction",
   "description": "One available or blocked action on a record, shared by status_state, status_states, REST, MCP and AI tool results.",
   "type": "object",

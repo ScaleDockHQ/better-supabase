@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_185_option_sets.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:1a9cab0de923f9ee52f5f5b21990477b705104000eba65ff2bf38b360b8800b6
@@ -760,7 +760,7 @@ create trigger bsb_updated_at before update on "better_supabase"."option_set_ite
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -774,7 +774,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_185_option_sets.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:51847bd5dc9489749b15e3824a38ce0fb73bbc16a284feceae8bf4e60203eee0
@@ -1685,7 +1685,7 @@ create trigger bsb_updated_at before update on "better_supabase"."option_set_ite
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.option_sets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"option_set","event_prefix":"option_set","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -1699,7 +1699,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_option_sets.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:5c4e68ecc9c9a5b2aad473423e146f18e5abeabe37cadf3456d39d4b6d45f912
@@ -2466,7 +2466,7 @@ create trigger bsb_updated_at before update on "app_private"."option_set_items"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -2480,7 +2480,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_185_option_sets.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:6b9894435888fede8eae7448c0cd8314c0a3b206ca88332d0c68feddcd626d2a
@@ -3339,7 +3339,7 @@ as $$ select "better_supabase"."restore_option_set_item"($1) $$;
 revoke execute on function "api"."restore_option_set_item"(uuid) from public, anon;
 grant execute on function "api"."restore_option_set_item"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -3353,7 +3353,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_option_sets.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:d5dd2e2e4094d9cb60f1aae7a816dcc23cb2e12c00451cae5bc6b1df0cacc08e
@@ -4113,7 +4113,7 @@ create trigger bsb_updated_at before update on "better_supabase"."option_set_ite
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -4127,7 +4127,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_185_option_sets.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:1aaf5ca7534a20e88fa096337e57a0052e1ac31e46222589b96bf3321ff2523c
@@ -4889,7 +4889,7 @@ create trigger bsb_updated_at before update on "better_supabase"."option_set_ite
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf

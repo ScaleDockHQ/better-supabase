@@ -13,7 +13,7 @@ const forbidden = (message: string): string =>
 export function warrantyExtensionsSql(ctx: BlockSqlContext): string {
   const claims = ctx.table("claims");
   const tc = ctx.col("claims", "tenant");
-  const lines = `${ctx.schema}.warranty_claim_lines`;
+  const lines = ctx.table("lines");
   const manage = ctx.permission("write", OPERATIONS["warranty.write"]);
 
   return `

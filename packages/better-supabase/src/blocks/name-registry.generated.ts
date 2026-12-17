@@ -611,6 +611,7 @@ export interface BlockNameRegistry {
       readonly "relations": "tenant" | "from" | "to" | "kind" | "createdAt";
       readonly "supplierItems": "id" | "tenant" | "supplier" | "code" | "description" | "price" | "currency" | "unit" | "keywordsText" | "keywords" | "variant" | "createdAt" | "updatedAt";
       readonly "supplierItemMappings": "tenant" | "supplier" | "columns" | "defaults" | "updatedAt";
+      readonly "bundleItems": "id" | "tenant" | "bundleVariant" | "componentVariant" | "quantity" | "createdAt";
       readonly "discountGroups": "id" | "tenant" | "kind" | "code" | "name" | "createdAt" | "updatedAt";
       readonly "discountGroupParties": "tenant" | "group" | "party" | "createdAt";
       readonly "discountRules": "id" | "tenant" | "customerGroup" | "productGroup" | "validFrom" | "validTo" | "minQuantity" | "discountBps" | "fixedPrice" | "currency" | "createdAt" | "updatedAt";
@@ -815,6 +816,8 @@ export interface BlockNameRegistry {
       readonly "contracts": "id" | "tenant" | "title" | "description" | "counterpartyType" | "counterpartyId" | "owner" | "status" | "value" | "currency" | "startsOn" | "endsOn" | "autoRenew" | "renewalMonths" | "noticeDays" | "renewedCount" | "signatureRequest" | "signedAt" | "terminatedAt" | "terminationReason" | "createdBy" | "createdAt" | "updatedAt";
       readonly "obligations": "id" | "tenant" | "contract" | "title" | "description" | "dueOn" | "owner" | "status" | "completedAt" | "completedBy" | "createdAt" | "updatedAt";
       readonly "coverages": "id" | "tenant" | "contract" | "source" | "asset" | "label" | "coversLabour" | "coversParts" | "coversTravel" | "priceRule" | "discountBps" | "rateAmount" | "rateCurrency" | "days" | "hoursFrom" | "hoursTo" | "timeZone" | "slaPolicy" | "priority" | "startsOn" | "endsOn" | "version" | "status" | "approvedBy" | "approvedAt" | "createdBy" | "createdAt";
+      readonly "contractAssets": "id" | "tenant" | "contract" | "asset" | "createdAt";
+      readonly "coverageDecisions": "id" | "tenant" | "workLineType" | "workLineId" | "coverage" | "payerType" | "payerId" | "amount" | "currency" | "overriddenBy" | "overrideReason" | "decidedAt";
     };
     readonly functions: "activate_contract_coverage" | "approve_contract_coverage" | "contract_apply_status" | "contract_schedule_renewal" | "contract_signature_settled" | "create_contract" | "decide_coverage" | "delete_contract_obligation" | "entitlement_candidates" | "entitlement_for" | "entitlement_price" | "get_contract" | "grant_warranty" | "list_contract_coverages" | "list_contract_obligations" | "list_contracts" | "page_contract_obligations" | "page_contracts" | "redecide_coverage" | "resolve_entitlement" | "revise_contract_coverage" | "run_contract_renewals" | "save_contract_coverage" | "send_contract_for_signature" | "set_contract_obligation_status" | "transition_contract" | "update_contract" | "upsert_contract_obligation";
     readonly actions: "read" | "write" | "manage" | "revise" | "override";
@@ -1616,6 +1619,9 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "leases": "id" | "tenant" | "unit" | "partyType" | "partyId" | "title" | "status" | "startsOn" | "endsOn" | "rent" | "currency" | "frequency" | "deposit" | "depositHold" | "renewedAt" | "terminatedOn" | "terminationReason" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
       readonly "charges": "id" | "tenant" | "lease" | "periodStart" | "periodEnd" | "amount" | "currency" | "transaction" | "createdAt";
+      readonly "indexations": "id" | "tenant" | "lease" | "effectiveOn" | "previousRent" | "newRent" | "note" | "createdAt";
+      readonly "parties": "id" | "tenant" | "lease" | "partyType" | "partyId" | "role" | "createdAt";
+      readonly "rentFreePeriods": "id" | "tenant" | "lease" | "startsOn" | "endsOn" | "reason" | "createdAt";
     };
     readonly functions: "activate_lease" | "create_lease" | "get_lease" | "index_lease" | "list_lease_charges" | "list_leases" | "post_due_rent" | "record_rent_payment" | "renew_lease" | "run_lease_due_events" | "terminate_lease";
     readonly actions: "read" | "manage" | "maintain";
@@ -1996,6 +2002,8 @@ export interface BlockNameRegistry {
       readonly "events": "id" | "position" | "type" | "source" | "subject" | "tenant" | "key" | "payload" | "actor" | "createdAt" | "xid" | "traceparent" | "tracestate" | "schemaVersion" | "causation" | "correlation";
       readonly "consumers": "name" | "cursorXid" | "cursor" | "types" | "leaseOwner" | "leaseUntil" | "attempts" | "lastError" | "retryAt" | "updatedAt";
       readonly "deadLetters": "consumer" | "position" | "eventId" | "type" | "event" | "attempts" | "error" | "deadAt";
+      readonly "consumerTenants": "consumer" | "tenant" | "attempts" | "lastError" | "retryAt" | "updatedAt";
+      readonly "keys": "key" | "createdAt";
     };
     readonly functions: "emit_event" | "outbox_ack" | "outbox_claim" | "outbox_dead_letters" | "outbox_fail" | "outbox_has_work" | "outbox_history" | "outbox_notify" | "outbox_register" | "outbox_replay_dead_letter" | "outbox_row_event" | "outbox_stamp_xid" | "outbox_unregister" | "purge_outbox" | "track_events";
     readonly actions: never;
@@ -2008,6 +2016,7 @@ export interface BlockNameRegistry {
       readonly "agreements": "id" | "tenant" | "asset" | "ownerType" | "ownerId" | "feeBps" | "period" | "currency" | "active" | "createdAt" | "updatedAt";
       readonly "statements": "id" | "tenant" | "ownerType" | "ownerId" | "periodStart" | "periodEnd" | "grossAmount" | "feeAmount" | "costAmount" | "netAmount" | "currency" | "status" | "approvedAt" | "paidAt" | "paymentKey" | "createdAt" | "updatedAt";
       readonly "lines": "id" | "tenant" | "statement" | "asset" | "kind" | "description" | "amount" | "sourceType" | "sourceId" | "createdAt";
+      readonly "costs": "id" | "tenant" | "asset" | "description" | "amount" | "incurredOn" | "statement" | "createdAt";
     };
     readonly functions: "add_owner_cost" | "approve_owner_statement" | "pay_owner_statement" | "run_owner_statements" | "set_owner_agreement";
     readonly actions: "read" | "manage";
@@ -2414,6 +2423,8 @@ export interface BlockNameRegistry {
       readonly "rentals": "id" | "tenant" | "asset" | "kind" | "partyType" | "partyId" | "title" | "status" | "startsAt" | "endsAt" | "turnoverMinutes" | "blockedUntil" | "rate" | "unit" | "units" | "unitPrice" | "currency" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "billingInterval" | "billingAnchor" | "billedThrough" | "checkedOutAt" | "outMeter" | "outFuel" | "outNotes" | "returnedAt" | "inMeter" | "inFuel" | "inNotes" | "closedAt" | "cancelledAt" | "cancelReason" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
       readonly "lines": "id" | "tenant" | "rental" | "kind" | "description" | "quantity" | "unitPrice" | "amount" | "currency" | "transaction" | "invoice" | "createdBy" | "createdAt";
       readonly "periods": "id" | "tenant" | "rental" | "periodStart" | "periodEnd" | "days" | "nominalDays" | "amount" | "currency" | "invoice" | "createdBy" | "createdAt";
+      readonly "extras": "id" | "tenant" | "variant" | "rule" | "unitPrice" | "currency" | "active" | "createdAt";
+      readonly "handovers": "id" | "tenant" | "rental" | "direction" | "meter" | "fuel" | "notes" | "recordedAt";
     };
     readonly functions: "add_rental_line" | "block_rental_asset" | "cancel_rental" | "check_in_rental" | "check_out_rental" | "close_rental" | "confirm_rental" | "create_rental" | "extend_rental" | "get_rental" | "list_available_rental_assets" | "list_rental_lines" | "list_rental_periods" | "list_rental_rates" | "list_rentals" | "public_rental_availability" | "quote_rental" | "record_rental_payment" | "rental_price" | "run_rental_billing" | "run_rental_due_events" | "save_rental_rate";
     readonly actions: "read" | "manage";
@@ -2760,6 +2771,7 @@ export interface BlockNameRegistry {
       readonly "history": "id" | "tenant" | "subjectType" | "subjectId" | "fromStatus" | "toStatus" | "actor" | "actorName" | "actorEmail" | "ip" | "userAgent" | "reason" | "createdAt";
       readonly "stages": "id" | "tenant" | "subjectType" | "subjectId" | "label" | "outcome" | "display" | "clearedAt" | "createdAt";
       readonly "lifecycles": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "flags" | "pausedAt" | "pausedUntil" | "pauseReason" | "pausedBy" | "workflowVersion" | "createdAt" | "updatedAt";
+      readonly "actionRequests": "tenant" | "subjectType" | "subjectId" | "action" | "idempotencyKey" | "result" | "createdAt";
     };
     readonly functions: "list_status_history" | "list_status_stages" | "pause_lifecycle" | "resume_lifecycle" | "run_action" | "set_lifecycle_flag" | "status_state" | "status_states" | "transition";
     readonly actions: never;
@@ -2860,6 +2872,8 @@ export interface BlockNameRegistry {
       readonly "items": "id" | "tenant" | "number" | "identifier" | "title" | "body" | "parent" | "team" | "project" | "iteration" | "priority" | "estimate" | "estimatedMinutes" | "progress" | "startAt" | "endAt" | "dueAt" | "dueOn" | "pipeline" | "stage" | "stageEnteredAt" | "state" | "closeReason" | "closedAt" | "locked" | "rank" | "archivedAt" | "template" | "sourceTemplate" | "recursFrom" | "createdBy" | "createdAt" | "updatedAt" | "waitingOn" | "heldAt" | "holdKind" | "holdReturnStage" | "delegateProfile" | "closeNote" | "milestone" | "duplicateOf" | "snoozedUntil";
       readonly "claims": "task" | "tenant" | "token" | "epoch" | "holder" | "profile" | "claimedAt" | "expiresAt" | "expiredAt";
       readonly "specification": "id" | "tenant" | "item" | "description" | "quantity" | "unit" | "estimate" | "rank" | "createdAt";
+      readonly "blockers": "id" | "tenant" | "item" | "kind" | "subjectType" | "subjectId" | "note" | "createdAt" | "releasedAt";
+      readonly "holds": "id" | "tenant" | "item" | "kind" | "reason" | "heldBy" | "heldAt" | "releasedAt";
       readonly "materials": "id" | "tenant" | "item" | "variant" | "description" | "quantity" | "unit" | "unitAmount" | "unitCost" | "taxRateBps" | "billable" | "invoicedAt" | "invoiceRef" | "rank" | "createdAt";
       readonly "checklist": "id" | "tenant" | "item" | "title" | "done" | "doneAt" | "doneBy" | "rank" | "createdBy" | "createdAt";
       readonly "assignees": "tenant" | "item" | "user" | "createdAt";

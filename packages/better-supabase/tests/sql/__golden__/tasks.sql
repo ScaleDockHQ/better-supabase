@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:496170f739341c224931e6d5794f6b3aa6dae84aab153e17c5162dbd2633ad4d
+-- @bsb-hash sha256:fdd357f8bb4153ace6f97aca59571e85cebf3b4df3fdc0457037491c3607d492
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -477,10 +477,10 @@ create index task_claims_tenant_idx on "better_supabase"."task_claims" ("tenant_
 alter table "better_supabase"."task_claims" enable row level security;
 revoke all on "better_supabase"."task_claims" from public, anon, authenticated;
 grant all on "better_supabase"."task_claims" to service_role;
-create table "better_supabase".task_blockers (
+create table "better_supabase"."task_blockers" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   subject_type text not null,
   subject_id text not null,
@@ -488,25 +488,27 @@ create table "better_supabase".task_blockers (
   created_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "better_supabase"."task_blockers" enable row level security;
 create unique index bsb_task_blockers_one_open
-  on "better_supabase".task_blockers (task_id, kind, subject_type, subject_id)
+  on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
 create index bsb_task_blockers_subject_idx
-  on "better_supabase".task_blockers (subject_type, subject_id)
+  on "better_supabase"."task_blockers" (subject_type, subject_id)
   where released_at is null;
 
-create table "better_supabase".task_holds (
+create table "better_supabase"."task_holds" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "better_supabase"."task_holds" enable row level security;
 create unique index bsb_task_holds_one_open_per_kind
-  on "better_supabase".task_holds (task_id, kind)
+  on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_task_guard()
@@ -3497,7 +3499,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = add_task_blocker.task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = "better_supabase"."add_task_blocker".task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -3505,19 +3507,19 @@ begin
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
   select id into v_id
-    from "better_supabase".task_blockers
-    where task_id = add_task_blocker.task
-      and kind = add_task_blocker.kind
-      and subject_type = add_task_blocker.subject_type
-      and subject_id = add_task_blocker.subject_id
+    from "better_supabase"."task_blockers"
+    where "task_id" = "better_supabase"."add_task_blocker".task
+      and kind = "better_supabase"."add_task_blocker".kind
+      and subject_type = "better_supabase"."add_task_blocker".subject_type
+      and subject_id = "better_supabase"."add_task_blocker".subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
-  insert into "better_supabase".task_blockers (tenant_id, task_id, kind, subject_type, subject_id, note)
-  values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
+  insert into "better_supabase"."task_blockers" (tenant_id, "task_id", kind, subject_type, subject_id, note)
+  values (v_tenant, "better_supabase"."add_task_blocker".task, "better_supabase"."add_task_blocker".kind, "better_supabase"."add_task_blocker".subject_type, "better_supabase"."add_task_blocker".subject_id, "better_supabase"."add_task_blocker".note)
   returning id into v_id;
-  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_task_blocker.task;
+  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_task_blocker".task;
   null;
   return v_id;
 end;
@@ -3540,10 +3542,10 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select id, tenant_id, task_id, kind, subject_type, subject_id
+  select id, tenant_id, "task_id" as item_id, kind, subject_type, subject_id
     into v_row
-    from "better_supabase".task_blockers
-    where id = release_task_blocker.blocker and released_at is null
+    from "better_supabase"."task_blockers"
+    where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -3551,9 +3553,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
     raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.task_id;
-  update "better_supabase".task_blockers set released_at = now() where id = v_row.id;
-  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.task_id returning "waiting_on" into v_remaining;
+  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
+  update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
+  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
   null;
   if v_remaining = 0 then
     null;
@@ -3576,9 +3578,9 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    select id from "better_supabase".task_blockers
-    where subject_type = release_task_blockers.subject_type
-      and subject_id = release_task_blockers.subject_id
+    select id from "better_supabase"."task_blockers"
+    where subject_type = "better_supabase"."release_task_blockers".subject_type
+      and subject_id = "better_supabase"."release_task_blockers".subject_id
       and released_at is null
   loop
     if "better_supabase"."release_task_blocker"(v_id) then
@@ -3741,7 +3743,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:d58cca350564d7b6eb8847130601e0071e9257190c313dbe6a9edbe4a5e972a1
+-- @bsb-hash sha256:ec1f4666ea4305e175ffbde411120bca61e79b55c2345ee776102500d3b83bbf
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4217,10 +4219,10 @@ create index task_claims_tenant_idx on "better_supabase"."task_claims" ("tenant_
 alter table "better_supabase"."task_claims" enable row level security;
 revoke all on "better_supabase"."task_claims" from public, anon, authenticated;
 grant all on "better_supabase"."task_claims" to service_role;
-create table "better_supabase".task_blockers (
+create table "better_supabase"."task_blockers" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   subject_type text not null,
   subject_id text not null,
@@ -4228,25 +4230,27 @@ create table "better_supabase".task_blockers (
   created_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "better_supabase"."task_blockers" enable row level security;
 create unique index bsb_task_blockers_one_open
-  on "better_supabase".task_blockers (task_id, kind, subject_type, subject_id)
+  on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
 create index bsb_task_blockers_subject_idx
-  on "better_supabase".task_blockers (subject_type, subject_id)
+  on "better_supabase"."task_blockers" (subject_type, subject_id)
   where released_at is null;
 
-create table "better_supabase".task_holds (
+create table "better_supabase"."task_holds" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "better_supabase"."task_holds" enable row level security;
 create unique index bsb_task_holds_one_open_per_kind
-  on "better_supabase".task_holds (task_id, kind)
+  on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_task_guard()
@@ -7693,7 +7697,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = add_task_blocker.task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = "better_supabase"."add_task_blocker".task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -7701,20 +7705,20 @@ begin
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
   select id into v_id
-    from "better_supabase".task_blockers
-    where task_id = add_task_blocker.task
-      and kind = add_task_blocker.kind
-      and subject_type = add_task_blocker.subject_type
-      and subject_id = add_task_blocker.subject_id
+    from "better_supabase"."task_blockers"
+    where "task_id" = "better_supabase"."add_task_blocker".task
+      and kind = "better_supabase"."add_task_blocker".kind
+      and subject_type = "better_supabase"."add_task_blocker".subject_type
+      and subject_id = "better_supabase"."add_task_blocker".subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
-  insert into "better_supabase".task_blockers (tenant_id, task_id, kind, subject_type, subject_id, note)
-  values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
+  insert into "better_supabase"."task_blockers" (tenant_id, "task_id", kind, subject_type, subject_id, note)
+  values (v_tenant, "better_supabase"."add_task_blocker".task, "better_supabase"."add_task_blocker".kind, "better_supabase"."add_task_blocker".subject_type, "better_supabase"."add_task_blocker".subject_id, "better_supabase"."add_task_blocker".note)
   returning id into v_id;
-  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_task_blocker.task;
-  perform "better_supabase".emit_event('task.blocker_added', jsonb_build_object('organizationId', v_tenant, 'taskId', add_task_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_task_blocker.kind, 'subjectType', add_task_blocker.subject_type, 'subjectId', add_task_blocker.subject_id), 'tasks/' || add_task_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
+  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_task_blocker".task;
+  perform "better_supabase".emit_event('task.blocker_added', jsonb_build_object('organizationId', v_tenant, 'taskId', "better_supabase"."add_task_blocker".task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', "better_supabase"."add_task_blocker".kind, 'subjectType', "better_supabase"."add_task_blocker".subject_type, 'subjectId', "better_supabase"."add_task_blocker".subject_id), 'tasks/' || "better_supabase"."add_task_blocker".task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
   return v_id;
 end;
 $$;
@@ -7736,10 +7740,10 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select id, tenant_id, task_id, kind, subject_type, subject_id
+  select id, tenant_id, "task_id" as item_id, kind, subject_type, subject_id
     into v_row
-    from "better_supabase".task_blockers
-    where id = release_task_blocker.blocker and released_at is null
+    from "better_supabase"."task_blockers"
+    where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -7747,12 +7751,12 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
     raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.task_id;
-  update "better_supabase".task_blockers set released_at = now() where id = v_row.id;
-  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.task_id returning "waiting_on" into v_remaining;
-  perform "better_supabase".emit_event('task.blocker_released', jsonb_build_object('organizationId', v_row.tenant_id, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id), 'tasks/' || v_row.task_id::text, (v_row.tenant_id)::text, 'task.blocker_released:' || v_row.id::text, 'better-supabase/tasks');
+  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
+  update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
+  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
+  perform "better_supabase".emit_event('task.blocker_released', jsonb_build_object('organizationId', v_row.tenant_id, 'taskId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id), 'tasks/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.blocker_released:' || v_row.id::text, 'better-supabase/tasks');
   if v_remaining = 0 then
-    perform "better_supabase".emit_event('task.unblocked', jsonb_build_object('organizationId', v_row.tenant_id, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0), 'tasks/' || v_row.task_id::text, (v_row.tenant_id)::text, 'task.unblocked:' || v_row.task_id::text || ':' || v_row.id::text, 'better-supabase/tasks');
+    perform "better_supabase".emit_event('task.unblocked', jsonb_build_object('organizationId', v_row.tenant_id, 'taskId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0), 'tasks/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.unblocked:' || v_row.item_id::text || ':' || v_row.id::text, 'better-supabase/tasks');
   end if;
   return true;
 end;
@@ -7772,9 +7776,9 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    select id from "better_supabase".task_blockers
-    where subject_type = release_task_blockers.subject_type
-      and subject_id = release_task_blockers.subject_id
+    select id from "better_supabase"."task_blockers"
+    where subject_type = "better_supabase"."release_task_blockers".subject_type
+      and subject_id = "better_supabase"."release_task_blockers".subject_id
       and released_at is null
   loop
     if "better_supabase"."release_task_blocker"(v_id) then
@@ -7957,7 +7961,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:8b6b59964bba4a3b395776a4a9f54de71b4228547fb789ab54367ddba6d5d759
+-- @bsb-hash sha256:b7f3fbf23d913ce5fe3ea523c7363ec1617714d23a453a93f17e6966e39acd27
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8438,10 +8442,10 @@ create index task_claims_tenant_idx on "app_private"."task_claims" ("tenant_id",
 alter table "app_private"."task_claims" enable row level security;
 revoke all on "app_private"."task_claims" from public, anon, authenticated;
 grant all on "app_private"."task_claims" to service_role;
-create table "app_private".task_blockers (
+create table "app_private"."task_blockers" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   subject_type text not null,
   subject_id text not null,
@@ -8449,25 +8453,27 @@ create table "app_private".task_blockers (
   created_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "app_private"."task_blockers" enable row level security;
 create unique index bsb_task_blockers_one_open
-  on "app_private".task_blockers (task_id, kind, subject_type, subject_id)
+  on "app_private"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
 create index bsb_task_blockers_subject_idx
-  on "app_private".task_blockers (subject_type, subject_id)
+  on "app_private"."task_blockers" (subject_type, subject_id)
   where released_at is null;
 
-create table "app_private".task_holds (
+create table "app_private"."task_holds" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "app_private"."task_holds" enable row level security;
 create unique index bsb_task_holds_one_open_per_kind
-  on "app_private".task_holds (task_id, kind)
+  on "app_private"."task_holds" ("task_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_task_guard()
@@ -11458,7 +11464,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "app_private"."tasks" x where x."id" = add_task_blocker.task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "app_private"."tasks" x where x."id" = "app_private"."add_task_blocker".task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -11466,19 +11472,19 @@ begin
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
   select id into v_id
-    from "app_private".task_blockers
-    where task_id = add_task_blocker.task
-      and kind = add_task_blocker.kind
-      and subject_type = add_task_blocker.subject_type
-      and subject_id = add_task_blocker.subject_id
+    from "app_private"."task_blockers"
+    where "task_id" = "app_private"."add_task_blocker".task
+      and kind = "app_private"."add_task_blocker".kind
+      and subject_type = "app_private"."add_task_blocker".subject_type
+      and subject_id = "app_private"."add_task_blocker".subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
-  insert into "app_private".task_blockers (tenant_id, task_id, kind, subject_type, subject_id, note)
-  values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
+  insert into "app_private"."task_blockers" (tenant_id, "task_id", kind, subject_type, subject_id, note)
+  values (v_tenant, "app_private"."add_task_blocker".task, "app_private"."add_task_blocker".kind, "app_private"."add_task_blocker".subject_type, "app_private"."add_task_blocker".subject_id, "app_private"."add_task_blocker".note)
   returning id into v_id;
-  update "app_private"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_task_blocker.task;
+  update "app_private"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "app_private"."add_task_blocker".task;
   null;
   return v_id;
 end;
@@ -11501,10 +11507,10 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select id, tenant_id, task_id, kind, subject_type, subject_id
+  select id, tenant_id, "task_id" as item_id, kind, subject_type, subject_id
     into v_row
-    from "app_private".task_blockers
-    where id = release_task_blocker.blocker and released_at is null
+    from "app_private"."task_blockers"
+    where id = "app_private"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -11512,9 +11518,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
     raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  select x."title" into v_title from "app_private"."tasks" x where x."id" = v_row.task_id;
-  update "app_private".task_blockers set released_at = now() where id = v_row.id;
-  update "app_private"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.task_id returning "waiting_on" into v_remaining;
+  select x."title" into v_title from "app_private"."tasks" x where x."id" = v_row.item_id;
+  update "app_private"."task_blockers" set released_at = now() where id = v_row.id;
+  update "app_private"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
   null;
   if v_remaining = 0 then
     null;
@@ -11537,9 +11543,9 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    select id from "app_private".task_blockers
-    where subject_type = release_task_blockers.subject_type
-      and subject_id = release_task_blockers.subject_id
+    select id from "app_private"."task_blockers"
+    where subject_type = "app_private"."release_task_blockers".subject_type
+      and subject_id = "app_private"."release_task_blockers".subject_id
       and released_at is null
   loop
     if "app_private"."release_task_blocker"(v_id) then
@@ -11702,7 +11708,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:233e363dde5420eb93ba6a2d8d7f5b187e2a31a15207c8d0557d4cfd9e33fd5d
+-- @bsb-hash sha256:f4ff0ebe8cca06a18a9a57b8151e0492c84703a21dd7150c7f588d3361a1525e
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12178,10 +12184,10 @@ create index task_claims_tenant_idx on "better_supabase"."task_claims" ("tenant_
 alter table "better_supabase"."task_claims" enable row level security;
 revoke all on "better_supabase"."task_claims" from public, anon, authenticated;
 grant all on "better_supabase"."task_claims" to service_role;
-create table "better_supabase".task_blockers (
+create table "better_supabase"."task_blockers" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   subject_type text not null,
   subject_id text not null,
@@ -12189,25 +12195,27 @@ create table "better_supabase".task_blockers (
   created_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "better_supabase"."task_blockers" enable row level security;
 create unique index bsb_task_blockers_one_open
-  on "better_supabase".task_blockers (task_id, kind, subject_type, subject_id)
+  on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
 create index bsb_task_blockers_subject_idx
-  on "better_supabase".task_blockers (subject_type, subject_id)
+  on "better_supabase"."task_blockers" (subject_type, subject_id)
   where released_at is null;
 
-create table "better_supabase".task_holds (
+create table "better_supabase"."task_holds" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "better_supabase"."task_holds" enable row level security;
 create unique index bsb_task_holds_one_open_per_kind
-  on "better_supabase".task_holds (task_id, kind)
+  on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_task_guard()
@@ -15198,7 +15206,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = add_task_blocker.task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = "better_supabase"."add_task_blocker".task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -15206,19 +15214,19 @@ begin
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
   select id into v_id
-    from "better_supabase".task_blockers
-    where task_id = add_task_blocker.task
-      and kind = add_task_blocker.kind
-      and subject_type = add_task_blocker.subject_type
-      and subject_id = add_task_blocker.subject_id
+    from "better_supabase"."task_blockers"
+    where "task_id" = "better_supabase"."add_task_blocker".task
+      and kind = "better_supabase"."add_task_blocker".kind
+      and subject_type = "better_supabase"."add_task_blocker".subject_type
+      and subject_id = "better_supabase"."add_task_blocker".subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
-  insert into "better_supabase".task_blockers (tenant_id, task_id, kind, subject_type, subject_id, note)
-  values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
+  insert into "better_supabase"."task_blockers" (tenant_id, "task_id", kind, subject_type, subject_id, note)
+  values (v_tenant, "better_supabase"."add_task_blocker".task, "better_supabase"."add_task_blocker".kind, "better_supabase"."add_task_blocker".subject_type, "better_supabase"."add_task_blocker".subject_id, "better_supabase"."add_task_blocker".note)
   returning id into v_id;
-  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_task_blocker.task;
+  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_task_blocker".task;
   null;
   return v_id;
 end;
@@ -15241,10 +15249,10 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select id, tenant_id, task_id, kind, subject_type, subject_id
+  select id, tenant_id, "task_id" as item_id, kind, subject_type, subject_id
     into v_row
-    from "better_supabase".task_blockers
-    where id = release_task_blocker.blocker and released_at is null
+    from "better_supabase"."task_blockers"
+    where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -15252,9 +15260,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
     raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.task_id;
-  update "better_supabase".task_blockers set released_at = now() where id = v_row.id;
-  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.task_id returning "waiting_on" into v_remaining;
+  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
+  update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
+  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
   null;
   if v_remaining = 0 then
     null;
@@ -15277,9 +15285,9 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    select id from "better_supabase".task_blockers
-    where subject_type = release_task_blockers.subject_type
-      and subject_id = release_task_blockers.subject_id
+    select id from "better_supabase"."task_blockers"
+    where subject_type = "better_supabase"."release_task_blockers".subject_type
+      and subject_id = "better_supabase"."release_task_blockers".subject_id
       and released_at is null
   loop
     if "better_supabase"."release_task_blocker"(v_id) then
@@ -16003,7 +16011,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:817e974a0b813fe866a8351a902dd06d9f74e5e38769d2d340b388c376da85dc
+-- @bsb-hash sha256:63b6b24378ace066ff50b9d0f7df9c14dd5afbeab7f99c491f90f3158d863d46
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16467,36 +16475,38 @@ create index if not exists task_claims_tenant_idx on "better_supabase"."task_cla
 -- The token is a secret, so the table has no read policy: the functions read it.
 alter table "better_supabase"."task_claims" enable row level security;
 grant all on "better_supabase"."task_claims" to service_role;
-create table "better_supabase".task_blockers (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  task_id uuid not null,
-  kind text not null,
-  subject_type text not null,
-  subject_id text not null,
-  note text,
-  created_at timestamptz not null default now(),
-  released_at timestamptz
-);
-create unique index bsb_task_blockers_one_open
-  on "better_supabase".task_blockers (task_id, kind, subject_type, subject_id)
+-- better_supabase.task_blockers is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."task_blockers" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."task_blockers" add column if not exists tenant_id uuid;
+alter table "better_supabase"."task_blockers" add column if not exists "task_id" uuid;
+alter table "better_supabase"."task_blockers" add column if not exists kind text;
+alter table "better_supabase"."task_blockers" add column if not exists subject_type text;
+alter table "better_supabase"."task_blockers" add column if not exists subject_id text;
+alter table "better_supabase"."task_blockers" add column if not exists note text;
+alter table "better_supabase"."task_blockers" add column if not exists created_at timestamptz not null default now();
+alter table "better_supabase"."task_blockers" add column if not exists released_at timestamptz;
+create index if not exists "task_blockers_id_idx" on "better_supabase"."task_blockers" (id);
+alter table "better_supabase"."task_blockers" enable row level security;
+create unique index if not exists bsb_task_blockers_one_open
+  on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
-create index bsb_task_blockers_subject_idx
-  on "better_supabase".task_blockers (subject_type, subject_id)
+create index if not exists bsb_task_blockers_subject_idx
+  on "better_supabase"."task_blockers" (subject_type, subject_id)
   where released_at is null;
 
-create table "better_supabase".task_holds (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  task_id uuid not null,
-  kind text not null,
-  reason text,
-  held_by uuid,
-  held_at timestamptz not null default now(),
-  released_at timestamptz
-);
-create unique index bsb_task_holds_one_open_per_kind
-  on "better_supabase".task_holds (task_id, kind)
+-- better_supabase.task_holds is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."task_holds" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."task_holds" add column if not exists tenant_id uuid;
+alter table "better_supabase"."task_holds" add column if not exists "task_id" uuid;
+alter table "better_supabase"."task_holds" add column if not exists kind text;
+alter table "better_supabase"."task_holds" add column if not exists reason text;
+alter table "better_supabase"."task_holds" add column if not exists held_by uuid;
+alter table "better_supabase"."task_holds" add column if not exists held_at timestamptz not null default now();
+alter table "better_supabase"."task_holds" add column if not exists released_at timestamptz;
+create index if not exists "task_holds_id_idx" on "better_supabase"."task_holds" (id);
+alter table "better_supabase"."task_holds" enable row level security;
+create unique index if not exists bsb_task_holds_one_open_per_kind
+  on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_task_guard()
@@ -19487,7 +19497,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = add_task_blocker.task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = "better_supabase"."add_task_blocker".task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -19495,19 +19505,19 @@ begin
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
   select id into v_id
-    from "better_supabase".task_blockers
-    where task_id = add_task_blocker.task
-      and kind = add_task_blocker.kind
-      and subject_type = add_task_blocker.subject_type
-      and subject_id = add_task_blocker.subject_id
+    from "better_supabase"."task_blockers"
+    where "task_id" = "better_supabase"."add_task_blocker".task
+      and kind = "better_supabase"."add_task_blocker".kind
+      and subject_type = "better_supabase"."add_task_blocker".subject_type
+      and subject_id = "better_supabase"."add_task_blocker".subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
-  insert into "better_supabase".task_blockers (tenant_id, task_id, kind, subject_type, subject_id, note)
-  values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
+  insert into "better_supabase"."task_blockers" (tenant_id, "task_id", kind, subject_type, subject_id, note)
+  values (v_tenant, "better_supabase"."add_task_blocker".task, "better_supabase"."add_task_blocker".kind, "better_supabase"."add_task_blocker".subject_type, "better_supabase"."add_task_blocker".subject_id, "better_supabase"."add_task_blocker".note)
   returning id into v_id;
-  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_task_blocker.task;
+  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_task_blocker".task;
   null;
   return v_id;
 end;
@@ -19530,10 +19540,10 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select id, tenant_id, task_id, kind, subject_type, subject_id
+  select id, tenant_id, "task_id" as item_id, kind, subject_type, subject_id
     into v_row
-    from "better_supabase".task_blockers
-    where id = release_task_blocker.blocker and released_at is null
+    from "better_supabase"."task_blockers"
+    where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -19541,9 +19551,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
     raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.task_id;
-  update "better_supabase".task_blockers set released_at = now() where id = v_row.id;
-  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.task_id returning "waiting_on" into v_remaining;
+  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
+  update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
+  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
   null;
   if v_remaining = 0 then
     null;
@@ -19566,9 +19576,9 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    select id from "better_supabase".task_blockers
-    where subject_type = release_task_blockers.subject_type
-      and subject_id = release_task_blockers.subject_id
+    select id from "better_supabase"."task_blockers"
+    where subject_type = "better_supabase"."release_task_blockers".subject_type
+      and subject_id = "better_supabase"."release_task_blockers".subject_id
       and released_at is null
   loop
     if "better_supabase"."release_task_blocker"(v_id) then
@@ -19731,7 +19741,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:9c05baf565d94ff6d85548ff1fc37ce1cda53abe076c2a6c78d23a7a66967905
+-- @bsb-hash sha256:a5f591e40bce454c1953c1137dd3ee98e6eea88b7d2aca4cb0fbdba08f66c3d2
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20207,10 +20217,10 @@ create index task_claims_tenant_idx on "better_supabase"."task_claims" ("org_id"
 alter table "better_supabase"."task_claims" enable row level security;
 revoke all on "better_supabase"."task_claims" from public, anon, authenticated;
 grant all on "better_supabase"."task_claims" to service_role;
-create table "better_supabase".task_blockers (
+create table "better_supabase"."task_blockers" (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   subject_type text not null,
   subject_id text not null,
@@ -20218,25 +20228,27 @@ create table "better_supabase".task_blockers (
   created_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "better_supabase"."task_blockers" enable row level security;
 create unique index bsb_task_blockers_one_open
-  on "better_supabase".task_blockers (task_id, kind, subject_type, subject_id)
+  on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
   where released_at is null;
 create index bsb_task_blockers_subject_idx
-  on "better_supabase".task_blockers (subject_type, subject_id)
+  on "better_supabase"."task_blockers" (subject_type, subject_id)
   where released_at is null;
 
-create table "better_supabase".task_holds (
+create table "better_supabase"."task_holds" (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null,
-  task_id uuid not null,
+  "task_id" uuid not null,
   kind text not null,
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
   released_at timestamptz
 );
+alter table "better_supabase"."task_holds" enable row level security;
 create unique index bsb_task_holds_one_open_per_kind
-  on "better_supabase".task_holds (task_id, kind)
+  on "better_supabase"."task_holds" ("task_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_task_guard()
@@ -23227,7 +23239,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."org_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = add_task_blocker.task for update;
+  select x."org_id", x."title" into v_tenant, v_title from "better_supabase"."tasks" x where x."id" = "better_supabase"."add_task_blocker".task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -23235,19 +23247,19 @@ begin
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
   select id into v_id
-    from "better_supabase".task_blockers
-    where task_id = add_task_blocker.task
-      and kind = add_task_blocker.kind
-      and subject_type = add_task_blocker.subject_type
-      and subject_id = add_task_blocker.subject_id
+    from "better_supabase"."task_blockers"
+    where "task_id" = "better_supabase"."add_task_blocker".task
+      and kind = "better_supabase"."add_task_blocker".kind
+      and subject_type = "better_supabase"."add_task_blocker".subject_type
+      and subject_id = "better_supabase"."add_task_blocker".subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
-  insert into "better_supabase".task_blockers (org_id, task_id, kind, subject_type, subject_id, note)
-  values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
+  insert into "better_supabase"."task_blockers" (org_id, "task_id", kind, subject_type, subject_id, note)
+  values (v_tenant, "better_supabase"."add_task_blocker".task, "better_supabase"."add_task_blocker".kind, "better_supabase"."add_task_blocker".subject_type, "better_supabase"."add_task_blocker".subject_id, "better_supabase"."add_task_blocker".note)
   returning id into v_id;
-  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_task_blocker.task;
+  update "better_supabase"."tasks" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_task_blocker".task;
   null;
   return v_id;
 end;
@@ -23270,10 +23282,10 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select id, org_id, task_id, kind, subject_type, subject_id
+  select id, org_id, "task_id" as item_id, kind, subject_type, subject_id
     into v_row
-    from "better_supabase".task_blockers
-    where id = release_task_blocker.blocker and released_at is null
+    from "better_supabase"."task_blockers"
+    where id = "better_supabase"."release_task_blocker".blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -23281,9 +23293,9 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.org_id, 'tasks.write'), false)) then
     raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.task_id;
-  update "better_supabase".task_blockers set released_at = now() where id = v_row.id;
-  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.task_id returning "waiting_on" into v_remaining;
+  select x."title" into v_title from "better_supabase"."tasks" x where x."id" = v_row.item_id;
+  update "better_supabase"."task_blockers" set released_at = now() where id = v_row.id;
+  update "better_supabase"."tasks" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
   null;
   if v_remaining = 0 then
     null;
@@ -23306,9 +23318,9 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    select id from "better_supabase".task_blockers
-    where subject_type = release_task_blockers.subject_type
-      and subject_id = release_task_blockers.subject_id
+    select id from "better_supabase"."task_blockers"
+    where subject_type = "better_supabase"."release_task_blockers".subject_type
+      and subject_id = "better_supabase"."release_task_blockers".subject_id
       and released_at is null
   loop
     if "better_supabase"."release_task_blocker"(v_id) then

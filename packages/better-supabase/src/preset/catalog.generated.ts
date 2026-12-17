@@ -6584,62 +6584,6 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
-      "name": "owner-statements",
-      "title": "Owner statements",
-      "category": "commerce",
-      "requires": [
-        "memberships",
-        "permissions",
-        "assets"
-      ],
-      "integrates": [
-        "leases",
-        "rentals",
-        "outbox"
-      ],
-      "manifest": "owner-statements",
-      "scopes": [
-        "tenant"
-      ],
-      "entities": {
-        "specs": {
-          "owner_statement": {
-            "table": "statements",
-            "singular": "owner_statement",
-            "primary": true
-          }
-        },
-        "tables": {
-          "statements": {
-            "name": "owner_statements",
-            "columns": {
-              "id": "id",
-              "tenant": "tenant_id",
-              "ownerType": "owner_type",
-              "ownerId": "owner_id",
-              "periodStart": "period_start",
-              "periodEnd": "period_end",
-              "grossAmount": "gross_amount",
-              "feeAmount": "fee_amount",
-              "costAmount": "cost_amount",
-              "netAmount": "net_amount",
-              "currency": "currency",
-              "status": "status",
-              "approvedAt": "approved_at",
-              "paidAt": "paid_at",
-              "paymentKey": "payment_key",
-              "createdAt": "created_at",
-              "updatedAt": "updated_at"
-            }
-          }
-        },
-        "keys": {
-          "read": "owner_statements.read",
-          "manage": "owner_statements.manage"
-        }
-      }
-    },
-    {
       "name": "expenses",
       "title": "Expenses",
       "category": "commerce",
@@ -15407,6 +15351,62 @@ export const PRESET_CATALOG: PresetCatalog = {
           "read": "custom_objects.read",
           "write": "custom_objects.write",
           "manage": "custom_objects.manage"
+        }
+      }
+    },
+    {
+      "name": "owner-statements",
+      "title": "Owner statements",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "assets"
+      ],
+      "integrates": [
+        "leases",
+        "rentals",
+        "outbox"
+      ],
+      "manifest": "owner-statements",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "owner_statement": {
+            "table": "statements",
+            "singular": "owner_statement",
+            "primary": true
+          }
+        },
+        "tables": {
+          "statements": {
+            "name": "owner_statements",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "ownerType": "owner_type",
+              "ownerId": "owner_id",
+              "periodStart": "period_start",
+              "periodEnd": "period_end",
+              "grossAmount": "gross_amount",
+              "feeAmount": "fee_amount",
+              "costAmount": "cost_amount",
+              "netAmount": "net_amount",
+              "currency": "currency",
+              "status": "status",
+              "approvedAt": "approved_at",
+              "paidAt": "paid_at",
+              "paymentKey": "payment_key",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "owner_statements.read",
+          "manage": "owner_statements.manage"
         }
       }
     }

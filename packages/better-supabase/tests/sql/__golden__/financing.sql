@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_financing.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
 -- @bsb-hash sha256:f98e9375d2b1e9edd06e15ab851e96818d49f1aa373bbce74b59297ee1934864
@@ -1279,7 +1279,7 @@ create trigger bsb_updated_at before update on "better_supabase"."financing_agre
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_financing.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
 -- @bsb-hash sha256:d794ce6b2696275828fa7c15b7c851f90e80f4d52a7df328882d750d6e619c99
@@ -1293,7 +1293,7 @@ values ('financing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_financing.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
 -- @bsb-hash sha256:71fbad5cc625d88a2353a5f27043d1f3f763def618f51ccad002c6c57dbddffc
@@ -2659,7 +2659,7 @@ create trigger bsb_updated_at before update on "better_supabase"."financing_agre
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.financing_agreements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"financing_agreement","event_prefix":"financing_agreement"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_financing.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
 -- @bsb-hash sha256:d794ce6b2696275828fa7c15b7c851f90e80f4d52a7df328882d750d6e619c99
@@ -2673,7 +2673,7 @@ values ('financing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_financing.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
 -- @bsb-hash sha256:ab7edafd8bb9ab7b8d55381bc89264d969ffdc96bda7c3b3a80e5f0f9c912f90
@@ -3959,7 +3959,7 @@ create trigger bsb_updated_at before update on "app_private"."financing_agreemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_financing.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
 -- @bsb-hash sha256:d794ce6b2696275828fa7c15b7c851f90e80f4d52a7df328882d750d6e619c99
@@ -3973,7 +3973,7 @@ values ('financing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_financing.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
 -- @bsb-hash sha256:3be9a083bbdfbcb14c09ddf9a29ad45e9471eebd8f7a5334bac3a25079bc381f
@@ -5371,7 +5371,7 @@ as $$ select "better_supabase"."list_financing_installments"($1) $$;
 revoke execute on function "api"."list_financing_installments"(uuid) from public, anon;
 grant execute on function "api"."list_financing_installments"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_financing.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
 -- @bsb-hash sha256:d794ce6b2696275828fa7c15b7c851f90e80f4d52a7df328882d750d6e619c99
@@ -5385,7 +5385,7 @@ values ('financing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_financing.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
 -- @bsb-hash sha256:99ed98415a98efa41d1b0d31c8f6d24d53b5fb4105753757d2f09b9d60482aa1
@@ -6650,7 +6650,7 @@ create trigger bsb_updated_at before update on "better_supabase"."financing_agre
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_financing.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
 -- @bsb-hash sha256:d794ce6b2696275828fa7c15b7c851f90e80f4d52a7df328882d750d6e619c99
@@ -6664,7 +6664,7 @@ values ('financing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_financing.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
 -- @bsb-hash sha256:546d245c9187ff209dbd8558006f99b328bf75ae2c9323c047bd6f3ef8a63fdf
@@ -7945,7 +7945,7 @@ create trigger bsb_updated_at before update on "better_supabase"."financing_agre
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_financing.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_190_financing.sql
 -- better-supabase module: financing
 -- @bsb-block-data financing
 -- @bsb-hash sha256:d794ce6b2696275828fa7c15b7c851f90e80f4d52a7df328882d750d6e619c99

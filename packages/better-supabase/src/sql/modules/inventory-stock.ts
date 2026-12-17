@@ -17,17 +17,17 @@ import {
 } from "../shared.ts";
 import { variantTracked } from "./catalog-tracking.ts";
 import {
-  stockPeriodCheckSql,
-  stockRequestGuardSql,
-  stockRequestSaveSql,
-} from "./inventory-request-guards.ts";
-import {
   reorderSettingCheck,
   reorderUpsert,
   supplierCheck,
   variantReorderBranch,
   variantThreshold,
 } from "./inventory-reorder.ts";
+import {
+  stockPeriodCheckSql,
+  stockRequestGuardSql,
+  stockRequestSaveSql,
+} from "./inventory-request-guards.ts";
 
 /** A function, so a client bundle that never renders SQL drops the call. */
 const forbidden = (): string =>

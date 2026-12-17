@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:73887739d1c219e25e57657c50b625dff294c07b92e396ac78bb4b57eab71d3d
+-- @bsb-hash sha256:1e11e32ee4abc6c9eb2e67382f9857c4b9af32549da28046d3d368def0f02317
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -42,7 +42,7 @@ create table "better_supabase"."stock_levels" (
   "available" numeric(20, 6) generated always as ("on_hand" - "reserved" - "held") stored,
   "reorder_point" numeric(20, 6) constraint bsb_stock_levels_reorder_point_check check ("reorder_point" >= 0),
   "reorder_quantity" numeric(20, 6) constraint bsb_stock_levels_reorder_quantity check ("reorder_quantity" > 0),
-  "max_level" numeric(20, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
+  "max_level" numeric(18, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
   "reorder_supplier_type" text,
   "reorder_supplier_id" text,
   constraint bsb_stock_levels_reorder_supplier check (("reorder_supplier_type" is null) = ("reorder_supplier_id" is null)),
@@ -489,6 +489,7 @@ create table "better_supabase"."stock_requests" (
   created_at timestamptz not null default now(),
   primary key (tenant_id, request_key)
 );
+alter table "better_supabase"."stock_requests" enable row level security;
 alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
 alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
 alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
@@ -510,6 +511,7 @@ create table "better_supabase"."purchase_order_line_origins" (
   received numeric(18, 6) not null default 0 constraint bsb_purchase_order_line_origins_received_check check (received >= 0),
   created_at timestamptz not null default now()
 );
+alter table "better_supabase"."purchase_order_line_origins" enable row level security;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
 create unique index bsb_po_line_origins_one_open_per_demand
@@ -518,8 +520,8 @@ create unique index bsb_po_line_origins_one_open_per_demand
 create table "better_supabase"."supplier_returns" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  purchase_order_id uuid not null,
-  purchase_order_line_id uuid not null,
+  "purchase_order_id" uuid not null,
+  "purchase_order_line_id" uuid not null,
   movement_id uuid,
   quantity numeric(18, 6) not null constraint bsb_supplier_returns_quantity_check check (quantity > 0),
   bin_id uuid,
@@ -527,7 +529,8 @@ create table "better_supabase"."supplier_returns" (
   credit_invoice_id uuid,
   created_at timestamptz not null default now()
 );
-create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" (purchase_order_line_id);
+alter table "better_supabase"."supplier_returns" enable row level security;
+create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" ("purchase_order_line_id");
 create table "better_supabase"."stock_count_rounds" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -537,6 +540,7 @@ create table "better_supabase"."stock_count_rounds" (
   started_at timestamptz not null default now(),
   unique (count_id, round_number)
 );
+alter table "better_supabase"."stock_count_rounds" enable row level security;
 
 -- Posts a stock movement to the ledger and applies it to its level and
 -- buckets. detail is null or an object with binId, lotId or lot ({ code,
@@ -4690,7 +4694,7 @@ begin
     case when return_to_supplier.bin is not null then jsonb_build_object('binId', return_to_supplier.bin) else null end
   );
   update "better_supabase"."purchase_order_lines" set "quantity_returned" = "quantity_returned" + return_to_supplier.quantity where "id" = v_line.id;
-  insert into "better_supabase"."supplier_returns" (tenant_id, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  insert into "better_supabase"."supplier_returns" (tenant_id, "purchase_order_id", "purchase_order_line_id", movement_id, quantity, bin_id, reason, credit_invoice_id)
   values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
   returning id into v_return_id;
   perform "better_supabase".emit_event('purchase_order.returned', jsonb_build_object('organizationId', v_line.tenant, 'id', v_line.order_id, 'lineId', v_line.id, 'returnId', v_return_id, 'quantity', return_to_supplier.quantity, 'movementId', v_movement), 'purchase-orders/' || v_line.order_id::text, (v_line.tenant)::text, 'purchase_order.returned:' || v_return_id::text, 'better-supabase/inventory');

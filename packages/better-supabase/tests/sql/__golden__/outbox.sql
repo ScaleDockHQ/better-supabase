@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:9f7687b6d2a48dec44d5519f7536d01638461dd7e883c1ad74404876abcbb0e7
+-- @bsb-hash sha256:bb7b2ec5f7fa1ec1cf4e5173358d6901984747d58cc4d069b33fbdb155d32f85
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -87,7 +87,7 @@ create index outbox_dead_letters_dead_at_idx on "better_supabase"."outbox_dead_l
 alter table "better_supabase"."outbox_dead_letters" enable row level security;
 revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
-create table "better_supabase".outbox_consumer_tenants (
+create table "better_supabase"."outbox_consumer_tenants" (
   consumer text not null,
   "tenant_id" text not null,
   attempts integer not null default 0,
@@ -96,17 +96,17 @@ create table "better_supabase".outbox_consumer_tenants (
   updated_at timestamptz not null default now(),
   primary key (consumer, "tenant_id")
 );
-alter table "better_supabase".outbox_consumer_tenants enable row level security;
-revoke all on "better_supabase".outbox_consumer_tenants from public, anon, authenticated;
-grant all on "better_supabase".outbox_consumer_tenants to service_role;
-create table "better_supabase".outbox_keys (
+alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
+revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
+create table "better_supabase"."outbox_keys" (
   event_key text primary key,
   created_at timestamptz not null default now()
 );
-create index outbox_keys_created_at_idx on "better_supabase".outbox_keys (created_at);
-alter table "better_supabase".outbox_keys enable row level security;
-revoke all on "better_supabase".outbox_keys from public, anon, authenticated;
-grant all on "better_supabase".outbox_keys to service_role;
+create index outbox_keys_created_at_idx on "better_supabase"."outbox_keys" (created_at);
+alter table "better_supabase"."outbox_keys" enable row level security;
+revoke all on "better_supabase"."outbox_keys" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_keys" to service_role;
 
 
 -- create or replace can't change the return type or the arguments of an
@@ -497,6 +497,7 @@ as $$
     limit least(greatest(coalesce(max_rows, 100), 1), 1000)
   ) x
 $$;
+
 
 -- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
 create or replace function "better_supabase"."outbox_replay_dead_letter"(consumer text, dead_position bigint)
@@ -709,7 +710,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:e8675c2762c31711c7b4deb6ac9762a5682724fd28b4e5a70f5c9dabc00efcfd
+-- @bsb-hash sha256:59011c6c695375da9052944ae75c3fe81935184833f45ed661785a374c0bdfc8
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -795,7 +796,7 @@ create index outbox_dead_letters_dead_at_idx on "better_supabase"."outbox_dead_l
 alter table "better_supabase"."outbox_dead_letters" enable row level security;
 revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
-create table "better_supabase".outbox_consumer_tenants (
+create table "better_supabase"."outbox_consumer_tenants" (
   consumer text not null,
   "tenant_id" text not null,
   attempts integer not null default 0,
@@ -804,17 +805,17 @@ create table "better_supabase".outbox_consumer_tenants (
   updated_at timestamptz not null default now(),
   primary key (consumer, "tenant_id")
 );
-alter table "better_supabase".outbox_consumer_tenants enable row level security;
-revoke all on "better_supabase".outbox_consumer_tenants from public, anon, authenticated;
-grant all on "better_supabase".outbox_consumer_tenants to service_role;
-create table "better_supabase".outbox_keys (
+alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
+revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
+create table "better_supabase"."outbox_keys" (
   event_key text primary key,
   created_at timestamptz not null default now()
 );
-create index outbox_keys_created_at_idx on "better_supabase".outbox_keys (created_at);
-alter table "better_supabase".outbox_keys enable row level security;
-revoke all on "better_supabase".outbox_keys from public, anon, authenticated;
-grant all on "better_supabase".outbox_keys to service_role;
+create index outbox_keys_created_at_idx on "better_supabase"."outbox_keys" (created_at);
+alter table "better_supabase"."outbox_keys" enable row level security;
+revoke all on "better_supabase"."outbox_keys" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_keys" to service_role;
 
 
 -- create or replace can't change the return type or the arguments of an
@@ -1206,6 +1207,7 @@ as $$
   ) x
 $$;
 
+
 -- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
 create or replace function "better_supabase"."outbox_replay_dead_letter"(consumer text, dead_position bigint)
 returns boolean
@@ -1407,6 +1409,9 @@ create or replace trigger bsb_notify_work
 create trigger bsb_updated_at before update on "better_supabase"."outbox_consumers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."outbox_consumer_tenants"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
@@ -1425,7 +1430,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:a86682362eeb57c977d83f0c1ae0dcffc9382858aae5d066e92bff331c3b2bb9
+-- @bsb-hash sha256:a3cec638ea30ef8d819e133707bbf59f42cb84634eb83c2060f4ce634661729f
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1516,7 +1521,7 @@ create index outbox_dead_letters_dead_at_idx on "app_private"."outbox_dead_lette
 alter table "app_private"."outbox_dead_letters" enable row level security;
 revoke all on "app_private"."outbox_dead_letters" from public, anon, authenticated;
 grant all on "app_private"."outbox_dead_letters" to service_role;
-create table "app_private".outbox_consumer_tenants (
+create table "app_private"."outbox_consumer_tenants" (
   consumer text not null,
   "tenant_id" text not null,
   attempts integer not null default 0,
@@ -1525,17 +1530,17 @@ create table "app_private".outbox_consumer_tenants (
   updated_at timestamptz not null default now(),
   primary key (consumer, "tenant_id")
 );
-alter table "app_private".outbox_consumer_tenants enable row level security;
-revoke all on "app_private".outbox_consumer_tenants from public, anon, authenticated;
-grant all on "app_private".outbox_consumer_tenants to service_role;
-create table "app_private".outbox_keys (
+alter table "app_private"."outbox_consumer_tenants" enable row level security;
+revoke all on "app_private"."outbox_consumer_tenants" from public, anon, authenticated;
+grant all on "app_private"."outbox_consumer_tenants" to service_role;
+create table "app_private"."outbox_keys" (
   event_key text primary key,
   created_at timestamptz not null default now()
 );
-create index outbox_keys_created_at_idx on "app_private".outbox_keys (created_at);
-alter table "app_private".outbox_keys enable row level security;
-revoke all on "app_private".outbox_keys from public, anon, authenticated;
-grant all on "app_private".outbox_keys to service_role;
+create index outbox_keys_created_at_idx on "app_private"."outbox_keys" (created_at);
+alter table "app_private"."outbox_keys" enable row level security;
+revoke all on "app_private"."outbox_keys" from public, anon, authenticated;
+grant all on "app_private"."outbox_keys" to service_role;
 
 
 -- create or replace can't change the return type or the arguments of an
@@ -1927,6 +1932,7 @@ as $$
   ) x
 $$;
 
+
 -- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
 create or replace function "app_private"."outbox_replay_dead_letter"(consumer text, dead_position bigint)
 returns boolean
@@ -2138,7 +2144,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:7c6b7b35300ef6d62ae3d0a32a23806e0a856bc617a4e504a5f476318cbb35fa
+-- @bsb-hash sha256:e5fb59f0d14224cc23c8422d19d24656bf54e73639619c2ccbe00c4dfc62d2db
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2224,7 +2230,7 @@ create index outbox_dead_letters_dead_at_idx on "better_supabase"."outbox_dead_l
 alter table "better_supabase"."outbox_dead_letters" enable row level security;
 revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
-create table "better_supabase".outbox_consumer_tenants (
+create table "better_supabase"."outbox_consumer_tenants" (
   consumer text not null,
   "tenant_id" text not null,
   attempts integer not null default 0,
@@ -2233,17 +2239,17 @@ create table "better_supabase".outbox_consumer_tenants (
   updated_at timestamptz not null default now(),
   primary key (consumer, "tenant_id")
 );
-alter table "better_supabase".outbox_consumer_tenants enable row level security;
-revoke all on "better_supabase".outbox_consumer_tenants from public, anon, authenticated;
-grant all on "better_supabase".outbox_consumer_tenants to service_role;
-create table "better_supabase".outbox_keys (
+alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
+revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
+create table "better_supabase"."outbox_keys" (
   event_key text primary key,
   created_at timestamptz not null default now()
 );
-create index outbox_keys_created_at_idx on "better_supabase".outbox_keys (created_at);
-alter table "better_supabase".outbox_keys enable row level security;
-revoke all on "better_supabase".outbox_keys from public, anon, authenticated;
-grant all on "better_supabase".outbox_keys to service_role;
+create index outbox_keys_created_at_idx on "better_supabase"."outbox_keys" (created_at);
+alter table "better_supabase"."outbox_keys" enable row level security;
+revoke all on "better_supabase"."outbox_keys" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_keys" to service_role;
 
 
 -- create or replace can't change the return type or the arguments of an
@@ -2634,6 +2640,7 @@ as $$
     limit least(greatest(coalesce(max_rows, 100), 1), 1000)
   ) x
 $$;
+
 
 -- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
 create or replace function "better_supabase"."outbox_replay_dead_letter"(consumer text, dead_position bigint)
@@ -2952,7 +2959,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:2e3e436a3c50124aa1378ee1f9c2565b104f16c01f61b0a47159cfb9b57418fd
+-- @bsb-hash sha256:3393338345ac58ad47983fe4c36b7004c550f6b31885592d28270c4058d5ec0b
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3010,26 +3017,22 @@ create index if not exists "outbox_dead_letters_consumer_idx" on "better_supabas
 create index if not exists outbox_dead_letters_dead_at_idx on "better_supabase"."outbox_dead_letters" ("dead_at");
 alter table "better_supabase"."outbox_dead_letters" enable row level security;
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
-create table "better_supabase".outbox_consumer_tenants (
-  consumer text not null,
-  "tenant_id" text not null,
-  attempts integer not null default 0,
-  retry_at timestamptz,
-  last_error text,
-  updated_at timestamptz not null default now(),
-  primary key (consumer, "tenant_id")
-);
-alter table "better_supabase".outbox_consumer_tenants enable row level security;
-revoke all on "better_supabase".outbox_consumer_tenants from public, anon, authenticated;
-grant all on "better_supabase".outbox_consumer_tenants to service_role;
-create table "better_supabase".outbox_keys (
-  event_key text primary key,
-  created_at timestamptz not null default now()
-);
-create index outbox_keys_created_at_idx on "better_supabase".outbox_keys (created_at);
-alter table "better_supabase".outbox_keys enable row level security;
-revoke all on "better_supabase".outbox_keys from public, anon, authenticated;
-grant all on "better_supabase".outbox_keys to service_role;
+-- better_supabase.outbox_consumer_tenants is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."outbox_consumer_tenants" add column if not exists consumer text;
+alter table "better_supabase"."outbox_consumer_tenants" add column if not exists "tenant_id" text;
+alter table "better_supabase"."outbox_consumer_tenants" add column if not exists attempts integer not null default 0;
+alter table "better_supabase"."outbox_consumer_tenants" add column if not exists retry_at timestamptz;
+alter table "better_supabase"."outbox_consumer_tenants" add column if not exists last_error text;
+alter table "better_supabase"."outbox_consumer_tenants" add column if not exists updated_at timestamptz not null default now();
+alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
+grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
+-- better_supabase.outbox_keys is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."outbox_keys" add column if not exists event_key text;
+alter table "better_supabase"."outbox_keys" add column if not exists created_at timestamptz not null default now();
+create index if not exists "outbox_keys_event_key_idx" on "better_supabase"."outbox_keys" (event_key);
+create index if not exists outbox_keys_created_at_idx on "better_supabase"."outbox_keys" (created_at);
+alter table "better_supabase"."outbox_keys" enable row level security;
+grant all on "better_supabase"."outbox_keys" to service_role;
 
 
 -- create or replace can't change the return type or the arguments of an
@@ -3421,6 +3424,7 @@ as $$
   ) x
 $$;
 
+
 -- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
 create or replace function "better_supabase"."outbox_replay_dead_letter"(consumer text, dead_position bigint)
 returns boolean
@@ -3632,7 +3636,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:aa9ff1cf9b6ceac2cac49f4f5c9e838b61639099221203bd99882d276e06da83
+-- @bsb-hash sha256:3143c7e8fc7db6d106a64041bfdfca58f91d32f5921a033da4874bbedc8d10c8
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3718,7 +3722,7 @@ create index outbox_dead_letters_dead_at_idx on "better_supabase"."outbox_dead_l
 alter table "better_supabase"."outbox_dead_letters" enable row level security;
 revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
-create table "better_supabase".outbox_consumer_tenants (
+create table "better_supabase"."outbox_consumer_tenants" (
   consumer text not null,
   "org_id" text not null,
   attempts integer not null default 0,
@@ -3727,17 +3731,17 @@ create table "better_supabase".outbox_consumer_tenants (
   updated_at timestamptz not null default now(),
   primary key (consumer, "org_id")
 );
-alter table "better_supabase".outbox_consumer_tenants enable row level security;
-revoke all on "better_supabase".outbox_consumer_tenants from public, anon, authenticated;
-grant all on "better_supabase".outbox_consumer_tenants to service_role;
-create table "better_supabase".outbox_keys (
+alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
+revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
+create table "better_supabase"."outbox_keys" (
   event_key text primary key,
   created_at timestamptz not null default now()
 );
-create index outbox_keys_created_at_idx on "better_supabase".outbox_keys (created_at);
-alter table "better_supabase".outbox_keys enable row level security;
-revoke all on "better_supabase".outbox_keys from public, anon, authenticated;
-grant all on "better_supabase".outbox_keys to service_role;
+create index outbox_keys_created_at_idx on "better_supabase"."outbox_keys" (created_at);
+alter table "better_supabase"."outbox_keys" enable row level security;
+revoke all on "better_supabase"."outbox_keys" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_keys" to service_role;
 
 
 -- create or replace can't change the return type or the arguments of an
@@ -4128,6 +4132,7 @@ as $$
     limit least(greatest(coalesce(max_rows, 100), 1), 1000)
   ) x
 $$;
+
 
 -- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
 create or replace function "better_supabase"."outbox_replay_dead_letter"(consumer text, dead_position bigint)

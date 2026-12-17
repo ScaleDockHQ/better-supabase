@@ -455,6 +455,7 @@ export interface BlockOptionsRegistry {
   readonly orders: OrdersSqlOptions;
   readonly organizations: OrganizationsSqlOptions;
   readonly outbox: OutboxSqlOptions;
+  readonly "owner-statements": None;
   readonly passes: PassesSqlOptions;
   readonly permissions: PermissionsSqlOptions;
   readonly pgtap: None;
@@ -675,6 +676,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   orders: ordersSqlOptions,
   organizations: organizationsSqlOptions,
   outbox: outboxSqlOptions,
+  "owner-statements": NO_OPTIONS,
   permissions: permissionsSqlOptions,
   pgtap: NO_OPTIONS,
   "option-sets": optionSetsSqlOptions,

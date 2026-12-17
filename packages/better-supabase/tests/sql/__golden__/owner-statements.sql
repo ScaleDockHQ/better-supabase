@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_121_owner_statements.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:2fe51992b80cc174f3ed80b8509e18f63b478cf1e4953f40b2bcb899d91cde3d
+-- @bsb-hash sha256:ebad81b04f5812587a0f3c92b1ec08fe4abf297eb104d8c235024c6c3302016f
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22,7 +22,7 @@ create table "better_supabase"."owner_agreements" (
   unique (tenant_id, asset_id)
 );
 
-create table "better_supabase".owner_costs (
+create table "better_supabase"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   asset_id uuid not null,
@@ -128,7 +128,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row "better_supabase".owner_costs%rowtype;
+  v_row "better_supabase"."owner_costs"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -136,7 +136,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".owner_costs (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
+  insert into "better_supabase"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
   returning * into v_row;
   return to_jsonb(v_row);
@@ -189,7 +189,7 @@ begin
     v_gross := 0;
     v_fee := 0;
     select coalesce(sum(c.amount), 0) into v_cost
-      from "better_supabase".owner_costs c
+      from "better_supabase"."owner_costs" c
       where c.tenant_id = run_owner_statements.tenant
         and c.owner_type = v_owner.owner_type
         and c.owner_id = v_owner.owner_id
@@ -199,7 +199,7 @@ begin
     insert into "better_supabase"."owner_statements" (tenant_id, owner_type, owner_id, period_start, period_end, gross_amount, fee_amount, cost_amount, net_amount, currency)
     values (run_owner_statements.tenant, v_owner.owner_type, v_owner.owner_id, run_owner_statements.period_start, run_owner_statements.period_end, v_gross, v_fee, v_cost, v_net, v_owner.currency)
     returning * into v_stmt;
-    update "better_supabase".owner_costs set statement_id = v_stmt.id
+    update "better_supabase"."owner_costs" set statement_id = v_stmt.id
       where tenant_id = run_owner_statements.tenant
         and owner_type = v_owner.owner_type
         and owner_id = v_owner.owner_id
@@ -292,7 +292,7 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_statemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_121_owner_statements.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
 -- @bsb-hash sha256:1be0bc3de898180d7c778f959e149f2cf1c169f4eaca95c4663466da8de6cf5c
@@ -306,10 +306,10 @@ values ('owner-statements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_121_owner_statements.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:a7c552096eecdc8ac6f9c3ec3b9b5d8cf38f16ac30d24ecd978398683cc718c2
+-- @bsb-hash sha256:1c7a5ff0471ecee55c7d415ae50f1b24e04067e07ad03e54e09098d05e4d1320
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -330,7 +330,7 @@ create table "better_supabase"."owner_agreements" (
   unique (tenant_id, asset_id)
 );
 
-create table "better_supabase".owner_costs (
+create table "better_supabase"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   asset_id uuid not null,
@@ -436,7 +436,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row "better_supabase".owner_costs%rowtype;
+  v_row "better_supabase"."owner_costs"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -444,7 +444,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".owner_costs (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
+  insert into "better_supabase"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
   returning * into v_row;
   return to_jsonb(v_row);
@@ -497,7 +497,7 @@ begin
     v_gross := 0;
     v_fee := 0;
     select coalesce(sum(c.amount), 0) into v_cost
-      from "better_supabase".owner_costs c
+      from "better_supabase"."owner_costs" c
       where c.tenant_id = run_owner_statements.tenant
         and c.owner_type = v_owner.owner_type
         and c.owner_id = v_owner.owner_id
@@ -507,7 +507,7 @@ begin
     insert into "better_supabase"."owner_statements" (tenant_id, owner_type, owner_id, period_start, period_end, gross_amount, fee_amount, cost_amount, net_amount, currency)
     values (run_owner_statements.tenant, v_owner.owner_type, v_owner.owner_id, run_owner_statements.period_start, run_owner_statements.period_end, v_gross, v_fee, v_cost, v_net, v_owner.currency)
     returning * into v_stmt;
-    update "better_supabase".owner_costs set statement_id = v_stmt.id
+    update "better_supabase"."owner_costs" set statement_id = v_stmt.id
       where tenant_id = run_owner_statements.tenant
         and owner_type = v_owner.owner_type
         and owner_id = v_owner.owner_id
@@ -603,7 +603,7 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_statemen
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.owner_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"owner_statement","event_prefix":"owner_statement"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_121_owner_statements.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
 -- @bsb-hash sha256:1be0bc3de898180d7c778f959e149f2cf1c169f4eaca95c4663466da8de6cf5c
@@ -617,10 +617,10 @@ values ('owner-statements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_owner_statements.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:dc7cfd8bc498d3bb8c22acca2dae87773a37f396c1911bc684404bd7f7a915f5
+-- @bsb-hash sha256:c558de36c71fc7d95a42fea80c9138f97175f2f4e5f479749970806f46e0913a
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -646,7 +646,7 @@ create table "app_private"."owner_agreements" (
   unique (tenant_id, asset_id)
 );
 
-create table "app_private".owner_costs (
+create table "app_private"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   asset_id uuid not null,
@@ -752,7 +752,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row "app_private".owner_costs%rowtype;
+  v_row "app_private"."owner_costs"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -760,7 +760,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "app_private".owner_costs (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
+  insert into "app_private"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
   returning * into v_row;
   return to_jsonb(v_row);
@@ -813,7 +813,7 @@ begin
     v_gross := 0;
     v_fee := 0;
     select coalesce(sum(c.amount), 0) into v_cost
-      from "app_private".owner_costs c
+      from "app_private"."owner_costs" c
       where c.tenant_id = run_owner_statements.tenant
         and c.owner_type = v_owner.owner_type
         and c.owner_id = v_owner.owner_id
@@ -823,7 +823,7 @@ begin
     insert into "app_private"."owner_statements" (tenant_id, owner_type, owner_id, period_start, period_end, gross_amount, fee_amount, cost_amount, net_amount, currency)
     values (run_owner_statements.tenant, v_owner.owner_type, v_owner.owner_id, run_owner_statements.period_start, run_owner_statements.period_end, v_gross, v_fee, v_cost, v_net, v_owner.currency)
     returning * into v_stmt;
-    update "app_private".owner_costs set statement_id = v_stmt.id
+    update "app_private"."owner_costs" set statement_id = v_stmt.id
       where tenant_id = run_owner_statements.tenant
         and owner_type = v_owner.owner_type
         and owner_id = v_owner.owner_id
@@ -916,7 +916,7 @@ create trigger bsb_updated_at before update on "app_private"."owner_statements"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_121_owner_statements.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
 -- @bsb-hash sha256:1be0bc3de898180d7c778f959e149f2cf1c169f4eaca95c4663466da8de6cf5c
@@ -930,10 +930,10 @@ values ('owner-statements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_121_owner_statements.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:b242d43234ac4bb7f823d19e685a70aa9fbf9d7a46aa0f540f0ef6102eb6d2c9
+-- @bsb-hash sha256:02d46ca0cbc7708bbdceb4933cbdd3fdb29fc688cde4f93d356a28295d996283
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -954,7 +954,7 @@ create table "better_supabase"."owner_agreements" (
   unique (tenant_id, asset_id)
 );
 
-create table "better_supabase".owner_costs (
+create table "better_supabase"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
   asset_id uuid not null,
@@ -1060,7 +1060,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row "better_supabase".owner_costs%rowtype;
+  v_row "better_supabase"."owner_costs"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1068,7 +1068,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".owner_costs (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
+  insert into "better_supabase"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
   returning * into v_row;
   return to_jsonb(v_row);
@@ -1121,7 +1121,7 @@ begin
     v_gross := 0;
     v_fee := 0;
     select coalesce(sum(c.amount), 0) into v_cost
-      from "better_supabase".owner_costs c
+      from "better_supabase"."owner_costs" c
       where c.tenant_id = run_owner_statements.tenant
         and c.owner_type = v_owner.owner_type
         and c.owner_id = v_owner.owner_id
@@ -1131,7 +1131,7 @@ begin
     insert into "better_supabase"."owner_statements" (tenant_id, owner_type, owner_id, period_start, period_end, gross_amount, fee_amount, cost_amount, net_amount, currency)
     values (run_owner_statements.tenant, v_owner.owner_type, v_owner.owner_id, run_owner_statements.period_start, run_owner_statements.period_end, v_gross, v_fee, v_cost, v_net, v_owner.currency)
     returning * into v_stmt;
-    update "better_supabase".owner_costs set statement_id = v_stmt.id
+    update "better_supabase"."owner_costs" set statement_id = v_stmt.id
       where tenant_id = run_owner_statements.tenant
         and owner_type = v_owner.owner_type
         and owner_id = v_owner.owner_id
@@ -1273,7 +1273,7 @@ as $$ select "better_supabase"."pay_owner_statement"($1, $2) $$;
 revoke execute on function "api"."pay_owner_statement"(uuid, text) from public, anon;
 grant execute on function "api"."pay_owner_statement"(uuid, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_121_owner_statements.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
 -- @bsb-hash sha256:1be0bc3de898180d7c778f959e149f2cf1c169f4eaca95c4663466da8de6cf5c
@@ -1287,10 +1287,10 @@ values ('owner-statements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_owner_statements.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:c118b7c2a3e72742027a554d6a50fc2526c471eff9a18e3cb485ea5d902bccf8
+-- @bsb-hash sha256:b4851c2e36aae713eaabfc0aae281b2ccadeed08d37cbe5db073681dcdbf44f2
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1310,19 +1310,19 @@ alter table "better_supabase"."owner_agreements" add column if not exists create
 alter table "better_supabase"."owner_agreements" add column if not exists updated_at timestamptz not null default now();
 create index if not exists "owner_agreements_id_idx" on "better_supabase"."owner_agreements" (id);
 
-create table "better_supabase".owner_costs (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  asset_id uuid not null,
-  owner_type text not null,
-  owner_id text not null,
-  amount bigint not null,
-  description text not null,
-  occurred_on date not null default current_date,
-  currency text not null default 'EUR',
-  statement_id uuid,
-  created_at timestamptz not null default now()
-);
+-- better_supabase.owner_costs is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."owner_costs" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."owner_costs" add column if not exists tenant_id uuid;
+alter table "better_supabase"."owner_costs" add column if not exists asset_id uuid;
+alter table "better_supabase"."owner_costs" add column if not exists owner_type text;
+alter table "better_supabase"."owner_costs" add column if not exists owner_id text;
+alter table "better_supabase"."owner_costs" add column if not exists amount bigint;
+alter table "better_supabase"."owner_costs" add column if not exists description text;
+alter table "better_supabase"."owner_costs" add column if not exists occurred_on date not null default current_date;
+alter table "better_supabase"."owner_costs" add column if not exists currency text not null default 'EUR';
+alter table "better_supabase"."owner_costs" add column if not exists statement_id uuid;
+alter table "better_supabase"."owner_costs" add column if not exists created_at timestamptz not null default now();
+create index if not exists "owner_costs_id_idx" on "better_supabase"."owner_costs" (id);
 
 -- better_supabase.owner_statements is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."owner_statements" add column if not exists id uuid default gen_random_uuid();
@@ -1416,7 +1416,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row "better_supabase".owner_costs%rowtype;
+  v_row "better_supabase"."owner_costs"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1424,7 +1424,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".owner_costs (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
+  insert into "better_supabase"."owner_costs" (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
   returning * into v_row;
   return to_jsonb(v_row);
@@ -1477,7 +1477,7 @@ begin
     v_gross := 0;
     v_fee := 0;
     select coalesce(sum(c.amount), 0) into v_cost
-      from "better_supabase".owner_costs c
+      from "better_supabase"."owner_costs" c
       where c.tenant_id = run_owner_statements.tenant
         and c.owner_type = v_owner.owner_type
         and c.owner_id = v_owner.owner_id
@@ -1487,7 +1487,7 @@ begin
     insert into "better_supabase"."owner_statements" (tenant_id, owner_type, owner_id, period_start, period_end, gross_amount, fee_amount, cost_amount, net_amount, currency)
     values (run_owner_statements.tenant, v_owner.owner_type, v_owner.owner_id, run_owner_statements.period_start, run_owner_statements.period_end, v_gross, v_fee, v_cost, v_net, v_owner.currency)
     returning * into v_stmt;
-    update "better_supabase".owner_costs set statement_id = v_stmt.id
+    update "better_supabase"."owner_costs" set statement_id = v_stmt.id
       where tenant_id = run_owner_statements.tenant
         and owner_type = v_owner.owner_type
         and owner_id = v_owner.owner_id
@@ -1580,7 +1580,7 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_statemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_121_owner_statements.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
 -- @bsb-hash sha256:1be0bc3de898180d7c778f959e149f2cf1c169f4eaca95c4663466da8de6cf5c
@@ -1594,10 +1594,10 @@ values ('owner-statements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_owner_statements.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:167a8fc222d742e288dcd2abbaec9d32d076ad1c2637b776965160b12639511f
+-- @bsb-hash sha256:90c72c2e493d26ac28afcbecde56f95e9bd1cd8a6088737dc271c85160709853
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1618,7 +1618,7 @@ create table "better_supabase"."owner_agreements" (
   unique (org_id, asset_id)
 );
 
-create table "better_supabase".owner_costs (
+create table "better_supabase"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null,
   asset_id uuid not null,
@@ -1724,7 +1724,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row "better_supabase".owner_costs%rowtype;
+  v_row "better_supabase"."owner_costs"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1732,7 +1732,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', add_owner_cost.tenant, 'owner_statements.manage'), false)) then
     raise exception 'not allowed to record owner costs' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".owner_costs (org_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
+  insert into "better_supabase"."owner_costs" (org_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
   returning * into v_row;
   return to_jsonb(v_row);
@@ -1785,7 +1785,7 @@ begin
     v_gross := 0;
     v_fee := 0;
     select coalesce(sum(c.amount), 0) into v_cost
-      from "better_supabase".owner_costs c
+      from "better_supabase"."owner_costs" c
       where c.org_id = run_owner_statements.tenant
         and c.owner_type = v_owner.owner_type
         and c.owner_id = v_owner.owner_id
@@ -1795,7 +1795,7 @@ begin
     insert into "better_supabase"."owner_statements" (org_id, owner_type, owner_id, period_start, period_end, gross_amount, fee_amount, cost_amount, net_amount, currency)
     values (run_owner_statements.tenant, v_owner.owner_type, v_owner.owner_id, run_owner_statements.period_start, run_owner_statements.period_end, v_gross, v_fee, v_cost, v_net, v_owner.currency)
     returning * into v_stmt;
-    update "better_supabase".owner_costs set statement_id = v_stmt.id
+    update "better_supabase"."owner_costs" set statement_id = v_stmt.id
       where org_id = run_owner_statements.tenant
         and owner_type = v_owner.owner_type
         and owner_id = v_owner.owner_id
@@ -1888,7 +1888,7 @@ create trigger bsb_updated_at before update on "better_supabase"."owner_statemen
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_121_owner_statements.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block-data owner-statements
 -- @bsb-hash sha256:1be0bc3de898180d7c778f959e149f2cf1c169f4eaca95c4663466da8de6cf5c

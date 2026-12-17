@@ -240,6 +240,36 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
     },
+    extras: {
+      name: "rental_extras",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        variant: "variant_id",
+        rule: "rule",
+        unitPrice: "unit_price",
+        currency: "currency",
+        active: "active",
+        createdAt: "created_at",
+      },
+    },
+    handovers: {
+      name: "rental_handovers",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        rental: "rental_id",
+        direction: "direction",
+        meter: "meter",
+        fuel: "fuel",
+        notes: "notes",
+        recordedAt: "recorded_at",
+      },
+    },
   },
 };
 

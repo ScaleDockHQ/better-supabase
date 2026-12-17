@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:830d2e8089f772763398d0709d392528dcec16e99be5d349456e2a2068b498b8
@@ -713,7 +713,7 @@ create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -727,7 +727,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:0a4d77f35f8ff87f408b99fbcc4e8b033114eaa38c5bd099277f72a9d7e03ec6
@@ -1535,7 +1535,7 @@ create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_alerts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_alert","event_prefix":"care_alert"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_rule","event_prefix":"care_rule","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -1549,7 +1549,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:229dd3e750c3fb3d2ce8e6250834b2e0f9b55c833f11ddb2852dae93f41de06c
@@ -2269,7 +2269,7 @@ create trigger bsb_updated_at before update on "app_private"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -2283,7 +2283,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:ab4ce7d7981b8776271c352baba49d6f264b4a07a5cb6981c26821575beec105
@@ -3095,7 +3095,7 @@ as $$ select "better_supabase"."decide_care_alert"($1, $2, $3) $$;
 revoke execute on function "api"."decide_care_alert"(uuid, text, text) from public, anon;
 grant execute on function "api"."decide_care_alert"(uuid, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -3109,7 +3109,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:b38c9c007676845a51c8e2f88f25ede55145f89161fde6298a66a87766c12bff
@@ -3819,7 +3819,7 @@ create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -3833,7 +3833,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:626f2155a47433811fba8e38d27fc350f9d0c2645ad89931a8dccc1a7a362f91
@@ -4548,7 +4548,7 @@ create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_163_dam.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
 -- @bsb-hash sha256:91f0c0f6d00eec6b3c87ed8813373a74124c93276abe2a5f23ae2929bab553f2
@@ -564,7 +564,7 @@ create trigger bsb_updated_at before update on "better_supabase"."dam_renditions
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:fffdd5cc1108f8b4ec51b8927846dbb0b8c588f1986c720e41820ce7b4108c8b
@@ -578,7 +578,7 @@ values ('dam', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_163_dam.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
 -- @bsb-hash sha256:44112bff841c5580cced660c840fab73a4a621ebe0ef9433a2d28f19f006ce29
@@ -1217,7 +1217,7 @@ create trigger bsb_updated_at before update on "better_supabase"."dam_renditions
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dam_usage_rights deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_usage_right","event_prefix":"dam_usage_right"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dam_renditions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_rendition","event_prefix":"dam_rendition"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:fffdd5cc1108f8b4ec51b8927846dbb0b8c588f1986c720e41820ce7b4108c8b
@@ -1231,7 +1231,7 @@ values ('dam', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_163_dam.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
 -- @bsb-hash sha256:6952c846c3c4d5b045f65b17384b3a1d7bc30008bda4b9ed82eec676be1c5c09
@@ -1802,7 +1802,7 @@ create trigger bsb_updated_at before update on "app_private"."dam_renditions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:fffdd5cc1108f8b4ec51b8927846dbb0b8c588f1986c720e41820ce7b4108c8b
@@ -1816,7 +1816,7 @@ values ('dam', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_163_dam.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
 -- @bsb-hash sha256:7f07cae330aacad02404ff4a03b42369e1201076e8a41b9a11bf9362d3b510c1
@@ -2462,7 +2462,7 @@ as $$ select "better_supabase"."notify_expiring_usage_rights"($1) $$;
 revoke execute on function "api"."notify_expiring_usage_rights"(integer) from public, anon, authenticated;
 grant execute on function "api"."notify_expiring_usage_rights"(integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:fffdd5cc1108f8b4ec51b8927846dbb0b8c588f1986c720e41820ce7b4108c8b
@@ -2476,7 +2476,7 @@ values ('dam', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_163_dam.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
 -- @bsb-hash sha256:3f6a46999a45bb9a62a32eafb1f62866edd5e68938c3beccaea6fc2aa24d4d84
@@ -3037,7 +3037,7 @@ create trigger bsb_updated_at before update on "better_supabase"."dam_renditions
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:fffdd5cc1108f8b4ec51b8927846dbb0b8c588f1986c720e41820ce7b4108c8b
@@ -3051,7 +3051,7 @@ values ('dam', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_163_dam.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
 -- @bsb-hash sha256:4a7c66514e963ebf6427ca00006e936e3a0e51b16af08344622e8ace7dd48ad2
@@ -3617,7 +3617,7 @@ create trigger bsb_updated_at before update on "better_supabase"."dam_renditions
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:fffdd5cc1108f8b4ec51b8927846dbb0b8c588f1986c720e41820ce7b4108c8b

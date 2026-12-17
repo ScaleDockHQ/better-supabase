@@ -198,6 +198,7 @@ export interface CollectionHelpers {
     alias: string,
     extra?: string,
     audit?: boolean,
+    keyOverride?: string,
   ) => string;
   readonly settle: (alias: string) => string;
   readonly ledger: InvoiceLedger;
@@ -642,7 +643,7 @@ begin
       ${i("updatedAt")} = now()
     where x.${i("id")} = v_row.${i("id")}
     returning * into v_row;${fee}${notify}
-    ${h.record("invoice.dunning_escalated", "v_row", `, 'level', v_level.${d("level")}, 'templateKey', v_level.${d("templateKey")}, 'textKey', ${hasText ? `v_level.${d("textKey")}` : "null::text"}, 'fee', v_level.${d("fee")}::text, 'final', v_level.${d("final")}, 'balance', ${h.balance("v_row")}::text, 'dueOn', v_row.${i("dueOn")}`, true)}
+    ${h.record("invoice.dunning_escalated", "v_row", `, 'level', v_level.${d("level")}, 'templateKey', v_level.${d("templateKey")}, 'textKey', ${hasText ? `v_level.${d("textKey")}` : "null::text"}, 'fee', v_level.${d("fee")}::text, 'final', v_level.${d("final")}, 'balance', ${h.balance("v_row")}::text, 'dueOn', v_row.${i("dueOn")}`, true, `'invoice.dunning_escalated:' || v_row.${i("id")}::text || ':' || v_level.${d("level")}`)}
 ${run.record}
     v_count := v_count + 1;
   end loop;

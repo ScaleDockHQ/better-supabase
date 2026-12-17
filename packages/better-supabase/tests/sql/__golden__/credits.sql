@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_211_credits.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
 -- @bsb-hash sha256:91554c9c8190674b46ca160fff14c8d64d784ace16a5c7a03dc2847559183056
@@ -1280,7 +1280,7 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_allowan
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_211_credits.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
 -- @bsb-hash sha256:b011fc86bc90099f21db6bd8afa3987cc97945e971640b2440ad890306c213ab
@@ -1294,7 +1294,7 @@ values ('credits', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_211_credits.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
 -- @bsb-hash sha256:b5ea0fd07c4abf60f6848247e76849dc848b3dd864774ae8627c83dbb7a85017
@@ -2737,7 +2737,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_rate","event_prefix":"credit_rate"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_allowances deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_allowance","event_prefix":"credit_allowance"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_211_credits.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
 -- @bsb-hash sha256:b011fc86bc90099f21db6bd8afa3987cc97945e971640b2440ad890306c213ab
@@ -2751,7 +2751,7 @@ values ('credits', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_211_credits.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
 -- @bsb-hash sha256:8224156a2898c072c295550c2cd3ec0c6ff7ccda8a608af28eb86d2e159a47a1
@@ -4038,7 +4038,7 @@ create trigger bsb_updated_at before update on "app_private"."credit_allowances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_211_credits.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
 -- @bsb-hash sha256:b011fc86bc90099f21db6bd8afa3987cc97945e971640b2440ad890306c213ab
@@ -4052,7 +4052,7 @@ values ('credits', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_211_credits.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
 -- @bsb-hash sha256:87f676f479f4ed0c47996ecc33748b0a8a0c1286d59bb413d9cbb78b9989a133
@@ -5488,7 +5488,7 @@ as $$ select "better_supabase"."list_credit_allowances"($1) $$;
 revoke execute on function "api"."list_credit_allowances"(uuid) from public, anon;
 grant execute on function "api"."list_credit_allowances"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_211_credits.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
 -- @bsb-hash sha256:b011fc86bc90099f21db6bd8afa3987cc97945e971640b2440ad890306c213ab
@@ -5502,7 +5502,7 @@ values ('credits', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_211_credits.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
 -- @bsb-hash sha256:85bd270f53d568ae360b317b1d7f519d25e140a88fd9f43df0a549f251278c12
@@ -6741,7 +6741,7 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_allowan
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_211_credits.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
 -- @bsb-hash sha256:b011fc86bc90099f21db6bd8afa3987cc97945e971640b2440ad890306c213ab
@@ -6755,7 +6755,7 @@ values ('credits', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_211_credits.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
 -- @bsb-hash sha256:c8c7b55a3a2ccdfe7d761fae6614692ebe62eb131e4c924854cb10c64ee851c7
@@ -8037,7 +8037,7 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_allowan
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_211_credits.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
 -- @bsb-hash sha256:b011fc86bc90099f21db6bd8afa3987cc97945e971640b2440ad890306c213ab

@@ -477,7 +477,6 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(PASSES),
       built(BILLABLE_TIME),
       built(LEASES),
-      built(OWNER_STATEMENTS),
       built(EXPENSES),
       built(DONATIONS),
       built(DISPATCH),
@@ -570,6 +569,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(PAYMENTS),
       built(CREDITS),
       built(CUSTOM_OBJECTS),
+      built(OWNER_STATEMENTS),
     ].map((module) => [module.name, module]),
   );
 

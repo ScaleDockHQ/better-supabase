@@ -56,7 +56,9 @@ ${userGrant(`${fn("set_home_bin")}(${ctx.idType}, uuid, uuid, uuid)`)}`
       : "";
 
   const reconcileIncomingFn =
-    ctx.hasTable("purchaseOrders") && ctx.hasTable("purchaseOrderLines")
+    ctx.hasTable("purchaseOrders") &&
+    ctx.hasTable("purchaseOrderLines") &&
+    ctx.has("purchaseOrders", "location")
       ? (() => {
           const orders = ctx.table("purchaseOrders");
           const lines = ctx.table("purchaseOrderLines");
@@ -140,9 +142,15 @@ begin
           const po = columns(ctx, "purchaseOrders");
           const pl = columns(ctx, "purchaseOrderLines");
 
-          const expectedDate = ctx.has("purchaseOrderLines", "expectedAt")
-            ? `coalesce(l.${pl("expectedAt")}::date, o.${po("expectedAt")}::date, current_date)`
-            : `coalesce(o.${po("expectedAt")}::date, current_date)`;
+          const expectedDate =
+            ctx.has("purchaseOrderLines", "expectedAt") &&
+            ctx.has("purchaseOrders", "expectedAt")
+              ? `coalesce(l.${pl("expectedAt")}::date, o.${po("expectedAt")}::date, current_date)`
+              : ctx.has("purchaseOrderLines", "expectedAt")
+                ? `coalesce(l.${pl("expectedAt")}::date, current_date)`
+                : ctx.has("purchaseOrders", "expectedAt")
+                  ? `coalesce(o.${po("expectedAt")}::date, current_date)`
+                  : "current_date";
 
           const allocs = ctx.hasTable("allocations")
             ? (() => {
@@ -174,8 +182,11 @@ begin
       join ${orders} o on o.${po("id")} = l.${pl("order")}
       where o.${po("tenant")} = available_to_promise.tenant
         and l.${pl("variant")} = available_to_promise.variant
-        and o.${po("status")}::text in ('ordered', 'partially_received')
-        and (available_to_promise.location is null or o.${po("location")} = available_to_promise.location)${allocs}
+        and o.${po("status")}::text in ('ordered', 'partially_received')${
+          ctx.has("purchaseOrders", "location")
+            ? `\n        and (available_to_promise.location is null or o.${po("location")} = available_to_promise.location)`
+            : ""
+        }${allocs}
   ),
   daily as (
     select bucket_date, sum(incoming) as incoming, sum(demand) as demand
@@ -424,15 +435,19 @@ ${userGrant(`${fn("add_landed_cost")}(uuid, bigint, text, text, timestamptz)`)}`
       })()
     : "";
 
-  const supplierReturnFn = ctx.hasTable("purchaseOrderLines")
-    ? (() => {
-        const orders = ctx.table("purchaseOrders");
-        const lines = ctx.table("purchaseOrderLines");
-        const returns = ctx.table("supplierReturns");
-        const po = columns(ctx, "purchaseOrders");
-        const pl = columns(ctx, "purchaseOrderLines");
+  const supplierReturnFn =
+    ctx.hasTable("purchaseOrders") &&
+    ctx.hasTable("purchaseOrderLines") &&
+    ctx.has("purchaseOrders", "location")
+      ? (() => {
+          const orders = ctx.table("purchaseOrders");
+          const lines = ctx.table("purchaseOrderLines");
+          const returns = ctx.table("supplierReturns");
+          const po = columns(ctx, "purchaseOrders");
+          const pl = columns(ctx, "purchaseOrderLines");
+          const sr = columns(ctx, "supplierReturns");
 
-        return `
+          return `
 -- Returns received stock on a purchase order line back to the supplier (B24).
 create or replace function ${fn("return_to_supplier")}(
   purchase_order_line uuid,
@@ -499,7 +514,7 @@ begin
       ? `update ${lines} set ${pl("quantityReturned")} = ${pl("quantityReturned")} + return_to_supplier.quantity where ${pl("id")} = v_line.id;`
       : ""
   }
-  insert into ${returns} (${tc}, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  insert into ${returns} (${tc}, ${sr("purchaseOrder")}, ${sr("purchaseOrderLine")}, movement_id, quantity, bin_id, reason, credit_invoice_id)
   values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
   returning id into v_return_id;
   ${ctx.record({
@@ -533,8 +548,8 @@ begin
 end;
 $$;
 ${userGrant(`${fn("return_to_supplier")}(uuid, numeric, uuid, text, uuid, text, timestamptz)`)}`;
-      })()
-    : "";
+        })()
+      : "";
 
   const countRoundFn = ctx.hasTable("counts")
     ? (() => {
@@ -863,11 +878,28 @@ export function inventoryExtensionContract(
       : []),
     ...(ctx.hasTable("purchaseOrders") && ctx.hasTable("purchaseOrderLines")
       ? [
-          {
-            name: "reconcile_incoming",
-            args: ["{id}", "uuid"],
-            returns: "integer",
-          },
+          ...(ctx.has("purchaseOrders", "location")
+            ? [
+                {
+                  name: "reconcile_incoming",
+                  args: ["{id}", "uuid"],
+                  returns: "integer",
+                },
+                {
+                  name: "return_to_supplier",
+                  args: [
+                    "uuid",
+                    "numeric",
+                    "uuid",
+                    "text",
+                    "uuid",
+                    "text",
+                    "timestamptz",
+                  ],
+                  returns: "jsonb",
+                },
+              ]
+            : []),
           {
             name: "set_purchase_order_line_origins",
             args: ["uuid", "jsonb"],
@@ -881,19 +913,6 @@ export function inventoryExtensionContract(
           {
             name: "trace_purchase_order_line",
             args: ["uuid"],
-            returns: "jsonb",
-          },
-          {
-            name: "return_to_supplier",
-            args: [
-              "uuid",
-              "numeric",
-              "uuid",
-              "text",
-              "uuid",
-              "text",
-              "timestamptz",
-            ],
             returns: "jsonb",
           },
         ]
@@ -969,4 +988,19 @@ export function inventoryExtensionContract(
         ]
       : []),
   ];
+}
+
+/** Whether purchase order templates are enabled and mapped. */
+export function purchaseTemplates(ctx: BlockSqlContext): boolean {
+  if (!ctx.flag("templates", false) || !ctx.hasTable("purchaseOrders")) {
+    return false;
+  }
+
+  if (!ctx.installed("templates")) {
+    throw new TypeError(
+      "blocks.inventory.options.templates needs the templates block",
+    );
+  }
+
+  return ctx.has("purchaseOrders", "template");
 }

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_174_commissions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:e97ca94da05d3982621452852c5ba6017363c3ffaea5830799ba6fb71aacd0b6
@@ -2050,7 +2050,7 @@ create trigger bsb_updated_at before update on "better_supabase"."commission_pay
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -2064,7 +2064,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_174_commissions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:7c7cc5ade1b24361d8977e19f3db7a0f976e7bb16c02278be2034805d37b342d
@@ -4187,7 +4187,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.commissions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"commission","event_prefix":"commission"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.commission_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"commission_statement","event_prefix":"commission_statement"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -4201,7 +4201,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_174_commissions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:2b0d6dee157f349b0cb872dcce0af024d9fe28e9cd5c3d7a3d1500f21b840213
@@ -6257,7 +6257,7 @@ create trigger bsb_updated_at before update on "app_private"."commission_payout_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -6271,7 +6271,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_174_commissions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:fcd1346620bdbf7f55e5aac2224da98397be01fbf2e9d4667d91d660a86bebe6
@@ -8581,7 +8581,7 @@ as $$ select "better_supabase"."list_commission_clawbacks"($1, $2) $$;
 revoke execute on function "api"."list_commission_clawbacks"(uuid, uuid) from public, anon;
 grant execute on function "api"."list_commission_clawbacks"(uuid, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -8595,7 +8595,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_174_commissions.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:01d9380394c3cf52483d8aa6b8bc973e7670d15f4d2739639ee1070e0db22124
@@ -10616,7 +10616,7 @@ create trigger bsb_updated_at before update on "better_supabase"."commission_pay
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -10630,7 +10630,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_174_commissions.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:16191d136982be2e33cd2e1ff153516ede4057c6ab3a51db20f379b697a07a19
@@ -12682,7 +12682,7 @@ create trigger bsb_updated_at before update on "better_supabase"."commission_pay
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e

@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:30c6042c10a81d9dcae0df778cc388739e0c30e4c1a06cb436de06bf728792d1
+-- @bsb-hash sha256:0e082813df1479b3a88933b2745b7fd9dad870bcce5ddc31ab73fbc8a8ae0475
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1749,7 +1749,7 @@ revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uui
 grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
 
 -- B12 & B13: coverage payer/split/cap/deductible, coverage_decisions, contract_assets
-alter table "better_supabase".contract_coverages
+alter table "better_supabase"."contract_coverages"
   add column payer_type text,
   add column payer_id text,
   add column split_bps integer constraint bsb_contract_coverages_split_bps_check check (split_bps is null or (split_bps >= 0 and split_bps <= 10000)),
@@ -1758,7 +1758,7 @@ alter table "better_supabase".contract_coverages
   add column usage_limit numeric,
   add column component_scope text;
 
-create table "better_supabase".contract_assets (
+create table "better_supabase"."contract_assets" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   contract_id uuid not null references "better_supabase"."contracts"(id) on delete cascade,
@@ -1767,14 +1767,14 @@ create table "better_supabase".contract_assets (
   unique (contract_id, asset_id)
 );
 
-alter table "better_supabase".contract_assets enable row level security;
+alter table "better_supabase"."contract_assets" enable row level security;
 
-create table "better_supabase".coverage_decisions (
+create table "better_supabase"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   work_line_type text not null,
   work_line_id uuid not null,
-  coverage_id uuid references "better_supabase".contract_coverages(id) on delete set null,
+  coverage_id uuid references "better_supabase"."contract_coverages"(id) on delete set null,
   payer_type text not null,
   payer_id text not null,
   amount numeric not null,
@@ -1784,7 +1784,7 @@ create table "better_supabase".coverage_decisions (
   decided_at timestamptz not null default now()
 );
 
-alter table "better_supabase".coverage_decisions enable row level security;
+alter table "better_supabase"."coverage_decisions" enable row level security;
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -1807,7 +1807,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".coverage_decisions (
+  insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
   ) values (
@@ -1832,16 +1832,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  _row "better_supabase".coverage_decisions%rowtype;
+  _row "better_supabase"."coverage_decisions"%rowtype;
 begin
-  select * into _row from "better_supabase".coverage_decisions where id = decision;
+  select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
     raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  update "better_supabase".coverage_decisions
+  update "better_supabase"."coverage_decisions"
   set
     payer_type = coalesce(new_payer_type, payer_type),
     payer_id = coalesce(new_payer_id, payer_id),
@@ -1997,7 +1997,7 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -2011,10 +2011,10 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:37feaea30a6d77757c64ea32e3fd31d44fe2daae4f48a6e780a0b8f66adbcbcf
+-- @bsb-hash sha256:64c315e7890d579e1e81e118bb688ad6adfc43c4a0c5e69797e482622367d8f2
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3891,7 +3891,7 @@ revoke execute on function "better_supabase"."contract_from_quote"(uuid, jsonb) 
 grant execute on function "better_supabase"."contract_from_quote"(uuid, jsonb) to authenticated, service_role;
 
 -- B12 & B13: coverage payer/split/cap/deductible, coverage_decisions, contract_assets
-alter table "better_supabase".contract_coverages
+alter table "better_supabase"."contract_coverages"
   add column payer_type text,
   add column payer_id text,
   add column split_bps integer constraint bsb_contract_coverages_split_bps_check check (split_bps is null or (split_bps >= 0 and split_bps <= 10000)),
@@ -3900,7 +3900,7 @@ alter table "better_supabase".contract_coverages
   add column usage_limit numeric,
   add column component_scope text;
 
-create table "better_supabase".contract_assets (
+create table "better_supabase"."contract_assets" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   contract_id uuid not null references "better_supabase"."contracts"(id) on delete cascade,
@@ -3909,14 +3909,14 @@ create table "better_supabase".contract_assets (
   unique (contract_id, asset_id)
 );
 
-alter table "better_supabase".contract_assets enable row level security;
+alter table "better_supabase"."contract_assets" enable row level security;
 
-create table "better_supabase".coverage_decisions (
+create table "better_supabase"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   work_line_type text not null,
   work_line_id uuid not null,
-  coverage_id uuid references "better_supabase".contract_coverages(id) on delete set null,
+  coverage_id uuid references "better_supabase"."contract_coverages"(id) on delete set null,
   payer_type text not null,
   payer_id text not null,
   amount numeric not null,
@@ -3926,7 +3926,7 @@ create table "better_supabase".coverage_decisions (
   decided_at timestamptz not null default now()
 );
 
-alter table "better_supabase".coverage_decisions enable row level security;
+alter table "better_supabase"."coverage_decisions" enable row level security;
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -3949,7 +3949,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".coverage_decisions (
+  insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
   ) values (
@@ -3974,16 +3974,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  _row "better_supabase".coverage_decisions%rowtype;
+  _row "better_supabase"."coverage_decisions"%rowtype;
 begin
-  select * into _row from "better_supabase".coverage_decisions where id = decision;
+  select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
     raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  update "better_supabase".coverage_decisions
+  update "better_supabase"."coverage_decisions"
   set
     payer_type = coalesce(new_payer_type, payer_type),
     payer_id = coalesce(new_payer_id, payer_id),
@@ -4190,7 +4190,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_obligations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_obligation","event_prefix":"contract_obligation"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_coverages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_coverage","event_prefix":"contract_coverage"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -4204,10 +4204,10 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:bdb879f8bab987778929b7025bd49dda2115178b1bfbb5d88bfe5dfc60bea0c2
+-- @bsb-hash sha256:25e78d7e0c9cdb9d067976a20596083bb575e775e80fdc8bec9b3d2249bc0c06
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5960,7 +5960,7 @@ revoke execute on function "app_private"."list_contract_coverages"(uuid, uuid, u
 grant execute on function "app_private"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
 
 -- B12 & B13: coverage payer/split/cap/deductible, coverage_decisions, contract_assets
-alter table "app_private".contract_coverages
+alter table "app_private"."contract_coverages"
   add column payer_type text,
   add column payer_id text,
   add column split_bps integer constraint bsb_contract_coverages_split_bps_check check (split_bps is null or (split_bps >= 0 and split_bps <= 10000)),
@@ -5969,7 +5969,7 @@ alter table "app_private".contract_coverages
   add column usage_limit numeric,
   add column component_scope text;
 
-create table "app_private".contract_assets (
+create table "app_private"."contract_assets" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   contract_id uuid not null references "app_private"."contracts"(id) on delete cascade,
@@ -5978,14 +5978,14 @@ create table "app_private".contract_assets (
   unique (contract_id, asset_id)
 );
 
-alter table "app_private".contract_assets enable row level security;
+alter table "app_private"."contract_assets" enable row level security;
 
-create table "app_private".coverage_decisions (
+create table "app_private"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   work_line_type text not null,
   work_line_id uuid not null,
-  coverage_id uuid references "app_private".contract_coverages(id) on delete set null,
+  coverage_id uuid references "app_private"."contract_coverages"(id) on delete set null,
   payer_type text not null,
   payer_id text not null,
   amount numeric not null,
@@ -5995,7 +5995,7 @@ create table "app_private".coverage_decisions (
   decided_at timestamptz not null default now()
 );
 
-alter table "app_private".coverage_decisions enable row level security;
+alter table "app_private"."coverage_decisions" enable row level security;
 
 create or replace function "app_private"."decide_coverage"(
   tenant uuid,
@@ -6018,7 +6018,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "app_private".coverage_decisions (
+  insert into "app_private"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
   ) values (
@@ -6043,16 +6043,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  _row "app_private".coverage_decisions%rowtype;
+  _row "app_private"."coverage_decisions"%rowtype;
 begin
-  select * into _row from "app_private".coverage_decisions where id = decision;
+  select * into _row from "app_private"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
     raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  update "app_private".coverage_decisions
+  update "app_private"."coverage_decisions"
   set
     payer_type = coalesce(new_payer_type, payer_type),
     payer_id = coalesce(new_payer_id, payer_id),
@@ -6208,7 +6208,7 @@ create trigger bsb_updated_at before update on "app_private"."contract_obligatio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -6222,10 +6222,10 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:d17a7b7c1a88779fcd210286c252ea4606cea98b21ce9227903254e7f04470fa
+-- @bsb-hash sha256:45cf4df900b7177e639d0162df4ceb20d0fe12073c7bf7ac51b547ff9750207c
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7973,7 +7973,7 @@ revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uui
 grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
 
 -- B12 & B13: coverage payer/split/cap/deductible, coverage_decisions, contract_assets
-alter table "better_supabase".contract_coverages
+alter table "better_supabase"."contract_coverages"
   add column payer_type text,
   add column payer_id text,
   add column split_bps integer constraint bsb_contract_coverages_split_bps_check check (split_bps is null or (split_bps >= 0 and split_bps <= 10000)),
@@ -7982,7 +7982,7 @@ alter table "better_supabase".contract_coverages
   add column usage_limit numeric,
   add column component_scope text;
 
-create table "better_supabase".contract_assets (
+create table "better_supabase"."contract_assets" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   contract_id uuid not null references "better_supabase"."contracts"(id) on delete cascade,
@@ -7991,14 +7991,14 @@ create table "better_supabase".contract_assets (
   unique (contract_id, asset_id)
 );
 
-alter table "better_supabase".contract_assets enable row level security;
+alter table "better_supabase"."contract_assets" enable row level security;
 
-create table "better_supabase".coverage_decisions (
+create table "better_supabase"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   work_line_type text not null,
   work_line_id uuid not null,
-  coverage_id uuid references "better_supabase".contract_coverages(id) on delete set null,
+  coverage_id uuid references "better_supabase"."contract_coverages"(id) on delete set null,
   payer_type text not null,
   payer_id text not null,
   amount numeric not null,
@@ -8008,7 +8008,7 @@ create table "better_supabase".coverage_decisions (
   decided_at timestamptz not null default now()
 );
 
-alter table "better_supabase".coverage_decisions enable row level security;
+alter table "better_supabase"."coverage_decisions" enable row level security;
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -8031,7 +8031,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".coverage_decisions (
+  insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
   ) values (
@@ -8056,16 +8056,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  _row "better_supabase".coverage_decisions%rowtype;
+  _row "better_supabase"."coverage_decisions"%rowtype;
 begin
-  select * into _row from "better_supabase".coverage_decisions where id = decision;
+  select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
     raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  update "better_supabase".coverage_decisions
+  update "better_supabase"."coverage_decisions"
   set
     payer_type = coalesce(new_payer_type, payer_type),
     payer_id = coalesce(new_payer_id, payer_id),
@@ -8434,7 +8434,7 @@ as $$ select "better_supabase"."list_contract_coverages"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) from public, anon;
 grant execute on function "api"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -8448,10 +8448,10 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:754dd4b8d58cde3a71fa3535f29d0017d5cbd2c3d39db526f2003ad31363df7a
+-- @bsb-hash sha256:138d85e7df9b547cd36b2fc9acca998c35c0b53d99256a8ab96d5633a4d72830
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10178,7 +10178,7 @@ revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uui
 grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
 
 -- B12 & B13: coverage payer/split/cap/deductible, coverage_decisions, contract_assets
-alter table "better_supabase".contract_coverages
+alter table "better_supabase"."contract_coverages"
   add column if not exists payer_type text,
   add column if not exists payer_id text,
   add column if not exists split_bps integer constraint bsb_contract_coverages_split_bps_check check (split_bps is null or (split_bps >= 0 and split_bps <= 10000)),
@@ -10187,33 +10187,34 @@ alter table "better_supabase".contract_coverages
   add column if not exists usage_limit numeric,
   add column if not exists component_scope text;
 
-create table "better_supabase".contract_assets (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  contract_id uuid not null references "better_supabase"."contracts"(id) on delete cascade,
-  asset_id uuid not null,
-  created_at timestamptz not null default now(),
-  unique (contract_id, asset_id)
-);
+-- better_supabase.contract_assets is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."contract_assets" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."contract_assets" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."contract_assets" add column if not exists contract_id uuid references "better_supabase"."contracts"(id) on delete cascade;
+alter table "better_supabase"."contract_assets" add column if not exists asset_id uuid;
+alter table "better_supabase"."contract_assets" add column if not exists created_at timestamptz not null default now();
+create index if not exists "contract_assets_id_idx" on "better_supabase"."contract_assets" (id);
+create index if not exists "contract_assets_contract_id_idx" on "better_supabase"."contract_assets" (contract_id);
 
-alter table "better_supabase".contract_assets enable row level security;
+alter table "better_supabase"."contract_assets" enable row level security;
 
-create table "better_supabase".coverage_decisions (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  work_line_type text not null,
-  work_line_id uuid not null,
-  coverage_id uuid references "better_supabase".contract_coverages(id) on delete set null,
-  payer_type text not null,
-  payer_id text not null,
-  amount numeric not null,
-  currency text not null default 'EUR',
-  overridden_by uuid,
-  override_reason text,
-  decided_at timestamptz not null default now()
-);
+-- better_supabase.coverage_decisions is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."coverage_decisions" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."coverage_decisions" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."coverage_decisions" add column if not exists work_line_type text;
+alter table "better_supabase"."coverage_decisions" add column if not exists work_line_id uuid;
+alter table "better_supabase"."coverage_decisions" add column if not exists coverage_id uuid references "better_supabase"."contract_coverages"(id) on delete set null;
+alter table "better_supabase"."coverage_decisions" add column if not exists payer_type text;
+alter table "better_supabase"."coverage_decisions" add column if not exists payer_id text;
+alter table "better_supabase"."coverage_decisions" add column if not exists amount numeric;
+alter table "better_supabase"."coverage_decisions" add column if not exists currency text not null default 'EUR';
+alter table "better_supabase"."coverage_decisions" add column if not exists overridden_by uuid;
+alter table "better_supabase"."coverage_decisions" add column if not exists override_reason text;
+alter table "better_supabase"."coverage_decisions" add column if not exists decided_at timestamptz not null default now();
+create index if not exists "coverage_decisions_id_idx" on "better_supabase"."coverage_decisions" (id);
+create index if not exists "coverage_decisions_coverage_id_idx" on "better_supabase"."coverage_decisions" (coverage_id);
 
-alter table "better_supabase".coverage_decisions enable row level security;
+alter table "better_supabase"."coverage_decisions" enable row level security;
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -10236,7 +10237,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".coverage_decisions (
+  insert into "better_supabase"."coverage_decisions" (
     "tenant_id", work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
   ) values (
@@ -10261,16 +10262,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  _row "better_supabase".coverage_decisions%rowtype;
+  _row "better_supabase"."coverage_decisions"%rowtype;
 begin
-  select * into _row from "better_supabase".coverage_decisions where id = decision;
+  select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'contracts.manage'), false)) then
     raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  update "better_supabase".coverage_decisions
+  update "better_supabase"."coverage_decisions"
   set
     payer_type = coalesce(new_payer_type, payer_type),
     payer_id = coalesce(new_payer_id, payer_id),
@@ -10382,7 +10383,7 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -10396,10 +10397,10 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:eaba9402fa9efc8cf8e5b6964f5f62314981cfd1e5258c2168f9ac1d5204f0f7
+-- @bsb-hash sha256:b1ac8d4d7d846d4dba14cbcc0f282c81a132093ae9a3660333c358841dd9d40d
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12147,7 +12148,7 @@ revoke execute on function "better_supabase"."list_contract_coverages"(uuid, uui
 grant execute on function "better_supabase"."list_contract_coverages"(uuid, uuid, uuid, text, integer) to authenticated, service_role;
 
 -- B12 & B13: coverage payer/split/cap/deductible, coverage_decisions, contract_assets
-alter table "better_supabase".contract_coverages
+alter table "better_supabase"."contract_coverages"
   add column payer_type text,
   add column payer_id text,
   add column split_bps integer constraint bsb_contract_coverages_split_bps_check check (split_bps is null or (split_bps >= 0 and split_bps <= 10000)),
@@ -12156,7 +12157,7 @@ alter table "better_supabase".contract_coverages
   add column usage_limit numeric,
   add column component_scope text;
 
-create table "better_supabase".contract_assets (
+create table "better_supabase"."contract_assets" (
   id uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
   contract_id uuid not null references "better_supabase"."contracts"(id) on delete cascade,
@@ -12165,14 +12166,14 @@ create table "better_supabase".contract_assets (
   unique (contract_id, asset_id)
 );
 
-alter table "better_supabase".contract_assets enable row level security;
+alter table "better_supabase"."contract_assets" enable row level security;
 
-create table "better_supabase".coverage_decisions (
+create table "better_supabase"."coverage_decisions" (
   id uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
   work_line_type text not null,
   work_line_id uuid not null,
-  coverage_id uuid references "better_supabase".contract_coverages(id) on delete set null,
+  coverage_id uuid references "better_supabase"."contract_coverages"(id) on delete set null,
   payer_type text not null,
   payer_id text not null,
   amount numeric not null,
@@ -12182,7 +12183,7 @@ create table "better_supabase".coverage_decisions (
   decided_at timestamptz not null default now()
 );
 
-alter table "better_supabase".coverage_decisions enable row level security;
+alter table "better_supabase"."coverage_decisions" enable row level security;
 
 create or replace function "better_supabase"."decide_coverage"(
   tenant uuid,
@@ -12205,7 +12206,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', decide_coverage.tenant, 'contracts.manage'), false)) then
     raise exception 'not allowed to decide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".coverage_decisions (
+  insert into "better_supabase"."coverage_decisions" (
     "org_id", work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
   ) values (
@@ -12230,16 +12231,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  _row "better_supabase".coverage_decisions%rowtype;
+  _row "better_supabase"."coverage_decisions"%rowtype;
 begin
-  select * into _row from "better_supabase".coverage_decisions where id = decision;
+  select * into _row from "better_supabase"."coverage_decisions" where id = decision;
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'contracts.manage'), false)) then
     raise exception 'not allowed to redecide coverage' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  update "better_supabase".coverage_decisions
+  update "better_supabase"."coverage_decisions"
   set
     payer_type = coalesce(new_payer_type, payer_type),
     payer_id = coalesce(new_payer_id, payer_id),
@@ -12395,7 +12396,7 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268

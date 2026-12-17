@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:49a05dc07d8fab273ffa9fbf066f83973e3015cfc454bdb20510a6a21a945aae
@@ -2596,7 +2596,7 @@ create trigger bsb_updated_at before update on "better_supabase"."production_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -2610,7 +2610,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:9b4006a3fb6b16c3c0206866f342ea71aab93fceacc474d7241bcb922f52d3a5
@@ -5301,7 +5301,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.production_consumptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_consumption","event_prefix":"production_consumption"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.stock_lot_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"stock_lot_link","event_prefix":"stock_lot_link"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -5315,7 +5315,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:f298e02483b096f8736e29dc36ed57a6a3543a7e661bd9a1dbad9d5ac738c668
@@ -7918,7 +7918,7 @@ create trigger bsb_updated_at before update on "app_private"."production_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -7932,7 +7932,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:03ef1e1e31c2b9c055df3b0702511c0a1c033716f92d0574ae23f7e5aa48d7f8
@@ -10763,7 +10763,7 @@ as $$ select "better_supabase"."create_from_requirements"($1, $2) $$;
 revoke execute on function "api"."create_from_requirements"(uuid, jsonb) from public, anon;
 grant execute on function "api"."create_from_requirements"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -10777,7 +10777,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:e6652fa6880b9c4046e945bd18161b66100adaa0f50725940a8b51257ae593f8
@@ -13335,7 +13335,7 @@ create trigger bsb_updated_at before update on "better_supabase"."production_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -13349,7 +13349,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:035b4f595b461aa12ea1c12459811d3d47c3519927031b1c188d067021fa3749
@@ -15947,7 +15947,7 @@ create trigger bsb_updated_at before update on "better_supabase"."production_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2

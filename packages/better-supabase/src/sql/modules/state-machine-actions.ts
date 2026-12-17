@@ -1,4 +1,4 @@
-import type { BlockSqlContext } from "../context.ts";
+import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { Machine, MachineAction } from "./state-machine-options.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
@@ -147,7 +147,7 @@ export function runActionSql(
   ctx: BlockSqlContext,
   list: readonly Machine[],
 ): string {
-  const reqTable = `${ctx.schema}.status_action_requests`;
+  const reqTable = ctx.table("actionRequests");
   const tc = ctx.colName("history", "tenant");
 
   const machineBranches = list
@@ -156,12 +156,14 @@ export function runActionSql(
       const col = sqlIdent(item.column);
       const actions = item.actions ?? [];
 
-      const cases =
+      const actionDispatch =
         actions.length === 0
-          ? ""
-          : actions
-              .map((action) => actionBranchSql(ctx, item, action))
-              .join("\n");
+          ? `      ${fail("STATE_ACTION_UNKNOWN", "unknown action for this machine", "22023")}`
+          : `      case run_action.action
+${actions.map((action) => actionBranchSql(ctx, item, action)).join("\n")}
+      else
+        ${fail("STATE_ACTION_UNKNOWN", "unknown action for this machine", "22023")}
+      end case;`;
 
       return `    when ${sqlString(item.name)} then
       select s.${col}::text, s.${sqlIdent(item.tenantColumn)}::text
@@ -185,11 +187,7 @@ export function runActionSql(
       end if;
       perform set_config('better_supabase.transition_reason', coalesce(run_action.reason, ''), true);
       perform set_config('better_supabase.transition_action', run_action.action, true);
-      case run_action.action
-${cases}
-      else
-        ${fail("STATE_ACTION_UNKNOWN", "unknown action for this machine", "22023")}
-      end case;
+${actionDispatch}
       perform set_config('better_supabase.transition_reason', '', true);
       perform set_config('better_supabase.transition_action', '', true);
       v_out := jsonb_build_object(
@@ -219,6 +217,7 @@ create table if not exists ${reqTable} (
   created_at timestamptz not null default now(),
   primary key (${tc}, idempotency_key)
 );
+alter table ${reqTable} enable row level security;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 drop function if exists ${ctx.fn("run_action")}(text, text, text, jsonb, text, timestamptz, text, text);
@@ -245,12 +244,83 @@ declare
   v_cached jsonb;
   v_out jsonb;
 begin
-  case run_action.subject_type
+${
+  list.length === 0
+    ? `  ${fail("STATE_MACHINE_UNKNOWN", "unknown state machine", "22023")}`
+    : `  case run_action.subject_type
 ${machineBranches}
   else
     ${fail("STATE_MACHINE_UNKNOWN", "unknown state machine", "22023")}
-  end case;
+  end case;`
+}
 end;
 $$;
 ${userGrant(`${ctx.fn("run_action")}(text, text, text, jsonb, text, timestamptz, text, text)`)}`;
+}
+
+/** Batched `status_state` for up to 200 ids of one subject_type, as the caller. */
+export function statusStatesSql(ctx: BlockSqlContext): string {
+  return `
+-- Batched status_state for up to 200 ids of one subject_type, as the caller.
+create or replace function ${ctx.fn("status_states")}(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(
+      id,
+      ${ctx.fn("status_state")}(status_states.subject_type, id)
+    ),
+    '{}'::jsonb
+  )
+  from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
+$$;
+${userGrant(`${ctx.fn("status_states")}(text, text[])`)}`;
+}
+
+/** Contract functions for the `state-machine` SQL module. */
+export function stateMachineContract(): readonly BlockSqlContractFunction[] {
+  return [
+    {
+      name: "transition",
+      args: ["text", "text", "text", "text", "jsonb"],
+      returns: "boolean",
+    },
+    {
+      name: "pause_lifecycle",
+      args: ["text", "text", "timestamp with time zone", "text"],
+      returns: "boolean",
+    },
+    { name: "resume_lifecycle", args: ["text", "text"], returns: "boolean" },
+    {
+      name: "set_lifecycle_flag",
+      args: ["text", "text", "text", "boolean"],
+      returns: "boolean",
+    },
+    { name: "status_state", args: ["text", "text"], returns: "jsonb" },
+    { name: "status_states", args: ["text", "text[]"], returns: "jsonb" },
+    {
+      name: "run_action",
+      args: [
+        "text",
+        "text",
+        "text",
+        "jsonb",
+        "text",
+        "timestamp with time zone",
+        "text",
+        "text",
+      ],
+      returns: "jsonb",
+    },
+    {
+      name: "list_status_history",
+      args: ["text", "text", "timestamp with time zone", "text", "integer"],
+      returns: "jsonb",
+    },
+    { name: "list_status_stages", args: ["text", "text"], returns: "jsonb" },
+  ];
 }

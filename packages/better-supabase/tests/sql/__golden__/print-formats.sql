@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_196_print_formats.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
 -- @bsb-hash sha256:2d1b13195c2fa810929f50091467a4acea9c368daf8e57ce2154b0dc8c7cdc9d
@@ -509,7 +509,7 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_196_print_formats.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -523,7 +523,7 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_196_print_formats.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
 -- @bsb-hash sha256:358d1a64be5bda335d04696c4cccc9bd9837f66ba8bf613857911fef03acc0b6
@@ -1089,7 +1089,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.print_formats deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"print_format","event_prefix":"print_format"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.printed_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"printed_document","event_prefix":"printed_document"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_196_print_formats.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -1103,7 +1103,7 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_196_print_formats.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
 -- @bsb-hash sha256:d3642a54afcb7b707a233b18f16f346bda50f0f9a2d339dd03ffc6d685437025
@@ -1619,7 +1619,7 @@ create trigger bsb_updated_at before update on "app_private"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_196_print_formats.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -1633,7 +1633,7 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_196_print_formats.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
 -- @bsb-hash sha256:dde17cf57102eb8a816f162ce4b520f7a3fa16bbc166c20b590fc6b4ee69a947
@@ -2215,7 +2215,7 @@ as $$ select "better_supabase"."list_printed_documents"($1, $2, $3, $4) $$;
 revoke execute on function "api"."list_printed_documents"(uuid, text, text, integer) from public, anon;
 grant execute on function "api"."list_printed_documents"(uuid, text, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_196_print_formats.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -2229,7 +2229,7 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_196_print_formats.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
 -- @bsb-hash sha256:ddd36885d46773ed18e98bdf4b007651a79a54ab366cb8f391dce9af14595d35
@@ -2735,7 +2735,7 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_196_print_formats.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb
@@ -2749,7 +2749,7 @@ values ('print-formats', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_196_print_formats.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
 -- @bsb-hash sha256:65865a3895e799f720a14272e63d2dd800dfa67ec2e53a5e8d953c78ccd8efa6
@@ -3260,7 +3260,7 @@ create trigger bsb_updated_at before update on "better_supabase"."print_formats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_196_print_formats.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block-data print-formats
 -- @bsb-hash sha256:f3021263e4037a282814f5c507eb5d8b951c0c2a8e57d3a25ddd38e43b6813cb

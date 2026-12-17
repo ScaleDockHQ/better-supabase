@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
 -- @bsb-hash sha256:febd245d3808891bb8e7d800204a29abebe3fd8440662cf258ebed60a1263987
@@ -1305,7 +1305,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sequences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
@@ -1319,7 +1319,7 @@ values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
 -- @bsb-hash sha256:b910496e4ad7310b8d47a23e1789436bc8574823c38ce424a0800f52da5d9d33
@@ -2771,7 +2771,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sequences"
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sequences deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sequence","event_prefix":"sequence"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
@@ -2785,7 +2785,7 @@ values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
 -- @bsb-hash sha256:b695391e0c1105007683fa07cd684c75b00a6fd33c5ae4762ac9a125d9cb1021
@@ -4097,7 +4097,7 @@ create trigger bsb_updated_at before update on "app_private"."sequences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
@@ -4111,7 +4111,7 @@ values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
 -- @bsb-hash sha256:4e03fb201d614929c8f87f2db62d9beb46dd1e6b43e4d4267d607a99ad223965
@@ -5545,7 +5545,7 @@ as $$ select "better_supabase"."sequence_step_failed"($1, $2, $3) $$;
 revoke execute on function "api"."sequence_step_failed"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."sequence_step_failed"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
@@ -5559,7 +5559,7 @@ values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
 -- @bsb-hash sha256:06161702df5fd3a430b6a791366d5e481aabbcd93f93ee94e8b2ee21be03a9af
@@ -6859,7 +6859,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sequences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
@@ -6873,7 +6873,7 @@ values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
 -- @bsb-hash sha256:2f795bf692312edb706002e70813c2614ea41c32a42626add556775a16837138
@@ -8180,7 +8180,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sequences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386

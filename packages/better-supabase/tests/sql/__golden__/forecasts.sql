@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_137_forecasts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
 -- @bsb-hash sha256:b78cd5a0e633634fd23cdb1c9c867449a2f138f33fd2e8a92b500c6f4729d945
@@ -531,7 +531,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_de
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_137_forecasts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
 -- @bsb-hash sha256:1a236d3062db7e93bf2739b0ee553543da0d1d3546fd673f331fd49953cbf0af
@@ -545,7 +545,7 @@ values ('forecasts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_137_forecasts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
 -- @bsb-hash sha256:22fdb107343a2d8d53cd856fc9413247505a4201c539a40c51ac859991f3d3b3
@@ -1081,7 +1081,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_de
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.forecast_snapshots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"forecast_snapshot","event_prefix":"forecast_snapshot"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_137_forecasts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
 -- @bsb-hash sha256:1a236d3062db7e93bf2739b0ee553543da0d1d3546fd673f331fd49953cbf0af
@@ -1095,7 +1095,7 @@ values ('forecasts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_137_forecasts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
 -- @bsb-hash sha256:8639782c5c09a64b8a86cd061a2c121a2fb36a62c29d041ddf23fd10dcd2f302
@@ -1633,7 +1633,7 @@ create policy bsb_tenant_scope_delete on "app_private"."forecast_snapshot_deals"
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_137_forecasts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
 -- @bsb-hash sha256:1a236d3062db7e93bf2739b0ee553543da0d1d3546fd673f331fd49953cbf0af
@@ -1647,7 +1647,7 @@ values ('forecasts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_137_forecasts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
 -- @bsb-hash sha256:93ab62a903896622868d3c12cc8c747577e7a6453e60f92733a025c36c49ac74
@@ -2233,7 +2233,7 @@ as $$ select "better_supabase"."forecast_changes"($1, $2) $$;
 revoke execute on function "api"."forecast_changes"(uuid, uuid) from public, anon;
 grant execute on function "api"."forecast_changes"(uuid, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_137_forecasts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
 -- @bsb-hash sha256:1a236d3062db7e93bf2739b0ee553543da0d1d3546fd673f331fd49953cbf0af
@@ -2247,7 +2247,7 @@ values ('forecasts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_137_forecasts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
 -- @bsb-hash sha256:1b123a4fd28c0e0d294f2903f01e4d7174cbe8fac03479a7ce4ffbbf878fcecc
@@ -2776,7 +2776,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_de
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_137_forecasts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
 -- @bsb-hash sha256:1a236d3062db7e93bf2739b0ee553543da0d1d3546fd673f331fd49953cbf0af
@@ -2790,7 +2790,7 @@ values ('forecasts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_137_forecasts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
 -- @bsb-hash sha256:a72c16bb6d57ab4a1cec17dcba8d7f254eb2e9ea3807654941ac4d6912e598e9
@@ -3323,7 +3323,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_de
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_137_forecasts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block-data forecasts
 -- @bsb-hash sha256:1a236d3062db7e93bf2739b0ee553543da0d1d3546fd673f331fd49953cbf0af

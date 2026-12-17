@@ -2373,6 +2373,7 @@
               "orders",
               "organizations",
               "outbox",
+              "owner-statements",
               "partners",
               "passes",
               "payments",
@@ -2596,6 +2597,7 @@
                   "orders",
                   "organizations",
                   "outbox",
+                  "owner-statements",
                   "partners",
                   "passes",
                   "payments",
@@ -3061,6 +3063,9 @@
             },
             "outbox": {
               "$ref": "#/$defs/blocks/outbox"
+            },
+            "owner-statements": {
+              "$ref": "#/$defs/blocks/owner-statements"
             },
             "partners": {
               "$ref": "#/$defs/blocks/partners"
@@ -5869,7 +5874,14 @@
                 }
               },
               "lifecycle": {},
-              "links": {}
+              "links": {},
+              "custody": {
+                "type": "boolean",
+                "default": false
+              },
+              "holds": {},
+              "transfer": {},
+              "vehicles": {}
             }
           }
         }
@@ -6152,6 +6164,21 @@
               "recurring": {
                 "type": "boolean",
                 "default": false
+              },
+              "calendar": {
+                "type": "string"
+              },
+              "dueEvents": {
+                "type": "boolean",
+                "default": false
+              },
+              "ranges": {
+                "type": "boolean",
+                "default": false
+              },
+              "slotRange": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -6324,6 +6351,13 @@
               "maxVariants": {
                 "type": "number",
                 "default": 100
+              },
+              "listings": {},
+              "relationKinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -7567,7 +7601,18 @@
               "lineRates": {
                 "type": "string",
                 "default": "bps"
-              }
+              },
+              "counts": {},
+              "incoming": {},
+              "oneAllocationPerLine": {
+                "type": "boolean",
+                "default": false
+              },
+              "serialAssets": {
+                "type": "boolean",
+                "default": false
+              },
+              "timeZone": {}
             }
           }
         }
@@ -7832,6 +7877,11 @@
             "additionalProperties": false,
             "properties": {
               "noOverlap": {
+                "type": "boolean",
+                "default": false
+              },
+              "billing": {},
+              "dueEvents": {
                 "type": "boolean",
                 "default": false
               }
@@ -8501,8 +8551,26 @@
               "settle": {
                 "type": "string",
                 "default": "5 seconds"
+              },
+              "isolateTenants": {
+                "type": "boolean",
+                "default": true
+              },
+              "keyRetention": {
+                "type": "string"
               }
             }
+          }
+        }
+      },
+      "owner-statements": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },
@@ -9117,7 +9185,15 @@
               "timeZone": {
                 "type": "string",
                 "default": "UTC"
-              }
+              },
+              "assetKind": {
+                "type": "string"
+              },
+              "dueEvents": {
+                "type": "boolean",
+                "default": false
+              },
+              "pricing": {}
             }
           }
         }
@@ -9607,6 +9683,10 @@
               "giftCardValidDays": {
                 "type": "number",
                 "default": 0
+              },
+              "products": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -9665,7 +9745,8 @@
               "issue": {
                 "type": "boolean",
                 "default": true
-              }
+              },
+              "start": {}
             }
           }
         }

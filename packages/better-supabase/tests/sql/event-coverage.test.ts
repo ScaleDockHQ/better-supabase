@@ -34,6 +34,7 @@ const NOT_LITERAL = [
   "subjects: subject.accessed",
   "calendar: calendar.updated",
   "bookings: booking.rescheduled",
+  "bookings: booking.start_reminded",
   "approvals: approval_policy.created",
   "approvals: approval_policy.updated",
   "approvals: approval_policy.deleted",
@@ -41,6 +42,9 @@ const NOT_LITERAL = [
   "access-requests: access_request.emergency_reviewed",
   "catalog: product_variant.archived",
   "catalog: product_variant.restored",
+  "catalog: listing.published",
+  "catalog: listing.reserved",
+  "catalog: listing.sold",
   // Recorded only with blocks.inventory.options.closedStatus.
   "inventory: purchase_order.closed",
   "drive: drive.download_blocked_changed",
@@ -70,11 +74,16 @@ const NOT_LITERAL = [
   "activities: activity.recorded",
   "activities: activity.transcribed",
   "activities: activity.summarized",
-  "tasks: task.unblocked",
   "invoices: invoice.archived",
   "invoices: invoice.restored",
   // Recorded only with blocks.invoices.options.dunningEvidence.
   "invoices: invoice.reminder_sent",
+  "assets: asset.custody_changed",
+  "assets: asset.hold_placed",
+  "assets: asset.hold_started",
+  "assets: asset.hold_ended",
+  "assets: asset.hold_expired",
+  "assets: asset.hold_released",
   "passes: pass.credit_used",
   "passes: pass.credit_refunded",
   "expenses: expense_report.rejected",
@@ -105,6 +114,10 @@ const NOT_LITERAL = [
   "dam: dam_usage_right.expiry_notified",
   // Recorded when invoices is installed, which billing every period needs.
   "rentals: rental.invoiced",
+  "rentals: rental.pickup_reminded",
+  "rentals: rental.return_reminded",
+  "subscriptions: subscription.access_granted",
+  "subscriptions: subscription.access_revoked",
 ];
 
 function unrecorded(): string[] {

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:713403e61a1c93c1c764535df7fa9172a5dbd0d0eeee030d27f5f322b2817371
@@ -611,7 +611,7 @@ create trigger bsb_updated_at before update on "better_supabase"."payroll_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -625,7 +625,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:01c088ce557a6eb7eaa2efca3805ec74026d274208f84a13932456397c303948
@@ -1336,7 +1336,7 @@ create trigger bsb_updated_at before update on "better_supabase"."payroll_runs"
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payroll_runs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_run","event_prefix":"payroll_run"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payroll_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_line","event_prefix":"payroll_line"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -1350,7 +1350,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:7610cd62e5f635afe5b99d66901770421b1fd0115d6de1b7cea74fdf31384edd
@@ -1968,7 +1968,7 @@ create trigger bsb_updated_at before update on "app_private"."payroll_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -1982,7 +1982,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:671f16ee34949fc11ecdcc03d4aed7adbd89858b71f472eb7e3b79b7f599f668
@@ -2675,7 +2675,7 @@ as $$ select "better_supabase"."delete_payroll_run"($1) $$;
 revoke execute on function "api"."delete_payroll_run"(uuid) from public, anon;
 grant execute on function "api"."delete_payroll_run"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -2689,7 +2689,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:68d48fa7851c87f180a3387966459682803ccb259f0271fdb1f83d75e2113ccd
@@ -3256,7 +3256,7 @@ create trigger bsb_updated_at before update on "better_supabase"."payroll_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -3270,7 +3270,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:708293a997664fc51673990d5b950d3ce9ed805d625fc8d2018bf92676f973f2
@@ -3883,7 +3883,7 @@ create trigger bsb_updated_at before update on "better_supabase"."payroll_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c

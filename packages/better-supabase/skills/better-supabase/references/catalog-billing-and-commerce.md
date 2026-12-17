@@ -178,21 +178,6 @@ Leases of units (assets) to parties with rent in bigint minor units and a freque
 - Permission keys: `leases.read`, `leases.manage`, `leases.maintain`
 - Events (`LeasesEvents`): `lease.activated`, `lease.charged`, `lease.created`, `lease.end_reminded`, `lease.paid`, `lease.renewed`, `lease.terminated`
 
-## owner-statements
-
-Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
-
-- Title: Owner statements
-- Docs: https://bettersupabase.com/docs/blocks/owner-statements
-- Client: `ownerStatementsBlock` from `better-supabase/blocks/owner-statements`
-- Modes: `managed`, `custom`
-- Requires: `memberships`, `permissions`, `assets`
-- Works with: `leases`, `rentals`, `outbox`
-- Entities: `owner_statement`
-- Tables: `owner_statements`
-- Permission keys: `owner_statements.read`, `owner_statements.manage`
-- Events (`OwnerStatementsEvents`): `owner_statement.approved`, `owner_statement.created`, `owner_statement.paid`
-
 ## expenses
 
 Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
@@ -434,3 +419,18 @@ Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, nigh
 - Tables: `rentals`, `rental_rates`
 - Permission keys: `rentals.read`, `rentals.manage`
 - Events (`RentalsEvents`): `rental.became_overdue`, `rental.cancelled`, `rental.closed`, `rental.confirmed`, `rental.created`, `rental.extended`, `rental.line_added`, `rental.paid`, `rental.returned`, `rental.started`, `rental_rate.created`, `rental_rate.updated`
+
+## financing
+
+Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
+
+- Title: Financing
+- Docs: https://bettersupabase.com/docs/blocks/financing
+- Client: `financingBlock` from `better-supabase/blocks/financing`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `subjects`, `assets`, `ledger`
+- Works with: `outbox`, `audit`
+- Entities: `financing_agreement`
+- Tables: `financing_agreements`
+- Permission keys: `financing.read`, `financing.manage`
+- Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.ended`, `financing_agreement.paid`, `financing_agreement.settled`

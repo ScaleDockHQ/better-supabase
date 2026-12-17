@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_201_field_access.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_200_field_access.sql
 -- better-supabase module: field-access
 -- @bsb-block field-access@1 managed
 -- @bsb-hash sha256:b6b927923a21586661649e1acd9f06d16bcdb3b4044cd1914cf9c4544ce369f1
@@ -86,7 +86,7 @@ $$;
 revoke execute on function "better_supabase"."field_access_rules"() from public, anon;
 grant execute on function "better_supabase"."field_access_rules"() to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_201_field_access.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_200_field_access.sql
 -- better-supabase module: field-access
 -- @bsb-block-data field-access
 -- @bsb-hash sha256:d28d6d72e2fa44973b5bf935c0f44d3d3c466df381d084e0ce3de6a5d72b1726
@@ -100,7 +100,7 @@ values ('field-access', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_201_field_access.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_200_field_access.sql
 -- better-supabase module: field-access
 -- @bsb-block field-access@1 managed
 -- @bsb-hash sha256:b6b927923a21586661649e1acd9f06d16bcdb3b4044cd1914cf9c4544ce369f1
@@ -188,7 +188,7 @@ $$;
 revoke execute on function "better_supabase"."field_access_rules"() from public, anon;
 grant execute on function "better_supabase"."field_access_rules"() to authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_201_field_access.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_200_field_access.sql
 -- better-supabase module: field-access
 -- @bsb-block-data field-access
 -- @bsb-hash sha256:d28d6d72e2fa44973b5bf935c0f44d3d3c466df381d084e0ce3de6a5d72b1726
@@ -202,7 +202,7 @@ values ('field-access', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_201_field_access.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_200_field_access.sql
 -- better-supabase module: field-access
 -- @bsb-block field-access@1 managed
 -- @bsb-hash sha256:f858b72c430f0c0917b7b8838f4c714140880400012522978f160ab73799a837
@@ -295,7 +295,7 @@ $$;
 revoke execute on function "app_private"."field_access_rules"() from public, anon;
 grant execute on function "app_private"."field_access_rules"() to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_201_field_access.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_200_field_access.sql
 -- better-supabase module: field-access
 -- @bsb-block-data field-access
 -- @bsb-hash sha256:d28d6d72e2fa44973b5bf935c0f44d3d3c466df381d084e0ce3de6a5d72b1726
@@ -309,7 +309,7 @@ values ('field-access', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_201_field_access.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_200_field_access.sql
 -- better-supabase module: field-access
 -- @bsb-block field-access@1 managed
 -- @bsb-hash sha256:6083d9ea0d0f68335ce7c53874b3a84e752c3d0f42a6483a6f424306de7459b6
@@ -434,7 +434,7 @@ as $$ select "better_supabase"."field_access_rules"() $$;
 revoke execute on function "api"."field_access_rules"() from public, anon;
 grant execute on function "api"."field_access_rules"() to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_201_field_access.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_200_field_access.sql
 -- better-supabase module: field-access
 -- @bsb-block-data field-access
 -- @bsb-hash sha256:d28d6d72e2fa44973b5bf935c0f44d3d3c466df381d084e0ce3de6a5d72b1726

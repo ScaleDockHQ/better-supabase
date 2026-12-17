@@ -186,6 +186,7 @@ create table if not exists ${origins} (
   received ${QUANTITY} not null default 0 check (received >= 0),
   created_at timestamptz not null default now()
 );
+alter table ${origins} enable row level security;
 create index if not exists bsb_po_line_origins_line_idx on ${origins} (line_id);
 create index if not exists bsb_po_line_origins_demand_idx on ${origins} (${tc}, document_type, document_id, line_ref);
 create unique index if not exists bsb_po_line_origins_one_open_per_demand
@@ -193,13 +194,15 @@ create unique index if not exists bsb_po_line_origins_one_open_per_demand
   where received < quantity;`
     : "";
 
+  const sr = columns(ctx, "supplierReturns");
+
   const returnsTable = ctx.hasTable("purchaseOrderLines")
     ? `
 create table if not exists ${returns} (
   id uuid primary key default gen_random_uuid(),
   ${tc} ${ctx.idType} not null,
-  purchase_order_id uuid not null,
-  purchase_order_line_id uuid not null,
+  ${sr("purchaseOrder")} uuid not null,
+  ${sr("purchaseOrderLine")} uuid not null,
   movement_id uuid,
   quantity ${QUANTITY} not null check (quantity > 0),
   bin_id uuid,
@@ -207,7 +210,8 @@ create table if not exists ${returns} (
   credit_invoice_id uuid,
   created_at timestamptz not null default now()
 );
-create index if not exists bsb_supplier_returns_line_idx on ${returns} (purchase_order_line_id);`
+alter table ${returns} enable row level security;
+create index if not exists bsb_supplier_returns_line_idx on ${returns} (${sr("purchaseOrderLine")});`
     : "";
 
   const roundsTable = ctx.hasTable("counts")
@@ -220,7 +224,8 @@ create table if not exists ${rounds} (
   snapshot jsonb not null default '[]'::jsonb,
   started_at timestamptz not null default now(),
   unique (count_id, round_number)
-);`
+);
+alter table ${rounds} enable row level security;`
     : "";
 
   return `
@@ -232,5 +237,6 @@ create table if not exists ${requests} (
   result jsonb not null,
   created_at timestamptz not null default now(),
   primary key (${tc}, request_key)
-);${homeBinColumn}${serialExtraColumns}${allocationExtraColumns}${poLineExtraColumns}${countLineExtraColumns}${oneAllocIndex}${serialAssetIndex}${originsTable}${returnsTable}${roundsTable}`;
+);
+alter table ${requests} enable row level security;${homeBinColumn}${serialExtraColumns}${allocationExtraColumns}${poLineExtraColumns}${countLineExtraColumns}${oneAllocIndex}${serialAssetIndex}${originsTable}${returnsTable}${roundsTable}`;
 }

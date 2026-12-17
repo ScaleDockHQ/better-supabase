@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:f42d2fc1e3f63f28957bfb16c2df23f52282d30f560ecd9fb2a866d2bcab7a59
+-- @bsb-hash sha256:7df74594f822bb94c7eb5a911b5c2d82fcad5d7357f74155e973707a7b62416d
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2258,7 +2258,7 @@ alter table "better_supabase"."subscriptions"
   add column origin_line_id uuid,
   add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
 
-create unique index subscriptions_origin_unique
+create unique index bsb_subscriptions_origin_unique
   on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 
@@ -2316,7 +2316,7 @@ begin
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
   return jsonb_build_object(
-    'subscriptionId', subscription_id,
+    'id', subscription_id,
     'previousQuantity', _prev,
     'quantity', new_quantity,
     'onDate', on_date,
@@ -2455,7 +2455,7 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -2469,10 +2469,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:13b8488d1461eabb6858f4b9493b62dcc4d7639e216b10a4f607b7415f4f573b
+-- @bsb-hash sha256:e033072a746051e308217d28765f85b763e3a78ae3077834c617d65021d599a5
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4909,7 +4909,7 @@ alter table "better_supabase"."subscriptions"
   add column origin_line_id uuid,
   add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
 
-create unique index subscriptions_origin_unique
+create unique index bsb_subscriptions_origin_unique
   on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 
@@ -4967,7 +4967,7 @@ begin
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
   return jsonb_build_object(
-    'subscriptionId', subscription_id,
+    'id', subscription_id,
     'previousQuantity', _prev,
     'quantity', new_quantity,
     'onDate', on_date,
@@ -5110,7 +5110,7 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subscriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription","event_prefix":"subscription"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subscription_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription_plan","event_prefix":"subscription_plan"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -5124,10 +5124,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:ebe21abbc1200c588b8d2a55bc610342dee01cd799d56c8607748c78b4a6f8ad
+-- @bsb-hash sha256:e864f7114ede7ae07006598b88df931f52f28dc45f0f01ec4cb6d26a08283e77
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7389,7 +7389,7 @@ alter table "app_private"."subscriptions"
   add column origin_line_id uuid,
   add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
 
-create unique index subscriptions_origin_unique
+create unique index bsb_subscriptions_origin_unique
   on "app_private"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 
@@ -7447,7 +7447,7 @@ begin
   _prev := _row.quantity;
   update "app_private"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
   return jsonb_build_object(
-    'subscriptionId', subscription_id,
+    'id', subscription_id,
     'previousQuantity', _prev,
     'quantity', new_quantity,
     'onDate', on_date,
@@ -7586,7 +7586,7 @@ create trigger bsb_updated_at before update on "app_private"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -7600,10 +7600,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:079c9d81933c9317856a8d7b80ff26a722c3bbbcf153ec8af5a512557442a6e9
+-- @bsb-hash sha256:7f99e56b17d0be91b5e1e21534c43ccc9295dabdb8ce9199a8fa4633dfe2cd61
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9860,7 +9860,7 @@ alter table "better_supabase"."subscriptions"
   add column origin_line_id uuid,
   add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
 
-create unique index subscriptions_origin_unique
+create unique index bsb_subscriptions_origin_unique
   on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 
@@ -9918,7 +9918,7 @@ begin
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
   return jsonb_build_object(
-    'subscriptionId', subscription_id,
+    'id', subscription_id,
     'previousQuantity', _prev,
     'quantity', new_quantity,
     'onDate', on_date,
@@ -10314,7 +10314,7 @@ as $$ select "better_supabase"."subscription_metrics"($1, $2) $$;
 revoke execute on function "api"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "api"."subscription_metrics"(uuid, date) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -10328,10 +10328,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:c06d27b31f2ab8ad509b73c7749aaa4bec2cee1fc5f7c3f3da2988b50bb0dcf5
+-- @bsb-hash sha256:d7724ae66e9ffdbad3bf03185b495233be9c6714e7efed278f70cc3f672cbc3a
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12560,7 +12560,7 @@ alter table "better_supabase"."subscriptions"
   add column if not exists origin_line_id uuid,
   add column if not exists quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
 
-create unique index if not exists subscriptions_origin_unique
+create unique index if not exists bsb_subscriptions_origin_unique
   on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 
@@ -12618,7 +12618,7 @@ begin
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
   return jsonb_build_object(
-    'subscriptionId', subscription_id,
+    'id', subscription_id,
     'previousQuantity', _prev,
     'quantity', new_quantity,
     'onDate', on_date,
@@ -12757,7 +12757,7 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -12771,10 +12771,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:9321de2a5245211cd141c6d3e9cf0ce5f200ad47122556f9cf3bbfb2ada0e4e8
+-- @bsb-hash sha256:b6373055eccc86548c3fe8ce2a7d0682ea714d2a1b6d889fe998c8f48f1d99e5
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15031,7 +15031,7 @@ alter table "better_supabase"."subscriptions"
   add column origin_line_id uuid,
   add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
 
-create unique index subscriptions_origin_unique
+create unique index bsb_subscriptions_origin_unique
   on "better_supabase"."subscriptions" ("org_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 
@@ -15089,7 +15089,7 @@ begin
   _prev := _row.quantity;
   update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
   return jsonb_build_object(
-    'subscriptionId', subscription_id,
+    'id', subscription_id,
     'previousQuantity', _prev,
     'quantity', new_quantity,
     'onDate', on_date,
@@ -15228,7 +15228,7 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3

@@ -4,21 +4,6 @@
 
 The Billing & commerce blocks of this version of better-supabase, from the block manifests. Install one with `npx better-supabase add <block>`; the docs page of each block has the method signatures. Entity names are the defaults; an app can rename them under `blocks.<name>.names`.
 
-## financing
-
-Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
-
-- Title: Financing
-- Docs: https://bettersupabase.com/docs/blocks/financing
-- Client: `financingBlock` from `better-supabase/blocks/financing`
-- Modes: `managed`, `custom`
-- Requires: `memberships`, `permissions`, `subjects`, `assets`, `ledger`
-- Works with: `outbox`, `audit`
-- Entities: `financing_agreement`
-- Tables: `financing_agreements`
-- Permission keys: `financing.read`, `financing.manage`
-- Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.ended`, `financing_agreement.paid`, `financing_agreement.settled`
-
 ## subscriptions
 
 Subscriptions for a tenant's own customers: plans billed every N weeks, months or years, one invoice per period through the invoices block, saved methods and mandates charged through the payments provider with retries, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception with dunning hooks, and MRR and retention.
@@ -138,3 +123,18 @@ A credit balance per tenant: plan allowances that reset each period, top-up pack
 - Tables: `credit_grants`, `credit_accounts`, `credit_transactions`, `credit_rates`, `credit_allowances`
 - Permission keys: `credits.read`, `credits.manage`, `credits.grant`
 - Events (`CreditsEvents`): `credit_account.low_balance_reached`, `credit_account.updated`, `credit_allowance.created`, `credit_allowance.deleted`, `credit_allowance.updated`, `credit_grant.created`, `credit_grant.expired`, `credit_grant.revoked`, `credit_grant.status_changed`, `credit_rate.created`, `credit_rate.deleted`, `credit_rate.updated`, `credit_transaction.consumed`
+
+## owner-statements
+
+Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
+
+- Title: Owner statements
+- Docs: https://bettersupabase.com/docs/blocks/owner-statements
+- Client: `ownerStatementsBlock` from `better-supabase/blocks/owner-statements`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `assets`
+- Works with: `leases`, `rentals`, `outbox`
+- Entities: `owner_statement`
+- Tables: `owner_statements`
+- Permission keys: `owner_statements.read`, `owner_statements.manage`
+- Events (`OwnerStatementsEvents`): `owner_statement.approved`, `owner_statement.created`, `owner_statement.paid`

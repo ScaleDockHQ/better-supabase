@@ -232,6 +232,37 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
     },
+    contractAssets: {
+      name: "contract_assets",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        contract: "contract_id",
+        asset: "asset_id",
+        createdAt: "created_at",
+      },
+    },
+    coverageDecisions: {
+      name: "coverage_decisions",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        workLineType: "work_line_type",
+        workLineId: "work_line_id",
+        coverage: "coverage_id",
+        payerType: "payer_type",
+        payerId: "payer_id",
+        amount: "amount",
+        currency: "currency",
+        overriddenBy: "overridden_by",
+        overrideReason: "override_reason",
+        decidedAt: "decided_at",
+      },
+    },
   },
 };
 

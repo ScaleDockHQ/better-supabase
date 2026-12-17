@@ -27,6 +27,8 @@ const RECORDED = (() => {
     modules: {
       audit: { options: { restricted: true } },
       bookings: { options: { recurring: true } },
+      catalog: { options: { listings: true } },
+      assets: { options: { custody: true, holds: true } },
       memberships: { options: { roles: { many: true } } },
       content: { options: { requireApproval: true } },
       activities: { options: { recordings: true } },
@@ -111,6 +113,14 @@ const OPTIONAL = new Set([
   "*.status_paused",
   "*.status_resumed",
   "*.status_flagged",
+  // Recorded dynamically by due-events and subscription access rules.
+  "booking.start_reminded",
+  "rental.pickup_reminded",
+  "rental.return_reminded",
+  "subscription.access_granted",
+  "subscription.access_revoked",
+  "asset.hold_started",
+  "asset.hold_ended",
 ]);
 
 /** `*.status_changed` stands for the event of any machine. */
@@ -158,7 +168,10 @@ describe("SQL module event catalog", () => {
 
   it("names events <entity>.<past_verb>, spelled one way", () => {
     const typeName = /^[a-z]+(_[a-z]+)*\.[a-z]+(_[a-z]+)*$/;
-    const past = /(ed|held|left|paid|set|sent|split|withdrawn)$/;
+
+    const past =
+      /(ed|held|left|paid|set|sent|split|withdrawn|sold|became_overdue)$/;
+
     expect(
       MAP_TYPES.filter(
         (type) =>

@@ -102,6 +102,21 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
     },
+    costs: {
+      name: "owner_costs",
+      app: {},
+      lifecycle: tenantExport,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        asset: "asset_id",
+        description: "description",
+        amount: "amount",
+        incurredOn: "incurred_on",
+        statement: "statement_id",
+        createdAt: "created_at",
+      },
+    },
   },
 };
 
@@ -115,7 +130,7 @@ function build(ctx: BlockSqlContext): string {
   const tc = ctx.colName("agreements", "tenant");
   const statements = ctx.table("statements");
   const lines = ctx.table("lines");
-  const costs = `${ctx.schema}.owner_costs`;
+  const costs = ctx.table("costs");
 
   const manage = ctx.permission(
     "manage",

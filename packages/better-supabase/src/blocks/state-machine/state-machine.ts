@@ -238,10 +238,10 @@ export interface StateMachine<S extends string = string> {
   /** The record's status, progress, flags, pause and pinned version. */
   state(subject: RecordRef<S>): AsyncResult<StatusState>;
   /** Batched `state()` for up to 200 ids of one subject type in one query. */
-  states(
-    subjectType: S,
-    subjectIds: readonly string[],
-  ): AsyncResult<Readonly<Record<string, StatusState>>>;
+  states(input: {
+    readonly subjectType: S;
+    readonly subjectIds: readonly string[];
+  }): AsyncResult<Readonly<Record<string, StatusState>>>;
   /** Runs one named action with idempotency, expected status and lock handling. */
   run<A extends string = string>(
     input: RunActionInput<S, A>,
@@ -271,7 +271,8 @@ function actionOf(value: unknown): RecordAction {
   const row = recordOf(value, "status_state.actions");
   const blockedRaw = row["blocked"];
 
-  let blocked: { readonly code: string; readonly message: string } | null = null;
+  let blocked: { readonly code: string; readonly message: string } | null =
+    null;
 
   if (
     blockedRaw !== null &&
@@ -408,7 +409,7 @@ export function createStateMachine<S extends string = string>(
         { subject_type: subject.type, subject_id: subject.id },
         stateOf,
       ),
-    states: (subjectType, subjectIds) =>
+    states: ({ subjectType, subjectIds }) =>
       call(
         "status_states",
         { subject_type: subjectType, subject_ids: [...subjectIds] },
@@ -509,7 +510,11 @@ export async function attachActions<
   }
 
   const ids = [...new Set(rows.map(options.id))];
-  const res = await options.machine.states(options.subjectType, ids);
+
+  const res = await options.machine.states({
+    subjectType: options.subjectType,
+    subjectIds: ids,
+  });
 
   if (!res.ok) {
     return rows.map((row) => ({ ...row, actions: [] }));

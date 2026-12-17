@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_134_segments.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:0904b7ed81eee32137baf156e8692d1477bbbae5eecf7f92d642a07501b1906d
@@ -662,7 +662,7 @@ create trigger bsb_updated_at before update on "better_supabase"."segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -676,7 +676,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_134_segments.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:dc6d4bd805d66908121e142853c627f87bef33144943878fd8744c218bc91311
@@ -1370,7 +1370,7 @@ create trigger bsb_updated_at before update on "better_supabase"."segments"
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.segments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"segment","event_prefix":"segment"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -1384,7 +1384,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_134_segments.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:108de93738912f593355df46c4e2d1e43c5a6119a7966a5ba68f9d1735161455
@@ -2053,7 +2053,7 @@ create trigger bsb_updated_at before update on "app_private"."segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -2067,7 +2067,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_134_segments.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:7cc052916393d807e470231e090e10c07edc8cdd3bfbcf80239f570acb54a483
@@ -2821,7 +2821,7 @@ as $$ select "better_supabase"."refresh_due_segments"($1, $2) $$;
 revoke execute on function "api"."refresh_due_segments"(integer, interval) from public, anon, authenticated;
 grant execute on function "api"."refresh_due_segments"(integer, interval) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -2835,7 +2835,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_segments.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:4e7a0e6e3a93dc60a56b0d92e4f1f9ac923aa0e4ac781b4b86f2a824a917b1ec
@@ -3495,7 +3495,7 @@ create trigger bsb_updated_at before update on "better_supabase"."segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -3509,7 +3509,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_134_segments.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:e551629e006ba83d6c4726a2311a801690cfe5e90f21495d4228d977fce0759c
@@ -4173,7 +4173,7 @@ create trigger bsb_updated_at before update on "better_supabase"."segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b

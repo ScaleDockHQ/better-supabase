@@ -9,14 +9,18 @@ const forbidden = (message: string): string =>
 /** Tables for B6: external `task_blockers` and multi-hold `task_holds`. */
 export function taskBlockersTablesSql(ctx: BlockSqlContext): string {
   const tc = ctx.colName("items", "tenant");
-  const blockers = `${ctx.schema}.task_blockers`;
-  const holds = `${ctx.schema}.task_holds`;
+  const blockers = ctx.table("blockers");
+  const holds = ctx.table("holds");
+  const bkItem = ctx.col("blockers", "item");
+  const hlItem = ctx.col("holds", "item");
+  const bkName = ctx.tableName("blockers").name;
+  const hlName = ctx.tableName("holds").name;
 
   return `
 create table if not exists ${blockers} (
   id uuid primary key default gen_random_uuid(),
   ${tc} ${ctx.idType} not null,
-  task_id uuid not null,
+  ${bkItem} uuid not null,
   kind text not null,
   subject_type text not null,
   subject_id text not null,
@@ -24,25 +28,27 @@ create table if not exists ${blockers} (
   created_at timestamptz not null default now(),
   released_at timestamptz
 );
-create unique index if not exists bsb_task_blockers_one_open
-  on ${blockers} (task_id, kind, subject_type, subject_id)
+alter table ${blockers} enable row level security;
+create unique index if not exists bsb_${bkName}_one_open
+  on ${blockers} (${bkItem}, kind, subject_type, subject_id)
   where released_at is null;
-create index if not exists bsb_task_blockers_subject_idx
+create index if not exists bsb_${bkName}_subject_idx
   on ${blockers} (subject_type, subject_id)
   where released_at is null;
 
 create table if not exists ${holds} (
   id uuid primary key default gen_random_uuid(),
   ${tc} ${ctx.idType} not null,
-  task_id uuid not null,
+  ${hlItem} uuid not null,
   kind text not null,
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
   released_at timestamptz
 );
-create unique index if not exists bsb_task_holds_one_open_per_kind
-  on ${holds} (task_id, kind)
+alter table ${holds} enable row level security;
+create unique index if not exists bsb_${hlName}_one_open_per_kind
+  on ${holds} (${hlItem}, kind)
   where released_at is null;
 `;
 }
@@ -54,7 +60,8 @@ create unique index if not exists bsb_task_holds_one_open_per_kind
 export function taskBlockersFunctionsSql(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
   const tc = ctx.colName("items", "tenant");
-  const blockers = `${ctx.schema}.task_blockers`;
+  const blockers = ctx.table("blockers");
+  const bkItem = ctx.col("blockers", "item");
   const items = ctx.table("items");
   const c = (name: string): string => ctx.col("items", name);
   const write = ctx.permission("write", OPERATIONS["tasks.write"]);
@@ -80,7 +87,7 @@ declare
   v_title text;
   v_id uuid;
 begin
-  select x.${c("tenant")}, x.${c("title")} into v_tenant, v_title from ${items} x where x.${c("id")} = add_task_blocker.task for update;
+  select x.${c("tenant")}, x.${c("title")} into v_tenant, v_title from ${items} x where x.${c("id")} = ${fn("add_task_blocker")}.task for update;
   if not found then
     ${fail("TASKS_NOT_FOUND", "task not found", "P0002")}
   end if;
@@ -89,26 +96,26 @@ begin
   end if;
   select id into v_id
     from ${blockers}
-    where task_id = add_task_blocker.task
-      and kind = add_task_blocker.kind
-      and subject_type = add_task_blocker.subject_type
-      and subject_id = add_task_blocker.subject_id
+    where ${bkItem} = ${fn("add_task_blocker")}.task
+      and kind = ${fn("add_task_blocker")}.kind
+      and subject_type = ${fn("add_task_blocker")}.subject_type
+      and subject_id = ${fn("add_task_blocker")}.subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
-  insert into ${blockers} (${tc}, task_id, kind, subject_type, subject_id, note)
-  values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
+  insert into ${blockers} (${tc}, ${bkItem}, kind, subject_type, subject_id, note)
+  values (v_tenant, ${fn("add_task_blocker")}.task, ${fn("add_task_blocker")}.kind, ${fn("add_task_blocker")}.subject_type, ${fn("add_task_blocker")}.subject_id, ${fn("add_task_blocker")}.note)
   returning id into v_id;
   ${
     hasWaiting
-      ? `update ${items} set ${c("waitingOn")} = coalesce(${c("waitingOn")}, 0) + 1 where ${c("id")} = add_task_blocker.task;`
+      ? `update ${items} set ${c("waitingOn")} = coalesce(${c("waitingOn")}, 0) + 1 where ${c("id")} = ${fn("add_task_blocker")}.task;`
       : ""
   }
   ${ctx.record({
     type: "task.blocker_added",
-    payload: `jsonb_build_object('organizationId', v_tenant, 'taskId', add_task_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_task_blocker.kind, 'subjectType', add_task_blocker.subject_type, 'subjectId', add_task_blocker.subject_id)`,
-    subject: `'tasks/' || add_task_blocker.task::text`,
+    payload: `jsonb_build_object('organizationId', v_tenant, 'taskId', ${fn("add_task_blocker")}.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', ${fn("add_task_blocker")}.kind, 'subjectType', ${fn("add_task_blocker")}.subject_type, 'subjectId', ${fn("add_task_blocker")}.subject_id)`,
+    subject: `'tasks/' || ${fn("add_task_blocker")}.task::text`,
     tenant: "v_tenant",
     key: `'task.blocker_added:' || v_id::text`,
     audit: false,
@@ -130,10 +137,10 @@ declare
   v_title text;
   v_remaining integer := 0;
 begin
-  select id, ${tc}, task_id, kind, subject_type, subject_id
+  select id, ${tc}, ${bkItem} as item_id, kind, subject_type, subject_id
     into v_row
     from ${blockers}
-    where id = release_task_blocker.blocker and released_at is null
+    where id = ${fn("release_task_blocker")}.blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -141,17 +148,17 @@ begin
   if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, write)}) then
     ${forbidden("not allowed to release task blockers")}
   end if;
-  select x.${c("title")} into v_title from ${items} x where x.${c("id")} = v_row.task_id;
+  select x.${c("title")} into v_title from ${items} x where x.${c("id")} = v_row.item_id;
   update ${blockers} set released_at = now() where id = v_row.id;
   ${
     hasWaiting
-      ? `update ${items} set ${c("waitingOn")} = greatest(coalesce(${c("waitingOn")}, 0) - 1, 0) where ${c("id")} = v_row.task_id returning ${c("waitingOn")} into v_remaining;`
-      : `select count(*)::integer into v_remaining from ${blockers} where task_id = v_row.task_id and released_at is null;`
+      ? `update ${items} set ${c("waitingOn")} = greatest(coalesce(${c("waitingOn")}, 0) - 1, 0) where ${c("id")} = v_row.item_id returning ${c("waitingOn")} into v_remaining;`
+      : `select count(*)::integer into v_remaining from ${blockers} where ${bkItem} = v_row.item_id and released_at is null;`
   }
   ${ctx.record({
     type: "task.blocker_released",
-    payload: `jsonb_build_object('organizationId', v_row.${tc}, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id)`,
-    subject: `'tasks/' || v_row.task_id::text`,
+    payload: `jsonb_build_object('organizationId', v_row.${tc}, 'taskId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id)`,
+    subject: `'tasks/' || v_row.item_id::text`,
     tenant: `v_row.${tc}`,
     key: `'task.blocker_released:' || v_row.id::text`,
     audit: false,
@@ -159,10 +166,10 @@ begin
   if v_remaining = 0 then
     ${ctx.record({
       type: "task.unblocked",
-      payload: `jsonb_build_object('organizationId', v_row.${tc}, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0)`,
-      subject: `'tasks/' || v_row.task_id::text`,
+      payload: `jsonb_build_object('organizationId', v_row.${tc}, 'taskId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0)`,
+      subject: `'tasks/' || v_row.item_id::text`,
       tenant: `v_row.${tc}`,
-      key: `'task.unblocked:' || v_row.task_id::text || ':' || v_row.id::text`,
+      key: `'task.unblocked:' || v_row.item_id::text || ':' || v_row.id::text`,
       audit: false,
     })}
   end if;
@@ -184,8 +191,8 @@ declare
 begin
   for v_id in
     select id from ${blockers}
-    where subject_type = release_task_blockers.subject_type
-      and subject_id = release_task_blockers.subject_id
+    where subject_type = ${fn("release_task_blockers")}.subject_type
+      and subject_id = ${fn("release_task_blockers")}.subject_id
       and released_at is null
   loop
     if ${fn("release_task_blocker")}(v_id) then

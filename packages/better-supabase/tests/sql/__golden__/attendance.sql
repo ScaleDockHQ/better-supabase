@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_204_attendance.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
 -- @bsb-hash sha256:2d52a8758d36d68806fbe3de461c4a7cb696e7a1478342a840d78200b296e6b1
@@ -281,7 +281,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_204_attendance.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -295,7 +295,7 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_204_attendance.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
 -- @bsb-hash sha256:995a83a07a782373ba587f82276aece66a40c84851835d6a9c86605d8d8e3efd
@@ -611,7 +611,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records" 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.attendance_records deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"attendance_record","event_prefix":"attendance_record"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_204_attendance.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -625,7 +625,7 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_204_attendance.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
 -- @bsb-hash sha256:ee7a992c12534c0bcd97da7f899ab29259328059fbb73c53f0864fb5caa6e95d
@@ -913,7 +913,7 @@ create policy bsb_tenant_scope_delete on "app_private"."attendance_records" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_204_attendance.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -927,7 +927,7 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_204_attendance.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
 -- @bsb-hash sha256:c4ae2cf1b1d0552cce845f5840caa5112d1a0eedd1112db1c932d5aa0640bdd8
@@ -1261,7 +1261,7 @@ as $$ select "better_supabase"."attendance_summary"($1, $2, $3, $4, $5, $6, $7) 
 revoke execute on function "api"."attendance_summary"(uuid, date, date, uuid, text, text, text) from public, anon;
 grant execute on function "api"."attendance_summary"(uuid, date, date, uuid, text, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_204_attendance.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -1275,7 +1275,7 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_204_attendance.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
 -- @bsb-hash sha256:55e008eff089c99e442d67cf7f1c18a7080475fc8629565079231754360f081e
@@ -1555,7 +1555,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_204_attendance.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5
@@ -1569,7 +1569,7 @@ values ('attendance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_204_attendance.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
 -- @bsb-hash sha256:4ccc5264b9db939aefa53f67682f3a5994f81dd6671df96fcfdfc3f24942d287
@@ -1852,7 +1852,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attendance_records" 
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_204_attendance.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_203_attendance.sql
 -- better-supabase module: attendance
 -- @bsb-block-data attendance
 -- @bsb-hash sha256:56b08bd0a7a64c6ad28ac5a1063b955378ec33c3dfb731164ed8d9ab0e2486f5

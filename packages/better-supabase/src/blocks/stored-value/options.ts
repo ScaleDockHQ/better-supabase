@@ -10,9 +10,15 @@ export type StoredValueSqlOptions = {
    * cards, so check the local rule before choosing a shorter term.
    */
   readonly giftCardValidDays?: number;
+  /**
+   * Enables stored-value product definitions for automatic issuance on paid
+   * lines (B18).
+   */
+  readonly products?: boolean;
 };
 
 export const storedValueSqlOptions: BlockOptionsSchema<StoredValueSqlOptions> =
   blockOptions<StoredValueSqlOptions>({
     giftCardValidDays: option.number({ default: 0 }),
+    products: option.boolean({ default: false }),
   });

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_161_maintenance.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:c423b5463f46ec6bbb27af8ef983c6a0a97074366271359fc586b0b7a66f7ae4
@@ -2102,7 +2102,7 @@ create trigger bsb_updated_at before update on "better_supabase"."maintenance_pl
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -2116,7 +2116,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_161_maintenance.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:35a96e7850ae33840047da2340750800093703a618632d2ba157281cb5987913
@@ -4653,7 +4653,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_meter_readings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_meter_reading","event_prefix":"maintenance_meter_reading"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_calibrations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_calibration","event_prefix":"maintenance_calibration"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -4667,7 +4667,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_maintenance.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:dbef549c57bc10cf161979c3479b17be190bc317893f1d5e185ee43190509f7d
@@ -6776,7 +6776,7 @@ create trigger bsb_updated_at before update on "app_private"."maintenance_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -6790,7 +6790,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_161_maintenance.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:785fbf522e4d5241b7b2ab0b8cbc9b03648238526a7bc1dd0cd197c07c303b16
@@ -9097,7 +9097,7 @@ as $$ select "better_supabase"."list_maintenance_plans"($1, $2) $$;
 revoke execute on function "api"."list_maintenance_plans"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_maintenance_plans"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -9111,7 +9111,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_maintenance.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:0baadf884b8c8a834118a57afc2c9d9a6fe129e79b8416ea75545723b69df8ed
@@ -11189,7 +11189,7 @@ create trigger bsb_updated_at before update on "better_supabase"."maintenance_pl
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -11203,7 +11203,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_maintenance.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:e0c8401eccedd242832cbd3fdfc1657748d333e9b1d7f581b763773dc98b2a4b
@@ -13307,7 +13307,7 @@ create trigger bsb_updated_at before update on "better_supabase"."maintenance_pl
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225

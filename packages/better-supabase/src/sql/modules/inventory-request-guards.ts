@@ -85,9 +85,7 @@ export function stockRequestGuardSql(
   end if;`;
 }
 
-/**
- * Persists a stock operation's idempotent result into `stock_requests` (B1).
- */
+/** Persists a stock operation's idempotent result into `stock_requests` (B1). */
 export function stockRequestSaveSql(
   ctx: BlockSqlContext,
   options: {

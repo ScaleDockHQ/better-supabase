@@ -317,9 +317,6 @@ describe("defineOperation and projections (O1, O7)", () => {
     });
 
     const res = await runOperation(op, { bad: true });
-    expect(res).toMatchObject({
-      ok: false,
-      error: { kind: "validation" },
-    });
+    expect(res).toMatchObject({ ok: false, error: { kind: "validation" } });
   });
 });

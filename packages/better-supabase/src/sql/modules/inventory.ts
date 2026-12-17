@@ -52,6 +52,7 @@ import {
 import {
   inventoryExtensionContract,
   inventoryExtensionFunctions,
+  purchaseTemplates,
 } from "./inventory-extensions.ts";
 import { stockLedger } from "./inventory-ledger.ts";
 import { INVENTORY_MACHINES } from "./inventory-machines.ts";
@@ -983,20 +984,6 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 
 const REQUIRES = ["memberships", "permissions", "catalog", "ledger"] as const;
 
-function purchaseTemplates(ctx: BlockSqlContext): boolean {
-  if (!ctx.flag("templates", false) || !ctx.hasTable("purchaseOrders")) {
-    return false;
-  }
-
-  if (!ctx.installed("templates")) {
-    throw new TypeError(
-      "blocks.inventory.options.templates needs the templates block",
-    );
-  }
-
-  return ctx.has("purchaseOrders", "template");
-}
-
 export const INVENTORY: BlockSqlDefinition = {
   name: "inventory",
   scopes: ["tenant"],
@@ -1009,8 +996,16 @@ export const INVENTORY: BlockSqlDefinition = {
       ? [...REQUIRES, "assets"]
       : [...REQUIRES],
   integrates: [
-    "document-links", "outbox", "assets", "accounting", "contacts",
-    "approvals", "inspections", "templates", "orders", "periods",
+    "document-links",
+    "outbox",
+    "assets",
+    "accounting",
+    "contacts",
+    "approvals",
+    "inspections",
+    "templates",
+    "orders",
+    "periods",
   ],
   target: "schema",
   modes: ["managed", "custom"],

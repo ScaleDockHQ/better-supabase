@@ -126,6 +126,16 @@ export type InventorySqlOptions = {
    * `taxRateBps` of each line divided by 100. Default `"bps"`.
    */
   readonly lineRates?: "bps" | "percent";
+  /** Stock count options (B8). */
+  readonly counts?: unknown;
+  /** Incoming derivation options (B7). */
+  readonly incoming?: unknown;
+  /** Enforces at most one open allocation per document line (B1). */
+  readonly oneAllocationPerLine?: boolean;
+  /** Enables serial-backed asset unit lifecycle helpers (B2). */
+  readonly serialAssets?: boolean;
+  /** Time zone or function used for period checks on effective dates (B1). */
+  readonly timeZone?: unknown;
 };
 
 export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
@@ -151,4 +161,9 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     closedStatus: option.boolean({ default: false }),
     overReceipt: option.unknown<boolean | number | "confirm">(),
     lineRates: option.string<"bps" | "percent">({ default: "bps" }),
+    counts: option.unknown(),
+    incoming: option.unknown(),
+    oneAllocationPerLine: option.boolean({ default: false }),
+    serialAssets: option.boolean({ default: false }),
+    timeZone: option.unknown(),
   });

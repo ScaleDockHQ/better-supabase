@@ -23,8 +23,12 @@ export function catalogExtensionsSql(ctx: BlockSqlContext): string {
 
   const manage = ctx.permission("manage", OPERATIONS["catalog.manage"]);
   const read = ctx.permission("read", OPERATIONS["catalog.read"]);
-  const supplierItems = `${ctx.schema}.supplier_items`;
-  const bundleItems = `${ctx.schema}.product_bundle_items`;
+
+  const supplierItems = ctx.hasTable("supplierItems")
+    ? ctx.table("supplierItems")
+    : `${ctx.schema}.supplier_items`;
+
+  const bundleItems = ctx.table("bundleItems");
   const identifiers = `${ctx.schema}.variant_identifiers`;
 
   const hasSupplierItems = ctx.hasTable("supplierItems");
@@ -36,7 +40,7 @@ alter table ${supplierItems}
   add column if not exists availability_as_of timestamptz,
   add column if not exists lead_days integer,
   add column if not exists pack_size numeric not null default 1 check (pack_size > 0),
-  add column if not exists min_order_quantity numeric,
+  add column if not exists min_purchase_quantity numeric,
   add column if not exists price_breaks jsonb not null default '[]'::jsonb,
   add column if not exists discontinued boolean not null default false,
   add column if not exists replaced_by text,
@@ -84,7 +88,7 @@ begin
       insert into ${supplierItems} (
         ${stc}, supplier_id, supplier_sku, title, currency, unit_cost,
         available_quantity, availability_as_of, lead_days, pack_size,
-        min_order_quantity, price_breaks, discontinued, replaced_by,
+        min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
         tenant, supplier, _code, coalesce(_item->>'title', _code),
@@ -111,7 +115,7 @@ begin
         availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
-        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
         price_breaks = coalesce(_item->'priceBreaks', price_breaks),
         discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
         replaced_by = coalesce(_item->>'replacedBy', replaced_by),

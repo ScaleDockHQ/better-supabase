@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_154_inspections.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:ca2a63042b53f4b115061a6cfd8f94b3210b9b5e844f56a1e4f125706920a235
@@ -1517,7 +1517,7 @@ create trigger bsb_updated_at before update on "better_supabase"."inspection_fin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -1531,7 +1531,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_154_inspections.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:ad12c2fa289e37524461823d6caa7fca550c8c6e0b832bcf3fd7acd33e903ce0
@@ -3357,7 +3357,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspection_findings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_finding","event_prefix":"inspection_finding"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspection_members deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_member","event_prefix":"inspection_member"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -3371,7 +3371,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_154_inspections.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:e06f9c9346ecd0184ca36dc85f1b2b35f8e6356fe5e6d66d45abaebb8bf2fa9b
@@ -4895,7 +4895,7 @@ create trigger bsb_updated_at before update on "app_private"."inspection_finding
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -4909,7 +4909,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_154_inspections.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:06a7c8f491673eb2e941e1dcc5855f8c7fd002363770577dda46ae8f06419f86
@@ -6632,7 +6632,7 @@ as $$ select "better_supabase"."notify_overdue_inspections"() $$;
 revoke execute on function "api"."notify_overdue_inspections"() from public, anon, authenticated;
 grant execute on function "api"."notify_overdue_inspections"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -6646,7 +6646,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_154_inspections.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:46eab12713e082ef2114bfd3129530c2051ccd74b4cd830b2ae29051e98e8bf9
@@ -8149,7 +8149,7 @@ create trigger bsb_updated_at before update on "better_supabase"."inspection_fin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -8163,7 +8163,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_154_inspections.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:4f3934c87a51e21818f73bbdb5edfa3032859df1ddd136f044ca022f12dbe835
@@ -9682,7 +9682,7 @@ create trigger bsb_updated_at before update on "better_supabase"."inspection_fin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f

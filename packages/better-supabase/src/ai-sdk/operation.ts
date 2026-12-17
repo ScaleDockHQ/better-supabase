@@ -229,7 +229,7 @@ export function operationTools<DbT = unknown>(
         }
 
         // SAFETY: checked non-null, non-array object above.
-  const record = args as Readonly<Record<string, unknown>>;
+        const record = args as Readonly<Record<string, unknown>>;
         const action = record[discriminator];
 
         if (typeof action !== "string") {

@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:310f69f41a5360d94a147c9978d307fa176996c9518ca6f5e694703df549129d
+-- @bsb-hash sha256:0e1ba478dd40ed92fcf13de927eecb9b3facc57c788effa58806caf6b9f82e74
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -377,10 +377,10 @@ create index maintenance_request_claims_tenant_idx on "better_supabase"."mainten
 alter table "better_supabase"."maintenance_request_claims" enable row level security;
 revoke all on "better_supabase"."maintenance_request_claims" from public, anon, authenticated;
 grant all on "better_supabase"."maintenance_request_claims" to service_role;
-create table "better_supabase".facilities_task_blockers (
+create table "better_supabase"."maintenance_request_blockers" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "maintenance_request_id" uuid not null,
   kind text not null,
   subject_type text not null,
   subject_id text not null,
@@ -388,25 +388,27 @@ create table "better_supabase".facilities_task_blockers (
   created_at timestamptz not null default now(),
   released_at timestamptz
 );
-create unique index facilities_bsb_task_blockers_one_open
-  on "better_supabase".facilities_task_blockers (task_id, kind, subject_type, subject_id)
+alter table "better_supabase"."maintenance_request_blockers" enable row level security;
+create unique index bsb_maintenance_request_blockers_one_open
+  on "better_supabase"."maintenance_request_blockers" ("maintenance_request_id", kind, subject_type, subject_id)
   where released_at is null;
-create index facilities_bsb_task_blockers_subject_idx
-  on "better_supabase".facilities_task_blockers (subject_type, subject_id)
+create index bsb_maintenance_request_blockers_subject_idx
+  on "better_supabase"."maintenance_request_blockers" (subject_type, subject_id)
   where released_at is null;
 
-create table "better_supabase".facilities_task_holds (
+create table "better_supabase"."maintenance_request_holds" (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
-  task_id uuid not null,
+  "maintenance_request_id" uuid not null,
   kind text not null,
   reason text,
   held_by uuid,
   held_at timestamptz not null default now(),
   released_at timestamptz
 );
-create unique index facilities_bsb_task_holds_one_open_per_kind
-  on "better_supabase".facilities_task_holds (task_id, kind)
+alter table "better_supabase"."maintenance_request_holds" enable row level security;
+create unique index bsb_maintenance_request_holds_one_open_per_kind
+  on "better_supabase"."maintenance_request_holds" ("maintenance_request_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_maintenance_request_guard()
@@ -2954,7 +2956,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."maintenance_requests" x where x."id" = add_maintenance_request_blocker.task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."maintenance_requests" x where x."id" = "better_supabase"."add_maintenance_request_blocker".task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -2962,20 +2964,20 @@ begin
     raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
   select id into v_id
-    from "better_supabase".facilities_task_blockers
-    where task_id = add_maintenance_request_blocker.task
-      and kind = add_maintenance_request_blocker.kind
-      and subject_type = add_maintenance_request_blocker.subject_type
-      and subject_id = add_maintenance_request_blocker.subject_id
+    from "better_supabase"."maintenance_request_blockers"
+    where "maintenance_request_id" = "better_supabase"."add_maintenance_request_blocker".task
+      and kind = "better_supabase"."add_maintenance_request_blocker".kind
+      and subject_type = "better_supabase"."add_maintenance_request_blocker".subject_type
+      and subject_id = "better_supabase"."add_maintenance_request_blocker".subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
-  insert into "better_supabase".facilities_task_blockers (tenant_id, task_id, kind, subject_type, subject_id, note)
-  values (v_tenant, add_maintenance_request_blocker.task, add_maintenance_request_blocker.kind, add_maintenance_request_blocker.subject_type, add_maintenance_request_blocker.subject_id, add_maintenance_request_blocker.note)
+  insert into "better_supabase"."maintenance_request_blockers" (tenant_id, "maintenance_request_id", kind, subject_type, subject_id, note)
+  values (v_tenant, "better_supabase"."add_maintenance_request_blocker".task, "better_supabase"."add_maintenance_request_blocker".kind, "better_supabase"."add_maintenance_request_blocker".subject_type, "better_supabase"."add_maintenance_request_blocker".subject_id, "better_supabase"."add_maintenance_request_blocker".note)
   returning id into v_id;
-  update "better_supabase"."maintenance_requests" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_maintenance_request_blocker.task;
-  perform "better_supabase".emit_event('maintenance_request.blocker_added', jsonb_build_object('organizationId', v_tenant, 'maintenanceRequestId', add_maintenance_request_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_maintenance_request_blocker.kind, 'subjectType', add_maintenance_request_blocker.subject_type, 'subjectId', add_maintenance_request_blocker.subject_id), 'maintenance_requests/' || add_maintenance_request_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/facilities');
+  update "better_supabase"."maintenance_requests" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_maintenance_request_blocker".task;
+  perform "better_supabase".emit_event('maintenance_request.blocker_added', jsonb_build_object('organizationId', v_tenant, 'maintenanceRequestId', "better_supabase"."add_maintenance_request_blocker".task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', "better_supabase"."add_maintenance_request_blocker".kind, 'subjectType', "better_supabase"."add_maintenance_request_blocker".subject_type, 'subjectId', "better_supabase"."add_maintenance_request_blocker".subject_id), 'maintenance_requests/' || "better_supabase"."add_maintenance_request_blocker".task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/facilities');
   return v_id;
 end;
 $$;
@@ -2997,10 +2999,10 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select id, tenant_id, task_id, kind, subject_type, subject_id
+  select id, tenant_id, "maintenance_request_id" as item_id, kind, subject_type, subject_id
     into v_row
-    from "better_supabase".facilities_task_blockers
-    where id = release_maintenance_request_blocker.blocker and released_at is null
+    from "better_supabase"."maintenance_request_blockers"
+    where id = "better_supabase"."release_maintenance_request_blocker".blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -3008,12 +3010,12 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'facilities.write'), false)) then
     raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  select x."title" into v_title from "better_supabase"."maintenance_requests" x where x."id" = v_row.task_id;
-  update "better_supabase".facilities_task_blockers set released_at = now() where id = v_row.id;
-  update "better_supabase"."maintenance_requests" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.task_id returning "waiting_on" into v_remaining;
-  perform "better_supabase".emit_event('maintenance_request.blocker_released', jsonb_build_object('organizationId', v_row.tenant_id, 'maintenanceRequestId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id), 'maintenance_requests/' || v_row.task_id::text, (v_row.tenant_id)::text, 'task.blocker_released:' || v_row.id::text, 'better-supabase/facilities');
+  select x."title" into v_title from "better_supabase"."maintenance_requests" x where x."id" = v_row.item_id;
+  update "better_supabase"."maintenance_request_blockers" set released_at = now() where id = v_row.id;
+  update "better_supabase"."maintenance_requests" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
+  perform "better_supabase".emit_event('maintenance_request.blocker_released', jsonb_build_object('organizationId', v_row.tenant_id, 'maintenanceRequestId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id), 'maintenance_requests/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.blocker_released:' || v_row.id::text, 'better-supabase/facilities');
   if v_remaining = 0 then
-    perform "better_supabase".emit_event('maintenance_request.unblocked', jsonb_build_object('organizationId', v_row.tenant_id, 'maintenanceRequestId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0), 'maintenance_requests/' || v_row.task_id::text, (v_row.tenant_id)::text, 'task.unblocked:' || v_row.task_id::text || ':' || v_row.id::text, 'better-supabase/facilities');
+    perform "better_supabase".emit_event('maintenance_request.unblocked', jsonb_build_object('organizationId', v_row.tenant_id, 'maintenanceRequestId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0), 'maintenance_requests/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.unblocked:' || v_row.item_id::text || ':' || v_row.id::text, 'better-supabase/facilities');
   end if;
   return true;
 end;
@@ -3033,9 +3035,9 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    select id from "better_supabase".facilities_task_blockers
-    where subject_type = release_maintenance_request_blockers.subject_type
-      and subject_id = release_maintenance_request_blockers.subject_id
+    select id from "better_supabase"."maintenance_request_blockers"
+    where subject_type = "better_supabase"."release_maintenance_request_blockers".subject_type
+      and subject_id = "better_supabase"."release_maintenance_request_blockers".subject_id
       and released_at is null
   loop
     if "better_supabase"."release_maintenance_request_blocker"(v_id) then

@@ -1,8 +1,4 @@
-import type {
-  BlockSqlContext,
-  BlockSqlContractFunction,
-  BlockSqlNames,
-} from "../context.ts";
+import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { Machine } from "./state-machine-options.ts";
@@ -22,7 +18,12 @@ import {
   userGrant,
   transitionActorSql,
 } from "../shared.ts";
-import { actionsJsonFor, runActionSql } from "./state-machine-actions.ts";
+import {
+  actionsJsonFor,
+  runActionSql,
+  stateMachineContract,
+  statusStatesSql,
+} from "./state-machine-actions.ts";
 import {
   ACTOR_EMAIL_CHECK,
   actorEmailUpgrade,
@@ -131,6 +132,20 @@ const NAMES: BlockSqlNames = {
         updatedAt: "updated_at",
       },
       optional: ["workflowVersion"],
+    },
+    actionRequests: {
+      name: "status_action_requests",
+      app: { writes: false },
+      lifecycle: { tenant: "tenant", export: false },
+      columns: {
+        tenant: "tenant_id",
+        subjectType: "subject_type",
+        subjectId: "subject_id",
+        action: "action",
+        idempotencyKey: "idempotency_key",
+        result: "result",
+        createdAt: "created_at",
+      },
     },
   },
 };
@@ -916,25 +931,7 @@ begin
 end;
 $$;
 ${userGrant(`${ctx.fn("status_state")}(text, text)`)}
-
--- Batched status_state for up to 200 ids of one subject_type, as the caller.
-create or replace function ${ctx.fn("status_states")}(subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select coalesce(
-    jsonb_object_agg(
-      id,
-      ${ctx.fn("status_state")}(status_states.subject_type, id)
-    ),
-    '{}'::jsonb
-  )
-  from unnest(coalesce(status_states.subject_ids, '{}'::text[])[1:200]) as id;
-$$;
-${userGrant(`${ctx.fn("status_states")}(text, text[])`)}
+${statusStatesSql(ctx)}
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
@@ -1082,28 +1079,6 @@ ${userGrant(`${ctx.fn("set_lifecycle_flag")}(text, text, text, boolean)`)}
 ${readers(ctx, list, others)}`;
 }
 
-function contract(): readonly BlockSqlContractFunction[] {
-  return [
-    {
-      name: "transition",
-      args: ["text", "text", "text", "text", "jsonb"],
-      returns: "boolean",
-    },
-    {
-      name: "pause_lifecycle",
-      args: ["text", "text", "timestamp with time zone", "text"],
-      returns: "boolean",
-    },
-    { name: "resume_lifecycle", args: ["text", "text"], returns: "boolean" },
-    { name: "set_lifecycle_flag", args: ["text", "text", "text", "boolean"], returns: "boolean" },
-    { name: "status_state", args: ["text", "text"], returns: "jsonb" },
-    { name: "status_states", args: ["text", "text[]"], returns: "jsonb" },
-    { name: "run_action", args: ["text", "text", "text", "jsonb", "text", "timestamp with time zone", "text", "text"], returns: "jsonb" },
-    { name: "list_status_history", args: ["text", "text", "timestamp with time zone", "text", "integer"], returns: "jsonb" },
-    { name: "list_status_stages", args: ["text", "text"], returns: "jsonb" },
-  ];
-}
-
 const CONTRIBUTES: BlockContributes = {
   "bulk-actions": (own) => [
     {
@@ -1128,6 +1103,6 @@ export const STATE_MACHINE: BlockSqlDefinition = {
   version: 5,
   upgrades: [actorEmailUpgrade, EVENT_NAMES_UPGRADE],
   names: NAMES,
-  contract,
+  contract: stateMachineContract,
   build,
 };

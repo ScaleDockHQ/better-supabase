@@ -16,8 +16,8 @@ export function rentalsExtensionsSql(ctx: BlockSqlContext): string {
   const r = (col: string): string => ctx.col("rentals", col);
   const tc = r("tenant");
   const manage = ctx.permission("manage", OPERATIONS["rentals.manage"]);
-  const handovers = `${ctx.schema}.rental_handovers`;
-  const extras = `${ctx.schema}.rental_extras`;
+  const handovers = ctx.table("handovers");
+  const extras = ctx.table("extras");
 
   return `
 -- Catalog extras attachable to a rental with per_rental, per_unit or per_person_per_unit rules (R2).
@@ -31,6 +31,7 @@ create table if not exists ${extras} (
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
+alter table ${extras} enable row level security;
 
 -- Structured handover records (out or in) serving as attachment subjects for photos (R4).
 create table if not exists ${handovers} (
@@ -43,7 +44,8 @@ create table if not exists ${handovers} (
   notes text,
   recorded_at timestamptz not null default now()
 );
-create index if not exists bsb_rental_handovers_rental_idx on ${handovers} (rental_id, recorded_at);
+alter table ${handovers} enable row level security;
+create index if not exists bsb_${ctx.tableName("handovers").name}_idx on ${handovers} (rental_id, recorded_at);
 
 -- Due event stamp columns so each reminder fires once (R8).
 alter table ${rentals} add column if not exists pickup_reminded_at timestamptz;

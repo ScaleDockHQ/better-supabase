@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:5a88b7593b795191aa86dcb576ef04b8f4433dd156ffdae4a3d97ede2c531a3c
+-- @bsb-hash sha256:1c4685b17410ff9d582b8143d46c636a4ef076adb382b968340f17dfcd01bab6
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -949,9 +949,9 @@ alter table "better_supabase"."leases" add column notice_days integer;
 alter table "better_supabase"."leases" add column earliest_end_on date;
 alter table "better_supabase"."leases" add column end_reminded_at timestamptz;
 
-create table "better_supabase".lease_indexations (
+create table "better_supabase"."lease_indexations" (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  "tenant_id" uuid not null,
   lease_id uuid not null,
   effective_on date not null,
   previous_rent bigint not null,
@@ -960,26 +960,29 @@ create table "better_supabase".lease_indexations (
   created_at timestamptz not null default now(),
   unique (lease_id, effective_on)
 );
+alter table "better_supabase"."lease_indexations" enable row level security;
 
-create table "better_supabase".lease_parties (
+create table "better_supabase"."lease_parties" (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  "tenant_id" uuid not null,
   lease_id uuid not null,
   party_type text not null,
   party_id text not null,
   role text not null default 'co_tenant',
   created_at timestamptz not null default now()
 );
+alter table "better_supabase"."lease_parties" enable row level security;
 
-create table "better_supabase".lease_rent_free_periods (
+create table "better_supabase"."lease_rent_free_periods" (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  "tenant_id" uuid not null,
   lease_id uuid not null,
   starts_on date not null,
   ends_on date not null,
   reason text,
   constraint bsb_lease_rent_free_periods_check check (ends_on > starts_on)
 );
+alter table "better_supabase"."lease_rent_free_periods" enable row level security;
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function "better_supabase"."index_lease"(
@@ -995,7 +998,7 @@ set search_path = ''
 as $$
 declare
   v_row record;
-  v_idx "better_supabase".lease_indexations%rowtype;
+  v_idx "better_supabase"."lease_indexations"%rowtype;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1011,7 +1014,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
     raise exception 'not allowed to index leases' using errcode = '42501', hint = 'FORBIDDEN';
   end if;
-  insert into "better_supabase".lease_indexations (tenant_id, lease_id, effective_on, previous_rent, new_rent, note)
+  insert into "better_supabase"."lease_indexations" ("tenant_id", lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
   on conflict (lease_id, effective_on) do update
     set new_rent = excluded.new_rent, note = excluded.note

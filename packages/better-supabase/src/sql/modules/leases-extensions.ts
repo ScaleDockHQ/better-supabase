@@ -16,9 +16,9 @@ export function leasesExtensionsSql(ctx: BlockSqlContext): string {
   const l = (col: string): string => ctx.col("leases", col);
   const tc = l("tenant");
   const manage = ctx.permission("manage", OPERATIONS["leases.manage"]);
-  const indexations = `${ctx.schema}.lease_indexations`;
-  const parties = `${ctx.schema}.lease_parties`;
-  const rentFree = `${ctx.schema}.lease_rent_free_periods`;
+  const indexations = ctx.table("indexations");
+  const parties = ctx.table("parties");
+  const rentFree = ctx.table("rentFreePeriods");
 
   return `
 -- Lease indexation history, co-tenants/guarantors and rent-free periods (R5).
@@ -37,6 +37,7 @@ create table if not exists ${indexations} (
   created_at timestamptz not null default now(),
   unique (lease_id, effective_on)
 );
+alter table ${indexations} enable row level security;
 
 create table if not exists ${parties} (
   id uuid primary key default gen_random_uuid(),
@@ -47,6 +48,7 @@ create table if not exists ${parties} (
   role text not null default 'co_tenant',
   created_at timestamptz not null default now()
 );
+alter table ${parties} enable row level security;
 
 create table if not exists ${rentFree} (
   id uuid primary key default gen_random_uuid(),
@@ -57,6 +59,7 @@ create table if not exists ${rentFree} (
   reason text,
   check (ends_on > starts_on)
 );
+alter table ${rentFree} enable row level security;
 
 -- Applies a rent indexation on effective_on and records history (R5).
 create or replace function ${fn("index_lease")}(

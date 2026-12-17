@@ -391,3 +391,16 @@ longer writes one of them (you removed a generator or changed `output`), it
 deletes the file and lists it as removed, and `gen --check` reports it as no
 longer generated. Files that no earlier run wrote are never touched. Prove a
 generator with [`testGeneratorPlugin`](/docs/extending/conformance).
+
+## List the operations
+
+`better-supabase config operations` lists every operation registered on the
+blocks in your config, with its block, subject, permission, risk, and whether
+it needs approval. Pass `--json` to print the manifest as JSON.
+
+```bash
+better-supabase config operations
+better-supabase config operations --json
+```
+
+Side effects: None.

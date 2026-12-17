@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_177_housekeeping.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
 -- @bsb-hash sha256:31371c4635937ac17eb56316c1a34b0f040c8d9c43db70ed2edfedfd55bc2bd7
@@ -226,7 +226,7 @@ grant execute on function better_supabase.maintenance_schedule(text) to service_
 revoke execute on function better_supabase.maintenance_scheduler() from public, anon, authenticated;
 grant execute on function better_supabase.maintenance_scheduler() to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_177_housekeeping.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block-data housekeeping
 -- @bsb-hash sha256:14cd1f8a7fca6af2375fa9666e3ad239e797dfd7cf1b2f9fb568dfe0494eab6f
@@ -240,7 +240,7 @@ values ('housekeeping', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_177_housekeeping.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
 -- @bsb-hash sha256:a1699db44b74f9aa8b1bfb3187e815cbe828348c3b3ad623a2b205e4aba053f8
@@ -483,7 +483,7 @@ grant execute on function better_supabase.maintenance_schedule(text) to service_
 revoke execute on function better_supabase.maintenance_scheduler() from public, anon, authenticated;
 grant execute on function better_supabase.maintenance_scheduler() to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_177_housekeeping.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block-data housekeeping
 -- @bsb-hash sha256:14cd1f8a7fca6af2375fa9666e3ad239e797dfd7cf1b2f9fb568dfe0494eab6f
@@ -497,7 +497,7 @@ values ('housekeeping', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_177_housekeeping.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
 -- @bsb-hash sha256:adaef5a47ec325b52b1604d7a91e90f490e7b17acc5a74a437e2b5c98dfb345c
@@ -731,7 +731,7 @@ grant execute on function better_supabase.maintenance_schedule(text) to service_
 revoke execute on function better_supabase.maintenance_scheduler() from public, anon, authenticated;
 grant execute on function better_supabase.maintenance_scheduler() to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_177_housekeeping.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block-data housekeeping
 -- @bsb-hash sha256:14cd1f8a7fca6af2375fa9666e3ad239e797dfd7cf1b2f9fb568dfe0494eab6f
@@ -745,7 +745,7 @@ values ('housekeeping', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_177_housekeeping.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
 -- @bsb-hash sha256:a3d9e76fe9363db3804f39721647cf8083636091aaf4cd04fd0e0ba44823e3fa
@@ -1022,7 +1022,7 @@ as $$ select "better_supabase"."maintenance_scheduler"() $$;
 revoke execute on function "api"."maintenance_scheduler"() from public, anon, authenticated;
 grant execute on function "api"."maintenance_scheduler"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_177_housekeeping.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block-data housekeeping
 -- @bsb-hash sha256:14cd1f8a7fca6af2375fa9666e3ad239e797dfd7cf1b2f9fb568dfe0494eab6f
@@ -1036,7 +1036,7 @@ values ('housekeeping', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_177_housekeeping.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
 -- @bsb-hash sha256:54e1eefa7c02413f5e23a732c2a17b3549ab31beb8d75d80318296dd52b361fb
@@ -1263,7 +1263,7 @@ grant execute on function better_supabase.maintenance_schedule(text) to service_
 revoke execute on function better_supabase.maintenance_scheduler() from public, anon, authenticated;
 grant execute on function better_supabase.maintenance_scheduler() to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_177_housekeeping.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block-data housekeeping
 -- @bsb-hash sha256:14cd1f8a7fca6af2375fa9666e3ad239e797dfd7cf1b2f9fb568dfe0494eab6f
