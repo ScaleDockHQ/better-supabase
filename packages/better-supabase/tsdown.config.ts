@@ -124,6 +124,7 @@ const entries = [
   "blocks/rentals/index",
   "blocks/payments/index",
   "blocks/connections/index",
+  "blocks/custom-objects/index",
   "blocks/stored-value/index",
   "blocks/credits/index",
   "blocks/subscriptions/index",

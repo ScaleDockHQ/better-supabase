@@ -6470,6 +6470,38 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/credits",
       "react": null,
       "docs": "/docs/blocks/credits"
+    },
+    {
+      "name": "custom-objects",
+      "title": "Custom objects",
+      "category": "Database primitives",
+      "description": "Entity types a tenant defines at runtime, with typed fields (text, number, money, dates, selects, relations, users, email, url), and their records in one jsonb table: Postgres checks every write against the fields, keeps unique and indexed values in side tables, lists with filters, sorts and keyset pages, and registers records as subjects.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "custom_object.archived",
+        "custom_object.created",
+        "custom_object.restored",
+        "custom_object.updated",
+        "custom_object_record.created",
+        "custom_object_record.deleted",
+        "custom_object_record.updated"
+      ],
+      "subpath": "better-supabase/blocks/custom-objects",
+      "react": null,
+      "docs": "/docs/blocks/custom-objects"
     }
   ],
   "presets": [
@@ -8789,7 +8821,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "duplicates",
         "connections",
         "payments",
-        "credits"
+        "credits",
+        "custom-objects"
       ]
     }
   ]

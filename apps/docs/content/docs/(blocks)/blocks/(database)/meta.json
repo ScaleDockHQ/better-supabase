@@ -16,6 +16,7 @@
     "versions",
     "imports",
     "pipedrive",
-    "duplicates"
+    "duplicates",
+    "custom-objects"
   ]
 }

@@ -2335,7 +2335,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:42513a905e90ff906493acc1718f3c2435c6abcecd8964cf8544f6b7d6179c92
+-- @bsb-hash sha256:dab7cf5049a2fe85f690121228ba07a80ae12b693194b23d81f86e1d867e5f22
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5083,7 +5083,12 @@ as $$
     ('organization', 'better_supabase.credit_accounts', '"better_supabase"."credit_accounts"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.credit_grants', '"better_supabase"."credit_grants"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.credit_transactions', '"better_supabase"."credit_transactions"', 'tenant_id', true, '{}'::text[], true),
-    ('organization', 'better_supabase.credit_allowances', '"better_supabase"."credit_allowances"', 'tenant_id', true, '{}'::text[], true)
+    ('organization', 'better_supabase.credit_allowances', '"better_supabase"."credit_allowances"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_objects', '"better_supabase"."custom_objects"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_fields', '"better_supabase"."custom_object_fields"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_records', '"better_supabase"."custom_object_records"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.custom_object_unique_values', '"better_supabase"."custom_object_unique_values"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.custom_object_index_values', '"better_supabase"."custom_object_index_values"', 'tenant_id', true, '{}'::text[], false)
   ) as t(subject, name, tbl, col, purge, omit, exported)
 $$;
 

@@ -1069,6 +1069,8 @@ export default defineConfig({
     "campaigns",
     "telephony",
     "duplicates",
+    // Entity types tenants define at runtime, with their records.
+    "custom-objects",
     // Column and row access inside a tenant.
     "field-access",
     "row-scopes",

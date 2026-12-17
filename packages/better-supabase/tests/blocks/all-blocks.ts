@@ -55,6 +55,7 @@ import type { credentialsBlock } from "../../src/blocks/credentials/manifest.ts"
 import type { creditsBlock } from "../../src/blocks/credits/manifest.ts";
 import type { crmBlock } from "../../src/blocks/crm/manifest.ts";
 import type { customFieldsBlock } from "../../src/blocks/custom-fields/manifest.ts";
+import type { customObjectsBlock } from "../../src/blocks/custom-objects/manifest.ts";
 import type { damBlock } from "../../src/blocks/dam/manifest.ts";
 import type { dataLifecycleBlock } from "../../src/blocks/data-lifecycle/manifest.ts";
 import type { deadlinesBlock } from "../../src/blocks/deadlines/manifest.ts";
@@ -308,6 +309,7 @@ export type AllBlocks = {
   readonly rentals: typeof rentalsBlock;
   readonly payments: typeof paymentsBlock;
   readonly connections: typeof connectionsBlock;
+  readonly "custom-objects": typeof customObjectsBlock;
   readonly subscriptions: typeof subscriptionsBlock;
   readonly "stored-value": typeof storedValueBlock;
   readonly credits: typeof creditsBlock;

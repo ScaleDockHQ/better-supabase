@@ -18,7 +18,9 @@ import {
 // carry the budgets; milliseconds sit next to them and only warn. Each route
 // is rendered once to fill the caches, the statistics are reset and it is
 // rendered again, so the numbers are those of a warm render. Run with
-// `BSB_PERF_USER=member` for the member. Writes db-time-<user>.json.
+// `BSB_PERF_USER=member` for the member. Writes db-time-<user>.json. The
+// detail routes come from urls.json, read when the spec loads, so run
+// `resolve-urls` in its own `playwright test` call first.
 //
 // Buffers are also checked against `tests/db-time.baseline.<tier>.json`
 // (`BSB_DB_TIME_TIER`, default `seed`), the committed buffers of each route
@@ -26,9 +28,31 @@ import {
 // buffers over its baseline. `BSB_DB_TIME_UPDATE=1` rewrites the entries of
 // the routes it ran, which is how a tier gets its first baseline.
 
-const DATABASE_URL =
-  process.env["BSB_DB_ADMIN_URL"] ??
-  "postgresql://supabase_admin:postgres@127.0.0.1:21600/postgres";
+/**
+ * The stack's database as `supabase_admin`: `postgres` may not run `alter
+ * system`. The CLI picks the ports for each checkout, so the address comes from
+ * `SUPABASE_DB_URL` (`pnpm env:local`); `BSB_DB_ADMIN_URL` overrides it.
+ */
+function adminUrl(): string | undefined {
+  const override = process.env["BSB_DB_ADMIN_URL"];
+
+  if (override !== undefined && override !== "") {
+    return override;
+  }
+
+  const stack = process.env.SUPABASE_DB_URL;
+
+  if (stack === undefined || stack === "") {
+    return undefined;
+  }
+
+  const url = new URL(stack);
+  url.username = "supabase_admin";
+
+  return url.toString();
+}
+
+const DATABASE_URL = adminUrl();
 
 /** Statements over this many milliseconds are a finding. */
 const SLOW_STATEMENT_MS = 100;
@@ -71,14 +95,29 @@ interface Row {
   readonly buffers: string;
 }
 
+// A client that never connected queues its queries forever, so afterAll only
+// resets the settings when beforeAll got that far.
+let connected = false;
+
 test.beforeAll(async () => {
+  if (DATABASE_URL === undefined) {
+    throw new Error(
+      "SUPABASE_DB_URL is not set; run pnpm supabase:start and pnpm env:local",
+    );
+  }
+
   await admin.connect();
+  connected = true;
   await admin.query("alter system set pg_stat_statements.track_planning = on");
   await admin.query("alter system set track_functions = 'all'");
   await admin.query("select pg_reload_conf()");
 });
 
 test.afterAll(async () => {
+  if (!connected) {
+    return;
+  }
+
   await admin.query("alter system reset pg_stat_statements.track_planning");
   await admin.query("alter system reset track_functions");
   await admin.query("select pg_reload_conf()");

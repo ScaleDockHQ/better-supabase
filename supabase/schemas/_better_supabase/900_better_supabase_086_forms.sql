@@ -1,6 +1,6 @@
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:3b63dfd053e0d443e2044626a7d813811d26b71df43d3a24e220b64413d1d8e2
+-- @bsb-hash sha256:af79c74e8a882fdc2b26f329bcacb4d58773df2bed7b12b9f7c0a896840834ae
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1549,6 +1549,7 @@ begin
     when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'financing.read'), false)
     when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'subscriptions.read'), false)
     when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'stored_value.read'), false)
+    when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'custom_objects.read'), false)
     when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'expenses.read'), false)
     when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'expenses.read'), false)
     when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'donations.read'), false)

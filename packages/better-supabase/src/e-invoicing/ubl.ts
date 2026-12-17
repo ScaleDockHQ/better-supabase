@@ -1,5 +1,6 @@
 import type { Invoice, Line } from "../blocks/invoices/invoices.ts";
 import type { TaxCodeType } from "../blocks/tax/tax.ts";
+import type { Money } from "../commerce/money.ts";
 import type { Child } from "../core/xml.ts";
 import type { EInvoiceDocument } from "./channel.ts";
 import type { EInvoiceAddress, EInvoiceParty } from "./party.ts";
@@ -17,7 +18,14 @@ import { roundDiv } from "../core/round-div.ts";
 import { temporal } from "../core/temporal-required.ts";
 import { el } from "../core/xml.ts";
 import { PEPPOL_BIS_PROFILE, UBL_CUSTOMIZATIONS } from "./profiles.ts";
+import {
+  decimalOf,
+  decimalText,
+  percentText,
+  quantityText,
+} from "./ubl-numbers.ts";
 import { isTaxCategoryCode, vatCategoryOf } from "./vat-categories.ts";
+import { requireXrechnungTerms } from "./xrechnung-terms.ts";
 
 export type { TaxCategoryCode } from "./vat-categories.ts";
 
@@ -179,52 +187,50 @@ export interface UblOptions {
   readonly payee?: UblPayee;
   /** Supporting documents (BG-24), such as the invoice as a PDF. */
   readonly attachments?: readonly UblAttachment[];
+  /**
+   * The reason the line and document discounts state (BT-139, BT-140, BT-97,
+   * BT-98): a UNCL 5189 code with its text. Default `95`, `Discount`.
+   */
+  readonly discountReason?: UblReason;
+  /**
+   * Lines to state as document level charges (BG-21) instead of invoice lines,
+   * such as freight or packaging the invoice bills as a line: return the
+   * charge's UNCL 7161 reason, such as `{ code: "FC" }` for freight, or
+   * `undefined` to keep the line. The charge keeps the line's VAT category and
+   * rate, and the reason text defaults to the line's description.
+   */
+  readonly documentCharge?: (line: Line) => UblReason | undefined;
 }
 
-/** Halves round away from zero, as Postgres rounds `numeric`. */
-/** A quantity as an exact decimal: digits over a power of ten. */
-function decimalOf(value: number): { digits: bigint; scale: bigint } {
-  const text = Number.isInteger(value) ? String(value) : value.toFixed(10);
-  const [whole = "0", fraction = ""] = text.split(".");
-  const trimmed = fraction.replace(/0+$/, "");
-
-  return {
-    digits: BigInt(whole + trimmed),
-    scale: 10n ** BigInt(trimmed.length),
-  };
+/**
+ * The reason of an allowance or charge: a code of UNCL 5189 (allowances, such
+ * as `95` for a discount) or UNCL 7161 (charges, such as `FC` for freight),
+ * with its text.
+ */
+export interface UblReason {
+  readonly code: string;
+  readonly reason?: string;
 }
-
-const quantityText = (value: number): string => {
-  const { digits, scale } = decimalOf(value);
-  const units = scale.toString().length - 1;
-
-  if (units === 0) {
-    return digits.toString();
-  }
-
-  const negative = digits < 0n;
-
-  const padded = (negative ? -digits : digits)
-    .toString()
-    .padStart(units + 1, "0");
-
-  return `${negative ? "-" : ""}${padded.slice(0, -units)}.${padded.slice(-units)}`;
-};
-
-/** Basis points as a percentage: 2100 is `21`, 550 is `5.5`. */
-const percentText = (bps: number): string =>
-  quantityText(Math.round(bps) / 100);
 
 interface Counted {
   readonly line: Line;
   readonly category: TaxCategoryCode;
   readonly exemption: VatExemption | undefined;
   readonly unitCode: string;
+  /**
+   * The line's list amount, quantity times unit amount, and its discount, as
+   * the invoices block counts them: gross when the prices include VAT.
+   */
   readonly list: bigint;
   readonly discount: bigint;
+  /** `list` less `discount`: what the block groups and spreads discounts over. */
+  readonly base: bigint;
+  /** The line net amount (BT-131): `base`, less its VAT when prices include it. */
   readonly net: bigint;
   /** The line's tax, rounded on its own, as the invoices block counts it. */
   readonly tax: bigint;
+  /** Set when the line is stated as a document level charge (BG-21). */
+  readonly charge: UblReason | undefined;
 }
 
 /** Lines of one tax code, category and rate, as the invoices block groups them. */
@@ -233,6 +239,7 @@ interface Share {
   readonly category: TaxCategoryCode;
   readonly exemption: VatExemption | undefined;
   readonly rateBps: number;
+  readonly base: bigint;
   readonly net: bigint;
   readonly tax: bigint;
 }
@@ -241,10 +248,22 @@ interface Group {
   readonly category: TaxCategoryCode;
   readonly exemption: VatExemption | undefined;
   readonly rateBps: number;
+  /** The net amounts of the group's lines and document charges. */
   readonly net: bigint;
+  /** The group's share of the document discount, net of VAT (BT-92). */
   readonly allowance: bigint;
   readonly tax: bigint;
 }
+
+/**
+ * The VAT a rate gives on an amount, rounded half away from zero: on top of a
+ * net amount, or the part of a gross amount the rate accounts for.
+ */
+const taxOn = (amount: bigint, rateBps: number, inclusive: boolean): bigint =>
+  roundDiv(
+    amount * BigInt(rateBps),
+    inclusive ? 10_000n + BigInt(rateBps) : 10_000n,
+  );
 
 /** The tax codes by code; a code given twice with two types is refused. */
 function taxCodeTypes(
@@ -327,6 +346,7 @@ function countLine(
   line: Line,
   options: UblOptions,
   types: ReadonlyMap<string, TaxCodeType>,
+  inclusive: boolean,
 ): Counted {
   const { digits, scale } = decimalOf(line.quantity);
   const list = roundDiv(digits * line.unitAmount.amount, scale);
@@ -346,7 +366,15 @@ function countLine(
     );
   }
 
-  const net = list - discount;
+  const base = list - discount;
+  const tax = taxOn(base, line.taxRateBps, inclusive);
+  const charge = options.documentCharge?.(line);
+
+  if (charge !== undefined && base < 0n) {
+    throw new TypeError(
+      `toUbl: line "${line.description}" is a document charge and has a negative amount; state it as a line`,
+    );
+  }
 
   return {
     line,
@@ -355,8 +383,10 @@ function countLine(
     unitCode: unitOf(line, options),
     list,
     discount,
-    net,
-    tax: roundDiv(net * BigInt(line.taxRateBps), 10_000n),
+    base,
+    net: inclusive ? base - tax : base,
+    tax,
+    charge,
   };
 }
 
@@ -400,6 +430,7 @@ function sharesOf(lines: readonly Counted[]): Share[] {
         counted.exemption,
       ),
       rateBps: counted.line.taxRateBps,
+      base: (found?.base ?? 0n) + counted.base,
       net: (found?.net ?? 0n) + counted.net,
       tax: (found?.tax ?? 0n) + counted.tax,
     });
@@ -430,12 +461,18 @@ function sharesOf(lines: readonly Counted[]): Share[] {
 
 /**
  * The VAT groups, with the discount on the whole invoice spread over them as
- * the invoices block spreads it: in proportion to their net, each share rounded
- * on the running sum so the shares add up to the discount, and each group's tax
- * less the tax on its share.
+ * the invoices block spreads it: in proportion to their amount, each share
+ * rounded on the running sum so the shares add up to the discount, and each
+ * group's tax less the tax on its share. With prices that include VAT the
+ * amounts and the discount are gross, and a group's allowance is its share less
+ * the VAT in it.
  */
-function groupsOf(lines: readonly Counted[], discount: bigint): Group[] {
-  const total = lines.reduce((sum, line) => sum + line.net, 0n);
+function groupsOf(
+  lines: readonly Counted[],
+  discount: bigint,
+  inclusive: boolean,
+): Group[] {
+  const total = lines.reduce((sum, line) => sum + line.base, 0n);
 
   const keyOf = (category: TaxCategoryCode, rateBps: number): string =>
     `${category}:${rateBps}`;
@@ -463,12 +500,14 @@ function groupsOf(lines: readonly Counted[], discount: bigint): Group[] {
     let allowance = 0n;
 
     if (total > 0n && discount > 0n) {
-      const through = before + share.net;
+      const through = before + share.base;
       allowance =
         roundDiv(discount * through, total) -
         roundDiv(discount * before, total);
       before = through;
     }
+
+    const allowanceTax = taxOn(allowance, share.rateBps, inclusive);
 
     const key = keyOf(share.category, share.rateBps);
     const found = groups.get(key);
@@ -482,11 +521,10 @@ function groupsOf(lines: readonly Counted[], discount: bigint): Group[] {
       ),
       rateBps: share.rateBps,
       net: (found?.net ?? 0n) + share.net,
-      allowance: (found?.allowance ?? 0n) + allowance,
-      tax:
-        (found?.tax ?? 0n) +
-        share.tax -
-        roundDiv(allowance * BigInt(share.rateBps), 10_000n),
+      allowance:
+        (found?.allowance ?? 0n) +
+        (inclusive ? allowance - allowanceTax : allowance),
+      tax: (found?.tax ?? 0n) + share.tax - allowanceTax,
     });
   }
 
@@ -571,69 +609,107 @@ function attachment(value: UblAttachment): string {
   ]);
 }
 
-const filled = (value: string | undefined): boolean =>
-  value !== undefined && value.trim() !== "";
+/** The UNCL 5189 reason a discount states unless `discountReason` is set. */
+const DISCOUNT: UblReason = { code: "95", reason: "Discount" };
+
+/** The decimals a net price may have beyond the currency's own. */
+const PRICE_PLACES = 4;
 
 /**
- * Refuses an XRechnung without a term its `BR-DE` rules require, naming each
- * one, since a German receiver rejects the document otherwise.
+ * The net price (BT-146) and base quantity (BT-149) of a line whose prices
+ * include VAT, so that the quantity times the price over the base quantity is
+ * `amount`, the line's net amount before its allowance (PEPPOL-EN16931-R120).
+ * The price is per unit when `amount` divides by the quantity within four more
+ * decimals than the currency has; otherwise it is `amount` itself for the whole
+ * quantity as the base quantity, which states it exactly instead of rounding.
  */
-function requireXrechnungTerms(
-  options: UblOptions,
-  buyerReference: string | undefined,
-  paymentCode: string | undefined,
-): void {
-  const { seller, buyer, delivery, payment } = options;
-  const location = delivery?.location;
-  const transfer = paymentCode === "30" || paymentCode === "58";
+function inclusivePrice(
+  item: Counted,
+  amount: bigint,
+  minor: number,
+): { readonly price: string; readonly baseQuantity?: string } {
+  const { digits, scale } = decimalOf(item.line.quantity);
 
-  const filenames = (options.attachments ?? []).flatMap((item) =>
-    "content" in item ? [item.filename] : [],
-  );
+  if (digits === 0n) {
+    const unit = item.line.unitAmount.amount;
 
-  const required: readonly (readonly [string, string, boolean])[] = [
-    ["BR-DE-1", "payment (payment instructions)", paymentCode !== undefined],
-    ["BR-DE-3", "seller.address.city", filled(seller.address.city)],
-    ["BR-DE-4", "seller.address.postalCode", filled(seller.address.postalCode)],
-    ["BR-DE-5", "seller.contact.name", filled(seller.contact?.name)],
-    ["BR-DE-6", "seller.contact.phone", filled(seller.contact?.phone)],
-    ["BR-DE-7", "seller.contact.email", filled(seller.contact?.email)],
-    ["BR-DE-8", "buyer.address.city", filled(buyer.address.city)],
-    ["BR-DE-9", "buyer.address.postalCode", filled(buyer.address.postalCode)],
-    [
-      "BR-DE-10",
-      "delivery.location.city",
-      location === undefined || filled(location.city),
-    ],
-    [
-      "BR-DE-11",
-      "delivery.location.postalCode",
-      location === undefined || filled(location.postalCode),
-    ],
-    [
-      "BR-DE-15",
-      "buyerReference (the Leitweg-ID of a public buyer)",
-      filled(buyerReference),
-    ],
-    [
-      "BR-DE-22",
-      "a unique filename per attachment",
-      new Set(filenames).size === filenames.length,
-    ],
-    [
-      "BR-DE-23-a",
-      "payment.iban for a credit transfer",
-      !transfer || filled(payment?.iban),
-    ],
-  ];
-
-  const missing = required
-    .filter(([, , present]) => !present)
-    .map(([rule, field]) => `${field} (${rule})`);
-
-  if (missing.length > 0) {
-    throw new TypeError(`toUbl: XRechnung needs ${missing.join(", ")}`);
+    return {
+      price: decimalText(
+        unit - taxOn(unit, item.line.taxRateBps, true),
+        minor,
+        minor,
+      ),
+    };
   }
+
+  const numerator = amount * scale * 10n ** BigInt(PRICE_PLACES);
+
+  if (numerator % digits === 0n) {
+    return {
+      price: decimalText(numerator / digits, minor + PRICE_PLACES, minor),
+    };
+  }
+
+  return {
+    price: decimalText(digits < 0n ? -amount : amount, minor, minor),
+    baseQuantity: quantityText(Math.abs(item.line.quantity)),
+  };
+}
+
+/** A VAT group with its taxable amount (BT-116). */
+interface Taxed extends Group {
+  readonly taxable: bigint;
+}
+
+const groupKey = (category: TaxCategoryCode, rateBps: number): string =>
+  `${category}:${rateBps}`;
+
+/**
+ * Moves each group's rounding residual onto one of its lines: the line or
+ * document charge with the largest net amount, the first of equals. Only a
+ * gross invoice whose tax was rounded once per group has one, since its taxable
+ * amounts are the gross amounts less that tax, and the line net amounts must
+ * add up to them (BR-CO-10, BR-S-08 and the other -08 rules).
+ */
+function allocate(
+  lines: readonly Counted[],
+  residuals: ReadonlyMap<string, bigint>,
+): Counted[] {
+  const chosen = new Map<string, number>();
+
+  for (const [index, item] of lines.entries()) {
+    const key = groupKey(item.category, item.line.taxRateBps);
+    const best = chosen.get(key);
+    const size = item.net < 0n ? -item.net : item.net;
+    const known = best === undefined ? undefined : lines[best];
+
+    if (
+      known === undefined ||
+      size > (known.net < 0n ? -known.net : known.net)
+    ) {
+      chosen.set(key, index);
+    }
+  }
+
+  return lines.map((item, index) => {
+    const key = groupKey(item.category, item.line.taxRateBps);
+    const residual = residuals.get(key) ?? 0n;
+
+    return residual !== 0n && chosen.get(key) === index
+      ? { ...item, net: item.net + residual }
+      : item;
+  });
+}
+
+/** The parts of a document that are not the invoice's own. */
+interface DocumentKind {
+  /** `380` for an invoice, `383` for a debit note; a credit note is `381`. */
+  readonly typeCode: "380" | "383";
+  /** The preceding invoice (BG-3): its number (BT-25) and issue date (BT-26). */
+  readonly reference?: {
+    readonly id: string;
+    readonly issuedOn?: Temporal.PlainDate;
+  };
 }
 
 /**
@@ -649,20 +725,212 @@ function requireXrechnungTerms(
  * to the cent. An invoice whose stored tax rounds once per category and rate
  * instead, as an app that counts its own totals may store it, is stated that
  * way. A total that differs from them by a few cents goes into the rounding
- * amount (BT-114). It throws when the prices include tax, when the stored
- * totals don't follow from the lines, when the invoice has charges added after
- * issue, such as reminder fees, when the currency has more than two decimals,
- * when it has neither a buyer reference nor an order reference, when it mixes
- * lines not subject to VAT (O) with another category (BR-O-11), when a
- * category's stated tax is one currency unit or more from its taxable amount
- * times its rate (BR-CO-17), and when a line's VAT category or unit is unknown.
- * A document not subject to VAT states no seller or buyer VAT id (BR-O-02).
- * With `profile: "xrechnung-3.0"` it also throws, naming every `BR-DE` rule,
- * when a term XRechnung requires is missing.
+ * amount (BT-114).
+ *
+ * When the prices include VAT, each line's net amount (BT-131) is its gross
+ * amount less its VAT, and its net price is that amount over its quantity, with
+ * a base quantity when it doesn't divide (BT-149). The document discount is
+ * spread gross, as the block spreads it, and stated net of its VAT. The total
+ * with VAT (BT-112) is then the invoice's gross total to the cent; when the
+ * stored tax was rounded once per group, the cent the per-line conversion
+ * leaves goes onto the group's largest line (ADR 1436).
+ *
+ * It throws when the stored totals don't follow from the lines, when the
+ * invoice has charges added after issue, such as reminder fees (write those
+ * with `toUblDebitNote`), when the currency has more than two decimals, when it
+ * has neither a buyer reference nor an order reference, when it mixes lines not
+ * subject to VAT (O) with another category (BR-O-11), when a category's stated
+ * tax is one currency unit or more from its taxable amount times its rate
+ * (BR-CO-17), when every line is a document charge (BR-16), and when a line's
+ * VAT category or unit is unknown. A document not subject to VAT states no
+ * seller or buyer VAT id (BR-O-02). With `profile: "xrechnung-3.0"` it also
+ * throws, naming every `BR-DE` rule, when a term XRechnung requires is
+ * missing.
  */
 export function toUbl(
   invoice: UblSource,
   options: UblOptions,
+): EInvoiceDocument {
+  const charged =
+    (invoice.chargedTotal !== undefined &&
+      invoice.chargedTotal.amount !== 0n) ||
+    (invoice.charges ?? []).some((charge) => charge.amount.amount !== 0n);
+
+  if (charged) {
+    throw new TypeError(
+      "toUbl: this invoice has charges added after issue, which its document can't state; write them as a debit note with toUblDebitNote, or leave out charges and chargedTotal to write the invoice as issued",
+    );
+  }
+
+  return render(invoice, options, {
+    typeCode: "380",
+    ...(options.billingReference === undefined
+      ? {}
+      : { reference: { id: options.billingReference } }),
+  });
+}
+
+/** A charge a debit note bills, such as a collection fee. */
+export interface UblDebitCharge {
+  /** What it is, the line's item name (BT-153). */
+  readonly description: string;
+  /** The amount without VAT, in the invoice's currency. */
+  readonly amount: Money;
+  /**
+   * The VAT category (BT-151). Default `O`, not subject to VAT, as for the
+   * Dutch WIK collection costs, which compensate damage and are no supply.
+   */
+  readonly category?: TaxCategoryCode;
+  /** The VAT rate in basis points; 0 unless the category is rated. */
+  readonly taxRateBps?: number;
+  /** The UN/ECE Recommendation 20 unit; default `C62` (one). */
+  readonly unit?: string;
+}
+
+/** What `toUblDebitNote` writes besides the parties. */
+export interface UblDebitNoteOptions extends Omit<
+  UblOptions,
+  "billingReference" | "taxCategory" | "taxCodes" | "documentCharge"
+> {
+  /** The debit note's own number (BT-1), from the seller's sequence. */
+  readonly identifier: string;
+  /** Its issue date (BT-2). */
+  readonly issuedOn: Temporal.PlainDate;
+  /** When it is due (BT-9); without it the invoice's terms in days apply. */
+  readonly dueOn?: Temporal.PlainDate;
+  /** A note (BT-22), such as the legal basis of the charge. */
+  readonly note?: string;
+  /**
+   * The charges to bill. Defaults to the invoice's `charges`, each not subject
+   * to VAT (`O`).
+   */
+  readonly charges?: readonly UblDebitCharge[];
+  /**
+   * The invoice type code (BT-3): `383`, a debit note, by default, or `380` for
+   * a receiver that books only commercial invoices.
+   */
+  readonly typeCode?: "380" | "383";
+}
+
+/**
+ * Writes charges added to an issued invoice after issue, such as Dutch WIK
+ * collection costs or a reminder fee, as a debit note of their own: a UBL
+ * Invoice with type code `383` whose preceding invoice reference (BG-3) names
+ * the invoice and its issue date. The original stays as it was issued, and
+ * `toUbl` keeps refusing it while it carries the charges. Each charge is a
+ * line, its amount without VAT and the VAT on top. It throws when the invoice
+ * isn't issued, when there is no charge, when a charge isn't positive or is in
+ * another currency, and for anything `toUbl` refuses.
+ */
+export function toUblDebitNote(
+  invoice: UblSource,
+  options: UblDebitNoteOptions,
+): EInvoiceDocument {
+  const original = invoice.identifier;
+  const originalIssuedOn = invoice.issuedOn;
+
+  if (original === undefined || originalIssuedOn === undefined) {
+    throw new TypeError(
+      "toUblDebitNote: issue the invoice first; a debit note refers to its number",
+    );
+  }
+
+  const currency = invoice.currency;
+
+  const charges: readonly UblDebitCharge[] =
+    options.charges ??
+    (invoice.charges ?? []).map((charge) => ({
+      description: charge.description ?? "Charge",
+      amount: charge.amount,
+    }));
+
+  if (charges.length === 0) {
+    throw new TypeError(
+      "toUblDebitNote: there is no charge to bill; pass charges or an invoice with charges",
+    );
+  }
+
+  const lines: Line[] = charges.map((charge) => {
+    if (charge.amount.currency !== currency) {
+      throw new TypeError(
+        `toUblDebitNote: the charge "${charge.description}" is in ${charge.amount.currency}, and the invoice in ${currency}`,
+      );
+    }
+
+    if (charge.amount.amount <= 0n) {
+      throw new TypeError(
+        `toUblDebitNote: the charge "${charge.description}" is not positive; credit an amount with a credit note instead`,
+      );
+    }
+
+    return {
+      description: charge.description,
+      quantity: 1,
+      unitAmount: charge.amount,
+      discountBps: 0,
+      taxRateBps: charge.taxRateBps ?? 0,
+      taxCode: charge.category ?? "O",
+      ...(charge.unit === undefined ? {} : { unit: charge.unit }),
+    };
+  });
+
+  const subtotal = lines.reduce(
+    (sum, line) => sum + line.unitAmount.amount,
+    0n,
+  );
+
+  const tax = lines.reduce(
+    (sum, line) => sum + taxOn(line.unitAmount.amount, line.taxRateBps, false),
+    0n,
+  );
+
+  const {
+    identifier,
+    issuedOn,
+    dueOn,
+    note,
+    charges: _charges,
+    typeCode,
+    ...rest
+  } = options;
+
+  return render(
+    {
+      kind: "invoice",
+      identifier,
+      issuedOn,
+      ...(dueOn === undefined ? {} : { dueOn }),
+      currency,
+      lines,
+      termsDays: dueOn === undefined ? invoice.termsDays : 0,
+      pricesIncludeTax: false,
+      totals: {
+        listTotal: money(subtotal, currency),
+        discountTotal: money(0n, currency),
+        subtotal: money(subtotal, currency),
+        taxTotal: money(tax, currency),
+        total: money(subtotal + tax, currency),
+      },
+      ...(note === undefined ? {} : { note }),
+      ...(invoice.buyerReference === undefined
+        ? {}
+        : { buyerReference: invoice.buyerReference }),
+      ...(invoice.orderReference === undefined
+        ? {}
+        : { orderReference: invoice.orderReference }),
+    },
+    rest,
+    {
+      typeCode: typeCode ?? "383",
+      reference: { id: original, issuedOn: originalIssuedOn },
+    },
+  );
+}
+
+function render(
+  invoice: UblSource,
+  options: UblOptions,
+  kind: DocumentKind,
 ): EInvoiceDocument {
   const id = invoice.identifier;
   const issuedOn = invoice.issuedOn;
@@ -673,28 +941,12 @@ export function toUbl(
     );
   }
 
-  if (invoice.pricesIncludeTax) {
-    throw new TypeError(
-      "toUbl: EN 16931 states net prices, and this invoice's prices include tax",
-    );
-  }
-
-  const charged =
-    (invoice.chargedTotal !== undefined &&
-      invoice.chargedTotal.amount !== 0n) ||
-    (invoice.charges ?? []).some((charge) => charge.amount.amount !== 0n);
-
-  if (charged) {
-    throw new TypeError(
-      "toUbl: this invoice has charges added after issue, which its document can't state; bill them on an invoice of their own, or leave out charges and chargedTotal to write the invoice as issued",
-    );
-  }
-
   const currency = invoice.currency;
+  const minor = minorUnits(currency);
 
-  if (minorUnits(currency) > 2) {
+  if (minor > 2) {
     throw new TypeError(
-      `toUbl: Peppol states amounts with at most two decimals, and ${currency} has ${minorUnits(currency)}`,
+      `toUbl: Peppol states amounts with at most two decimals, and ${currency} has ${minor}`,
     );
   }
 
@@ -727,6 +979,7 @@ export function toUbl(
     );
   }
 
+  const inclusive = invoice.pricesIncludeTax;
   const credit = invoice.kind === "credit_note";
   const root = credit ? "CreditNote" : "Invoice";
   const amount = (value: bigint): string => toDecimal(money(value, currency));
@@ -735,13 +988,20 @@ export function toUbl(
     el(name, amount(value), { currencyID: currency });
 
   const types = taxCodeTypes(options.taxCodes ?? []);
-  const counted = invoice.lines.map((line) => countLine(line, options, types));
-  const lineTotal = counted.reduce((sum, line) => sum + line.net, 0n);
+
+  const counted = invoice.lines.map((line) =>
+    countLine(line, options, types, inclusive),
+  );
+
+  if (counted.every((item) => item.charge !== undefined)) {
+    throw new TypeError(
+      "toUbl: a document needs at least one line (BR-16), and documentCharge makes every line a charge",
+    );
+  }
 
   const lineDiscounts = counted.reduce((sum, line) => sum + line.discount, 0n);
-
   const documentDiscount = invoice.totals.discountTotal.amount - lineDiscounts;
-  const groups = groupsOf(counted, documentDiscount);
+  const groups = groupsOf(counted, documentDiscount, inclusive);
   const notSubject = groups.some((group) => group.category === "O");
 
   if (notSubject && groups.some((group) => group.category !== "O")) {
@@ -750,22 +1010,25 @@ export function toUbl(
     );
   }
 
-  const allowanceTotal = groups.reduce(
-    (sum, group) => sum + group.allowance,
-    0n,
-  );
-
-  const perLine = groups.map((group) => ({
+  const perLine: Taxed[] = groups.map((group) => ({
     ...group,
     taxable: group.net - group.allowance,
   }));
 
   // An app that rounds the tax once per VAT group, as BR-CO-17 counts it,
-  // stores that sum; the document then states each group's own rounding.
-  const perGroup = perLine.map((group) => ({
-    ...group,
-    tax: roundDiv(group.taxable * BigInt(group.rateBps), 10_000n),
-  }));
+  // stores that sum; the document then states each group's own rounding. With
+  // gross prices the group's gross amount stays, so its taxable amount is that
+  // less the group's tax.
+  const perGroup: Taxed[] = perLine.map((group) => {
+    if (!inclusive) {
+      return { ...group, tax: taxOn(group.taxable, group.rateBps, false) };
+    }
+
+    const gross = group.taxable + group.tax;
+    const tax = taxOn(gross, group.rateBps, true);
+
+    return { ...group, tax, taxable: gross - tax };
+  });
 
   const sumOf = (list: readonly { readonly tax: bigint }[]): bigint =>
     list.reduce((sum, group) => sum + group.tax, 0n);
@@ -777,28 +1040,47 @@ export function toUbl(
       ? perGroup
       : perLine;
 
+  const residuals = new Map(
+    taxed.map((group, index) => [
+      groupKey(group.category, group.rateBps),
+      group.taxable - (perLine[index]?.taxable ?? group.taxable),
+    ]),
+  );
+
+  const entries = allocate(counted, residuals);
+
   // Each line's tax rounds on its own, so a category's tax can drift from its
   // taxable amount times its rate by up to half a cent a line. BR-CO-17
   // allows less than one currency unit; past that a validator rejects it,
   // and the invoice's own tax can't be restated, so refuse it here.
-  const unit = 10n ** BigInt(minorUnits(currency));
+  const unit = 10n ** BigInt(minor);
 
   for (const group of taxed) {
-    const counted = roundDiv(group.taxable * BigInt(group.rateBps), 10_000n);
-    const drift = group.tax - counted;
+    const expected = taxOn(group.taxable, group.rateBps, false);
+    const drift = group.tax - expected;
 
     if ((drift < 0n ? -drift : drift) >= unit) {
       throw new TypeError(
-        `toUbl: the ${group.category} tax at ${percentText(group.rateBps)}% is ${amount(group.tax)}, the sum of each line's rounded tax, and BR-CO-17 allows less than one unit from ${amount(counted)}, its taxable amount times its rate; round tax per VAT category on this invoice, or split its lines over several invoices`,
+        `toUbl: the ${group.category} tax at ${percentText(group.rateBps)}% is ${amount(group.tax)}, the sum of each line's rounded tax, and BR-CO-17 allows less than one unit from ${amount(expected)}, its taxable amount times its rate; round tax per VAT category on this invoice, or split its lines over several invoices`,
       );
     }
   }
 
+  const items = entries.filter((item) => item.charge === undefined);
+  const charges = entries.filter((item) => item.charge !== undefined);
+  const lineTotal = items.reduce((sum, item) => sum + item.net, 0n);
+  const chargeTotal = charges.reduce((sum, item) => sum + item.net, 0n);
+
+  const allowanceTotal = taxed.reduce(
+    (sum, group) => sum + group.allowance,
+    0n,
+  );
+
   const taxTotal = sumOf(taxed);
-  const exclusive = lineTotal - allowanceTotal;
-  const inclusive = exclusive + taxTotal;
+  const exclusive = lineTotal - allowanceTotal + chargeTotal;
+  const inclusiveTotal = exclusive + taxTotal;
   const payable = invoice.totals.total.amount;
-  const rounding = payable - inclusive;
+  const rounding = payable - inclusiveTotal;
 
   const differs = (name: string, stored: bigint, counted: bigint): void => {
     if (stored !== counted) {
@@ -811,8 +1093,13 @@ export function toUbl(
   differs("subtotal", invoice.totals.subtotal.amount, exclusive);
   differs("tax", invoice.totals.taxTotal.amount, taxTotal);
 
-  if ((rounding < 0n ? -rounding : rounding) > BigInt(groups.length + 1)) {
-    differs("total", payable, inclusive);
+  // A gross invoice states its gross total as the total with VAT, so it has no
+  // rounding amount to absorb a difference.
+  if (
+    inclusive ||
+    (rounding < 0n ? -rounding : rounding) > BigInt(groups.length + 1)
+  ) {
+    differs("total", payable, inclusiveTotal);
   }
 
   const exemption = (
@@ -838,6 +1125,8 @@ export function toUbl(
       el("cac:TaxScheme", [el("cbc:ID", "VAT")]),
     ]);
 
+  const discountReason = options.discountReason ?? DISCOUNT;
+
   const delivery = options.delivery;
   const deliveredOn = delivery?.date ?? invoice.suppliedOn;
 
@@ -853,8 +1142,46 @@ export function toUbl(
       ? `${stated}\n`
       : stated;
 
-  const lines: Child[] = counted.map((item, index) =>
-    el(credit ? "cac:CreditNoteLine" : "cac:InvoiceLine", [
+  const lineElement = (item: Counted, index: number): string => {
+    let allowance: Child;
+    let price: { readonly price: string; readonly baseQuantity?: string };
+
+    if (inclusive) {
+      // The discount is stated net: the list amount less its VAT, less the
+      // line net amount. Without its percentage and base amount, since the
+      // net amounts don't give the gross percentage back exactly.
+      const list = item.list - taxOn(item.list, item.line.taxRateBps, true);
+      const off = list - item.net;
+      const discounted = item.discount !== 0n && off > 0n;
+
+      allowance = discounted
+        ? el("cac:AllowanceCharge", [
+            el("cbc:ChargeIndicator", "false"),
+            el("cbc:AllowanceChargeReasonCode", discountReason.code),
+            el("cbc:AllowanceChargeReason", discountReason.reason),
+            amountEl("cbc:Amount", off),
+          ])
+        : undefined;
+      price = inclusivePrice(item, discounted ? list : item.net, minor);
+    } else {
+      allowance =
+        item.discount === 0n
+          ? undefined
+          : el("cac:AllowanceCharge", [
+              el("cbc:ChargeIndicator", "false"),
+              el("cbc:AllowanceChargeReasonCode", discountReason.code),
+              el("cbc:AllowanceChargeReason", discountReason.reason),
+              el(
+                "cbc:MultiplierFactorNumeric",
+                percentText(item.line.discountBps),
+              ),
+              amountEl("cbc:Amount", item.discount),
+              amountEl("cbc:BaseAmount", item.list),
+            ]);
+      price = { price: toDecimal(item.line.unitAmount) };
+    }
+
+    return el(credit ? "cac:CreditNoteLine" : "cac:InvoiceLine", [
       el("cbc:ID", String(index + 1)),
       el(
         credit ? "cbc:CreditedQuantity" : "cbc:InvoicedQuantity",
@@ -862,19 +1189,7 @@ export function toUbl(
         { unitCode: item.unitCode },
       ),
       amountEl("cbc:LineExtensionAmount", item.net),
-      item.discount === 0n
-        ? undefined
-        : el("cac:AllowanceCharge", [
-            el("cbc:ChargeIndicator", "false"),
-            el("cbc:AllowanceChargeReasonCode", "95"),
-            el("cbc:AllowanceChargeReason", "Discount"),
-            el(
-              "cbc:MultiplierFactorNumeric",
-              percentText(item.line.discountBps),
-            ),
-            amountEl("cbc:Amount", item.discount),
-            amountEl("cbc:BaseAmount", item.list),
-          ]),
+      allowance,
       el("cac:Item", [
         el("cbc:Name", item.line.description.slice(0, 1000)),
         category(
@@ -884,12 +1199,17 @@ export function toUbl(
         ),
       ]),
       el("cac:Price", [
-        el("cbc:PriceAmount", toDecimal(item.line.unitAmount), {
-          currencyID: currency,
-        }),
+        el("cbc:PriceAmount", price.price, { currencyID: currency }),
+        price.baseQuantity === undefined
+          ? undefined
+          : el("cbc:BaseQuantity", price.baseQuantity, {
+              unitCode: item.unitCode,
+            }),
       ]),
-    ]),
-  );
+    ]);
+  };
+
+  const reference = kind.reference;
 
   const body = el(root, [
     el("cbc:CustomizationID", UBL_CUSTOMIZATIONS[profile]),
@@ -899,7 +1219,7 @@ export function toUbl(
     credit ? undefined : el("cbc:DueDate", invoice.dueOn?.toString()),
     el(
       credit ? "cbc:CreditNoteTypeCode" : "cbc:InvoiceTypeCode",
-      credit ? "381" : "380",
+      credit ? "381" : kind.typeCode,
     ),
     el("cbc:Note", invoice.note),
     el("cbc:DocumentCurrencyCode", currency),
@@ -911,11 +1231,12 @@ export function toUbl(
     orderReference === undefined
       ? undefined
       : el("cac:OrderReference", [el("cbc:ID", orderReference)]),
-    options.billingReference === undefined
+    reference === undefined
       ? undefined
       : el("cac:BillingReference", [
           el("cac:InvoiceDocumentReference", [
-            el("cbc:ID", options.billingReference),
+            el("cbc:ID", reference.id),
+            el("cbc:IssueDate", reference.issuedOn?.toString()),
           ]),
         ]),
     ...(options.attachments ?? []).map(attachment),
@@ -960,11 +1281,23 @@ export function toUbl(
         ? undefined
         : el("cac:AllowanceCharge", [
             el("cbc:ChargeIndicator", "false"),
-            el("cbc:AllowanceChargeReasonCode", "95"),
-            el("cbc:AllowanceChargeReason", "Discount"),
+            el("cbc:AllowanceChargeReasonCode", discountReason.code),
+            el("cbc:AllowanceChargeReason", discountReason.reason),
             amountEl("cbc:Amount", group.allowance),
             category("cac:TaxCategory", group.category, group.rateBps),
           ]),
+    ),
+    ...charges.map((item) =>
+      el("cac:AllowanceCharge", [
+        el("cbc:ChargeIndicator", "true"),
+        el("cbc:AllowanceChargeReasonCode", item.charge?.code),
+        el(
+          "cbc:AllowanceChargeReason",
+          (item.charge?.reason ?? item.line.description).slice(0, 1000),
+        ),
+        amountEl("cbc:Amount", item.net),
+        category("cac:TaxCategory", item.category, item.line.taxRateBps),
+      ]),
     ),
     el("cac:TaxTotal", [
       amountEl("cbc:TaxAmount", taxTotal),
@@ -986,16 +1319,19 @@ export function toUbl(
     el("cac:LegalMonetaryTotal", [
       amountEl("cbc:LineExtensionAmount", lineTotal),
       amountEl("cbc:TaxExclusiveAmount", exclusive),
-      amountEl("cbc:TaxInclusiveAmount", inclusive),
+      amountEl("cbc:TaxInclusiveAmount", inclusiveTotal),
       allowanceTotal === 0n
         ? undefined
         : amountEl("cbc:AllowanceTotalAmount", allowanceTotal),
+      chargeTotal === 0n
+        ? undefined
+        : amountEl("cbc:ChargeTotalAmount", chargeTotal),
       rounding === 0n
         ? undefined
         : amountEl("cbc:PayableRoundingAmount", rounding),
       amountEl("cbc:PayableAmount", payable),
     ]),
-    ...lines,
+    ...items.map(lineElement),
   ]);
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${body.replace(

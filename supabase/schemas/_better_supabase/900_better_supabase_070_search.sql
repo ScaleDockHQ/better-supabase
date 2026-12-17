@@ -1,6 +1,6 @@
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:b7dbab8d85454e487ed64cdd5f5076e895cd9762ca4c551c97627b4c4196d23e
+-- @bsb-hash sha256:1c0db025c947a5d6148cda3d5b7768d437c3577f2a7e4913eb89039fa08cab57
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -272,6 +272,13 @@ begin
         into v_tenant, v_title, v_body, v_url, v_facets
         from "better_supabase"."value_wallets" s
         where s."id" = (search_refresh.subject_id)::uuid;
+      v_found := found;
+    when 'custom_object_record' then
+      select s."tenant_id", s."title"::text, null, null, '{}'::jsonb
+        into v_tenant, v_title, v_body, v_url, v_facets
+        from "better_supabase"."custom_object_records" s
+        where s."id" = (search_refresh.subject_id)::uuid
+        and s."archived_at" is null;
       v_found := found;
     when 'expense_report' then
       select s."tenant_id", s."title"::text, null, null, '{}'::jsonb
@@ -772,6 +779,13 @@ begin
   if search_reindex.subject_type is null or search_reindex.subject_type = 'value_wallet' then
     for v_id in select s."id"::text from "better_supabase"."value_wallets" s loop
       if "better_supabase"."search_refresh"('value_wallet', v_id) then
+        v_count := v_count + 1;
+      end if;
+    end loop;
+  end if;
+  if search_reindex.subject_type is null or search_reindex.subject_type = 'custom_object_record' then
+    for v_id in select s."id"::text from "better_supabase"."custom_object_records" s loop
+      if "better_supabase"."search_refresh"('custom_object_record', v_id) then
         v_count := v_count + 1;
       end if;
     end loop;

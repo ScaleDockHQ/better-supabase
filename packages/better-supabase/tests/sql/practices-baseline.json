@@ -232,6 +232,13 @@
     "fractional-number-column": 1,
     "table-without-created-at": 1
   },
+  "custom-objects": {
+    "security-definer-functions": 138,
+    "row-triggers": 30,
+    "fractional-number-column": 1,
+    "table-without-created-at": 2,
+    "tenant-table-without-tenant-index": 1
+  },
   "dam": {
     "security-definer-functions": 48,
     "row-triggers": 6

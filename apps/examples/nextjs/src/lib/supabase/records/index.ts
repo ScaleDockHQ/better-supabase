@@ -15,6 +15,7 @@ export { compliancePolicyRecord } from "./compliance-policy.ts";
 export { contentEntryRecord } from "./content-entry.ts";
 export { controlRecord } from "./control.ts";
 export { courseRecord } from "./course.ts";
+export { customObjectRecordRecord } from "./custom-object-record.ts";
 export { customerRecord } from "./customer.ts";
 export { damUsageRightRecord } from "./dam-usage-right.ts";
 export { documentRecord } from "./document.ts";
