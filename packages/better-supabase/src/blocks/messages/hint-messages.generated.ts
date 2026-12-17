@@ -507,7 +507,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "CATALOG_CHANNEL_KEY_INVALID": "The channel key must be lower-case letters, digits and hyphens.",
   "CATALOG_CHANNEL_NOT_FOUND": "Channel not found.",
   "CATALOG_CHANNEL_TAKEN": "Another channel has this key.",
-  "CATALOG_CLEAR_INVALID": "Clear names only slug, description.",
+  "CATALOG_CLEAR_INVALID": "Clear names only manufacturer, model, taxCode, slug, description.",
   "CATALOG_COLLECTION_KIND": "The kind must be manual or rule.",
   "CATALOG_COLLECTION_NOT_FOUND": "Collection not found.",
   "CATALOG_COLLECTION_RULE": "A rule collection needs a rule and a manual one none.",
