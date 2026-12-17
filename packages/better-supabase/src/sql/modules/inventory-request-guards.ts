@@ -8,7 +8,7 @@ const sqlString = (value: string): string => `'${value.replaceAll("'", "''")}'`;
  * Resolves `blocks.inventory.options.timeZone` to a SQL text expression for the
  * organization's IANA time zone (default `'UTC'`).
  */
-export function inventoryTimeZoneSql(
+function inventoryTimeZoneSql(
   ctx: BlockSqlContext,
   tenantExpr: string,
 ): string {

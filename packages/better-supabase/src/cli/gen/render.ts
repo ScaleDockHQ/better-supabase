@@ -33,6 +33,7 @@ import {
 } from "./blocks.ts";
 import { emitConstants } from "./constants.ts";
 import { deprecationWarnings } from "./deprecations.ts";
+import { emitFunctionWrappers } from "./emit-wrappers.ts";
 import {
   emitFunctions,
   emitFunctionsTypes,
@@ -307,6 +308,13 @@ export async function render(
 
   if (config.gen.constants === true) {
     files.push(...emitConstants(model, config.output));
+  }
+
+  if (config.gen.functionWrappers === true) {
+    files.push({
+      path: join(dirname(config.output), "functions.ts"),
+      contents: emitFunctionWrappers(model.functions),
+    });
   }
 
   // Clients read the app's view over a block table, so no hooks read the table.

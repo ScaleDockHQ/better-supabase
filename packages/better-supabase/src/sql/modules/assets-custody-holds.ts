@@ -8,14 +8,14 @@ const forbidden = (message: string): string =>
   fail("FORBIDDEN", message, "42501");
 
 /** Whether `options.custody` is enabled on the assets block (B11). */
-export function custodyEnabled(ctx: BlockSqlContext): boolean {
+function custodyEnabled(ctx: BlockSqlContext): boolean {
   const raw = ctx.option("custody");
 
   return raw === true || (typeof raw === "object" && raw !== null);
 }
 
 /** Whether `options.holds` is enabled on the assets block (H1). */
-export function holdsEnabled(ctx: BlockSqlContext): boolean {
+function holdsEnabled(ctx: BlockSqlContext): boolean {
   const raw = ctx.option("holds");
 
   return raw === true || (typeof raw === "object" && raw !== null);

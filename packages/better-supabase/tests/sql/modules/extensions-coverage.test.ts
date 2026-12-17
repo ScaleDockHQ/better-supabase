@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+
+import { renderBlocks } from "../app-columns.ts";
+
+describe("block SQL extension option branches", () => {
+  it("renders assets with custody, holds, and vehicles", () => {
+    const files = renderBlocks(["assets"], {
+      modules: {
+        assets: {
+          options: {
+            custody: true,
+            holds: true,
+            vehicles: { plateFormats: { NL: "^[A-Z0-9-]{6,8}$" } },
+          },
+        },
+      },
+    });
+
+    const sql = files.find((f) => f.module === "assets")?.contents ?? "";
+
+    expect(sql).toContain("set_asset_custody");
+    expect(sql).toContain("hold_asset");
+    expect(sql).toContain("release_asset_hold");
+  });
+
+  it("renders catalog with listings and relationKinds", () => {
+    const files = renderBlocks(["catalog"], {
+      modules: {
+        catalog: { options: { listings: true, relationKinds: ["accessory"] } },
+      },
+    });
+
+    const sql = files.find((f) => f.module === "catalog")?.contents ?? "";
+
+    expect(sql).toContain("publish_listing");
+    expect(sql).toContain("public_listings");
+    expect(sql).toContain("public_listing");
+  });
+
+  it("renders inventory with serialAssets, timeZone string and function, oneAllocationPerLine, and templates", () => {
+    const filesStr = renderBlocks(
+      ["assets", "templates", "periods", "inventory"],
+      {
+        modules: {
+          inventory: {
+            options: {
+              serialAssets: true,
+              timeZone: "Europe/Amsterdam",
+              oneAllocationPerLine: true,
+              templates: true,
+              incoming: "derived",
+              counts: { rounds: true },
+            },
+          },
+        },
+      },
+    );
+
+    const sqlStr =
+      filesStr.find((f) => f.module === "inventory")?.contents ?? "";
+
+    expect(sqlStr).toContain("receive_asset_unit");
+    expect(sqlStr).toContain("hand_over_asset_unit");
+    expect(sqlStr).toContain("take_back_asset_unit");
+    expect(sqlStr).toContain("Europe/Amsterdam");
+
+    const filesFn = renderBlocks(["periods", "inventory"], {
+      modules: {
+        inventory: { options: { timeZone: { function: "public.org_tz" } } },
+      },
+    });
+
+    const sqlFn = filesFn.find((f) => f.module === "inventory")?.contents ?? "";
+
+    expect(sqlFn).toContain("public.org_tz");
+  });
+
+  it("renders rentals with pricing, dueEvents, and noOverlap", () => {
+    const files = renderBlocks(["assets", "rentals"], {
+      modules: {
+        assets: { options: { holds: true } },
+        rentals: {
+          options: { pricing: true, dueEvents: true, noOverlap: true },
+        },
+      },
+    });
+
+    const sql = files.find((f) => f.module === "rentals")?.contents ?? "";
+
+    expect(sql).toContain("public_rental_availability");
+    expect(sql).toContain("run_rental_due_events");
+  });
+
+  it("renders outbox with isolateTenants and keyRetention", () => {
+    const files = renderBlocks(["outbox"], {
+      modules: {
+        outbox: { options: { isolateTenants: true, keyRetention: "30 days" } },
+      },
+    });
+
+    const sql = files.find((f) => f.module === "outbox")?.contents ?? "";
+
+    expect(sql).toContain("outbox_replay");
+    expect(sql).toContain("outbox_consumer_tenants");
+  });
+
+  it("renders state-machine actions with oneOf, run, permission, check, risk, and approvals", () => {
+    const files = renderBlocks(["approvals", "state-machine"], {
+      modules: {
+        "state-machine": {
+          options: {
+            machines: {
+              order: {
+                table: "public.orders",
+                idColumn: "id",
+                idType: "uuid",
+                tenantColumn: "organization_id",
+                column: "status",
+                initial: "draft",
+                transitions: {
+                  draft: ["submitted", "cancelled"],
+                  submitted: ["approved", "rejected"],
+                  approved: [],
+                  rejected: [],
+                  cancelled: [],
+                },
+                actions: {
+                  submit: {
+                    from: ["draft"],
+                    to: "submitted",
+                    permission: "orders.submit",
+                    check: "public.can_submit",
+                    risk: "medium",
+                    requiresApproval: true,
+                  },
+                  decide: {
+                    from: ["submitted"],
+                    to: { oneOf: ["approved", "rejected"] },
+                    run: "public.decide_order",
+                    permission: "orders.decide",
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const sql = files.find((f) => f.module === "state-machine")?.contents ?? "";
+
+    expect(sql).toContain("run_action");
+    expect(sql).toContain("public.decide_order");
+    expect(sql).toContain("public.can_submit");
+    expect(sql).toContain("status_states");
+
+    // Also cover synthesized actions (when no explicit `actions` are declared).
+    const synth = renderBlocks(["state-machine"], {
+      modules: {
+        "state-machine": {
+          options: {
+            machines: {
+              ticket: {
+                table: "public.tickets",
+                idColumn: "id",
+                idType: "uuid",
+                tenantColumn: "organization_id",
+                column: "status",
+                initial: "open",
+                transitions: { open: ["closed"], closed: [] },
+                guards: { open: { closed: { permission: "tickets.close" } } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const synthSql =
+      synth.find((f) => f.module === "state-machine")?.contents ?? "";
+
+    expect(synthSql).toContain("tickets.close");
+  });
+
+  it("renders disabled/default option branches across extensions", () => {
+    const assetsDefault = renderBlocks(["assets"], {});
+    const catalogDefault = renderBlocks(["catalog"], {});
+    const rentalsDefault = renderBlocks(["rentals"], {});
+    const outboxDefault = renderBlocks(["outbox"], {});
+    const inventoryDefault = renderBlocks(["inventory"], {});
+
+    expect(assetsDefault.length).toBeGreaterThan(0);
+    expect(catalogDefault.length).toBeGreaterThan(0);
+    expect(rentalsDefault.length).toBeGreaterThan(0);
+    expect(outboxDefault.length).toBeGreaterThan(0);
+    expect(inventoryDefault.length).toBeGreaterThan(0);
+  });
+});

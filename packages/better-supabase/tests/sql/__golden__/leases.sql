@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:5d70a87d6e8364300b2312173c117cf8d3a8230d3096678aff76f492c78f683d
+-- @bsb-hash sha256:23a3e73b908289afc4e6bf92de3e193e7298d8e41751fd92b69aef2490c0a019
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -823,8 +823,7 @@ create table "better_supabase"."lease_indexations" (
   previous_rent bigint not null,
   new_rent bigint not null,
   note text,
-  created_at timestamptz not null default now(),
-  unique (lease_id, effective_on)
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
 create unique index bsb_lease_indexations_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
@@ -998,7 +997,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:0f6a3c45fcdafd7b310d3b703d5c4bf9090415f7fa3715a1913904204ba85225
+-- @bsb-hash sha256:d1d0afe60c6bf11ed8c666518f30bff1676d9a6f9fed6e6ce63629b3b2a0e2ee
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1884,8 +1883,7 @@ create table "better_supabase"."lease_indexations" (
   previous_rent bigint not null,
   new_rent bigint not null,
   note text,
-  created_at timestamptz not null default now(),
-  unique (lease_id, effective_on)
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
 create unique index bsb_lease_indexations_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
@@ -2115,7 +2113,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:a3d17fbc299663e044b543ae0f833dc349885eae4743780b8cee0c527a84d260
+-- @bsb-hash sha256:15620c2fd42f1ab1b8383fc623bb41406481a91ab468285bd26dded4675d6f14
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2942,8 +2940,7 @@ create table "app_private"."lease_indexations" (
   previous_rent bigint not null,
   new_rent bigint not null,
   note text,
-  created_at timestamptz not null default now(),
-  unique (lease_id, effective_on)
+  created_at timestamptz not null default now()
 );
 alter table "app_private"."lease_indexations" enable row level security;
 create unique index bsb_lease_indexations_effective_uidx on "app_private"."lease_indexations" (lease_id, effective_on);
@@ -3117,7 +3114,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:3dab09214e416b63575e61dae8ab79416bb76ea965aeb640a6cbef2862137e19
+-- @bsb-hash sha256:22601d663444e55f56783226f302bf1d2234fcfb336ff210e02124ec45cb9541
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3939,8 +3936,7 @@ create table "better_supabase"."lease_indexations" (
   previous_rent bigint not null,
   new_rent bigint not null,
   note text,
-  created_at timestamptz not null default now(),
-  unique (lease_id, effective_on)
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
 create unique index bsb_lease_indexations_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
@@ -5207,7 +5203,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:5facc1e6a6e57f9cd9362bd0c839032eb2bcaccad21ace34323753a1588e5481
+-- @bsb-hash sha256:e45726620c120864447e8ab694f804faf0a16844c5c38263ab8529e3314e08ed
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6029,8 +6025,7 @@ create table "better_supabase"."lease_indexations" (
   previous_rent bigint not null,
   new_rent bigint not null,
   note text,
-  created_at timestamptz not null default now(),
-  unique (lease_id, effective_on)
+  created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
 create unique index bsb_lease_indexations_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);

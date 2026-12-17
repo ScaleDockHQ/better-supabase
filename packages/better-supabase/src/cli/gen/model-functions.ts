@@ -76,7 +76,7 @@ export function returnsTag(comment: string | undefined): string | undefined {
 const RAISES_TAG = /@bsb\s+raises=([A-Z0-9_,\s]+)/u;
 
 /** `@bsb raises=CODE_A,CODE_B` from a function comment. */
-export function raisesTag(comment: string | undefined): readonly string[] {
+function raisesTag(comment: string | undefined): readonly string[] {
   const match = comment === undefined ? null : RAISES_TAG.exec(comment);
 
   if (match?.[1] === undefined) {

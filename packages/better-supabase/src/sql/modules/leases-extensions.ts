@@ -35,8 +35,7 @@ create table if not exists ${indexations} (
   previous_rent bigint not null,
   new_rent bigint not null,
   note text,
-  created_at timestamptz not null default now(),
-  unique (lease_id, effective_on)
+  created_at timestamptz not null default now()
 );
 alter table ${indexations} enable row level security;
 create unique index if not exists bsb_${ctx.tableName("indexations").name}_effective_uidx on ${indexations} (lease_id, effective_on);

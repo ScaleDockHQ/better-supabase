@@ -12,7 +12,7 @@ const forbidden = (message: string): string =>
   fail("FORBIDDEN", message, "42501");
 
 /** Whether `blocks.catalog.options.listings` is enabled (B10). */
-export function listingsEnabled(ctx: BlockSqlContext): boolean {
+function listingsEnabled(ctx: BlockSqlContext): boolean {
   return ctx.flag("listings", false);
 }
 

@@ -57,7 +57,6 @@ CREATE TABLE "better_supabase"."lease_indexations" (
   "new_rent"      bigint                   NOT NULL,
   "note"          text,
   "created_at"    timestamp with time zone NOT NULL DEFAULT now(),
-  CONSTRAINT "lease_indexations_lease_id_effective_on_key" UNIQUE (lease_id, effective_on),
   CONSTRAINT "lease_indexations_pkey" PRIMARY KEY (id)
 );
 
