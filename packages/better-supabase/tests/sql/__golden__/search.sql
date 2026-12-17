@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:8d81a0e9d71ba507a5eb62194e059939e27bd5410c76ffd335f3f59d64c2d6d4
+-- @bsb-hash sha256:4a4acf94c30f586a4b1e0ee28c5013911b7647302fae2a5c77bdb24434901cea
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -52,22 +52,28 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. Schema-qualified instead
--- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
--- so the planner inlines it and it stays safe to index.
+-- precomposed one, then lowercase and without accents. ts_lexize reads the
+-- pinned unaccent dictionary as unaccent() does but is immutable, so this is
+-- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
-language sql
+language plpgsql
 immutable
 parallel safe
+set search_path = ''
 as $$
-  select case
-    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
-      then pg_catalog.lower(coalesce(value, ''))
-    when value is nfc normalized
-      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
-    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
-  end
+begin
+  if value is null then
+    return '';
+  end if;
+  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
+    return pg_catalog.lower(value);
+  end if;
+  if value is not nfc normalized then
+    value := pg_catalog.normalize(value, 'NFC');
+  end if;
+  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
+end;
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -753,7 +759,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:ca7515ffffcdfb019595b7a7a839692a76ac543c24c7563f3d49fab5d2d9735f
+-- @bsb-hash sha256:1720ea2398b0fe32366268b6272c790ac68621496b292741cb7ce1d05db80dd1
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -804,22 +810,28 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. Schema-qualified instead
--- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
--- so the planner inlines it and it stays safe to index.
+-- precomposed one, then lowercase and without accents. ts_lexize reads the
+-- pinned unaccent dictionary as unaccent() does but is immutable, so this is
+-- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
-language sql
+language plpgsql
 immutable
 parallel safe
+set search_path = ''
 as $$
-  select case
-    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
-      then pg_catalog.lower(coalesce(value, ''))
-    when value is nfc normalized
-      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
-    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
-  end
+begin
+  if value is null then
+    return '';
+  end if;
+  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
+    return pg_catalog.lower(value);
+  end if;
+  if value is not nfc normalized then
+    value := pg_catalog.normalize(value, 'NFC');
+  end if;
+  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
+end;
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -1517,7 +1529,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:07f77255c9c02c1074e7a85141156411ddcd2c10877fdaa7b9e45ba77b029f99
+-- @bsb-hash sha256:3dda0acd7dc1fee7eeef537d707dab8a1399e37b9576063cc2b085efac1c8b64
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1573,22 +1585,28 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. Schema-qualified instead
--- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
--- so the planner inlines it and it stays safe to index.
+-- precomposed one, then lowercase and without accents. ts_lexize reads the
+-- pinned unaccent dictionary as unaccent() does but is immutable, so this is
+-- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
 create or replace function "app_private"."search_normalize"(value text)
 returns text
-language sql
+language plpgsql
 immutable
 parallel safe
+set search_path = ''
 as $$
-  select case
-    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
-      then pg_catalog.lower(coalesce(value, ''))
-    when value is nfc normalized
-      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
-    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
-  end
+begin
+  if value is null then
+    return '';
+  end if;
+  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
+    return pg_catalog.lower(value);
+  end if;
+  if value is not nfc normalized then
+    value := pg_catalog.normalize(value, 'NFC');
+  end if;
+  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
+end;
 $$;
 revoke execute on function "app_private"."search_normalize"(text) from public, anon;
 grant execute on function "app_private"."search_normalize"(text) to authenticated, service_role;
@@ -2274,7 +2292,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:eaaa697a04f7557361b5bb17d512a8a237636a14fbd2b7abbca57a578d74292b
+-- @bsb-hash sha256:29a9d5d45480d476b761b5a9880bf83838c2c776f2dcc98ef983d341a9004244
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2325,22 +2343,28 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. Schema-qualified instead
--- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
--- so the planner inlines it and it stays safe to index.
+-- precomposed one, then lowercase and without accents. ts_lexize reads the
+-- pinned unaccent dictionary as unaccent() does but is immutable, so this is
+-- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
-language sql
+language plpgsql
 immutable
 parallel safe
+set search_path = ''
 as $$
-  select case
-    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
-      then pg_catalog.lower(coalesce(value, ''))
-    when value is nfc normalized
-      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
-    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
-  end
+begin
+  if value is null then
+    return '';
+  end if;
+  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
+    return pg_catalog.lower(value);
+  end if;
+  if value is not nfc normalized then
+    value := pg_catalog.normalize(value, 'NFC');
+  end if;
+  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
+end;
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -3118,7 +3142,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:6b5e87ed0e72ccaba96bfb0a4ed117470b47d9da6cb04b1665688504179d6b78
+-- @bsb-hash sha256:994f7eee36bb175073fb02d0a79cabff8c518440fa096a5c2f5afbe77dde0a7e
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3167,22 +3191,28 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. Schema-qualified instead
--- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
--- so the planner inlines it and it stays safe to index.
+-- precomposed one, then lowercase and without accents. ts_lexize reads the
+-- pinned unaccent dictionary as unaccent() does but is immutable, so this is
+-- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
-language sql
+language plpgsql
 immutable
 parallel safe
+set search_path = ''
 as $$
-  select case
-    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
-      then pg_catalog.lower(coalesce(value, ''))
-    when value is nfc normalized
-      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
-    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
-  end
+begin
+  if value is null then
+    return '';
+  end if;
+  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
+    return pg_catalog.lower(value);
+  end if;
+  if value is not nfc normalized then
+    value := pg_catalog.normalize(value, 'NFC');
+  end if;
+  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
+end;
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -3868,7 +3898,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:518d9acec1ffdaf769a38843f39bf9e5e678efd11963793a76ece3dcdb3bc59d
+-- @bsb-hash sha256:f22022caa0b2bb69fdd2b6f46e44393aa4f68e49da72eeefe01c324a72ba60b3
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3919,22 +3949,28 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. Schema-qualified instead
--- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
--- so the planner inlines it and it stays safe to index.
+-- precomposed one, then lowercase and without accents. ts_lexize reads the
+-- pinned unaccent dictionary as unaccent() does but is immutable, so this is
+-- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
-language sql
+language plpgsql
 immutable
 parallel safe
+set search_path = ''
 as $$
-  select case
-    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
-      then pg_catalog.lower(coalesce(value, ''))
-    when value is nfc normalized
-      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
-    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
-  end
+begin
+  if value is null then
+    return '';
+  end if;
+  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
+    return pg_catalog.lower(value);
+  end if;
+  if value is not nfc normalized then
+    value := pg_catalog.normalize(value, 'NFC');
+  end if;
+  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
+end;
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -4620,7 +4656,7 @@ on conflict (name) do update
 -- ==== searched subject: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:f4438ed36fdd0a7f763566e5a10514a74d6de7ca6def0b67b66d991fb50ab8a8
+-- @bsb-hash sha256:2529fb83e8eb592222a83ab4de6be5818155bd3288660fb2da06bb05bfd32e19
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4671,22 +4707,28 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. Schema-qualified instead
--- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
--- so the planner inlines it and it stays safe to index.
+-- precomposed one, then lowercase and without accents. ts_lexize reads the
+-- pinned unaccent dictionary as unaccent() does but is immutable, so this is
+-- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
-language sql
+language plpgsql
 immutable
 parallel safe
+set search_path = ''
 as $$
-  select case
-    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
-      then pg_catalog.lower(coalesce(value, ''))
-    when value is nfc normalized
-      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
-    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
-  end
+begin
+  if value is null then
+    return '';
+  end if;
+  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
+    return pg_catalog.lower(value);
+  end if;
+  if value is not nfc normalized then
+    value := pg_catalog.normalize(value, 'NFC');
+  end if;
+  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
+end;
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;

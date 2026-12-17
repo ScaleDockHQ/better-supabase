@@ -815,22 +815,28 @@ ${tables}
 ${enqueueTable}
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. Schema-qualified instead
--- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
--- so the planner inlines it and it stays safe to index.
+-- precomposed one, then lowercase and without accents. ts_lexize reads the
+-- pinned unaccent dictionary as unaccent() does but is immutable, so this is
+-- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
 create or replace function ${fn("search_normalize")}(value text)
 returns text
-language sql
+language plpgsql
 immutable
 parallel safe
+set search_path = ''
 as $$
-  select case
-    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
-      then pg_catalog.lower(coalesce(value, ''))
-    when value is nfc normalized
-      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
-    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
-  end
+begin
+  if value is null then
+    return '';
+  end if;
+  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
+    return pg_catalog.lower(value);
+  end if;
+  if value is not nfc normalized then
+    value := pg_catalog.normalize(value, 'NFC');
+  end if;
+  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
+end;
 $$;
 ${userGrant(`${fn("search_normalize")}(text)`)}
 

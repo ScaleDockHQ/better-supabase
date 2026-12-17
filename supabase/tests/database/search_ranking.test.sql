@@ -31,10 +31,10 @@ begin
 end;
 $$;
 
-select unalike(
-  pg_temp.plan_of('select better_supabase.search_normalize(c.name) from public.customers c'),
-  '%search_normalize%',
-  'the planner inlines search_normalize'
+select ok(
+  (select p.proconfig @> array['search_path=""'] and p.provolatile = 'i'
+   from pg_proc p where p.oid = 'better_supabase.search_normalize(text)'::regprocedure),
+  'search_normalize is immutable with a fixed search_path'
 );
 
 create temp table ranking_folded (v text);
