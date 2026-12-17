@@ -1,13 +1,19 @@
 import * as fastXmlParser from "fast-xml-parser";
 import { describe, expect, it } from "vitest";
 
-import type { UblSource } from "../../src/e-invoicing/index.ts";
+import type { Line, Totals } from "../../src/blocks/invoices/invoices.ts";
+import type {
+  EInvoiceDocument,
+  UblSource,
+} from "../../src/e-invoicing/index.ts";
 
 import { money } from "../../src/commerce/money.ts";
 import {
+  coreRulesValidator,
   eInvoiceChannelOf,
   fromUbl,
   toUbl,
+  toUblDebitNote,
 } from "../../src/e-invoicing/index.ts";
 
 const eur = (amount: number) => money(BigInt(amount), "EUR");
@@ -272,11 +278,11 @@ describe("toUbl", () => {
     );
   });
 
-  it("refuses drafts, gross prices, rated exemptions and totals the lines don't give", () => {
+  it("refuses drafts, gross totals stored as net, rated exemptions and totals the lines don't give", () => {
     expect(() => toUbl(draft(), { seller, buyer })).toThrow(/draft/);
     expect(() =>
       toUbl(invoice({ pricesIncludeTax: true }), { seller, buyer }),
-    ).toThrow(/net prices/);
+    ).toThrow(/subtotal 209.99 doesn't follow from its lines \(176.27\)/);
     expect(() =>
       toUbl(invoice({ lines: [line("X", 1, 100, 2100, 0, "E")] }), {
         seller,
@@ -310,6 +316,507 @@ describe("toUbl", () => {
     expect(tags(document.xml, "cbc:Percent")).toEqual([]);
     expect(document.xml).toContain('unitCode="HUR"');
     expect(document.xml).not.toContain("cac:PaymentTerms");
+  });
+});
+
+/** Rounds half away from zero, as Postgres rounds `numeric`. */
+const round = (value: number): number =>
+  Math.sign(value) * Math.round(Math.abs(value));
+
+/**
+ * The totals the invoices block stores for these lines, counted the way
+ * `set_invoice_lines_recount` counts them: each line's tax rounded on its own
+ * (out of the gross amount when the prices include tax), grouped per rate and
+ * code, and the document discount spread over the groups in that order.
+ */
+const blockTotals = (
+  lines: readonly Line[],
+  inclusive: boolean,
+  documentDiscount = 0,
+): Totals => {
+  const counted = lines.map((item) => {
+    const list = round(item.quantity * Number(item.unitAmount.amount));
+    const discount = round((list * item.discountBps) / 10_000);
+
+    return { item, list, discount, base: list - discount };
+  });
+
+  const total = counted.reduce((sum, { base }) => sum + base, 0);
+
+  const divisor = (rate: number): number =>
+    inclusive ? 10_000 + rate : 10_000;
+
+  const groups = new Map<
+    string,
+    { rate: number; amount: number; tax: number }
+  >();
+
+  for (const { item, base } of counted) {
+    const key = `${String(item.taxRateBps).padStart(6, "0")}:${item.taxCode ?? ""}`;
+
+    const found = groups.get(key) ?? {
+      rate: item.taxRateBps,
+      amount: 0,
+      tax: 0,
+    };
+
+    groups.set(key, {
+      rate: item.taxRateBps,
+      amount: found.amount + base,
+      tax:
+        found.tax + round((base * item.taxRateBps) / divisor(item.taxRateBps)),
+    });
+  }
+
+  let before = 0;
+  let subtotal = 0;
+  let tax = 0;
+  let grossTotal = 0;
+
+  for (const [, group] of [...groups].toSorted(([a], [b]) =>
+    a < b ? -1 : 1,
+  )) {
+    const through = before + group.amount;
+
+    const share =
+      total > 0
+        ? round((documentDiscount * through) / total) -
+          round((documentDiscount * before) / total)
+        : 0;
+
+    before = through;
+
+    const amount = group.amount - share;
+
+    const groupTax =
+      group.tax - round((share * group.rate) / divisor(group.rate));
+
+    subtotal += inclusive ? amount - groupTax : amount;
+    tax += groupTax;
+    grossTotal += inclusive ? amount : amount + groupTax;
+  }
+
+  return {
+    listTotal: eur(counted.reduce((sum, { list }) => sum + list, 0)),
+    discountTotal: eur(
+      counted.reduce((sum, { discount }) => sum + discount, 0) +
+        documentDiscount,
+    ),
+    subtotal: eur(subtotal),
+    taxTotal: eur(tax),
+    total: eur(grossTotal),
+  };
+};
+
+const fullLine = (
+  description: string,
+  quantity: number,
+  unit: number,
+  taxRateBps: number,
+  discountBps = 0,
+  taxCode?: string,
+): Line => ({
+  description,
+  quantity,
+  unitAmount: eur(unit),
+  discountBps,
+  taxRateBps,
+  ...(taxCode === undefined ? {} : { taxCode }),
+});
+
+const gross = (
+  lines: readonly Line[],
+  documentDiscount = 0,
+  overrides: Partial<UblSource> = {},
+): UblSource =>
+  invoice({
+    pricesIncludeTax: true,
+    lines,
+    totals: blockTotals(lines, true, documentDiscount),
+    ...overrides,
+  });
+
+/** The fatal rules `coreRulesValidator` finds, all three rule sets. */
+const findings = async (document: EInvoiceDocument): Promise<string[]> => {
+  const result = await coreRulesValidator({
+    xmlParser: fastXmlParser,
+  }).validate(document);
+
+  return result.assertions.map(
+    (assertion) => `${assertion.rule}: ${assertion.message}`,
+  );
+};
+
+const cents = (text: string | undefined): number =>
+  Math.round(Number(text) * 100);
+
+/** The stated totals in cents, to compare with the stored ones. */
+const statedTotals = (xml: string) => ({
+  subtotal: cents(tags(xml, "cbc:TaxExclusiveAmount")[0]),
+  tax: cents(tags(xml, "cbc:TaxAmount")[0]),
+  total: cents(tags(xml, "cbc:TaxInclusiveAmount")[0]),
+  payable: cents(tags(xml, "cbc:PayableAmount")[0]),
+});
+
+const storedTotals = (totals: Totals) => ({
+  subtotal: Number(totals.subtotal.amount),
+  tax: Number(totals.taxTotal.amount),
+  total: Number(totals.total.amount),
+  payable: Number(totals.total.amount),
+});
+
+describe("toUbl with prices that include VAT", () => {
+  const mixed = [
+    fullLine("Consulting", 3, 12_100, 2100, 1000),
+    fullLine("Coffee", 7, 199, 900),
+    fullLine("Book", 1.5, 1999, 900),
+    fullLine("Course", 1, 5000, 0, 0, "E"),
+    fullLine("Installation abroad", 2, 7550, 0, 0, "AE"),
+    fullLine("Shipping", 1, 1495, 2100),
+  ];
+
+  it("states net lines whose totals are the stored gross totals to the cent", async () => {
+    const source = gross(mixed, 1000);
+
+    const document = toUbl(source, {
+      seller,
+      buyer,
+      documentCharge: (item) =>
+        item.description === "Shipping" ? { code: "FC" } : undefined,
+    });
+
+    expect(await findings(document)).toEqual([]);
+    expect(statedTotals(document.xml)).toEqual(storedTotals(source.totals));
+    expect(document.xml).not.toContain("PayableRoundingAmount");
+
+    // 3 x 121.00 less 10% is 326.70 gross, 270.00 net and 56.70 VAT. 7 x 1.99
+    // is 13.93 gross with 1.15 VAT, so 12.78 net, which 7 doesn't divide.
+    expect(tags(document.xml, "cbc:LineExtensionAmount").slice(1)).toEqual([
+      "270.00",
+      "12.78",
+      "27.51",
+      "50.00",
+      "151.00",
+    ]);
+    expect(tags(document.xml, "cbc:PriceAmount")).toEqual([
+      "100.00",
+      "12.78",
+      "18.34",
+      "50.00",
+      "75.50",
+    ]);
+    expect(tags(document.xml, "cbc:BaseQuantity")).toEqual(["7"]);
+    expect(document.xml).toContain(
+      '<cbc:BaseQuantity unitCode="C62">7</cbc:BaseQuantity>',
+    );
+    // The line discount is net: 300.00 less 270.00, with no gross percentage.
+    expect(document.xml).toContain(
+      '<cbc:AllowanceChargeReason>Discount</cbc:AllowanceChargeReason><cbc:Amount currencyID="EUR">30.00</cbc:Amount></cac:AllowanceCharge>',
+    );
+    expect(document.xml).not.toContain("MultiplierFactorNumeric");
+    // Shipping 14.95 gross is a charge of 12.36 net at 21%.
+    expect(document.xml).toContain(
+      '<cbc:ChargeIndicator>true</cbc:ChargeIndicator><cbc:AllowanceChargeReasonCode>FC</cbc:AllowanceChargeReasonCode><cbc:AllowanceChargeReason>Shipping</cbc:AllowanceChargeReason><cbc:Amount currencyID="EUR">12.36</cbc:Amount>',
+    );
+    expect(tags(document.xml, "cbc:ChargeTotalAmount")).toEqual(["12.36"]);
+    expect(document.xml.match(/<cac:InvoiceLine>/g)).toHaveLength(5);
+    expect(tags(document.xml, "cbc:TaxExemptionReasonCode")).toEqual([
+      "VATEX-EU-AE",
+    ]);
+    expect(tags(document.xml, "cbc:TaxExemptionReason")).toEqual([
+      "Exempt from VAT",
+      "Reverse charge",
+    ]);
+  });
+
+  it("spreads the gross document discount and states it net per rate", async () => {
+    const lines = [
+      fullLine("A", 1, 12_100, 2100),
+      fullLine("B", 1, 10_900, 900),
+    ];
+
+    const source = gross(lines, 2300);
+    const document = toUbl(source, { seller, buyer });
+
+    expect(await findings(document)).toEqual([]);
+    expect(statedTotals(document.xml)).toEqual(storedTotals(source.totals));
+    // 23.00 over 121.00 and 109.00 is 12.10 and 10.90 gross: 10.00 net each.
+    expect(tags(document.xml, "cbc:AllowanceTotalAmount")).toEqual(["20.00"]);
+    expect(tags(document.xml, "cbc:TaxableAmount")).toEqual(["90.00", "90.00"]);
+    expect(tags(document.xml, "cbc:TaxExclusiveAmount")).toEqual(["180.00"]);
+    expect(tags(document.xml, "cbc:TaxInclusiveAmount")).toEqual(["207.00"]);
+    expect(tags(document.xml, "cbc:AllowanceChargeReasonCode")).toEqual([
+      "95",
+      "95",
+    ]);
+  });
+
+  it("puts the cent a per-group rounding leaves on the group's largest line", async () => {
+    // 1.00, 1.00 and 3 x 1.00 at 21%: 0.17, 0.17 and 0.52 VAT, 0.86 in all,
+    // and 0.87 on 5.00 at once. The app stored 4.13 net, 0.87 VAT and 5.00.
+    const lines = [
+      fullLine("Part 1", 1, 100, 2100),
+      fullLine("Part 2", 1, 100, 2100),
+      fullLine("Big part", 3, 100, 2100),
+    ];
+
+    const document = toUbl(
+      invoice({
+        pricesIncludeTax: true,
+        lines,
+        totals: {
+          listTotal: eur(500),
+          discountTotal: eur(0),
+          subtotal: eur(413),
+          taxTotal: eur(87),
+          total: eur(500),
+        },
+      }),
+      { seller, buyer },
+    );
+
+    expect(await findings(document)).toEqual([]);
+    // Per line: 0.83, 0.83 and 2.48 net, 4.14; the group is 4.13.
+    expect(tags(document.xml, "cbc:LineExtensionAmount")).toEqual([
+      "4.13",
+      "0.83",
+      "0.83",
+      "2.47",
+    ]);
+    expect(tags(document.xml, "cbc:PriceAmount")).toEqual([
+      "0.83",
+      "0.83",
+      "2.47",
+    ]);
+    expect(tags(document.xml, "cbc:BaseQuantity")).toEqual(["3"]);
+    expect(tags(document.xml, "cbc:TaxAmount")).toEqual(["0.87", "0.87"]);
+    expect(tags(document.xml, "cbc:TaxInclusiveAmount")).toEqual(["5.00"]);
+    expect(document.xml).not.toContain("PayableRoundingAmount");
+  });
+
+  it("refuses a gross total that differs from the stated one", () => {
+    const source = gross(mixed.slice(0, 2));
+
+    expect(() =>
+      toUbl(
+        { ...source, totals: { ...source.totals, total: eur(1) } },
+        { seller, buyer },
+      ),
+    ).toThrow(/total 0.01 doesn't follow/);
+  });
+
+  it("writes a gross credit note with a reverse-charge line", async () => {
+    const lines = [
+      fullLine("Returned consulting", 2, 12_100, 2100),
+      fullLine("Returned book", 3, 1999, 900),
+      fullLine("Returned installation", 1, 7550, 0, 0, "AE"),
+    ];
+
+    const source = gross(lines, 0, {
+      kind: "credit_note",
+      identifier: "CN-0002",
+    });
+
+    const document = toUbl(source, {
+      seller,
+      buyer,
+      billingReference: "INV-0001",
+    });
+
+    expect(document.type).toBe("CreditNote");
+    expect(await findings(document)).toEqual([]);
+    expect(statedTotals(document.xml)).toEqual(storedTotals(source.totals));
+    expect(tags(document.xml, "cbc:CreditedQuantity")).toEqual(["2", "3", "1"]);
+    // 3 x 19.99 is 59.97 gross, 4.95 VAT, 55.02 net: 18.34 a book.
+    expect(tags(document.xml, "cbc:PriceAmount")).toEqual([
+      "100.00",
+      "18.34",
+      "75.50",
+    ]);
+  });
+
+  it("writes document charges on a net invoice too, with the app's discount reason", async () => {
+    const lines = [
+      fullLine("Widget", 4, 2500, 2100, 500),
+      fullLine("Packaging", 1, 350, 2100),
+    ];
+
+    const source = invoice({ lines, totals: blockTotals(lines, false, 500) });
+
+    const document = toUbl(source, {
+      seller,
+      buyer,
+      discountReason: { code: "100", reason: "Special agreement" },
+      documentCharge: (item) =>
+        item.description === "Packaging"
+          ? { code: "ABL", reason: "Packaging" }
+          : undefined,
+    });
+
+    expect(await findings(document)).toEqual([]);
+    expect(statedTotals(document.xml)).toEqual(storedTotals(source.totals));
+    expect(tags(document.xml, "cbc:AllowanceChargeReasonCode")).toEqual([
+      "100",
+      "ABL",
+      "100",
+    ]);
+    expect(tags(document.xml, "cbc:ChargeTotalAmount")).toEqual(["3.50"]);
+  });
+
+  it("refuses a document whose every line is a charge, and a negative charge", () => {
+    const lines = [fullLine("Freight", 1, 1000, 2100)];
+    const source = gross(lines);
+
+    expect(() =>
+      toUbl(source, { seller, buyer, documentCharge: () => ({ code: "FC" }) }),
+    ).toThrow(/BR-16/);
+    expect(() =>
+      toUbl(gross([...mixed, fullLine("Refund", 1, -500, 2100)]), {
+        seller,
+        buyer,
+        documentCharge: (item) =>
+          item.description === "Refund" ? { code: "FC" } : undefined,
+      }),
+    ).toThrow(/negative amount/);
+  });
+
+  it("reads a gross invoice's document back with its totals", async () => {
+    const source = gross(mixed, 1000);
+
+    const bill = await fromUbl(toUbl(source, { seller, buyer }).xml, {
+      xmlParser: fastXmlParser,
+    });
+
+    const net = bill.lines.reduce(
+      (sum, item) =>
+        sum +
+        round(
+          round((item.quantity ?? 1) * Number(item.unitAmount.amount)) *
+            (1 - (item.discountBps ?? 0) / 10_000),
+        ),
+      0,
+    );
+
+    expect(net).toBe(Number(source.totals.subtotal.amount));
+    expect(bill.taxTotal).toEqual(source.totals.taxTotal);
+    expect(bill.payable).toEqual(source.totals.total);
+  });
+});
+
+describe("toUblDebitNote", () => {
+  const charged = invoice({
+    charges: [
+      { id: "wik-1", amount: eur(4000), description: "Collection costs (WIK)" },
+    ],
+    chargedTotal: eur(4000),
+  });
+
+  it("writes charges added after issue as a debit note that refers to the invoice", async () => {
+    expect(() => toUbl(charged, { seller, buyer })).toThrow(/toUblDebitNote/);
+
+    const document = toUblDebitNote(charged, {
+      seller,
+      buyer,
+      identifier: "INV-0002",
+      issuedOn: Temporal.PlainDate.from("2026-12-01"),
+      note: "Buitengerechtelijke incassokosten",
+    });
+
+    expect(document).toMatchObject({ type: "Invoice", id: "INV-0002" });
+    expect(await findings(document)).toEqual([]);
+    expect(tags(document.xml, "cbc:InvoiceTypeCode")).toEqual(["383"]);
+    expect(document.xml).toContain(
+      "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>INV-0001</cbc:ID><cbc:IssueDate>2026-10-01</cbc:IssueDate></cac:InvoiceDocumentReference></cac:BillingReference>",
+    );
+    expect(tags(document.xml, "cbc:Name")).toContain("Collection costs (WIK)");
+    // Not subject to VAT: no percent and no VAT ids (BR-O-02).
+    expect(tags(document.xml, "cbc:Percent")).toEqual([]);
+    expect(document.xml).not.toContain("cac:PartyTaxScheme");
+    expect(tags(document.xml, "cbc:TaxExemptionReasonCode")).toEqual([
+      "VATEX-EU-O",
+    ]);
+    expect(statedTotals(document.xml)).toEqual({
+      subtotal: 4000,
+      tax: 0,
+      total: 4000,
+      payable: 4000,
+    });
+    expect(tags(document.xml, "cbc:BuyerReference")).toEqual(["Dept 42"]);
+    expect(tags(document.xml, "cbc:Note")).toEqual([
+      "Buitengerechtelijke incassokosten",
+      "Payment within 30 days",
+    ]);
+
+    const bill = await fromUbl(document.xml, { xmlParser: fastXmlParser });
+
+    expect(bill).toMatchObject({
+      kind: "invoice",
+      identifier: "INV-0002",
+      billingReference: "INV-0001",
+      payable: eur(4000),
+      lines: [
+        {
+          description: "Collection costs (WIK)",
+          quantity: 1,
+          unitAmount: eur(4000),
+          taxCode: "O",
+        },
+      ],
+    });
+  });
+
+  it("bills a rated fee with its VAT on top, as a commercial invoice when asked", async () => {
+    const document = toUblDebitNote(invoice(), {
+      seller,
+      buyer,
+      identifier: "INV-0003",
+      issuedOn: Temporal.PlainDate.from("2026-12-01"),
+      dueOn: Temporal.PlainDate.from("2026-12-15"),
+      typeCode: "380",
+      charges: [
+        {
+          description: "Reminder fee",
+          amount: eur(1250),
+          category: "S",
+          taxRateBps: 2100,
+        },
+      ],
+    });
+
+    expect(await findings(document)).toEqual([]);
+    expect(tags(document.xml, "cbc:InvoiceTypeCode")).toEqual(["380"]);
+    expect(tags(document.xml, "cbc:DueDate")).toEqual(["2026-12-15"]);
+    expect(document.xml).not.toContain("cac:PaymentTerms");
+    expect(statedTotals(document.xml)).toEqual({
+      subtotal: 1250,
+      tax: 263,
+      total: 1513,
+      payable: 1513,
+    });
+  });
+
+  it("refuses drafts, no charges and charges it can't bill", () => {
+    const options = {
+      seller,
+      buyer,
+      identifier: "INV-0004",
+      issuedOn: Temporal.PlainDate.from("2026-12-01"),
+    };
+
+    expect(() => toUblDebitNote(draft(), options)).toThrow(/issue the invoice/);
+    expect(() => toUblDebitNote(invoice(), options)).toThrow(/no charge/);
+    expect(() =>
+      toUblDebitNote(invoice(), {
+        ...options,
+        charges: [{ description: "Fee", amount: eur(-100) }],
+      }),
+    ).toThrow(/not positive/);
+    expect(() =>
+      toUblDebitNote(invoice(), {
+        ...options,
+        charges: [{ description: "Fee", amount: money(100n, "USD") }],
+      }),
+    ).toThrow(/in USD/);
   });
 });
 

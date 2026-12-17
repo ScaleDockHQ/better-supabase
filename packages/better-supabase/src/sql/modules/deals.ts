@@ -22,6 +22,7 @@ import { fail, lockTable, schemaPreamble, triggerGrant } from "../shared.ts";
 import { watchSql } from "../watch-sql.ts";
 import { registryReadable } from "./attachments-app.ts";
 import { DEAL_COLUMNS, dealFunctions } from "./deals-functions.ts";
+import { dealImportFunctions, dealImportTargets } from "./deals-import.ts";
 import { DEAL_READS } from "./deals-reads.ts";
 import { dealDocuments } from "./document-contributions.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -495,7 +496,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   return `${schemaPreamble(ctx)}
 -- Deals on pipelines: an amount in minor units, a company and contacts, a
 -- forecast call, close-date slips, a next step and line items.
-${tables(ctx, n, layout)}${guard(ctx, n)}${dealFunctions(ctx, n)}`;
+${tables(ctx, n, layout)}${guard(ctx, n)}${dealFunctions(ctx, n)}${dealImportFunctions(ctx, n)}`;
 }
 
 function contract(): readonly BlockSqlContractFunction[] {
@@ -568,6 +569,7 @@ const dealPipeline = (
 });
 
 const CONTRIBUTES: BlockContributes = {
+  imports: (own) => dealImportTargets(own),
   "document-links": dealDocuments,
   pipelines: (own) => {
     const { schema, name } = own.tableName("deals");

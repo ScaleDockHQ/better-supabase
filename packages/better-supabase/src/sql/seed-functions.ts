@@ -40,3 +40,20 @@ export function seedDefaultsFunctions(
     ];
   });
 }
+
+/**
+ * The installed `metrics_backfill` function as SQL, `undefined` without the
+ * metrics block or in its custom mode. Seeding runs it, because seeded rows can
+ * sit before the stored points.
+ */
+export function metricsBackfillFunction(
+  config: ResolvedConfig,
+): string | undefined {
+  if (!config.blockNames.includes("metrics")) {
+    return undefined;
+  }
+
+  const ctx = moduleContext("metrics", moduleLayout(config), config.blockNames);
+
+  return ctx.mode === "custom" ? undefined : ctx.fn("metrics_backfill");
+}

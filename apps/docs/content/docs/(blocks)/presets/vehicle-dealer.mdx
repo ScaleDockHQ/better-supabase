@@ -1,0 +1,112 @@
+---
+title: Vehicle dealer
+description: The vehicle-dealer preset installs vehicles in assets with a trading lifecycle, lot and storage locations, storage rentals billed every month, quotes, invoices, buyers and sellers as parties, and attachments.
+---
+
+The `vehicle-dealer` preset is for a car or machinery dealer in the style of
+a dealer management system. The dealer buys a vehicle, prepares it, puts it
+up for sale, reserves it for a buyer, sells and delivers it. Vehicles stand
+on lots, in a showroom or in a storage hall, and customers rent a storage
+spot that the app bills every month.
+
+## Config
+
+```ts title="better-supabase.config.ts"
+import { defineConfig } from "better-supabase/config";
+
+export default defineConfig({ preset: "vehicle-dealer" });
+```
+
+`npx better-supabase init --preset vehicle-dealer` starts a new project from
+it, and `npx better-supabase add --preset vehicle-dealer` adds it to one you
+have ([CLI](/docs/cli/presets)).
+
+## Blocks
+
+The preset is [`saas`](/docs/presets#named-presets) plus these blocks, and
+whatever they require:
+
+| Block                                       | Role in the app                                                      |
+| ------------------------------------------- | -------------------------------------------------------------------- |
+| [assets](/docs/blocks/assets)               | Vehicles, with their plates, and the lots, showroom and storage hall |
+| [state machine](/docs/blocks/state-machine) | The trading lifecycle of each vehicle, with its history              |
+| [rentals](/docs/blocks/rentals)             | Storage spots rented to customers, billed every month                |
+| [quotes](/docs/blocks/quotes)               | Offers to a buyer                                                    |
+| [invoices](/docs/blocks/invoices)           | Sale invoices and the monthly storage invoices                       |
+| [parties](/docs/blocks/contacts)            | Buyers, sellers and storage customers                                |
+| [attachments](/docs/blocks/attachments)     | Photos, registration papers and inspection reports                   |
+
+## The trading lifecycle
+
+The preset adds six statuses to the assets table and sets
+`blocks.assets.options.lifecycle`, so a new vehicle starts `purchased` and
+every status change is checked by the state machine:
+
+| Status      | Next                                |
+| ----------- | ----------------------------------- |
+| `purchased` | `preparing`, `for_sale`, `active`   |
+| `preparing` | `for_sale`                          |
+| `for_sale`  | `preparing`, `reserved`, `sold`     |
+| `reserved`  | `for_sale` (cancelled), `sold`      |
+| `sold`      | `for_sale` (cancelled), `delivered` |
+| `delivered` | `retired`                           |
+
+The block's own statuses stay: a vehicle the dealer keeps, such as a loan
+car, moves from `purchased` to `active` and in and out of `maintenance`, and
+any vehicle can be retired. A move outside the table fails with
+`STATE_TRANSITION_INVALID`, and each move writes a history row and records
+`status.changed` for the `asset` subject:
+
+```ts
+await assets
+  .updateAsset({ assetId: car.id, patch: { status: "for_sale" } })
+  .orThrow();
+
+const { next } = await stateMachine
+  .state({ type: "asset", id: car.id })
+  .orThrow();
+// next: ["preparing", "reserved", "sold", "retired"]
+```
+
+To change the lifecycle, set `blocks.assets.options.lifecycle` in your config;
+the keys you set win over the preset's
+([assets](/docs/blocks/assets#a-lifecycle-on-the-status)).
+
+## How the blocks connect
+
+A vehicle is an asset of kind `vehicle`, with its plate and registration in
+the assets block's vehicle registry, and its lot or hall as its location. A
+quote offers it to a buyer. When the buyer accepts, the app moves the vehicle
+to `sold` and bills the sale with an invoice.
+
+A storage spot is an asset of its own kind. A storage contract is a rental of
+the spot to a customer at a monthly rate with `billingInterval: "month"`. The
+rentals block drafts an invoice for each elapsed month through the invoices
+block, prorated by day, and closing the rental bills only what remains
+([rentals](/docs/blocks/rentals#bill-every-day-week-or-month)):
+
+```ts
+await rentals
+  .saveRate({
+    assetKind: "storage_spot",
+    name: "Indoor storage",
+    unit: "month",
+    price: money(15_000n, "EUR"),
+    billingInterval: "month",
+  })
+  .orThrow();
+
+const run = await rentals.bill().orThrow();
+```
+
+Schedule `better_supabase.bill_due_rentals()` with pg_cron, or add the
+[maintenance](/docs/extending/maintenance) dispatcher's `housekeeping` block,
+which runs it every hour; `bill` is for a run on demand or a pro forma
+preview.
+
+## With ReUI
+
+- Kanban for vehicles by trading status, with the next statuses from
+  `state` as the allowed drops.
+- Data Grid for stock, with Filters on status, kind and location.
+- Timeline for a vehicle's status history and documents.

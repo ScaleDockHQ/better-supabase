@@ -275,6 +275,7 @@ may be your own enum or domain.
   - `better_supabase.campaign_recipients`: `id`, `campaign_id`, `tenant_id`, `subject_type`, `subject_id`, `address`, `variables`, `status`, `reason`, `provider`, `provider_message_id`, `error`, `claimed_at`, `sent_at`, `opened_at`, `clicked_at`, `replied_at`, `created_at`, `updated_at`
   - `better_supabase.campaign_suppressions`: `id`, `tenant_id`, `channel`, `address`, `reason`, `source`, `campaign_id`, `detail`, `created_by`, `created_at`
   - `better_supabase.campaign_conversions`: `id`, `campaign_id`, `recipient_id`, `tenant_id`, `subject_type`, `subject_id`, `reference`, `value`, `currency`, `occurred_at`, `detail`
+  - `better_supabase.campaign_test_sends`: `id`, `campaign_id`, `tenant_id`, `address`, `sent_by`, `created_at`
 - `care-plans`
   - `better_supabase.care_plans`: `id`, `tenant_id`, `subject_type`, `subject_id`, `title`, `status`, `version`, `starts_on`, `review_on`, `owner_id`, `signature_id`, `agreed_at`, `published_at`, `published_by`, `archived_at`, `review_notified_for`, `created_at`, `updated_at`
   - `better_supabase.care_plan_problems`: `id`, `tenant_id`, `plan_id`, `code_system`, `code`, `title`, `description`, `status`, `rank`, `created_at`, `updated_at`
@@ -384,10 +385,22 @@ may be your own enum or domain.
 - `credentials`
   - `better_supabase.credentials`: `provider`, `name`
   - `better_supabase.credential_certificates`: `provider`, `name`, `tenant`, `subject`, `issuer`, `serial_number`, `fingerprint`, `valid_from`, `valid_to`, `updated_at`
+- `credits`
+  - `better_supabase.credit_accounts`: `tenant_id`, `low_threshold`, `low_notified_at`, `updated_at`
+  - `better_supabase.credit_grants`: `id`, `tenant_id`, `kind`, `amount`, `remaining`, `expires_at`, `period_starts_at`, `status`, `reason`, `reference_type`, `reference_id`, `request_key`, `created_by`, `created_at`
+  - `better_supabase.credit_transactions`: `id`, `tenant_id`, `kind`, `amount`, `uncovered`, `grant_id`, `meter`, `quantity`, `slices`, `balance_after`, `reason`, `request_key`, `actor_id`, `created_at`
+  - `better_supabase.credit_rates`: `meter`, `credits`, `per`, `unit`, `label`, `updated_at`
+  - `better_supabase.credit_allowances`: `id`, `tenant_id`, `plan`, `amount`, `period`, `created_at`, `updated_at`
 - `custom-fields`
   - `better_supabase.field_definitions`: `id`, `tenant_id`, `entity`, `key`, `label`, `type`, `required`, `sensitive`, `permission`
   - `better_supabase.field_options`: `id`, `definition_id`, `value`, `label`
   - `better_supabase.field_values`: `id`, `tenant_id`, `value_text`, `value_number`, `value_date`, `value_bool`; typed: `type`, `subject_type`
+- `custom-objects`
+  - `better_supabase.custom_objects`: `id`, `tenant_id`, `key`, `singular_label`, `plural_label`, `icon`, `title_field`, `version`, `archived_at`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.custom_object_fields`: `id`, `tenant_id`, `object_id`, `key`, `label`, `type`, `settings`, `target`, `required`, `is_unique`, `indexed`, `position`, `archived_at`, `created_at`, `updated_at`
+  - `better_supabase.custom_object_records`: `id`, `tenant_id`, `object_id`, `object_key`, `data`, `title`, `created_by`, `updated_by`, `created_at`, `updated_at`, `archived_at`
+  - `better_supabase.custom_object_unique_values`: `tenant_id`, `field_id`, `value`, `record_id`
+  - `better_supabase.custom_object_index_values`: `tenant_id`, `field_id`, `record_id`, `value_text`, `value_number`, `value_at`
 - `dam`
   - `better_supabase.dam_usage_rights`: `id`, `tenant_id`, `node_id`, `licensee`, `territory`, `channel`, `starts_on`, `expires_on`, `note`, `revoked_at`, `reminded_for`, `created_by`, `created_at`
   - `better_supabase.dam_renditions`: `id`, `tenant_id`, `node_id`, `kind`, `status`, `format`, `width`, `height`, `size_bytes`, `path`, `error`, `created_at`, `updated_at`
@@ -845,9 +858,10 @@ may be your own enum or domain.
   - `better_supabase.reminders`: `id`, `tenant_id`, `subject_type`, `subject_id`, `user_id`, `method`, `offset_minutes`
   - `better_supabase.reminder_deliveries`: `id`, `reminder_id`, `occurrence_at`, `sent_at`
 - `rentals`
-  - `better_supabase.rental_rates`: `id`, `tenant_id`, `asset_id`, `asset_kind`, `name`, `unit`, `price`, `currency`, `min_units`, `season_from`, `season_to`, `included_usage`, `usage_unit`, `overage_price`, `late_price`, `grace_minutes`, `fuel_price`, `deposit`, `turnover_minutes`, `active`, `created_at`, `updated_at`
-  - `better_supabase.rentals`: `id`, `tenant_id`, `asset_id`, `kind`, `party_type`, `party_id`, `title`, `status`, `starts_at`, `ends_at`, `turnover_minutes`, `blocked_until`, `rate_id`, `unit`, `units`, `unit_price`, `currency`, `included_usage`, `usage_unit`, `overage_price`, `late_price`, `grace_minutes`, `fuel_price`, `deposit`, `checked_out_at`, `out_meter`, `out_fuel`, `out_notes`, `returned_at`, `in_meter`, `in_fuel`, `in_notes`, `closed_at`, `cancelled_at`, `cancel_reason`, `metadata`, `created_by`, `created_at`, `updated_at`
-  - `better_supabase.rental_lines`: `id`, `tenant_id`, `rental_id`, `kind`, `description`, `quantity`, `unit_price`, `amount`, `currency`, `transaction_id`, `created_by`, `created_at`
+  - `better_supabase.rental_rates`: `id`, `tenant_id`, `asset_id`, `asset_kind`, `name`, `unit`, `price`, `currency`, `min_units`, `season_from`, `season_to`, `included_usage`, `usage_unit`, `overage_price`, `late_price`, `grace_minutes`, `fuel_price`, `deposit`, `turnover_minutes`, `billing_interval`, `active`, `created_at`, `updated_at`
+  - `better_supabase.rentals`: `id`, `tenant_id`, `asset_id`, `kind`, `party_type`, `party_id`, `title`, `status`, `starts_at`, `ends_at`, `turnover_minutes`, `blocked_until`, `rate_id`, `unit`, `units`, `unit_price`, `currency`, `included_usage`, `usage_unit`, `overage_price`, `late_price`, `grace_minutes`, `fuel_price`, `deposit`, `billing_interval`, `billing_anchor`, `billed_until`, `checked_out_at`, `out_meter`, `out_fuel`, `out_notes`, `returned_at`, `in_meter`, `in_fuel`, `in_notes`, `closed_at`, `cancelled_at`, `cancel_reason`, `metadata`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.rental_lines`: `id`, `tenant_id`, `rental_id`, `kind`, `description`, `quantity`, `unit_price`, `amount`, `currency`, `transaction_id`, `invoice_id`, `created_by`, `created_at`
+  - `better_supabase.rental_periods`: `id`, `tenant_id`, `rental_id`, `starts_at`, `ends_at`, `days`, `nominal_days`, `amount`, `currency`, `invoice_id`, `created_by`, `created_at`
 - `reports`
   - `better_supabase.reports`: `id`, `tenant_id`, `name`, `description`, `entity`, `definition`, `visibility`, `owner_id`, `created_at`, `updated_at`
   - `better_supabase.report_dashboards`: `id`, `tenant_id`, `name`, `description`, `visibility`, `owner_id`, `created_at`, `updated_at`

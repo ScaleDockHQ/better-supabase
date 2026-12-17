@@ -12,6 +12,7 @@ import {
   SAAS,
   SAAS_LINKED,
   TICKETS,
+  VEHICLE_TRADING,
 } from "./preset-blocks.ts";
 
 /** Where a named preset sits in the `/create` and `init` pickers. */
@@ -85,6 +86,7 @@ export type PresetName =
   | "contracts"
   | "customer-success"
   | "logistics"
+  | "vehicle-dealer"
   | "pos"
   | "fitness"
   | "nonprofit"
@@ -610,6 +612,24 @@ export const PRESETS: Readonly<Record<PresetName, NamedPreset>> = {
     group: "verticals",
     blocks: [...SAAS, "contacts", "orders", "shipments", "assets"],
   },
+  "vehicle-dealer": {
+    name: "vehicle-dealer",
+    title: "Vehicle dealer",
+    description:
+      "SaaS plus vehicles in assets with a trading lifecycle from purchase to delivery, showroom, lot and storage locations, storage rentals billed every month, quotes to invoices, buyers and sellers as parties, and photos and papers as attachments.",
+    group: "verticals",
+    blocks: [
+      ...SAAS_LINKED,
+      "contacts",
+      "assets",
+      "state-machine",
+      "rentals",
+      "quotes",
+      "invoices",
+      "attachments",
+    ],
+    instances: VEHICLE_TRADING,
+  },
   pos: {
     name: "pos",
     title: "Restaurants and POS",
@@ -947,6 +967,7 @@ export const PRESET_NAMES: readonly PresetName[] = [
   "contracts",
   "customer-success",
   "logistics",
+  "vehicle-dealer",
   "pos",
   "fitness",
   "nonprofit",

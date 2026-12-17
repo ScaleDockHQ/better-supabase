@@ -124,7 +124,7 @@ Tenant-editable pipelines for any registered subject: ordered stages whose categ
 - Client: `pipelinesBlock` from `better-supabase/blocks/pipelines`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `audit`, `state-machine`, `notifications`
+- Works with: `outbox`, `audit`, `state-machine`, `notifications`, `imports`
 - Entities: `pipeline`
 - Tables: `pipelines`
 - Permission keys: `pipelines.read`, `pipelines.manage`
@@ -188,7 +188,7 @@ A location hierarchy (site, building, unit) and an asset registry with tags, sta
 - Client: `assetsBlock` from `better-supabase/blocks/assets`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `accounting`, `bookings`, `tasks`, `orders`, `invoices`, `quotes`, `outbox`, `audit`, `imports`
+- Works with: `accounting`, `bookings`, `tasks`, `orders`, `invoices`, `quotes`, `outbox`, `audit`, `state-machine`, `imports`
 - Entities: `asset`, `asset_location`
 - Tables: `assets`, `asset_locations`
 - Permission keys: `assets.read`, `assets.manage`, `assets.assign`

@@ -14,12 +14,12 @@ credited to the last campaign that reached the record.
 better-supabase add campaigns   # adds tenant, access, subjects and segments as well
 ```
 
-| Permission         | Lets a member                                           | Default roles           |
-| ------------------ | ------------------------------------------------------- | ----------------------- |
-| `campaigns.read`   | read campaigns, recipients, suppressions and statistics | `member`, `admin`       |
-| `campaigns.write`  | create and change draft campaigns, record conversions   | `admin` (`campaigns.*`) |
-| `campaigns.send`   | launch and cancel a campaign                            | `admin` (`campaigns.*`) |
-| `campaigns.manage` | add and lift suppressions                               | `admin` (`campaigns.*`) |
+| Permission         | Lets a member                                                                | Default roles           |
+| ------------------ | ---------------------------------------------------------------------------- | ----------------------- |
+| `campaigns.read`   | read campaigns, recipients, suppressions and statistics, preview an audience | `member`, `admin`       |
+| `campaigns.write`  | create and change draft campaigns, send tests, record conversions            | `admin` (`campaigns.*`) |
+| `campaigns.send`   | launch and cancel a campaign, ask for a launch approval                      | `admin` (`campaigns.*`) |
+| `campaigns.manage` | add and lift suppressions, approve a launch by default                       | `admin` (`campaigns.*`) |
 
 ## Audiences
 
@@ -101,6 +101,89 @@ await campaigns.launch({ campaignId: campaign.id }).orThrow();
 Only a draft changes. `launch` takes an optional `at` next to `campaignId`; a campaign launched for
 a later time is `scheduled` and starts sending when the time passes. `cancel`
 stops a campaign and skips the recipients that were still queued.
+
+## Preview, test and confirm
+
+A mass message should never go out on the first click. Show the sender who
+will get it, send them a test, and launch with the count they confirmed.
+
+```ts
+const preview = await campaigns
+  .previewAudience({ campaignId: campaign.id, refresh: true, sample: 5 })
+  .orThrow();
+// { total: 1240, reachable: 1180, heldBack: { no_address: 12, suppressed: 40, no_consent: 8 }, sample: [...] }
+
+const report = await campaigns
+  .testSend({ campaignId: campaign.id, variables: { firstName: "Ada" } })
+  .orThrow();
+// { sent: 1, failed: 0, results: [{ to: "me@example.com", delivery: { ... } }] }
+
+await campaigns
+  .launch({ campaignId: campaign.id, confirmedCount: preview.reachable })
+  .orThrow();
+```
+
+`previewAudience` writes nothing. It counts the records of the segment, how
+many would be sent now (`reachable`: an address on the channel, not
+suppressed, consent in force) and how many would be held back, by reason, with
+a sample of up to 20 records, the reachable ones first. `refresh: true`
+re-evaluates the segment first, as a launch does, and needs `campaigns.send`;
+without it the preview reads the segment's current members with
+`campaigns.read`.
+
+`testSend` sends the rendered message to up to 5 addresses in `to`, or to the
+caller's own email address or phone number on the campaign's channel, with the
+merge values in `variables`. The sender gets `test: true` and a subject that
+starts with `[Test]`, with no `List-Unsubscribe` headers and an
+`{{unsubscribeUrl}}` that carries no token. A test never becomes a recipient,
+so stats, provider feedback and suppressions never see it. It works on a draft
+and needs `campaigns.write` and the `sender` option. A campaign takes 20 test
+messages an hour and an organization 100; past that the call fails with
+`rate_limited` (`CAMPAIGN_TEST_RATE_LIMITED`) and its `retryAfter` seconds.
+
+`confirmedCount` is the audience the sender saw. When the segment grew and the
+launch would send to more records than that, `launch` fails with a `conflict`
+(`CAMPAIGN_AUDIENCE_CHANGED`), writes nothing and leaves the campaign a draft,
+so show the preview again. A smaller audience launches. Without
+`confirmedCount` a launch sends to whoever the segment holds.
+
+### Launch approval
+
+Set `launchApproval` to make a second person approve every launch through the
+[approvals](/docs/blocks/approvals) block:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "campaigns", options: { addresses, launchApproval: true } },
+  { block: "approvals" },
+],
+```
+
+```ts
+const approval = await campaigns
+  .requestLaunchApproval({
+    campaignId: campaign.id,
+    confirmedCount: preview.reachable,
+    reason: "Spring sale to every customer",
+  })
+  .orThrow();
+// later, once it is approved:
+await campaigns
+  .launch({ campaignId: campaign.id, confirmedCount: preview.reachable })
+  .orThrow();
+```
+
+The request has subject type `campaign` and action `launch`. It follows the
+organization's approval policy for that pair, or by default needs one holder
+of `campaigns.manage` other than the requester. Its payload carries the
+reachable audience, the confirmed count and a hash of the message, channel and
+segment. Until the latest request is approved, `launch` fails with a
+`conflict`: `CAMPAIGN_APPROVAL_PENDING` while it waits and
+`CAMPAIGN_APPROVAL_REQUIRED` without one. A campaign changed after its approval
+fails with `CAMPAIGN_APPROVAL_STALE` and needs a new request. An approval only
+unlocks the launch; nothing is sent until someone calls `launch`. Without the
+approvals block the option does nothing and `requestLaunchApproval` fails with
+`CAMPAIGN_APPROVAL_NOT_REQUIRED`.
 
 ## Sending
 
@@ -208,6 +291,7 @@ replies, conversions and the attributed value per currency.
 | `campaign.launched`                                          | the audience is built and the send is queued |
 | `campaign.sent`                                              | no recipient is queued or sending any more   |
 | `campaign.cancelled`                                         | a campaign is cancelled                      |
+| `campaign.test_sent`                                         | a test is sent, with its `addressCount`      |
 | `campaign_recipient.skipped`                                 | a recipient is held back at send time        |
 | `campaign_recipient.bounced`, `.complained`, `.unsubscribed` | the provider reports it                      |
 | `campaign_suppression.created`, `.deleted`                   | a suppression is added or lifted             |

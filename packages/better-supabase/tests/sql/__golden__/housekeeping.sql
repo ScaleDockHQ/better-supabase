@@ -243,7 +243,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:c4ee9961b950a3993e8978b6293152bfa2ec5482864aa68092e99ffb0586471c
+-- @bsb-hash sha256:a1699db44b74f9aa8b1bfb3187e815cbe828348c3b3ad623a2b205e4aba053f8
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -269,6 +269,7 @@ create or replace view "better_supabase"."maintenance_jobs" with (security_invok
   coalesce(s."runs", 0) as runs,
   (s."last_run_at" is null or s."last_run_at" + j.every_interval <= now()) as due
 from (values
+    ('bill_due_rentals', '"better_supabase"."bill_due_rentals"', interval '1 hour'),
     ('digest_run', '"better_supabase"."run_notification_digests"', interval '1 hour'),
     ('expire_approvals', '"better_supabase"."expire_approvals"', interval '15 minutes'),
     ('expire_support_sessions', '"better_supabase"."expire_support_sessions"', interval '5 minutes'),

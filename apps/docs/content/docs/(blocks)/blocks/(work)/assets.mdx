@@ -103,6 +103,43 @@ a review flow, and `status` returns them as stored:
 blocks: [{ block: "assets", options: { statuses: ["pending", "declined"] } }],
 ```
 
+### A lifecycle on the status
+
+`lifecycle` names the moves each status may make, such as a dealer's
+vehicles from purchase to delivery. It installs the
+[state-machine](/docs/blocks/state-machine) block, which then checks every
+status change of an asset, through `updateAsset`, a direct update or a board
+move: a move outside the lifecycle fails with `STATE_TRANSITION_INVALID`, and
+each move writes a history row and records `status.changed` with the subject
+type `asset`. `initial` is the status a new asset starts in (default
+`active`). The block's own moves stay allowed: `active` and `maintenance` to
+each other, and any status to `retired`. Every status the lifecycle names is
+a built-in one or in `statuses`; another fails when the SQL renders.
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "assets",
+    options: {
+      statuses: ["purchased", "for_sale", "reserved", "sold", "delivered"],
+      lifecycle: {
+        initial: "purchased",
+        transitions: {
+          purchased: ["for_sale", "active"],
+          for_sale: ["reserved", "sold"],
+          reserved: ["for_sale", "sold"],
+          sold: ["for_sale", "delivered"],
+        },
+      },
+    },
+  },
+],
+```
+
+`stateMachine.state({ type: "asset", id })` returns the statuses an asset can
+move to next, and `history` its moves. Over your own assets table, add a
+machine to `blocks.state-machine.options.machines` instead.
+
 `kind` is optional: map it to `null` on your own table and assets have no kind
 (`ASSETS_KIND_UNSUPPORTED` for a call that sets one).
 
@@ -309,6 +346,40 @@ A former owner doesn't read the asset after a transfer.
 When [contacts](/docs/blocks/contacts) merges two companies, or another
 module merges two records of a registered subject, the assets and the
 assignment history of the dropped record move to the kept one.
+
+### Staff keys and the portal
+
+The module checks `read`, `manage` and `assign` through the authorization
+provider's SQL functions (`authorization.functions.idsWith`), which answer by
+role and organization, not by row. So `gen` refuses a key the provider marks
+`sqlComplete: false`, such as `assets.read` granted to staff for the whole
+organization and to the portal `customer` role for its own assets only: the
+module would let that customer read every asset of the organization. The
+error names the setting to change, `blocks.assets.permissions.<action>`.
+
+Give the module keys that only staff roles hold, which the provider marks
+`sqlComplete: true`, and let the customer in through `ownerAccess`:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "assets",
+    permissions: {
+      read: "assets.staff_read",
+      manage: "assets.staff_manage",
+      assign: "assets.staff_assign",
+    },
+    options: {
+      owner: { type: "customer", references: "public.customers", name: "name" },
+      ownerAccess: { owners: "portal.customer_ids", update: true },
+    },
+  },
+],
+```
+
+The portal's own key with the row condition stays in your authorization
+model for the app's pages and API routes; the database answers the same
+question through `portal.customer_ids`.
 
 ## Merging duplicates
 

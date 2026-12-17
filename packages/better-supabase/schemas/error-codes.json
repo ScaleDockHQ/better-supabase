@@ -1169,6 +1169,22 @@
     "message": "No phone number of an organization matches the call"
   },
   {
+    "code": "CAMPAIGN_APPROVAL_NOT_REQUIRED",
+    "message": "Launches need no approval: set blocks.campaigns.options.launchApproval and add the approvals block"
+  },
+  {
+    "code": "CAMPAIGN_APPROVAL_PENDING",
+    "message": "The launch of this campaign waits for its approval"
+  },
+  {
+    "code": "CAMPAIGN_APPROVAL_REQUIRED",
+    "message": "Launching this campaign needs an approved request; ask for one with request_campaign_launch_approval"
+  },
+  {
+    "code": "CAMPAIGN_APPROVAL_STALE",
+    "message": "The campaign changed after its launch was approved; ask for approval again"
+  },
+  {
     "code": "CAMPAIGN_AUDIENCE_MISSING",
     "message": "A campaign needs a segment before it launches"
   },
@@ -1195,6 +1211,13 @@
   {
     "code": "CAMPAIGN_STATE",
     "message": "Only a draft campaign can change"
+  },
+  {
+    "code": "CAMPAIGN_TEST_NO_ADDRESS",
+    "message": "Pass the addresses to send the test to; your account has no address on this channel"
+  },
+  {
+    "code": "CAMPAIGN_TEST_RATE_LIMITED"
   },
   {
     "code": "CARE_PLAN_ARCHIVED",
@@ -1870,6 +1893,17 @@
     "code": "CREDENTIAL_REF_FOREIGN"
   },
   {
+    "code": "CREDITS_INSUFFICIENT"
+  },
+  {
+    "code": "CREDITS_METER_UNKNOWN",
+    "message": "the meter is not in the usage meter catalog"
+  },
+  {
+    "code": "CREDITS_NOT_FOUND",
+    "message": "no such credit grant"
+  },
+  {
     "code": "CUSTOM_FIELD_ARCHIVED",
     "message": "field is archived; restore it first"
   },
@@ -1912,6 +1946,22 @@
   {
     "code": "CUSTOM_FIELD_VALUE_NOT_FOUND",
     "message": "field value not found"
+  },
+  {
+    "code": "CUSTOM_OBJECT_FIELD_NOT_FOUND",
+    "message": "The custom object has no such field"
+  },
+  {
+    "code": "CUSTOM_OBJECT_INVALID",
+    "message": "An object key is lower case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "code": "CUSTOM_OBJECT_NOT_FOUND",
+    "message": "No custom object has this id"
+  },
+  {
+    "code": "CUSTOM_OBJECT_RECORD_NOT_FOUND",
+    "message": "No record has this id"
   },
   {
     "code": "DAM_USAGE_RIGHT_NOT_FOUND",
@@ -3230,6 +3280,10 @@
     "message": "chunk "
   },
   {
+    "code": "IMPORT_CLOSE_DATE_DEFAULT",
+    "message": "the deal has no close date; it closes today"
+  },
+  {
     "code": "IMPORT_COUNT_LOCATION_DEFAULTED"
   },
   {
@@ -3281,6 +3335,10 @@
     "message": "number "
   },
   {
+    "code": "IMPORT_OWNER_UNKNOWN",
+    "message": "the owner is not a member of this organization"
+  },
+  {
     "code": "IMPORT_PULL_NOT_HELD",
     "message": "the pull is not claimed with this claim, or its lease ran out"
   },
@@ -3315,6 +3373,10 @@
     "message": "the reading is below the previous one and was stored with reason import"
   },
   {
+    "code": "IMPORT_STAGE_ADDED",
+    "message": "the pipeline had no "
+  },
+  {
     "code": "IMPORT_STAGING_CLOSED",
     "message": "the import"
   },
@@ -3337,6 +3399,10 @@
   {
     "code": "IMPORT_TAX_MISMATCH",
     "message": "the stored tax per code differs from the tax computed from the lines; the stored amounts were kept"
+  },
+  {
+    "code": "IMPORT_TITLE_FALLBACK",
+    "message": "the activity has no title; it is named after its type"
   },
   {
     "code": "IMPORT_TOTALS_MISMATCH",
@@ -5945,6 +6011,10 @@
     "message": "tzid must be an IANA time zone, such as Europe/Amsterdam"
   },
   {
+    "code": "RENTAL_BILLING_UNSUPPORTED",
+    "message": "billing every period needs the invoices block"
+  },
+  {
     "code": "RENTAL_NOT_FOUND",
     "message": "no such rental you can read"
   },
@@ -5955,6 +6025,10 @@
   {
     "code": "RENTAL_RATE_NOT_FOUND",
     "message": "no such rental rate"
+  },
+  {
+    "code": "RENTAL_TERMS_INVALID",
+    "message": "billingInterval is on_close, day, week or month"
   },
   {
     "code": "REPORT_ENTITY_FORBIDDEN",

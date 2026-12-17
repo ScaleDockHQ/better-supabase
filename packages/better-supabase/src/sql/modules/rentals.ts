@@ -14,7 +14,9 @@ import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { rentalsBilling } from "./rentals-billing.ts";
 import { RENTAL_RESERVED, rentalsFunctions } from "./rentals-functions.ts";
+import { BILLING_INTERVALS } from "./rentals-units.ts";
 
 const RENTAL_PAYLOAD = [
   "organizationId",
@@ -39,6 +41,17 @@ const LINE_PAYLOAD = [
   "currency",
 ] as const;
 
+const INVOICED_PAYLOAD = [
+  "organizationId",
+  "id",
+  "invoiceId",
+  "periodStart",
+  "periodEnd",
+  "billedThrough",
+  "amount",
+  "currency",
+] as const;
+
 const RATE_PAYLOAD = [
   "organizationId",
   "id",
@@ -59,6 +72,7 @@ const EVENTS: BlockSqlEvents<RentalsEvents> = {
   "rental.closed": { subject: "rentals", payload: RENTAL_PAYLOAD },
   "rental.cancelled": { subject: "rentals", payload: RENTAL_PAYLOAD },
   "rental.line_added": { subject: "rentals", payload: LINE_PAYLOAD },
+  "rental.invoiced": { subject: "rentals", payload: INVOICED_PAYLOAD },
   "rental.paid": {
     subject: "rentals",
     payload: ["organizationId", "id", "transactionId", "amount", "currency"],
@@ -82,6 +96,7 @@ const NAMES: BlockSqlNames = {
     rental_rate: { table: "rates", singular: "rental_rate" },
   },
   events: EVENTS,
+  hooks: ["before_rental_bill", "after_rental_bill"],
   options: ["noOverlap", "timeZone"],
   tables: {
     rates: {
@@ -108,6 +123,7 @@ const NAMES: BlockSqlNames = {
         fuelPrice: "fuel_price",
         deposit: "deposit",
         turnoverMinutes: "turnover_minutes",
+        billingInterval: "billing_interval",
         active: "active",
         createdAt: "created_at",
         updatedAt: "updated_at",
@@ -142,6 +158,9 @@ const NAMES: BlockSqlNames = {
         graceMinutes: "grace_minutes",
         fuelPrice: "fuel_price",
         deposit: "deposit",
+        billingInterval: "billing_interval",
+        billingAnchor: "billing_anchor",
+        billedThrough: "billed_until",
         checkedOutAt: "checked_out_at",
         outMeter: "out_meter",
         outFuel: "out_fuel",
@@ -174,6 +193,26 @@ const NAMES: BlockSqlNames = {
         amount: "amount",
         currency: "currency",
         transaction: "transaction_id",
+        invoice: "invoice_id",
+        createdBy: "created_by",
+        createdAt: "created_at",
+      },
+    },
+    periods: {
+      name: "rental_periods",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        rental: "rental_id",
+        periodStart: "starts_at",
+        periodEnd: "ends_at",
+        days: "days",
+        nominalDays: "nominal_days",
+        amount: "amount",
+        currency: "currency",
+        invoice: "invoice_id",
         createdBy: "created_by",
         createdAt: "created_at",
       },
@@ -214,12 +253,17 @@ function tables(ctx: BlockSqlContext): string {
   const t = (column: string): string => ctx.col("rates", column);
   const r = (column: string): string => ctx.col("rentals", column);
   const n = (column: string): string => ctx.col("lines", column);
+  const periods = ctx.table("periods");
+  const d = (column: string): string => ctx.col("periods", column);
   const ops = moduleOperations("rentals");
   const read = ctx.permission("read", ops.read);
   const asset = `${assets.table("assets")} (${assets.col("assets", "id")})`;
 
   const money = (column: string): string =>
     `${column} bigint not null default 0 check (${column} >= 0)`;
+
+  const billing = (column: string): string =>
+    `${column} text not null default 'on_close' check (${column} in (${BILLING_INTERVALS.map((value) => `'${value}'`).join(", ")}))`;
 
   const index = (logical: string, suffix: string): string =>
     sqlIdent(`${ctx.tableName(logical).name}_${suffix}`);
@@ -259,6 +303,9 @@ create table if not exists ${rates} (
   ${money(t("deposit"))},
   -- Time the asset stays unavailable after a rental, for cleaning or transport.
   ${t("turnoverMinutes")} integer not null default 0 check (${t("turnoverMinutes")} >= 0),
+  -- How a rental at this rate bills: once when it closes, or every day, week
+  -- or month through the invoices block.
+  ${billing(t("billingInterval"))},
   ${t("active")} boolean not null default true,
   ${t("createdAt")} timestamptz not null default now(),
   ${t("updatedAt")} timestamptz not null default now(),
@@ -300,6 +347,12 @@ create table if not exists ${rentals} (
   ${r("graceMinutes")} integer not null default 0 check (${r("graceMinutes")} >= 0),
   ${money(r("fuelPrice"))},
   ${money(r("deposit"))},
+  ${billing(r("billingInterval"))},
+  -- The day billing periods count from, such as the 1st of the month; null
+  -- counts from the start day.
+  ${r("billingAnchor")} date,
+  -- The end of the last period billed: the next run starts there.
+  ${r("billedThrough")} timestamptz,
   ${r("checkedOutAt")} timestamptz,
   -- The meter (odometer, hour meter) and fuel or charge level, 0 to 100.
   ${r("outMeter")} numeric,
@@ -317,6 +370,7 @@ create table if not exists ${rentals} (
   ${r("createdAt")} timestamptz not null default now(),
   ${r("updatedAt")} timestamptz not null default now(),
   check (${r("endsAt")} > ${r("startsAt")}),
+  check (${r("kind")} = 'rental' or ${r("billingInterval")} = 'on_close'),
   check (${r("blockedUntil")} >= ${r("endsAt")}),
   check (${r("kind")} = 'block' or (${r("partyType")} is not null and ${r("partyId")} is not null
     and ${r("unit")} is not null and ${r("units")} is not null and ${r("unitPrice")} is not null and ${r("currency")} is not null))
@@ -324,7 +378,9 @@ create table if not exists ${rentals} (
 create index if not exists ${index("rentals", "tenant_idx")} on ${rentals} (${r("tenant")}, ${r("status")}, ${r("startsAt")} desc);
 create index if not exists ${index("rentals", "asset_idx")} on ${rentals} (${r("asset")}, ${r("startsAt")});
 create index if not exists ${index("rentals", "party_idx")} on ${rentals} (${r("tenant")}, ${r("partyType")}, ${r("partyId")});
-create index if not exists ${index("rentals", "rate_idx")} on ${rentals} (${r("rate")}) where ${r("rate")} is not null;${rentalOverlap(ctx)}
+create index if not exists ${index("rentals", "rate_idx")} on ${rentals} (${r("rate")}) where ${r("rate")} is not null;
+create index if not exists ${index("rentals", "billing_idx")} on ${rentals} (${r("tenant")}, ${r("billedThrough")})
+  where ${r("billingInterval")} <> 'on_close' and ${r("status")} in ('checked_out', 'returned');${rentalOverlap(ctx)}
 ${lockTable(rentals, { read: true })}
 ${readPolicy("rentals", rentals, r("tenant"))}
 
@@ -342,6 +398,8 @@ create table if not exists ${lines} (
   ${n("currency")} char(3) not null,
   -- The ledger transaction the line posted in; null until the rental closes.
   ${n("transaction")} uuid,
+  -- The invoice the line went on, for a rental billed every period.
+  ${n("invoice")} uuid,
   ${n("createdBy")} uuid,
   -- clock_timestamp, so the lines of one transaction keep their order.
   ${n("createdAt")} timestamptz not null default clock_timestamp(),
@@ -352,6 +410,32 @@ create index if not exists ${index("lines", "tenant_idx")} on ${lines} (${n("ten
 create index if not exists ${index("lines", "transaction_idx")} on ${lines} (${n("transaction")}) where ${n("transaction")} is not null;
 ${lockTable(lines, { read: true })}
 ${readPolicy("lines", lines, n("tenant"))}
+
+-- The periods a rental billed every day, week or month has invoiced, one row
+-- each: a period bills once, and the rental's billed_until is the end of the
+-- last one.
+create table if not exists ${periods} (
+  ${d("id")} uuid primary key default gen_random_uuid(),
+  ${d("tenant")} ${ctx.idType} not null,
+  ${d("rental")} uuid not null references ${rentals} (${r("id")}) on delete cascade,
+  ${d("periodStart")} timestamptz not null,
+  ${d("periodEnd")} timestamptz not null,
+  -- The days the rental held the asset in the period, and the period's days.
+  ${d("days")} integer not null check (${d("days")} >= 0),
+  ${d("nominalDays")} integer not null check (${d("nominalDays")} >= 1),
+  ${d("amount")} bigint not null check (${d("amount")} >= 0),
+  ${d("currency")} char(3) not null,
+  -- The draft invoice the period went on; null when it charged nothing.
+  ${d("invoice")} uuid,
+  ${d("createdBy")} uuid,
+  ${d("createdAt")} timestamptz not null default now(),
+  check (${d("periodEnd")} > ${d("periodStart")}),
+  unique (${d("rental")}, ${d("periodStart")})
+);
+create index if not exists ${index("periods", "tenant_idx")} on ${periods} (${d("tenant")}, ${d("periodStart")} desc);
+create index if not exists ${index("periods", "invoice_idx")} on ${periods} (${d("invoice")}) where ${d("invoice")} is not null;
+${lockTable(periods, { read: true })}
+${readPolicy("periods", periods, d("tenant"))}
 `;
 }
 
@@ -396,8 +480,9 @@ function build(ctx: BlockSqlContext): string {
 -- Rentals: assets rented by the hour, day, night, week or month at rates with
 -- seasons and minimum stays, held against overlap with a turnover buffer,
 -- checked out and in with meter and fuel readings, and charged on the ledger
--- with extras, late returns, usage past the allowance, fuel and damage.
-${tables(ctx)}${rentalsFunctions(ctx)}${partyMerges(ctx)}`;
+-- with extras, late returns, usage past the allowance, fuel and damage, or
+-- invoiced every day, week or month through the invoices block.
+${tables(ctx)}${rentalsFunctions(ctx)}${rentalsBilling(ctx)}${partyMerges(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -464,6 +549,12 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "get_rental", args: ["uuid"], returns: "jsonb" },
     { name: "list_rentals", args: ["{id}", "jsonb"], returns: "jsonb" },
     { name: "list_rental_lines", args: ["uuid"], returns: "jsonb" },
+    {
+      name: "run_rental_billing",
+      args: ["{id}", "date", "boolean", "uuid"],
+      returns: "jsonb",
+    },
+    { name: "list_rental_periods", args: ["uuid"], returns: "jsonb" },
   ];
 }
 
@@ -472,13 +563,33 @@ export const RENTALS: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "Rentals",
   description:
-    "Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.",
+    "Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.",
   requires: ["memberships", "permissions", "subjects", "assets", "ledger"],
-  integrates: ["outbox", "audit"],
+  integrates: ["outbox", "audit", "invoices"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 1,
+  version: 2,
   names: NAMES,
   contract,
   build,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "rental_rates and rentals gain billing_interval (on_close by default, or day, week or month), rentals gains billing_anchor and billed_until, rental_lines gains invoice_id, and the rental_periods table, run_rental_billing, list_rental_periods and bill_due_rentals are new. A rental billed every period drafts an invoice for each run through the invoices block. Existing rentals keep billing on close.",
+      sql: () => "",
+    },
+  ],
+  contributes: {
+    housekeeping: (own) =>
+      own.mode !== "custom" && own.installed("invoices")
+        ? [
+            {
+              job: own.fnName("bill_due_rentals"),
+              function: own.fn("bill_due_rentals"),
+              every: "1 hour",
+            },
+          ]
+        : [],
+  },
 };

@@ -1,6 +1,6 @@
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:5a28eb9b26dc1248a92f3d5582d120349bb4f4cc7ffc2010978dc26f710b528b
+-- @bsb-hash sha256:ce9330b14ef4be26b23a6b02959224b48dfe23f9d4c6fdba4f08c54bf907968c
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -110,6 +110,24 @@ alter table "better_supabase"."campaign_conversions" enable row level security;
 revoke all on "better_supabase"."campaign_conversions" from public, anon, authenticated;
 grant select on "better_supabase"."campaign_conversions" to authenticated;
 grant all on "better_supabase"."campaign_conversions" to service_role;
+-- One row per address a test send went to. They count against the hourly
+-- test limit of the campaign and never become recipients, so stats and
+-- suppressions ignore them.
+create table "better_supabase"."campaign_test_sends" (
+  "id" uuid primary key default gen_random_uuid(),
+  "campaign_id" uuid not null references "better_supabase"."campaigns" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "address" text not null constraint bsb_campaign_test_sends_address_check check (length("address") >= 1 and length("address") <= 320),
+  "sent_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now()
+);
+create index campaign_test_sends_campaign_idx on "better_supabase"."campaign_test_sends" ("campaign_id", "created_at");
+create index campaign_test_sends_tenant_idx on "better_supabase"."campaign_test_sends" ("tenant_id", "created_at");
+create index campaign_test_sends_sent_by_idx on "better_supabase"."campaign_test_sends" ("sent_by") where "sent_by" is not null;
+alter table "better_supabase"."campaign_test_sends" enable row level security;
+revoke all on "better_supabase"."campaign_test_sends" from public, anon, authenticated;
+grant select on "better_supabase"."campaign_test_sends" to authenticated;
+grant all on "better_supabase"."campaign_test_sends" to service_role;
 create policy bsb_campaigns_read on "better_supabase"."campaigns"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
@@ -120,6 +138,9 @@ create policy bsb_campaign_suppressions_read on "better_supabase"."campaign_supp
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
 create policy bsb_campaign_conversions_read on "better_supabase"."campaign_conversions"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
+create policy bsb_campaign_test_sends_read on "better_supabase"."campaign_test_sends"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
 
@@ -551,10 +572,46 @@ end;
 $$;
 revoke execute on function "better_supabase"."campaign_settle"(uuid) from public, anon, authenticated;
 
+
+-- Internal: the records the campaign's segment holds now, each with its address
+-- on the campaign's channel, its merge values and why it would be held back:
+-- no_address, suppressed or no_consent, null when it would be sent. Launches,
+-- previews and launch approvals read it; it writes nothing.
+create or replace function "better_supabase"."campaign_audience"(campaign uuid)
+returns table (subject_id text, address text, variables jsonb, reason text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."campaigns";
+  v_type text;
+begin
+  select * into v_row from "better_supabase"."campaigns" x where x."id" = campaign_audience.campaign;
+  if v_row."id" is null or v_row."segment_id" is null then
+    return;
+  end if;
+  select x."subject_type" into v_type from "better_supabase"."segments" x
+  where x."id" = v_row."segment_id";
+  if v_type is null then
+    return;
+  end if;
+  raise exception 'No campaign audience is configured for the segment''s subject type; set blocks.campaigns.options.addresses' using errcode = '22023', hint = 'CAMPAIGN_AUDIENCE_UNKNOWN';
+end;
+$$;
+revoke execute on function "better_supabase"."campaign_audience"(uuid) from public, anon, authenticated;
+
 -- Refreshes the campaign's segment, turns its members into recipients (a record
 -- without an address is skipped as no_address) and moves the campaign to
--- scheduled, or to sending when at is null or past. Needs campaigns.send.
-create or replace function "better_supabase"."launch_campaign"(campaign uuid, at timestamptz default null)
+-- scheduled, or to sending when at is null or past. confirmed_count is the
+-- audience the sender confirmed (preview_campaign_audience's reachable): the
+-- launch fails with CAMPAIGN_AUDIENCE_CHANGED when more records would be sent.
+-- With options.launchApproval and the approvals block, the latest launch
+-- request must be approved for the campaign as it is now. Needs campaigns.send.
+
+create or replace function "better_supabase"."launch_campaign"(campaign uuid, at timestamptz default null, confirmed_count integer default null)
 returns jsonb
 language plpgsql
 security definer
@@ -565,6 +622,7 @@ declare
   v_type text;
   v_when timestamptz;
   v_count integer;
+  v_reachable integer;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -585,13 +643,30 @@ begin
   if v_row."segment_id" is null then
     raise exception 'A campaign needs a segment before it launches' using errcode = '22023', hint = 'CAMPAIGN_AUDIENCE_MISSING';
   end if;
+  if launch_campaign.confirmed_count is not null and launch_campaign.confirmed_count < 0 then
+    raise exception 'confirmed_count must be zero or more' using errcode = '22023', hint = 'CAMPAIGN_INVALID';
+  end if;
   perform "better_supabase"."evaluate_segment"(v_row."segment_id");
   select x."subject_type" into v_type from "better_supabase"."segments" x
   where x."id" = v_row."segment_id";
   if v_type is null then
     raise exception 'The campaign''s segment no longer exists' using errcode = '22023', hint = 'CAMPAIGN_AUDIENCE_MISSING';
   end if;
-  raise exception 'No campaign audience is configured for the segment''s subject type; set blocks.campaigns.options.addresses' using errcode = '22023', hint = 'CAMPAIGN_AUDIENCE_UNKNOWN';
+  with a as materialized (
+    select * from "better_supabase"."campaign_audience"(v_row."id")
+  ), added as (
+    insert into "better_supabase"."campaign_recipients" ("campaign_id", "tenant_id", "subject_type", "subject_id", "address", "variables", "status", "reason")
+    select v_row."id", v_row."tenant_id", v_type, a.subject_id, a.address, a.variables,
+      case when a.reason = 'no_address' then 'skipped' else 'queued' end,
+      case when a.reason = 'no_address' then 'no_address' end
+    from a
+    on conflict do nothing
+    returning 1
+  )
+  select count(*) filter (where a.reason is null) into v_reachable from a;
+  if launch_campaign.confirmed_count is not null and v_reachable > launch_campaign.confirmed_count then
+    raise exception 'The audience has % recipients now, more than the % you confirmed; preview it again', v_reachable, launch_campaign.confirmed_count using errcode = 'PT409', hint = 'CAMPAIGN_AUDIENCE_CHANGED';
+  end if;
   select count(*) into v_count from "better_supabase"."campaign_recipients" y
   where y."campaign_id" = v_row."id" and y."status" = 'queued';
   v_when := coalesce(launch_campaign.at, v_row."scheduled_at", now());
@@ -615,8 +690,179 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type", 'subjectLine', v_row."subject_line", 'bodyText', v_row."body_text", 'bodyHtml', v_row."body_html", 'templateId', v_row."template_id", 'consentPurpose', v_row."consent_purpose", 'throttlePerMinute', v_row."throttle_per_minute", 'scheduledAt', v_row."scheduled_at", 'launchedAt', v_row."launched_at", 'completedAt', v_row."completed_at", 'recipientCount', v_row."recipient_count", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."launch_campaign"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."launch_campaign"(uuid, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."launch_campaign"(uuid, timestamptz, integer) from public, anon;
+grant execute on function "better_supabase"."launch_campaign"(uuid, timestamptz, integer) to authenticated, service_role;
+
+-- The audience a launch would build, without writing recipients: how many
+-- records the segment holds, how many would be sent (reachable), how many
+-- would be held back by reason, and up to sample_size of them (at most 20).
+-- refresh re-evaluates the segment first, as a launch does, and needs
+-- campaigns.send; without it the segment's current members are read. Needs
+-- campaigns.read.
+create or replace function "better_supabase"."preview_campaign_audience"(campaign uuid, sample_size integer default 5, refresh boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."campaigns";
+  v_type text;
+begin
+  select * into v_row from "better_supabase"."campaigns" x where x."id" = preview_campaign_audience.campaign;
+  if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if coalesce(preview_campaign_audience.refresh, false) and v_row."segment_id" is not null then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
+      raise exception 'You need campaigns.send to refresh a campaign''s audience' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
+    end if;
+    perform "better_supabase"."evaluate_segment"(v_row."segment_id");
+  end if;
+  select x."subject_type" into v_type from "better_supabase"."segments" x
+  where x."id" = v_row."segment_id";
+  return (
+    with a as materialized (
+      select * from "better_supabase"."campaign_audience"(v_row."id")
+    )
+    select jsonb_build_object(
+      'campaignId', v_row."id",
+      'segmentId', v_row."segment_id",
+      'subjectType', v_type,
+      'channel', v_row."channel",
+      'total', (select count(*) from a),
+      'reachable', (select count(*) from a where a.reason is null),
+      'heldBack', coalesce((select jsonb_object_agg(z.reason, z.n) from (
+        select a.reason, count(*) as n from a where a.reason is not null group by a.reason) z), '{}'::jsonb),
+      'sample', coalesce((select jsonb_agg(jsonb_build_object('subjectType', v_type, 'subjectId', z.subject_id, 'address', z.address, 'reason', z.reason) order by z.reason nulls first, z.subject_id) from (
+        select a.* from a order by a.reason nulls first, a.subject_id
+        limit least(greatest(coalesce(preview_campaign_audience.sample_size, 5), 0), 20)) z), '[]'::jsonb)
+    )
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."preview_campaign_audience"(uuid, integer, boolean) from public, anon;
+grant execute on function "better_supabase"."preview_campaign_audience"(uuid, integer, boolean) to authenticated, service_role;
+
+-- Claims a test send of the campaign's message: to addresses (at most 5), or to
+-- the caller's own email address or phone number on the campaign's channel.
+-- Each address counts against the campaign's 20 test messages an hour
+-- and the organization's 100 (CAMPAIGN_TEST_RATE_LIMITED). Nothing becomes
+-- a recipient, so stats, feedback and suppressions never see a test. Returns
+-- the message to render and the addresses. Needs campaigns.write.
+create or replace function "better_supabase"."claim_campaign_test_send"(campaign uuid, addresses text[] default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."campaigns";
+  v_to text[];
+  v_self text;
+  v_used integer;
+  v_tenant_used integer;
+  v_retry integer;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."campaigns" x where x."id" = claim_campaign_test_send.campaign for update;
+  if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.write'), false)) then
+    raise exception 'You need campaigns.write to send a test' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
+  end if;
+  v_to := array(
+    select distinct lower(btrim(e)) from unnest(coalesce(claim_campaign_test_send.addresses, '{}'::text[])) e
+    where nullif(btrim(e), '') is not null
+  );
+  if cardinality(v_to) = 0 then
+    select case when v_row."channel" = 'email' then u.email else u.phone end into v_self
+    from auth.users u where u.id = auth.uid();
+    if nullif(btrim(v_self), '') is null then
+      raise exception 'Pass the addresses to send the test to; your account has no address on this channel' using errcode = '22023', hint = 'CAMPAIGN_TEST_NO_ADDRESS';
+    end if;
+    v_to := array[lower(btrim(v_self))];
+  end if;
+  if cardinality(v_to) > 5 then
+    raise exception 'A test goes to at most 5 addresses' using errcode = '22023', hint = 'CAMPAIGN_INVALID';
+  end if;
+  if exists (select 1 from unnest(v_to) e where length(e) > 320) then
+    raise exception 'An address has at most 320 characters' using errcode = '22023', hint = 'CAMPAIGN_INVALID';
+  end if;
+  select count(*) into v_used from "better_supabase"."campaign_test_sends" y
+  where y."campaign_id" = v_row."id" and y."created_at" > now() - interval '1 hour';
+  select count(*) into v_tenant_used from "better_supabase"."campaign_test_sends" y
+  where y."tenant_id" = v_row."tenant_id" and y."created_at" > now() - interval '1 hour';
+  if v_used + cardinality(v_to) > 20 or v_tenant_used + cardinality(v_to) > 100 then
+    select greatest(1, ceil(extract(epoch from min(y."created_at") + interval '1 hour' - now())))::integer into v_retry
+    from "better_supabase"."campaign_test_sends" y
+    where y."tenant_id" = v_row."tenant_id" and y."created_at" > now() - interval '1 hour';
+    raise exception 'Too many test messages in the last hour' using errcode = 'BS429', hint = 'CAMPAIGN_TEST_RATE_LIMITED', detail = 'retry after ' || coalesce(v_retry, 3600);
+  end if;
+  insert into "better_supabase"."campaign_test_sends" ("campaign_id", "tenant_id", "address", "sent_by")
+  select v_row."id", v_row."tenant_id", e, auth.uid() from unnest(v_to) e;
+  perform "better_supabase".emit_event('campaign.test_sent', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type", 'addressCount', cardinality(v_to)), 'campaigns/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
+  perform better_supabase.audit_event(
+    event_type => 'campaign.test_sent',
+    category => 'data',
+    target_type => 'campaign',
+    record_id => v_row."id"::text,
+    target_label => v_row."name",
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type", 'addressCount', cardinality(v_to))
+  );
+  return jsonb_build_object(
+    'campaignId', v_row."id", 'campaignKey', v_row."key", 'organizationId', v_row."tenant_id",
+    'channel', v_row."channel", 'subjectLine', v_row."subject_line", 'bodyText', v_row."body_text",
+    'bodyHtml', v_row."body_html", 'addresses', to_jsonb(v_to));
+end;
+$$;
+revoke execute on function "better_supabase"."claim_campaign_test_send"(uuid, text[]) from public, anon;
+grant execute on function "better_supabase"."claim_campaign_test_send"(uuid, text[]) to authenticated, service_role;
+
+-- Asks for approval to launch a draft campaign (options.launchApproval with the
+-- approvals block), under the organization's policy for campaign launch or the
+-- default one: a holder of campaigns.manage other than the requester. The
+-- request carries the reachable audience, the confirmed count and a hash of
+-- the message, so a campaign changed after approval needs a new one. Needs
+-- campaigns.send.
+create or replace function "better_supabase"."request_campaign_launch_approval"(campaign uuid, confirmed_count integer default null, reason text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."campaigns";
+begin
+  select * into v_row from "better_supabase"."campaigns" x where x."id" = request_campaign_launch_approval.campaign for update;
+  if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
+    raise exception 'You need campaigns.send to ask for a launch approval' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
+  end if;
+  if v_row."status" <> 'draft' then
+    raise exception 'Only a draft campaign can ask for a launch approval' using errcode = '55000', hint = 'CAMPAIGN_STATE';
+  end if;
+  raise exception 'Launches need no approval: set blocks.campaigns.options.launchApproval and add the approvals block' using errcode = '22023', hint = 'CAMPAIGN_APPROVAL_NOT_REQUIRED';
+end;
+$$;
+revoke execute on function "better_supabase"."request_campaign_launch_approval"(uuid, integer, text) from public, anon;
+grant execute on function "better_supabase"."request_campaign_launch_approval"(uuid, integer, text) to authenticated, service_role;
+
 
 -- Cancels a draft, scheduled or sending campaign: its queued recipients are
 -- skipped as cancelled. Needs campaigns.send.
@@ -1173,6 +1419,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."campaign_conversions
 create policy bsb_tenant_scope_delete on "better_supabase"."campaign_conversions" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."campaign_test_sends" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."campaign_test_sends" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."campaign_test_sends" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."campaign_test_sends" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -1224,14 +1486,41 @@ as $$ select "better_supabase"."page_campaigns"($1, $2) $$;
 revoke execute on function "api"."page_campaigns"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_campaigns"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."launch_campaign"(campaign uuid, at timestamptz default null)
+create or replace function "api"."launch_campaign"(campaign uuid, at timestamptz default null, confirmed_count integer default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."launch_campaign"($1, $2) $$;
-revoke execute on function "api"."launch_campaign"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."launch_campaign"(uuid, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."launch_campaign"($1, $2, $3) $$;
+revoke execute on function "api"."launch_campaign"(uuid, timestamptz, integer) from public, anon;
+grant execute on function "api"."launch_campaign"(uuid, timestamptz, integer) to authenticated, service_role;
+
+create or replace function "api"."preview_campaign_audience"(campaign uuid, sample_size integer default 5, refresh boolean default false)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."preview_campaign_audience"($1, $2, $3) $$;
+revoke execute on function "api"."preview_campaign_audience"(uuid, integer, boolean) from public, anon;
+grant execute on function "api"."preview_campaign_audience"(uuid, integer, boolean) to authenticated, service_role;
+
+create or replace function "api"."claim_campaign_test_send"(campaign uuid, addresses text[] default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."claim_campaign_test_send"($1, $2) $$;
+revoke execute on function "api"."claim_campaign_test_send"(uuid, text[]) from public, anon;
+grant execute on function "api"."claim_campaign_test_send"(uuid, text[]) to authenticated, service_role;
+
+create or replace function "api"."request_campaign_launch_approval"(campaign uuid, confirmed_count integer default null, reason text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."request_campaign_launch_approval"($1, $2, $3) $$;
+revoke execute on function "api"."request_campaign_launch_approval"(uuid, integer, text) from public, anon;
+grant execute on function "api"."request_campaign_launch_approval"(uuid, integer, text) to authenticated, service_role;
 
 create or replace function "api"."cancel_campaign"(campaign uuid)
 returns jsonb

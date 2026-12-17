@@ -29,7 +29,7 @@ import { OPERATIONS } from "./permissions-model.ts";
 
 const NAMES: BlockSqlNames = {
   hooks: ["before_metric_rollup", "after_metric_rollup"],
-  options: ["metrics", "window"],
+  options: ["metrics", "window", "backfillChunk"],
   tables: {
     points: {
       name: "metric_points",
@@ -66,6 +66,25 @@ function windowOf(ctx: BlockSqlContext): string {
 
   return window;
 }
+
+/** The span one backfill step re-aggregates, from `options.backfillChunk`. */
+function backfillChunkOf(ctx: BlockSqlContext): string {
+  const chunk = ctx.text("backfillChunk", "30 days");
+
+  if (!WINDOW.test(chunk)) {
+    throw new TypeError(
+      'blocks.metrics.options.backfillChunk must be an interval such as "30 days" or "2 weeks"',
+    );
+  }
+
+  return chunk;
+}
+
+/** How many chunks one `metrics_backfill` call rolls up by default. */
+const BACKFILL_CHUNKS = 24;
+
+/** The most chunks one `metrics_backfill` call takes. */
+const BACKFILL_MAX_CHUNKS = 1000;
 
 const qualified = (table: string): string =>
   table.includes(".") ? table : `public.${table}`;
@@ -197,11 +216,13 @@ function rollupBranch(
     v_to := ${plusGrain(`date_trunc(${g}, v_until - interval '1 microsecond', ${tz})`, `interval '1 ${grain}'`, tz)};
     delete from ${points}
       where ${c("metric")} = ${key} and ${c("grain")} = ${g}
-        and ${c("bucketStart")} >= v_from and ${c("bucketStart")} < v_to;
+        and ${c("bucketStart")} >= v_from and ${c("bucketStart")} < v_to
+        and (p_tenant is null or ${c("tenant")} = p_tenant);
     insert into ${points} (${c("tenant")}, ${c("metric")}, ${c("grain")}, ${c("bucketStart")}, ${c("dims")}, ${c("value")}, ${c("count")}, ${c("updatedAt")})
     select s.tenant, ${key}, ${g}, date_trunc(${g}, s.at, ${tz}), s.dims, coalesce(sum(s.value), 0), sum(s.count), now()
       from (${rowSource(metric)}) s
       where s.tenant is not null and s.at >= v_from and s.at < v_to
+        and (p_tenant is null or s.tenant = p_tenant)
       group by s.tenant, date_trunc(${g}, s.at, ${tz}), s.dims;
     get diagnostics v_rows = row_count;
     v_total := v_total + v_rows;`;
@@ -222,6 +243,108 @@ ${steps.join("\n")}
       ["timestamptz", "v_until"],
     ])}
   end if;`;
+}
+
+/**
+ * One metric's backfill: rolls up `[oldest row, before)` in chunks, newest
+ * first, where `before` defaults to the oldest stored bucket (now without one),
+ * so a later call carries on where this one stopped.
+ */
+function backfillBranch(
+  ctx: BlockSqlContext,
+  metric: MetricDefinition,
+  names: Names,
+): string {
+  const { points, c } = names;
+  const key = sqlString(metric.key);
+  const finest = sqlString(storedGrains(metric)[0] ?? "day");
+
+  return `  if p_metric is null or p_metric = ${key} then
+    v_end := coalesce(p_before, (
+      select min(p.${c("bucketStart")}) from ${points} p
+        where p.${c("metric")} = ${key} and p.${c("grain")} = ${finest}
+          and (p_tenant is null or p.${c("tenant")} = p_tenant)
+    ), now());
+    select min(s.at) into v_oldest
+      from (${rowSource(metric)}) s
+      where s.tenant is not null and s.at < v_end
+        and (p_tenant is null or s.tenant = p_tenant);
+    v_hi := v_end;
+    v_chunks := 0;
+    v_rows := 0;
+    while v_oldest is not null and v_hi > v_oldest and v_chunks < v_max loop
+      v_lo := greatest(v_hi - interval '${backfillChunkOf(ctx)}', v_oldest);
+      v_rows := v_rows + ${ctx.fn("metrics_rollup_range")}(${key}, v_lo, v_hi, p_tenant);
+      v_hi := v_lo;
+      v_chunks := v_chunks + 1;
+    end loop;
+    v_done := v_oldest is null or v_hi <= v_oldest;
+    v_total := v_total + v_rows;
+    v_complete := v_complete and v_done;
+    v_metrics := v_metrics || jsonb_build_array(jsonb_build_object(
+      'metric', ${key}, 'rows', v_rows, 'chunks', v_chunks, 'complete', v_done,
+      'before', case when v_done then null else v_hi end
+    ));
+  end if;`;
+}
+
+/** The first rollup of a metric with no points backfills its history. */
+function firstRollupBranch(
+  ctx: BlockSqlContext,
+  metric: MetricDefinition,
+  names: Names,
+): string {
+  const { points, c } = names;
+  const key = sqlString(metric.key);
+
+  return `    if (p_metric is null or p_metric = ${key})
+      and not exists (select 1 from ${points} p where p.${c("metric")} = ${key}) then
+      v_total := v_total + (${ctx.fn("metrics_backfill")}(${key}, null, v_until, null) ->> 'rows')::integer;
+    end if;`;
+}
+
+/**
+ * Whether a metric's history is rolled up in a tenant: its oldest row and its
+ * oldest point, and `pending` when rows are older than every point.
+ */
+function statusBranch(
+  ctx: BlockSqlContext,
+  metric: MetricDefinition,
+  names: Names,
+): string {
+  const { points, c } = names;
+  const key = sqlString(metric.key);
+
+  const permission = sqlString(
+    metric.permission ?? ctx.permissionKey("read", OPERATIONS["metrics.read"]),
+  );
+
+  const stored = storedGrains(metric);
+  const finest = sqlString(stored[0] ?? "day");
+
+  const point =
+    stored.length === 0
+      ? "      v_point := null;\n      v_newest := null;"
+      : `      select min(p.${c("bucketStart")}), max(p.${c("bucketStart")}) into v_point, v_newest
+        from ${points} p
+        where p.${c("tenant")} = p_tenant and p.${c("metric")} = ${key} and p.${c("grain")} = ${finest};`;
+
+  return `    when ${key} then
+      if not (${SERVICE_CALLER} or ${ctx.can("tenant", "p_tenant", permission)}) then
+        ${fail("METRIC_FORBIDDEN", "you cannot read this metric in this organization")}
+      end if;
+      select min(s.at) into v_row
+        from (${rowSource(metric)}) s
+        where s.tenant = p_tenant;
+${point}
+      return jsonb_build_object(
+        'metric', ${key},
+        'rolledUp', ${stored.length === 0 ? "false" : "true"},
+        'oldestRow', v_row,
+        'oldestPoint', v_point,
+        'newestPoint', v_newest,
+        'pending', ${stored.length === 0 ? "false" : "v_row is not null and (v_point is null or v_row < v_point)"}
+      );`;
 }
 
 /**
@@ -441,15 +564,96 @@ ${metrics.map((metric) => valueBranch(ctx, metric, names)).join("\n")}
       ${unknown}
   end case;`;
 
-  const rollups = metrics
-    .filter((metric) => storedGrains(metric).length > 0)
-    .map((metric) => rollupBranch(ctx, metric, names));
+  const rolled = metrics.filter((metric) => storedGrains(metric).length > 0);
+  const rollups = rolled.map((metric) => rollupBranch(ctx, metric, names));
+  const backfills = rolled.map((metric) => backfillBranch(ctx, metric, names));
+  const firsts = rolled.map((metric) => firstRollupBranch(ctx, metric, names));
+  const backfillChunk = backfillChunkOf(ctx);
+
+  const status =
+    metrics.length === 0
+      ? ""
+      : `  case p_metric
+${metrics.map((metric) => statusBranch(ctx, metric, names)).join("\n")}
+    else
+      ${unknown}
+  end case;`;
 
   return `${schemaPreamble(ctx)}
 ${tables}
+-- Re-aggregates [since, until) of one metric or all of them, for every tenant
+-- or one. Internal: metrics_rollup and metrics_backfill call it.
+create or replace function ${fn("metrics_rollup_range")}(
+  p_metric text,
+  p_since timestamptz,
+  p_until timestamptz,
+  p_tenant ${ctx.idType} default null
+) returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_since timestamptz := p_since;
+  v_until timestamptz := p_until;
+  v_from timestamptz;
+  v_to timestamptz;
+  v_rows integer;
+  v_total integer := 0;
+begin
+  if v_since is null or v_until is null or v_until <= v_since then
+    return 0;
+  end if;
+${rollups.join("\n")}
+  return v_total;
+end;
+$$;
+${serviceGrant(`${fn("metrics_rollup_range")}(text, timestamptz, timestamptz, ${ctx.idType})`)}
+
+-- Rolls up a metric's history before \`before\` (default: its oldest stored
+-- bucket, or now when it has none) back to its oldest row, in chunks of
+-- ${backfillChunk}, at most max_chunks (default ${String(BACKFILL_CHUNKS)}) per metric. Returns
+-- { rows, complete, metrics: [{ metric, rows, chunks, complete, before }] };
+-- call it again with a metric's before until it is complete.
+create or replace function ${fn("metrics_backfill")}(
+  p_metric text default null,
+  p_tenant ${ctx.idType} default null,
+  p_before timestamptz default null,
+  p_max_chunks integer default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_max integer := coalesce(p_max_chunks, ${String(BACKFILL_CHUNKS)});
+  v_end timestamptz;
+  v_oldest timestamptz;
+  v_hi timestamptz;
+  v_lo timestamptz;
+  v_chunks integer;
+  v_rows integer;
+  v_done boolean;
+  v_total integer := 0;
+  v_complete boolean := true;
+  v_metrics jsonb := '[]'::jsonb;
+begin
+  if p_metric is not null and p_metric <> all (${keys}) then
+    ${unknown}
+  end if;
+  if v_max < 1 or v_max > ${String(BACKFILL_MAX_CHUNKS)} then
+    ${fail("METRIC_BACKFILL_CHUNKS_INVALID", `max_chunks is 1 to ${String(BACKFILL_MAX_CHUNKS)}`, "22023")}
+  end if;
+${backfills.join("\n")}
+  return jsonb_build_object('rows', v_total, 'complete', v_complete, 'metrics', v_metrics);
+end;
+$$;
+${serviceGrant(`${fn("metrics_backfill")}(text, ${ctx.idType}, timestamptz, integer)`)}
+
 -- Re-aggregates the window [since, until), default the last ${window}, so
 -- rows that arrive late or change land in their buckets. Run it from cron or
--- a job; metricsSink runs it for the window of each event.
+-- a job; metricsSink runs it for the window of each event. Without since, a
+-- metric that has no points yet is backfilled first (metrics_backfill).
 create or replace function ${fn("metrics_rollup")}(
   p_metric text default null,
   p_since timestamptz default null,
@@ -462,22 +666,40 @@ as $$
 declare
   v_since timestamptz := coalesce(p_since, now() - interval '${window}');
   v_until timestamptz := coalesce(p_until, now());
-  v_from timestamptz;
-  v_to timestamptz;
-  v_rows integer;
   v_total integer := 0;
 begin
   if p_metric is not null and p_metric <> all (${keys}) then
     ${unknown}
   end if;
-  if v_until <= v_since then
-    return 0;
+  if p_since is null then
+${firsts.join("\n")}
+    null;
   end if;
-${rollups.join("\n")}
-  return v_total;
+  return v_total + ${fn("metrics_rollup_range")}(p_metric, v_since, v_until, null);
 end;
 $$;
 ${serviceGrant(`${fn("metrics_rollup")}(text, timestamptz, timestamptz)`)}
+
+-- Whether a metric's history is rolled up in a tenant, for empty states:
+-- { metric, rolledUp, oldestRow, oldestPoint, newestPoint, pending }.
+create or replace function ${fn("metric_status")}(
+  p_metric text,
+  p_tenant ${ctx.idType}
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row timestamptz;
+  v_point timestamptz;
+  v_newest timestamptz;
+begin
+${status || `  ${unknown}`}
+end;
+$$;
+${userGrant(`${fn("metric_status")}(text, ${ctx.idType})`)}
 
 -- One bucket per grain from [from, until), as { bucket, value, count } and
 -- { groups } with group_by. Reads metric_points at a stored grain that
@@ -555,6 +777,12 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["text", "timestamptz", "timestamptz"],
       returns: "integer",
     },
+    {
+      name: "metrics_backfill",
+      args: ["text", ctx.idType, "timestamptz", "integer"],
+      returns: "jsonb",
+    },
+    { name: "metric_status", args: ["text", ctx.idType], returns: "jsonb" },
     {
       name: "metric_series",
       args: [

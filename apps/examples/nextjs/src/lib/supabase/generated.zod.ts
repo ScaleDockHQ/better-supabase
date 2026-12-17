@@ -934,7 +934,7 @@ export const projectBudgetInput: z.ZodType<{ projectId: string; name?: string; c
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
 }).meta({ title: "ProjectBudgetInput" });
 
-export const rentalInput: z.ZodType<{ assetId: string; party: Json; startsAt: Temporal.Instant; endsAt: Temporal.Instant; rateId?: string; unitPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; quote?: boolean; title?: string; metadata?: Json; fields?: Json }> = z.object({
+export const rentalInput: z.ZodType<{ assetId: string; party: Json; startsAt: Temporal.Instant; endsAt: Temporal.Instant; rateId?: string; unitPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; quote?: boolean; billingInterval?: "on_close" | "day" | "week" | "month"; billingAnchor?: Temporal.PlainDate; title?: string; metadata?: Json; fields?: Json }> = z.object({
   assetId: z.guid().meta({ description: "The asset rented." }),
   party: z.json().meta({ description: "The renter: `{ type, id }`." }),
   startsAt: z.custom<Temporal.Instant>(isInstant),
@@ -944,12 +944,14 @@ export const rentalInput: z.ZodType<{ assetId: string; party: Json; startsAt: Te
   deposit: z.unknown().exactOptional(),
   turnoverMinutes: z.int().min(0).exactOptional(),
   quote: z.boolean().exactOptional(),
+  billingInterval: z.enum(["on_close", "day", "week", "month"]).exactOptional(),
+  billingAnchor: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   title: z.string().min(1).max(200).exactOptional(),
   metadata: z.json().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
 }).meta({ title: "RentalInput" });
 
-export const rentalRateInput: z.ZodType<{ id?: string; assetId?: string; assetKind?: string; name?: string; unit: "hour" | "day" | "night" | "week" | "month"; price: unknown; minUnits?: number; seasonFrom?: Temporal.PlainDate; seasonTo?: Temporal.PlainDate; includedUsage?: number; usageUnit?: string; overagePrice?: unknown; latePrice?: unknown; graceMinutes?: number; fuelPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; active?: boolean }> = z.object({
+export const rentalRateInput: z.ZodType<{ id?: string; assetId?: string; assetKind?: string; name?: string; unit: "hour" | "day" | "night" | "week" | "month"; price: unknown; minUnits?: number; seasonFrom?: Temporal.PlainDate; seasonTo?: Temporal.PlainDate; includedUsage?: number; usageUnit?: string; overagePrice?: unknown; latePrice?: unknown; graceMinutes?: number; fuelPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; billingInterval?: "on_close" | "day" | "week" | "month"; active?: boolean }> = z.object({
   id: z.guid().exactOptional(),
   assetId: z.guid().exactOptional(),
   assetKind: z.string().max(100).exactOptional(),
@@ -967,6 +969,7 @@ export const rentalRateInput: z.ZodType<{ id?: string; assetId?: string; assetKi
   fuelPrice: z.unknown().exactOptional(),
   deposit: z.unknown().exactOptional(),
   turnoverMinutes: z.int().min(0).exactOptional(),
+  billingInterval: z.enum(["on_close", "day", "week", "month"]).exactOptional(),
   active: z.boolean().exactOptional(),
 }).meta({ title: "RentalRateInput" });
 

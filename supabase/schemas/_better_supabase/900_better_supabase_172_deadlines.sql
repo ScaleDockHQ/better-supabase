@@ -1,6 +1,6 @@
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:877f3ff8abafadf21a18ce6051786d504339886e8f0d71f3fdcf248f2efadb43
+-- @bsb-hash sha256:a7af6d727d12e132f384cb07c8e135f2f3daeafb7f2dfc59a040deaddbc657ba
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -159,6 +159,7 @@ begin
     when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (deadline_subject_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_readable.tenant) and coalesce(better_supabase.can('tenant', deadline_subject_readable.tenant, 'financing.read'), false)
     when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (deadline_subject_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_readable.tenant) and coalesce(better_supabase.can('tenant', deadline_subject_readable.tenant, 'subscriptions.read'), false)
     when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (deadline_subject_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_readable.tenant) and coalesce(better_supabase.can('tenant', deadline_subject_readable.tenant, 'stored_value.read'), false)
+    when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (deadline_subject_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_readable.tenant) and coalesce(better_supabase.can('tenant', deadline_subject_readable.tenant, 'custom_objects.read'), false)
     when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (deadline_subject_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_readable.tenant) and coalesce(better_supabase.can('tenant', deadline_subject_readable.tenant, 'expenses.read'), false)
     when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (deadline_subject_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_readable.tenant) and coalesce(better_supabase.can('tenant', deadline_subject_readable.tenant, 'expenses.read'), false)
     when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (deadline_subject_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_readable.tenant) and coalesce(better_supabase.can('tenant', deadline_subject_readable.tenant, 'donations.read'), false)

@@ -53,8 +53,10 @@ import { contractsBlock } from "./contracts/manifest.ts";
 import { coursesBlock } from "./courses/manifest.ts";
 import { createdByBlock } from "./created-by/manifest.ts";
 import { credentialsBlock } from "./credentials/manifest.ts";
+import { creditsBlock } from "./credits/manifest.ts";
 import { crmBlock } from "./crm/manifest.ts";
 import { customFieldsBlock } from "./custom-fields/manifest.ts";
+import { customObjectsBlock } from "./custom-objects/manifest.ts";
 import { damBlock } from "./dam/manifest.ts";
 import { dataLifecycleBlock } from "./data-lifecycle/manifest.ts";
 import { deadlinesBlock } from "./deadlines/manifest.ts";
@@ -300,8 +302,10 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   rentalsBlock,
   paymentsBlock,
   connectionsBlock,
+  customObjectsBlock,
   subscriptionsBlock,
   storedValueBlock,
+  creditsBlock,
   reportsBlock,
   syncBlock,
   fieldAccessBlock,

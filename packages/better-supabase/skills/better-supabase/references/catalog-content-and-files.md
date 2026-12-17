@@ -54,7 +54,7 @@ Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Sch
 - Client: `formsBlock` from `better-supabase/blocks/forms`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `jsonb-schemas`
-- Works with: `custom-fields`, `share-links`, `rate-limit`, `outbox`, `audit`
+- Works with: `custom-fields`, `share-links`, `rate-limit`, `outbox`, `audit`, `contacts`, `deals`, `pipelines`, `activities`, `assignment`
 - Entities: `form`
 - Tables: `forms`
 - Permission keys: `forms.read`, `forms.manage`, `forms.submit`, `forms.review`

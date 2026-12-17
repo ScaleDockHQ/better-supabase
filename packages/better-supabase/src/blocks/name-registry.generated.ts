@@ -89,7 +89,7 @@ export interface BlockNameRegistry {
       readonly "notes": "activity" | "tenant" | "summary" | "model" | "source" | "createdBy" | "createdAt" | "updatedAt";
       readonly "actions": "id" | "tenant" | "activity" | "task" | "createdAt";
     };
-    readonly functions: "activities_of" | "amend_activity" | "archive_activity" | "complete_activity" | "log_activity" | "mark_activity_error" | "next_activity" | "open_activities" | "purge_activity" | "restore_activity" | "update_activity";
+    readonly functions: "activities_of" | "activity_updated_at" | "amend_activity" | "archive_activity" | "complete_activity" | "import_activity" | "log_activity" | "mark_activity_error" | "next_activity" | "open_activities" | "purge_activity" | "restore_activity" | "update_activity";
     readonly actions: "read" | "write" | "manage" | "readRestricted" | "purge";
     readonly hooks: "before_activity_log" | "after_activity_log";
     readonly entities: {
@@ -539,8 +539,9 @@ export interface BlockNameRegistry {
       readonly "recipients": "id" | "campaign" | "tenant" | "subjectType" | "subjectId" | "address" | "variables" | "status" | "reason" | "provider" | "providerMessageId" | "error" | "claimedAt" | "sentAt" | "openedAt" | "clickedAt" | "repliedAt" | "createdAt" | "updatedAt";
       readonly "suppressions": "id" | "tenant" | "channel" | "address" | "reason" | "source" | "campaign" | "detail" | "createdBy" | "createdAt";
       readonly "conversions": "id" | "campaign" | "recipient" | "tenant" | "subjectType" | "subjectId" | "reference" | "value" | "currency" | "occurredAt" | "detail";
+      readonly "testSends": "id" | "campaign" | "tenant" | "address" | "sentBy" | "createdAt";
     };
-    readonly functions: "add_campaign_suppression" | "campaign_settle" | "campaign_stats" | "cancel_campaign" | "claim_campaign_batch" | "get_campaign" | "is_campaign_address_suppressed" | "launch_campaign" | "list_campaign_recipients" | "list_campaign_suppressions" | "page_campaigns" | "record_campaign_conversion" | "record_campaign_delivery" | "record_campaign_feedback" | "remove_campaign_suppression" | "unsubscribe_campaign_address" | "upsert_campaign";
+    readonly functions: "add_campaign_suppression" | "campaign_audience" | "campaign_settle" | "campaign_stats" | "cancel_campaign" | "claim_campaign_batch" | "claim_campaign_test_send" | "get_campaign" | "is_campaign_address_suppressed" | "launch_campaign" | "list_campaign_recipients" | "list_campaign_suppressions" | "page_campaigns" | "preview_campaign_audience" | "record_campaign_conversion" | "record_campaign_delivery" | "record_campaign_feedback" | "remove_campaign_suppression" | "request_campaign_launch_approval" | "unsubscribe_campaign_address" | "upsert_campaign";
     readonly actions: "read" | "write" | "send" | "manage";
     readonly hooks: never;
     readonly entities: {
@@ -863,6 +864,26 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "credits": {
+    readonly tables: {
+      readonly "accounts": "tenant" | "threshold" | "notifiedAt" | "updatedAt";
+      readonly "grants": "id" | "tenant" | "kind" | "amount" | "remaining" | "expiresAt" | "periodStart" | "status" | "reason" | "referenceType" | "referenceId" | "requestKey" | "createdBy" | "createdAt";
+      readonly "transactions": "id" | "tenant" | "kind" | "amount" | "uncovered" | "grant" | "meter" | "quantity" | "slices" | "balanceAfter" | "reason" | "requestKey" | "actor" | "createdAt";
+      readonly "rates": "meter" | "credits" | "per" | "unit" | "label" | "updatedAt";
+      readonly "allowances": "id" | "tenant" | "plan" | "amount" | "period" | "createdAt" | "updatedAt";
+    };
+    readonly functions: "adjust_credits" | "credit_allowance_for" | "credit_available" | "credit_balance" | "credit_debit" | "credit_grant_add" | "credit_grant_close" | "credit_lock" | "credit_low_check" | "credit_pending_allowance" | "credit_price" | "credit_sync" | "credit_usage_consume" | "delete_credit_allowance" | "delete_credit_rate" | "estimate_credits" | "expire_credits" | "grant_credits" | "list_credit_allowances" | "list_credit_grants" | "list_credit_rates" | "list_credit_transactions" | "revoke_credit_grant" | "set_credit_allowance" | "set_credit_rate" | "set_credit_threshold" | "spend_credits";
+    readonly actions: "read" | "manage" | "grant";
+    readonly hooks: "before_credit_grant_create" | "after_credit_grant_create" | "before_credit_account_consume" | "after_credit_account_consume";
+    readonly entities: {
+      readonly "credit_grant": "id" | "tenant_id" | "kind" | "amount" | "remaining" | "expires_at" | "period_starts_at" | "status" | "reason" | "reference_type" | "reference_id" | "request_key" | "created_by" | "created_at";
+      readonly "credit_account": "tenant_id" | "low_threshold" | "low_notified_at" | "updated_at";
+      readonly "credit_transaction": "id" | "tenant_id" | "kind" | "amount" | "uncovered" | "grant_id" | "meter" | "quantity" | "slices" | "balance_after" | "reason" | "request_key" | "actor_id" | "created_at";
+      readonly "credit_rate": "meter" | "credits" | "per" | "unit" | "label" | "updated_at";
+      readonly "credit_allowance": "id" | "tenant_id" | "plan" | "amount" | "period" | "created_at" | "updated_at";
+    };
+    readonly primary: "credit_grant";
+  };
   readonly "custom-fields": {
     readonly tables: {
       readonly "definitions": "id" | "tenant" | "entity" | "key" | "label" | "type" | "required" | "sensitive" | "permission" | "rank" | "encrypted" | "pack" | "packVersion" | "scopeType" | "scopeId" | "archivedAt";
@@ -876,6 +897,24 @@ export interface BlockNameRegistry {
       readonly "field_definition": "id" | "tenant_id" | "entity" | "key" | "label" | "type" | "required" | "sensitive" | "permission" | "rank" | "encrypted" | "pack" | "pack_version" | "scope_type" | "scope_id" | "archived_at";
     };
     readonly primary: "field_definition";
+  };
+  readonly "custom-objects": {
+    readonly tables: {
+      readonly "objects": "id" | "tenant" | "key" | "singularLabel" | "pluralLabel" | "icon" | "titleField" | "version" | "archivedAt" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "fields": "id" | "tenant" | "object" | "key" | "label" | "type" | "settings" | "target" | "required" | "unique" | "indexed" | "position" | "archivedAt" | "createdAt" | "updatedAt";
+      readonly "records": "id" | "tenant" | "object" | "objectKey" | "data" | "title" | "createdBy" | "updatedBy" | "createdAt" | "updatedAt" | "archivedAt";
+      readonly "uniqueValues": "tenant" | "field" | "value" | "record";
+      readonly "indexValues": "tenant" | "field" | "record" | "valueText" | "valueNumber" | "valueAt";
+    };
+    readonly functions: "archive_custom_object" | "archive_custom_object_field" | "create_custom_object" | "create_custom_object_field" | "create_custom_object_record" | "custom_object_add_field" | "custom_object_check_data" | "custom_object_check_field" | "custom_object_index_value" | "custom_object_record_check" | "custom_object_record_sync" | "custom_object_refill_field" | "custom_object_relation_exists" | "custom_object_unique_key" | "custom_object_value_error" | "delete_custom_object_record" | "get_custom_object" | "get_custom_object_record" | "list_custom_object_records" | "list_custom_objects" | "restore_custom_object" | "restore_custom_object_field" | "update_custom_object" | "update_custom_object_field" | "update_custom_object_record";
+    readonly actions: "read" | "write" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "custom_object": "id" | "tenant_id" | "key" | "singular_label" | "plural_label" | "icon" | "title_field" | "version" | "archived_at" | "created_by" | "created_at" | "updated_at";
+      readonly "custom_object_field": "id" | "tenant_id" | "object_id" | "key" | "label" | "type" | "settings" | "target" | "required" | "is_unique" | "indexed" | "position" | "archived_at" | "created_at" | "updated_at";
+      readonly "custom_object_record": "id" | "tenant_id" | "object_id" | "object_key" | "data" | "title" | "created_by" | "updated_by" | "created_at" | "updated_at" | "archived_at";
+    };
+    readonly primary: "custom_object";
   };
   readonly "dam": {
     readonly tables: {
@@ -931,7 +970,7 @@ export interface BlockNameRegistry {
       readonly "members": "tenant" | "deal" | "user" | "role";
       readonly "lines": "id" | "tenant" | "parent" | "productType" | "productId" | "description" | "quantity" | "unitAmount" | "discountBps" | "taxRateBps" | "taxCode" | "position" | "createdAt";
     };
-    readonly functions: "archive_deal" | "close_deal" | "create_deal" | "deal_board" | "deal_forecast" | "deal_health" | "delete_deal" | "get_deal" | "list_deals_for_subject" | "mark_deal_won" | "page_deals" | "purge_deal" | "reopen_deal" | "set_deal_contacts" | "set_deal_lines" | "set_deal_lines_recount" | "set_deal_members" | "update_deals";
+    readonly functions: "archive_deal" | "close_deal" | "create_deal" | "deal_board" | "deal_forecast" | "deal_health" | "deal_updated_at" | "delete_deal" | "get_deal" | "import_deal" | "list_deals_for_subject" | "mark_deal_won" | "page_deals" | "purge_deal" | "reopen_deal" | "set_deal_contacts" | "set_deal_lines" | "set_deal_lines_recount" | "set_deal_members" | "update_deals";
     readonly actions: "read" | "write" | "manage" | "purge";
     readonly hooks: "before_deal_create" | "after_deal_create" | "before_deal_update" | "after_deal_update";
     readonly entities: {
@@ -1236,12 +1275,12 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "forms": "id" | "tenant" | "key" | "title" | "description" | "status" | "currentVersion" | "createdBy" | "createdAt" | "updatedAt";
       readonly "versions": "id" | "tenant" | "form" | "number" | "definition" | "schema" | "createdBy" | "createdAt";
-      readonly "submissions": "id" | "tenant" | "form" | "version" | "subjectType" | "subjectId" | "respondent" | "answers" | "status" | "source" | "reviewedBy" | "reviewedAt" | "archivedAt" | "createdAt" | "submittedAt" | "updatedAt" | "score" | "maxScore" | "passed";
+      readonly "submissions": "id" | "tenant" | "form" | "version" | "subjectType" | "subjectId" | "respondent" | "answers" | "status" | "source" | "reviewedBy" | "reviewedAt" | "archivedAt" | "createdAt" | "submittedAt" | "updatedAt" | "score" | "maxScore" | "passed" | "attribution";
       readonly "answerKeys": "version" | "tenant" | "answers" | "createdAt";
     };
     readonly functions: "archive_form_submission" | "create_form" | "delete_form_submission" | "form_answer_matches" | "form_answer_merge" | "form_answer_split" | "form_condition_holds" | "form_condition_schema" | "form_correct_fits" | "form_field_schema" | "form_nps" | "form_resolve" | "form_results" | "form_schema" | "form_score" | "form_submission_save" | "get_form" | "get_form_submission" | "get_form_version" | "list_form_submissions" | "list_forms" | "page_form_submissions" | "publish_form_version" | "purge_form_submission" | "restore_form_submission" | "review_form_submission" | "submit_form" | "update_form";
     readonly actions: "read" | "manage" | "submit" | "review" | "purge";
-    readonly hooks: "before_form_publish" | "after_form_publish" | "before_form_submission" | "after_form_submission" | "before_public_form_submission";
+    readonly hooks: "before_form_publish" | "after_form_publish" | "before_form_submission" | "after_form_submission" | "before_public_form_submission" | "before_form_submission_convert" | "after_form_submission_convert";
     readonly entities: {
       readonly "form": "id" | "tenant_id" | "key" | "title" | "description" | "status" | "current_version_id" | "created_by" | "created_at" | "updated_at";
     };
@@ -1795,7 +1834,7 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "points": "tenant" | "metric" | "grain" | "bucketStart" | "dims" | "value" | "count" | "updatedAt";
     };
-    readonly functions: "metric_definitions" | "metric_series" | "metric_value" | "metrics_rollup";
+    readonly functions: "metric_definitions" | "metric_series" | "metric_status" | "metric_value" | "metrics_backfill" | "metrics_rollup" | "metrics_rollup_range";
     readonly actions: "read" | "manage";
     readonly hooks: "before_metric_rollup" | "after_metric_rollup";
     readonly entities: {};
@@ -2064,7 +2103,7 @@ export interface BlockNameRegistry {
       readonly "transitions": "tenant" | "pipeline" | "from" | "to";
       readonly "history": "id" | "tenant" | "subjectType" | "subjectId" | "pipeline" | "fromStage" | "toStage" | "stageName" | "category" | "outcome" | "amount" | "currency" | "actor" | "enteredAt" | "exitedAt";
     };
-    readonly functions: "archive_pipeline" | "archive_pipeline_stage" | "default_pipeline" | "get_pipeline" | "list_pipelines" | "page_pipelines" | "pipeline_board" | "pipeline_health" | "pipeline_stats" | "rank_pipeline_stage" | "restore_pipeline" | "restore_pipeline_stage" | "set_pipeline_transitions" | "upsert_pipeline" | "upsert_pipeline_stage";
+    readonly functions: "archive_pipeline" | "archive_pipeline_stage" | "default_pipeline" | "get_pipeline" | "import_pipeline" | "import_pipeline_stage" | "list_pipelines" | "page_pipelines" | "pipeline_board" | "pipeline_health" | "pipeline_id" | "pipeline_stage_updated_at" | "pipeline_stats" | "pipeline_updated_at" | "rank_pipeline_stage" | "restore_pipeline" | "restore_pipeline_stage" | "set_pipeline_transitions" | "upsert_pipeline" | "upsert_pipeline_stage";
     readonly actions: "read" | "manage";
     readonly hooks: "before_pipeline_save" | "after_pipeline_save" | "before_pipeline_stage_save" | "after_pipeline_stage_save" | "before_pipeline_stage_change" | "after_pipeline_stage_change";
     readonly entities: {
@@ -2353,16 +2392,17 @@ export interface BlockNameRegistry {
   };
   readonly "rentals": {
     readonly tables: {
-      readonly "rates": "id" | "tenant" | "asset" | "assetKind" | "name" | "unit" | "price" | "currency" | "minUnits" | "seasonFrom" | "seasonTo" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "turnoverMinutes" | "active" | "createdAt" | "updatedAt";
-      readonly "rentals": "id" | "tenant" | "asset" | "kind" | "partyType" | "partyId" | "title" | "status" | "startsAt" | "endsAt" | "turnoverMinutes" | "blockedUntil" | "rate" | "unit" | "units" | "unitPrice" | "currency" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "checkedOutAt" | "outMeter" | "outFuel" | "outNotes" | "returnedAt" | "inMeter" | "inFuel" | "inNotes" | "closedAt" | "cancelledAt" | "cancelReason" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
-      readonly "lines": "id" | "tenant" | "rental" | "kind" | "description" | "quantity" | "unitPrice" | "amount" | "currency" | "transaction" | "createdBy" | "createdAt";
+      readonly "rates": "id" | "tenant" | "asset" | "assetKind" | "name" | "unit" | "price" | "currency" | "minUnits" | "seasonFrom" | "seasonTo" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "turnoverMinutes" | "billingInterval" | "active" | "createdAt" | "updatedAt";
+      readonly "rentals": "id" | "tenant" | "asset" | "kind" | "partyType" | "partyId" | "title" | "status" | "startsAt" | "endsAt" | "turnoverMinutes" | "blockedUntil" | "rate" | "unit" | "units" | "unitPrice" | "currency" | "includedUsage" | "usageUnit" | "overagePrice" | "latePrice" | "graceMinutes" | "fuelPrice" | "deposit" | "billingInterval" | "billingAnchor" | "billedThrough" | "checkedOutAt" | "outMeter" | "outFuel" | "outNotes" | "returnedAt" | "inMeter" | "inFuel" | "inNotes" | "closedAt" | "cancelledAt" | "cancelReason" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "lines": "id" | "tenant" | "rental" | "kind" | "description" | "quantity" | "unitPrice" | "amount" | "currency" | "transaction" | "invoice" | "createdBy" | "createdAt";
+      readonly "periods": "id" | "tenant" | "rental" | "periodStart" | "periodEnd" | "days" | "nominalDays" | "amount" | "currency" | "invoice" | "createdBy" | "createdAt";
     };
-    readonly functions: "add_rental_line" | "block_rental_asset" | "cancel_rental" | "check_in_rental" | "check_out_rental" | "close_rental" | "confirm_rental" | "create_rental" | "extend_rental" | "get_rental" | "list_available_rental_assets" | "list_rental_lines" | "list_rental_rates" | "list_rentals" | "quote_rental" | "record_rental_payment" | "rental_price" | "save_rental_rate";
+    readonly functions: "add_rental_line" | "block_rental_asset" | "cancel_rental" | "check_in_rental" | "check_out_rental" | "close_rental" | "confirm_rental" | "create_rental" | "extend_rental" | "get_rental" | "list_available_rental_assets" | "list_rental_lines" | "list_rental_periods" | "list_rental_rates" | "list_rentals" | "quote_rental" | "record_rental_payment" | "rental_price" | "run_rental_billing" | "save_rental_rate";
     readonly actions: "read" | "manage";
-    readonly hooks: never;
+    readonly hooks: "before_rental_bill" | "after_rental_bill";
     readonly entities: {
-      readonly "rental": "id" | "tenant_id" | "asset_id" | "kind" | "party_type" | "party_id" | "title" | "status" | "starts_at" | "ends_at" | "turnover_minutes" | "blocked_until" | "rate_id" | "unit" | "units" | "unit_price" | "currency" | "included_usage" | "usage_unit" | "overage_price" | "late_price" | "grace_minutes" | "fuel_price" | "deposit" | "checked_out_at" | "out_meter" | "out_fuel" | "out_notes" | "returned_at" | "in_meter" | "in_fuel" | "in_notes" | "closed_at" | "cancelled_at" | "cancel_reason" | "metadata" | "created_by" | "created_at" | "updated_at";
-      readonly "rental_rate": "id" | "tenant_id" | "asset_id" | "asset_kind" | "name" | "unit" | "price" | "currency" | "min_units" | "season_from" | "season_to" | "included_usage" | "usage_unit" | "overage_price" | "late_price" | "grace_minutes" | "fuel_price" | "deposit" | "turnover_minutes" | "active" | "created_at" | "updated_at";
+      readonly "rental": "id" | "tenant_id" | "asset_id" | "kind" | "party_type" | "party_id" | "title" | "status" | "starts_at" | "ends_at" | "turnover_minutes" | "blocked_until" | "rate_id" | "unit" | "units" | "unit_price" | "currency" | "included_usage" | "usage_unit" | "overage_price" | "late_price" | "grace_minutes" | "fuel_price" | "deposit" | "billing_interval" | "billing_anchor" | "billed_until" | "checked_out_at" | "out_meter" | "out_fuel" | "out_notes" | "returned_at" | "in_meter" | "in_fuel" | "in_notes" | "closed_at" | "cancelled_at" | "cancel_reason" | "metadata" | "created_by" | "created_at" | "updated_at";
+      readonly "rental_rate": "id" | "tenant_id" | "asset_id" | "asset_kind" | "name" | "unit" | "price" | "currency" | "min_units" | "season_from" | "season_to" | "included_usage" | "usage_unit" | "overage_price" | "late_price" | "grace_minutes" | "fuel_price" | "deposit" | "turnover_minutes" | "billing_interval" | "active" | "created_at" | "updated_at";
     };
     readonly primary: "rental";
   };

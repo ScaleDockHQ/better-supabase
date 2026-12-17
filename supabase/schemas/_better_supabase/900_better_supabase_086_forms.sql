@@ -1,6 +1,6 @@
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:ec23fd8d45dcfd537b39072c355d7f7de310c3063b7ee7945d599c5223701c66
+-- @bsb-hash sha256:af79c74e8a882fdc2b26f329bcacb4d58773df2bed7b12b9f7c0a896840834ae
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -79,6 +79,7 @@ create policy bsb_form_submissions_read on "better_supabase"."form_submissions"
 alter table "better_supabase"."form_submissions" add column "score" numeric;
 alter table "better_supabase"."form_submissions" add column "max_score" numeric;
 alter table "better_supabase"."form_submissions" add column "passed" boolean;
+alter table "better_supabase"."form_submissions" add column "attribution" jsonb constraint bsb_form_submissions_attribution_check check (jsonb_typeof("attribution") = 'object' and octet_length("attribution"::text) <= 8192);
 
 -- The correct answers of a scored version, which only definer functions read.
 create table "better_supabase"."form_answer_keys" (
@@ -1034,7 +1035,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed", 'attribution', x."attribution") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
@@ -1058,7 +1059,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed", 'attribution', x."attribution") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
@@ -1082,7 +1083,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed", 'attribution', x."attribution") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
@@ -1106,7 +1107,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed", 'attribution', x."attribution") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
@@ -1130,7 +1131,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed") as j, jsonb_build_array((coalesce(x."submitted_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed", 'attribution', x."attribution") as j, jsonb_build_array((coalesce(x."submitted_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
@@ -1154,7 +1155,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed") as j, jsonb_build_array((coalesce(x."submitted_at", timestamptz '-infinity'))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'formId', x."form_id", 'versionId', x."version_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'respondentId', x."respondent_id", 'answers', x."answers", 'status', x."status", 'source', x."source", 'reviewedBy', x."reviewed_by", 'reviewedAt', x."reviewed_at", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'submittedAt', x."submitted_at", 'updatedAt', x."updated_at", 'score', x."score", 'maxScore', x."max_score", 'passed', x."passed", 'attribution', x."attribution") as j, jsonb_build_array((coalesce(x."submitted_at", timestamptz '-infinity'))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."form_submissions" x
       where x."tenant_id" = page_form_submissions.tenant
@@ -1194,9 +1195,198 @@ $$;
 revoke execute on function "better_supabase"."page_form_submissions"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_form_submissions"(uuid, jsonb) to authenticated, service_role;
 
+
+-- Turns submission_id into a lead: a person of the contacts block (matched by
+-- email, then phone, when config.dedupe is on), the company it works at, and,
+-- with those blocks, a deal, an owner and a timeline entry. Returns the person
+-- as { subjectType, subjectId }, or null when the answers name nobody. Only
+-- definer functions of this module call it.
+create or replace function "better_supabase"."form_submission_lead"(submission_id uuid, lead_config jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_sub "better_supabase"."form_submissions"%rowtype;
+  v_form "better_supabase"."forms"%rowtype;
+  v_tenant uuid;
+  v_email text;
+  v_phone text;
+  v_name text;
+  v_company_name text;
+  v_title text;
+  v_notes text;
+  v_person uuid;
+  v_company uuid;
+  v_deal uuid;
+  v_owner uuid;
+  v_pipeline uuid;
+  v_stage uuid;
+  v_matched boolean := false;
+  v_source jsonb;
+  v_lead jsonb;
+  v_fill jsonb;
+  v_pick jsonb;
+  v_claims text;
+begin
+  select * into v_sub from "better_supabase"."form_submissions" x where x."id" = form_submission_lead.submission_id;
+  select * into v_form from "better_supabase"."forms" x where x."id" = v_sub."form_id";
+  v_tenant := v_sub."tenant_id";
+  v_email := lower(nullif(btrim(v_sub."answers" ->> (lead_config -> 'fields' ->> 'email')), ''));
+  if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+$' then
+    v_email := null;
+  end if;
+  v_phone := nullif(better_supabase.normalize_phone(nullif(btrim(v_sub."answers" ->> (lead_config -> 'fields' ->> 'phone')), ''), lead_config ->> 'region'), '');
+  v_name := left(coalesce(nullif(btrim(v_sub."answers" ->> (lead_config -> 'fields' ->> 'name')), ''), nullif(concat_ws(' ', nullif(btrim(v_sub."answers" ->> (lead_config -> 'fields' ->> 'givenName')), ''), nullif(btrim(v_sub."answers" ->> (lead_config -> 'fields' ->> 'lastName')), '')), ''), v_email, v_phone), 300);
+  v_company_name := left(nullif(btrim(v_sub."answers" ->> (lead_config -> 'fields' ->> 'company')), ''), 300);
+  v_title := nullif(btrim(v_sub."answers" ->> (lead_config -> 'fields' ->> 'title')), '');
+  v_notes := nullif(btrim(v_sub."answers" ->> (lead_config -> 'fields' ->> 'notes')), '');
+  if v_name is null then
+    return null;
+  end if;
+  v_source := jsonb_strip_nulls(jsonb_build_object('formId', v_form."id", 'formKey', v_form."key", 'submissionId', v_sub."id", 'at', now())) || coalesce(v_sub."attribution", '{}'::jsonb);
+  v_lead := jsonb_strip_nulls(jsonb_build_object('name', v_name, 'email', v_email, 'phone', v_phone, 'company', v_company_name, 'title', v_title, 'notes', v_notes, 'source', v_source));
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_form_submission_convert"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using form_submission_lead.submission_id, v_lead;
+    end if;
+  end;
+  v_claims := current_setting('request.jwt.claims', true);
+  perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  if coalesce((lead_config ->> 'dedupe')::boolean, true) then
+    if v_email is not null then
+      select x."id" into v_person from "better_supabase"."people" x
+      where x."tenant_id" = v_tenant and x."email" = v_email and x."archived_at" is null and x."merged_into" is null
+      limit 1;
+    end if;
+    if v_person is null and v_phone is not null then
+      select x."id" into v_person from "better_supabase"."people" x
+      where x."tenant_id" = v_tenant and x."phone" = v_phone and x."archived_at" is null and x."merged_into" is null
+      order by x."created_at", x."id"
+      limit 1;
+    end if;
+  end if;
+  v_matched := v_person is not null;
+  if v_person is null then
+    -- Without dedupe a second person never takes an email another one has.
+    v_person := ("better_supabase"."upsert_person"(v_tenant, null, jsonb_strip_nulls(jsonb_build_object(
+      'name', v_name,
+      'email', case when not exists (
+        select 1 from "better_supabase"."people" y where y."tenant_id" = v_tenant and y."email" = v_email and y."archived_at" is null) then v_email end, 'phone', v_phone, 'title', v_title, 'lifecycle', lead_config ->> 'lifecycle'))) ->> 'id')::uuid;
+  else
+    -- A known person keeps what it has; the lead fills only its blanks.
+    select jsonb_strip_nulls(jsonb_build_object(
+        'email', case when x."email" is null and not exists (
+          select 1 from "better_supabase"."people" y where y."tenant_id" = v_tenant and y."email" = v_email and y."archived_at" is null) then v_email end,
+        'phone', case when x."phone" is null then v_phone end,
+        'title', case when x."title" is null then v_title end))
+    into v_fill
+    from "better_supabase"."people" x where x."id" = v_person;
+    if v_fill <> '{}'::jsonb then
+      perform "better_supabase"."upsert_person"(v_tenant, v_person, v_fill);
+    end if;
+  end if;
+  update "better_supabase"."people" x set "metadata" = coalesce(x."metadata", '{}'::jsonb) || jsonb_build_object('lastLeadSource', v_source)
+    || case when coalesce(x."metadata" ? 'leadSource', false) then '{}'::jsonb else jsonb_build_object('leadSource', v_source) end
+  where x."id" = v_person;
+  if v_company_name is not null then
+    select x."id" into v_company from "better_supabase"."companies" x
+    where x."tenant_id" = v_tenant and lower(x."name") = lower(v_company_name)
+      and x."archived_at" is null and x."merged_into" is null
+    order by x."created_at", x."id"
+    limit 1;
+    if v_company is null and v_email is not null then
+      select x."id" into v_company from "better_supabase"."companies" x
+      where x."tenant_id" = v_tenant and x."domain" = split_part(v_email, '@', 2)
+        and x."archived_at" is null and x."merged_into" is null
+      limit 1;
+    end if;
+    if v_company is null then
+      v_company := ("better_supabase"."upsert_company"(v_tenant, null, jsonb_build_object('name', v_company_name)) ->> 'id')::uuid;
+    end if;
+    if not exists (select 1 from "better_supabase"."company_people" x where x."company_id" = v_company and x."person_id" = v_person) then
+      perform "better_supabase"."set_company_person"(v_company, v_person, null,
+        not exists (select 1 from "better_supabase"."company_people" x where x."company_id" = v_company and x."is_primary"));
+    end if;
+  end if;
+  if coalesce((lead_config ->> 'assign')::boolean, true) then
+    select x."owner_id" into v_owner from "better_supabase"."people" x where x."id" = v_person;
+    if v_owner is null then
+      v_pick := "better_supabase"."assign_subject"(v_tenant, 'person', v_person::text, (select to_jsonb(x) from "better_supabase"."people" x where x."id" = v_person));
+      v_owner := case when pg_input_is_valid(coalesce(v_pick ->> 'userId', ''), 'uuid') then (v_pick ->> 'userId')::uuid end;
+      if v_owner is not null then
+        perform "better_supabase"."upsert_person"(v_tenant, v_person, jsonb_build_object('ownerId', v_owner));
+      end if;
+    end if;
+  else
+    select x."owner_id" into v_owner from "better_supabase"."people" x where x."id" = v_person;
+  end if;
+  if jsonb_typeof(lead_config -> 'deal') = 'object' then
+    if lead_config -> 'deal' ? 'pipeline' then
+      select x."id" into v_pipeline from "better_supabase"."pipelines" x
+      where x."tenant_id" = v_tenant and x."subject_type" = 'deal' and x."scope_id" is null
+        and x."key" = lead_config -> 'deal' ->> 'pipeline' and x."archived_at" is null;
+    end if;
+    if v_pipeline is not null and lead_config -> 'deal' ? 'stage' then
+      select x."id" into v_stage from "better_supabase"."pipeline_stages" x
+      where x."pipeline_id" = v_pipeline and x."key" = lead_config -> 'deal' ->> 'stage' and x."archived_at" is null;
+    end if;
+    select x."id" into v_deal from "better_supabase"."deals" x
+    join "better_supabase"."deal_contacts" c on c."deal_id" = x."id"
+    where x."tenant_id" = v_tenant and c."contact_type" = 'person' and c."contact_id" = v_person::text
+      and x."outcome" = 'open' and x."archived_at" is null
+      and (v_pipeline is null or x."pipeline_id" = v_pipeline)
+    order by x."created_at" desc
+    limit 1;
+    if v_deal is null then
+      v_deal := ("better_supabase"."create_deal"(v_tenant, jsonb_strip_nulls(jsonb_build_object(
+        'name', left(replace(replace(replace(coalesce(lead_config -> 'deal' ->> 'name', '{company}'), '{name}', v_name), '{company}', coalesce(v_company_name, v_name)), '{form}', v_form."title"), 300),
+        'closeOn', current_date + coalesce((lead_config -> 'deal' ->> 'closeInDays')::integer, 30),
+        'currency', lead_config -> 'deal' ->> 'currency',
+        'company', case when v_company is null then null else jsonb_build_object('type', 'company', 'id', v_company::text) end,
+        'ownerId', v_owner,
+        'pipelineId', v_pipeline,
+        'stageId', v_stage,
+        'note', v_notes, 'source', 'form:' || v_form."key")),
+        jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person::text, 'primary', true))) ->> 'id')::uuid;
+    end if;
+  end if;
+  if jsonb_typeof(lead_config -> 'activity') = 'string' then
+    perform "better_supabase"."log_activity"(v_tenant, jsonb_strip_nulls(jsonb_build_object(
+      'type', lead_config ->> 'activity',
+      'title', left('Form: ' || v_form."title", 500),
+      'body', concat_ws(E'\n\n', v_notes,
+        (select string_agg(a.key || ': ' || a.value, E'\n' order by a.key) from jsonb_each_text(v_sub."answers") a),
+        (select string_agg(a.key || ': ' || a.value, E'\n' order by a.key) from jsonb_each_text(v_source - 'at') a)),
+      'ownerId', v_owner,
+      'doneAt', now())),
+      jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person::text))
+        || case when v_deal is null then '[]'::jsonb else jsonb_build_array(jsonb_build_object('type', 'deal', 'id', v_deal::text)) end
+        || case when v_company is null then '[]'::jsonb else jsonb_build_array(jsonb_build_object('type', 'company', 'id', v_company::text)) end);
+  end if;
+  perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+  perform "better_supabase".emit_event('form_submission.converted', jsonb_build_object('organizationId', v_tenant, 'subjectType', 'person', 'subjectId', v_person::text, 'id', v_sub."id", 'formId', v_sub."form_id", 'personId', v_person, 'companyId', v_company, 'dealId', v_deal, 'matched', v_matched), 'form-submissions/' || v_sub."id"::text, (v_tenant)::text, null, 'better-supabase/forms');
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_form_submission_convert"(uuid, uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid)', v_hook::oid::regproc)
+        using form_submission_lead.submission_id, v_person;
+    end if;
+  end;
+  return jsonb_build_object('subjectType', 'person', 'subjectId', v_person::text);
+end;
+$$;
+revoke execute on function "better_supabase"."form_submission_lead"(uuid, jsonb) from public, anon, authenticated;
+
 -- Writes a submission against the form's current version, validating the
 -- answers unless it is a draft. Only definer functions of this module call it.
-create or replace function "better_supabase"."form_submission_save"(form_id uuid, answers jsonb, subject_type text, subject_id text, respondent uuid, source text, draft boolean, submission_id uuid)
+
+create or replace function "better_supabase"."form_submission_save"(form_id uuid, answers jsonb, subject_type text, subject_id text, respondent uuid, source text, draft boolean, submission_id uuid, attribution jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1261,6 +1451,7 @@ begin
       "submitted_at" = case when form_submission_save.draft then null else now() end,
       "subject_type" = coalesce(form_submission_save.subject_type, x."subject_type"),
       "subject_id" = coalesce(form_submission_save.subject_id, x."subject_id"),
+      "attribution" = coalesce(form_submission_save.attribution, x."attribution"),
       "score" = (v_grade ->> 'score')::numeric,
       "max_score" = (v_grade ->> 'maxScore')::numeric,
       "passed" = (v_grade ->> 'passed')::boolean,
@@ -1268,13 +1459,26 @@ begin
     where x."id" = form_submission_save.submission_id
     returning * into v_row;
   else
-    insert into "better_supabase"."form_submissions" ("tenant_id", "form_id", "version_id", "subject_type", "subject_id", "respondent_id", "answers", "status", "source", "submitted_at", "score", "max_score", "passed")
+    insert into "better_supabase"."form_submissions" ("tenant_id", "form_id", "version_id", "subject_type", "subject_id", "respondent_id", "answers", "status", "source", "submitted_at", "score", "max_score", "passed", "attribution")
     values (v_form."tenant_id", v_form."id", v_form."current_version_id", form_submission_save.subject_type, form_submission_save.subject_id, form_submission_save.respondent, form_submission_save.answers,
       case when form_submission_save.draft then 'draft' else 'submitted' end, form_submission_save.source,
-      case when form_submission_save.draft then null else now() end, (v_grade ->> 'score')::numeric, (v_grade ->> 'maxScore')::numeric, (v_grade ->> 'passed')::boolean)
+      case when form_submission_save.draft then null else now() end, (v_grade ->> 'score')::numeric, (v_grade ->> 'maxScore')::numeric, (v_grade ->> 'passed')::boolean, form_submission_save.attribution)
     returning * into v_row;
   end if;
   if not form_submission_save.draft then
+    if v_row."subject_type" is null then
+      case v_form."key"
+
+        when 'contact' then v_link := "better_supabase"."form_submission_lead"(v_row."id", '{"fields":{"name":"name","email":"email","phone":"phone","company":"company","notes":"message"},"lifecycle":"lead","region":"NL","dedupe":true,"deal":{"pipeline":"sales","stage":"qualified","name":"{company}: website lead"},"assign":true,"activity":"note"}'::jsonb);
+        else v_link := null;
+      end case;
+      if v_link ->> 'subjectType' is not null and v_link ->> 'subjectId' is not null then
+        update "better_supabase"."form_submissions" x
+          set "subject_type" = v_link ->> 'subjectType', "subject_id" = v_link ->> 'subjectId'
+          where x."id" = v_row."id"
+          returning * into v_row;
+      end if;
+    end if;
     perform "better_supabase".emit_event('form_submission.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'source', v_row."source", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed"), 'form-submissions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/forms');
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_form_submission"(uuid)');
@@ -1285,10 +1489,10 @@ begin
     end if;
   end;
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
-revoke execute on function "better_supabase"."form_submission_save"(uuid, jsonb, text, text, uuid, text, boolean, uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."form_submission_save"(uuid, jsonb, text, text, uuid, text, boolean, uuid, jsonb) from public, anon, authenticated;
 
 -- Submits answers as the caller, or saves them as a draft to finish later
 -- (submission_id continues one). A subject links the submission to a record
@@ -1345,6 +1549,7 @@ begin
     when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'financing.read'), false)
     when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'subscriptions.read'), false)
     when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'stored_value.read'), false)
+    when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'custom_objects.read'), false)
     when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'expenses.read'), false)
     when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'expenses.read'), false)
     when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (submit_form.subject_id)::uuid and s."tenant_id" = v_tenant) and coalesce(better_supabase.can('tenant', v_tenant, 'donations.read'), false)
@@ -1436,9 +1641,11 @@ grant execute on function "better_supabase"."get_public_form"(text) to anon, aut
 -- Submits answers through a public link. Each caller (the user, else the
 -- right-most x-forwarded-for hop) gets options.publicLimit submissions per
 -- form when the rate-limit module is installed, and before_public_form_submission
--- receives the bot-check token to refuse it.
+-- receives the bot-check token to refuse it. attribution keeps the visit's
+-- UTM parameters, click ids, referrer and landing page, at most 500
+-- characters each; other keys are dropped.
 
-create or replace function "better_supabase"."submit_public_form"(token text, answers jsonb, bot_token text default null, submission_id uuid default null)
+create or replace function "better_supabase"."submit_public_form"(token text, answers jsonb, bot_token text default null, submission_id uuid default null, attribution jsonb default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1491,12 +1698,15 @@ begin
         using v_form_id, submit_public_form.answers, submit_public_form.bot_token;
     end if;
   end;
-  v_result := "better_supabase"."form_submission_save"(v_form_id, submit_public_form.answers, null, null, auth.uid(), 'public', false, submit_public_form.submission_id);
+  v_result := "better_supabase"."form_submission_save"(v_form_id, submit_public_form.answers, null, null, auth.uid(), 'public', false, submit_public_form.submission_id,
+    (select jsonb_object_agg(a.key, left(a.value, 500))
+     from jsonb_each_text(case when jsonb_typeof(submit_public_form.attribution) = 'object' then submit_public_form.attribution else '{}'::jsonb end) a
+     where a.key in ('utmSource', 'utmMedium', 'utmCampaign', 'utmTerm', 'utmContent', 'gclid', 'fbclid', 'referrer', 'landingPage') and nullif(btrim(a.value), '') is not null));
   return jsonb_build_object('id', v_result -> 'id', 'status', v_result -> 'status', 'submittedAt', v_result -> 'submittedAt');
 end;
 $$;
-revoke all on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid) from public;
-grant execute on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid) to anon, authenticated, service_role;
+revoke all on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid, jsonb) from public;
+grant execute on function "better_supabase"."submit_public_form"(text, jsonb, text, uuid, jsonb) to anon, authenticated, service_role;
 
 -- Starts a public respondent's attempt: saves an empty draft and returns its
 -- id, when it started and the form's time limit in seconds (null when the
@@ -1575,7 +1785,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_row."respondent_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'forms.review'), false)) then
     raise exception 'submission not found' using errcode = 'P0002', hint = 'FORM_SUBMISSION_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
 revoke execute on function "better_supabase"."get_form_submission"(uuid) from public, anon;
@@ -1602,7 +1812,7 @@ begin
     raise exception 'form not found' using errcode = 'P0002', hint = 'FORM_NOT_FOUND';
   end if;
   v_all := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'forms.review'), false);
-  select coalesce(jsonb_agg(jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'formId', r."form_id", 'versionId', r."version_id", 'subjectType', r."subject_type", 'subjectId', r."subject_id", 'respondentId', r."respondent_id", 'answers', r."answers", 'status', r."status", 'source', r."source", 'reviewedBy', r."reviewed_by", 'reviewedAt', r."reviewed_at", 'archivedAt', r."archived_at", 'createdAt', r."created_at", 'submittedAt', r."submitted_at", 'updatedAt', r."updated_at", 'score', r."score", 'maxScore', r."max_score", 'passed', r."passed") order by r."created_at" desc, r."id" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'formId', r."form_id", 'versionId', r."version_id", 'subjectType', r."subject_type", 'subjectId', r."subject_id", 'respondentId', r."respondent_id", 'answers', r."answers", 'status', r."status", 'source', r."source", 'reviewedBy', r."reviewed_by", 'reviewedAt', r."reviewed_at", 'archivedAt', r."archived_at", 'createdAt', r."created_at", 'submittedAt', r."submitted_at", 'updatedAt', r."updated_at", 'score', r."score", 'maxScore', r."max_score", 'passed', r."passed", 'attribution', r."attribution") order by r."created_at" desc, r."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."form_submissions" x
     where x."form_id" = list_form_submissions.form_id
@@ -1822,7 +2032,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id", 'status', v_row."status")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
 revoke execute on function "better_supabase"."review_form_submission"(uuid, text) from public, anon;
@@ -1853,7 +2063,7 @@ begin
     raise exception 'not allowed to archive submissions' using errcode = '42501', hint = 'FORM_FORBIDDEN';
   end if;
   if v_row."archived_at" is not null then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed");
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
   end if;
   if v_row."status" = 'draft' then
     raise exception 'a draft isn''t submitted yet' using errcode = '55000', hint = 'FORM_SUBMISSION_DRAFT';
@@ -1872,7 +2082,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
 revoke execute on function "better_supabase"."archive_form_submission"(uuid) from public, anon;
@@ -1902,7 +2112,7 @@ begin
     raise exception 'not allowed to restore submissions' using errcode = '42501', hint = 'FORM_FORBIDDEN';
   end if;
   if v_row."archived_at" is null then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed");
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
   end if;
   update "better_supabase"."form_submissions" x set
     "archived_at" = null,
@@ -1918,7 +2128,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', coalesce(v_row."subject_type", 'form'), 'subjectId', coalesce(v_row."subject_id", v_row."form_id"::text), 'id', v_row."id", 'formId', v_row."form_id")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'formId', v_row."form_id", 'versionId', v_row."version_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'respondentId', v_row."respondent_id", 'answers', v_row."answers", 'status', v_row."status", 'source', v_row."source", 'reviewedBy', v_row."reviewed_by", 'reviewedAt', v_row."reviewed_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'submittedAt', v_row."submitted_at", 'updatedAt', v_row."updated_at", 'score', v_row."score", 'maxScore', v_row."max_score", 'passed', v_row."passed", 'attribution', v_row."attribution");
 end;
 $$;
 revoke execute on function "better_supabase"."restore_form_submission"(uuid) from public, anon;
@@ -2130,14 +2340,14 @@ as $$ select "better_supabase"."get_public_form"($1) $$;
 revoke execute on function "api"."get_public_form"(text) from public;
 grant execute on function "api"."get_public_form"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."submit_public_form"(token text, answers jsonb, bot_token text default null, submission_id uuid default null)
+create or replace function "api"."submit_public_form"(token text, answers jsonb, bot_token text default null, submission_id uuid default null, attribution jsonb default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."submit_public_form"($1, $2, $3, $4) $$;
-revoke execute on function "api"."submit_public_form"(text, jsonb, text, uuid) from public;
-grant execute on function "api"."submit_public_form"(text, jsonb, text, uuid) to anon, authenticated, service_role;
+as $$ select "better_supabase"."submit_public_form"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."submit_public_form"(text, jsonb, text, uuid, jsonb) from public;
+grant execute on function "api"."submit_public_form"(text, jsonb, text, uuid, jsonb) to anon, authenticated, service_role;
 
 create or replace function "api"."start_public_form"(token text)
 returns jsonb

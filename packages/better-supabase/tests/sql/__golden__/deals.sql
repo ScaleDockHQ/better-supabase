@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:de39141eca0df221b2790f9c6d727e4faf105fec10901566d6aacff244865675
+-- @bsb-hash sha256:09ec48c6dbdf6b6670d203c95125bdc93553b718294332e66f0dc08453723d59
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1531,6 +1531,146 @@ $$;
 revoke execute on function "better_supabase"."deal_board"(uuid) from public, anon;
 grant execute on function "better_supabase"."deal_board"(uuid) to authenticated, service_role;
 
+-- item.data is { name, closeOn?, amount? (minor units), currency?, status?
+-- (open, won or lost), lostReason?, probability?, valuePeriod?, source?,
+-- nextStep?, note?, openedOn?, closedAt?, ownerId? or ownerEmail?, pipelineId?,
+-- stageId?, companyId?, personId? }, and the pipeline, stage, company and
+-- person refs name imported records. closeOn defaults to the close date, then
+-- today, with the warning IMPORT_CLOSE_DATE_DEFAULT.
+create or replace function "better_supabase"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_deal.item ->> 'tenant')::uuid;
+  v_data jsonb := import_deal.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_outcome text := coalesce(lower(nullif(btrim(v_data ->> 'status'), '')), 'open');
+  v_pipeline uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'))::uuid end;
+  v_stage uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'))::uuid end;
+  v_company text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'company', v_data ->> 'companyId'), '');
+  v_person text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'person', v_data ->> 'personId'), '');
+  v_owner uuid;
+  v_owner_given boolean := nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null;
+  v_close date := coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closeOn', ''), 'date') then (v_data ->> 'closeOn')::date end, case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end::date);
+  v_warnings jsonb := '[]'::jsonb;
+  v_id uuid;
+  v_current text;
+  v_closing uuid;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a deal needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_outcome not in ('open', 'won', 'lost') then
+    raise exception 'a deal''s status is open, won or lost' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_close is null then
+    v_close := current_date;
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_CLOSE_DATE_DEFAULT', 'message', 'the deal has no close date; it closes today'));
+  end if;
+  if v_stage is not null then
+    select y."pipeline_id" into v_pipeline from "better_supabase"."pipeline_stages" y
+    where y."id" = v_stage and y."tenant_id" = v_tenant and (v_pipeline is null or y."pipeline_id" = v_pipeline);
+    if v_pipeline is null then
+      raise exception 'the stage isn''t a stage of the deal''s pipeline in this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+  elsif v_pipeline is not null and not exists (select 1 from "better_supabase"."pipelines" y where y."id" = v_pipeline and y."tenant_id" = v_tenant) then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_company is not null and not false then
+    raise exception 'the company isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_person is not null and not false then
+    raise exception 'the person isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null then
+    v_owner := case when pg_input_is_valid(coalesce(v_data ->> 'ownerId', ''), 'uuid') then (v_data ->> 'ownerId')::uuid end;
+    if v_owner is null then
+      select u.id into v_owner from auth.users u where lower(u.email) = lower(btrim(v_data ->> 'ownerEmail')) limit 1;
+    end if;
+    if v_owner is null or not exists (select 1 from "better_supabase"."memberships" om where om."organization_id" = v_tenant and om."user_id" = v_owner and om."disabled_at" is null) then
+      v_owner := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;
+  if import_deal.subject_id is not null then
+    select x."id" into v_id from "better_supabase"."deals" x
+    where x."id" = better_supabase.try_column_type(import_deal.subject_id, (null::"better_supabase"."deals")."id") and x."tenant_id" = v_tenant;
+  end if;
+  if v_id is null then
+    v_id := ("better_supabase"."create_deal"(v_tenant, jsonb_strip_nulls(jsonb_build_object('name', v_name, 'closeOn', v_close, 'amount', case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, 'currency', upper(nullif(btrim(v_data ->> 'currency'), '')), 'company', case when v_company is not null then jsonb_build_object('type', 'company', 'id', v_company) end, 'ownerId', v_owner, 'pipelineId', v_pipeline, 'stageId', v_stage, 'probability', case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end, 'valuePeriod', nullif(btrim(v_data ->> 'valuePeriod'), ''), 'source', nullif(btrim(v_data ->> 'source'), ''), 'nextStep', nullif(btrim(v_data ->> 'nextStep'), ''), 'note', nullif(btrim(v_data ->> 'note'), ''))), case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end) ->> 'id')::uuid;
+  else
+    update "better_supabase"."deals" x set
+      "name" = v_name,
+      "expected_close_on" = v_close,
+      "amount" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, x."amount"),
+      "currency" = coalesce(upper(nullif(btrim(v_data ->> 'currency'), '')), x."currency"),
+      "company_type" = case when v_company is null then null else 'company' end,
+      "company_id" = v_company,
+      "owner_id" = case when v_owner_given then v_owner else x."owner_id" end,
+      "probability" = case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end,
+      "note" = nullif(btrim(v_data ->> 'note'), ''),
+      "source" = nullif(btrim(v_data ->> 'source'), ''),
+      "next_step" = nullif(btrim(v_data ->> 'nextStep'), '')
+    where x."id" = v_id;
+    if v_outcome = 'open' and v_stage is not null then
+      update "better_supabase"."deals" x set "pipeline_id" = v_pipeline, "stage_id" = v_stage
+      where x."id" = v_id and x."stage_id" is distinct from v_stage;
+    end if;
+    if v_person is not null then
+      perform "better_supabase"."set_deal_contacts"(v_id, case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end);
+    end if;
+    null;
+  end if;
+  select x."outcome"::text, x."pipeline_id" into v_current, v_pipeline from "better_supabase"."deals" x where x."id" = v_id;
+  if v_outcome <> 'open' and v_current is distinct from v_outcome then
+    select y."id" into v_closing from "better_supabase"."pipeline_stages" y
+    where y."pipeline_id" = v_pipeline and y."archived_at" is null
+      and y."outcome" = case v_outcome when 'won' then 'success' else 'failure' end
+    order by y."rank" collate "C" limit 1;
+    if v_closing is null then
+      perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, null, v_outcome, initcap(v_outcome), v_outcome,
+        case v_outcome when 'won' then 100 else 0 end, null, null, null, null);
+      select y."id" into v_closing from "better_supabase"."pipeline_stages" y where y."pipeline_id" = v_pipeline and y."key" = v_outcome;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_STAGE_ADDED', 'message', 'the pipeline had no ' || v_outcome || ' stage; the import added one'));
+    end if;
+    update "better_supabase"."deals" x set "stage_id" = v_closing,
+      "lost_reason" = case when v_outcome = 'lost' then nullif(btrim(v_data ->> 'lostReason'), '') end
+    where x."id" = v_id;
+  elsif v_outcome = 'open' and v_current is distinct from 'open' then
+    update "better_supabase"."deals" x set "stage_id" = coalesce(v_stage, (
+      select y."id" from "better_supabase"."pipeline_stages" y
+      where y."pipeline_id" = v_pipeline and y."archived_at" is null and y."outcome" = 'open'
+      order by y."rank" collate "C" limit 1))
+    where x."id" = v_id;
+  end if;
+  update "better_supabase"."deals" x set
+    "opened_on" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on"),
+    "closed_at" = case when x."outcome" <> 'open' then coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at") end
+  where x."id" = v_id
+    and (x."opened_on" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on")
+      or (x."outcome" <> 'open' and x."closed_at" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at")));
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."deals" x where x."id" = v_id), 'warnings', v_warnings);
+end;
+$$;
+revoke execute on function "better_supabase"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."deals" x
+  where x."id" = better_supabase.try_column_type(deal_updated_at.subject_id, (null::"better_supabase"."deals")."id")
+$$;
+revoke execute on function "better_supabase"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."deal_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -1626,7 +1766,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:cc4f965cdef86fc5882d977c040200b30713dd0dce9387be28f88677c30037b8
+-- @bsb-hash sha256:c58715486732cebac6f5218d340083d45700b9da72dafcd64d096a308ccbc45a
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3337,6 +3477,146 @@ $$;
 revoke execute on function "better_supabase"."deal_board"(uuid) from public, anon;
 grant execute on function "better_supabase"."deal_board"(uuid) to authenticated, service_role;
 
+-- item.data is { name, closeOn?, amount? (minor units), currency?, status?
+-- (open, won or lost), lostReason?, probability?, valuePeriod?, source?,
+-- nextStep?, note?, openedOn?, closedAt?, ownerId? or ownerEmail?, pipelineId?,
+-- stageId?, companyId?, personId? }, and the pipeline, stage, company and
+-- person refs name imported records. closeOn defaults to the close date, then
+-- today, with the warning IMPORT_CLOSE_DATE_DEFAULT.
+create or replace function "better_supabase"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_deal.item ->> 'tenant')::uuid;
+  v_data jsonb := import_deal.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_outcome text := coalesce(lower(nullif(btrim(v_data ->> 'status'), '')), 'open');
+  v_pipeline uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'))::uuid end;
+  v_stage uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'))::uuid end;
+  v_company text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'company', v_data ->> 'companyId'), '');
+  v_person text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'person', v_data ->> 'personId'), '');
+  v_owner uuid;
+  v_owner_given boolean := nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null;
+  v_close date := coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closeOn', ''), 'date') then (v_data ->> 'closeOn')::date end, case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end::date);
+  v_warnings jsonb := '[]'::jsonb;
+  v_id uuid;
+  v_current text;
+  v_closing uuid;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a deal needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_outcome not in ('open', 'won', 'lost') then
+    raise exception 'a deal''s status is open, won or lost' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_close is null then
+    v_close := current_date;
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_CLOSE_DATE_DEFAULT', 'message', 'the deal has no close date; it closes today'));
+  end if;
+  if v_stage is not null then
+    select y."pipeline_id" into v_pipeline from "better_supabase"."pipeline_stages" y
+    where y."id" = v_stage and y."tenant_id" = v_tenant and (v_pipeline is null or y."pipeline_id" = v_pipeline);
+    if v_pipeline is null then
+      raise exception 'the stage isn''t a stage of the deal''s pipeline in this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+  elsif v_pipeline is not null and not exists (select 1 from "better_supabase"."pipelines" y where y."id" = v_pipeline and y."tenant_id" = v_tenant) then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_company is not null and not false then
+    raise exception 'the company isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_person is not null and not false then
+    raise exception 'the person isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null then
+    v_owner := case when pg_input_is_valid(coalesce(v_data ->> 'ownerId', ''), 'uuid') then (v_data ->> 'ownerId')::uuid end;
+    if v_owner is null then
+      select u.id into v_owner from auth.users u where lower(u.email) = lower(btrim(v_data ->> 'ownerEmail')) limit 1;
+    end if;
+    if v_owner is null or not exists (select 1 from "better_supabase"."memberships" om where om."organization_id" = v_tenant and om."user_id" = v_owner and om."disabled_at" is null) then
+      v_owner := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;
+  if import_deal.subject_id is not null then
+    select x."id" into v_id from "better_supabase"."deals" x
+    where x."id" = better_supabase.try_column_type(import_deal.subject_id, (null::"better_supabase"."deals")."id") and x."tenant_id" = v_tenant;
+  end if;
+  if v_id is null then
+    v_id := ("better_supabase"."create_deal"(v_tenant, jsonb_strip_nulls(jsonb_build_object('name', v_name, 'closeOn', v_close, 'amount', case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, 'currency', upper(nullif(btrim(v_data ->> 'currency'), '')), 'company', case when v_company is not null then jsonb_build_object('type', 'company', 'id', v_company) end, 'ownerId', v_owner, 'pipelineId', v_pipeline, 'stageId', v_stage, 'probability', case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end, 'valuePeriod', nullif(btrim(v_data ->> 'valuePeriod'), ''), 'source', nullif(btrim(v_data ->> 'source'), ''), 'nextStep', nullif(btrim(v_data ->> 'nextStep'), ''), 'note', nullif(btrim(v_data ->> 'note'), ''))), case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end) ->> 'id')::uuid;
+  else
+    update "better_supabase"."deals" x set
+      "name" = v_name,
+      "expected_close_on" = v_close,
+      "amount" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, x."amount"),
+      "currency" = coalesce(upper(nullif(btrim(v_data ->> 'currency'), '')), x."currency"),
+      "company_type" = case when v_company is null then null else 'company' end,
+      "company_id" = v_company,
+      "owner_id" = case when v_owner_given then v_owner else x."owner_id" end,
+      "probability" = case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end,
+      "note" = nullif(btrim(v_data ->> 'note'), ''),
+      "source" = nullif(btrim(v_data ->> 'source'), ''),
+      "next_step" = nullif(btrim(v_data ->> 'nextStep'), '')
+    where x."id" = v_id;
+    if v_outcome = 'open' and v_stage is not null then
+      update "better_supabase"."deals" x set "pipeline_id" = v_pipeline, "stage_id" = v_stage
+      where x."id" = v_id and x."stage_id" is distinct from v_stage;
+    end if;
+    if v_person is not null then
+      perform "better_supabase"."set_deal_contacts"(v_id, case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end);
+    end if;
+    perform "better_supabase".emit_event('deal.updated', jsonb_build_object('organizationId', v_tenant, 'dealId', v_id, 'subjectType', 'deal', 'subjectId', v_id::text, 'name', v_name, 'fields', jsonb_build_array('name', 'closeOn', 'amount', 'currency', 'company', 'owner', 'probability', 'note', 'stage')), 'deals/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/deals');
+  end if;
+  select x."outcome"::text, x."pipeline_id" into v_current, v_pipeline from "better_supabase"."deals" x where x."id" = v_id;
+  if v_outcome <> 'open' and v_current is distinct from v_outcome then
+    select y."id" into v_closing from "better_supabase"."pipeline_stages" y
+    where y."pipeline_id" = v_pipeline and y."archived_at" is null
+      and y."outcome" = case v_outcome when 'won' then 'success' else 'failure' end
+    order by y."rank" collate "C" limit 1;
+    if v_closing is null then
+      perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, null, v_outcome, initcap(v_outcome), v_outcome,
+        case v_outcome when 'won' then 100 else 0 end, null, null, null, null);
+      select y."id" into v_closing from "better_supabase"."pipeline_stages" y where y."pipeline_id" = v_pipeline and y."key" = v_outcome;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_STAGE_ADDED', 'message', 'the pipeline had no ' || v_outcome || ' stage; the import added one'));
+    end if;
+    update "better_supabase"."deals" x set "stage_id" = v_closing,
+      "lost_reason" = case when v_outcome = 'lost' then nullif(btrim(v_data ->> 'lostReason'), '') end
+    where x."id" = v_id;
+  elsif v_outcome = 'open' and v_current is distinct from 'open' then
+    update "better_supabase"."deals" x set "stage_id" = coalesce(v_stage, (
+      select y."id" from "better_supabase"."pipeline_stages" y
+      where y."pipeline_id" = v_pipeline and y."archived_at" is null and y."outcome" = 'open'
+      order by y."rank" collate "C" limit 1))
+    where x."id" = v_id;
+  end if;
+  update "better_supabase"."deals" x set
+    "opened_on" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on"),
+    "closed_at" = case when x."outcome" <> 'open' then coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at") end
+  where x."id" = v_id
+    and (x."opened_on" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on")
+      or (x."outcome" <> 'open' and x."closed_at" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at")));
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."deals" x where x."id" = v_id), 'warnings', v_warnings);
+end;
+$$;
+revoke execute on function "better_supabase"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."deals" x
+  where x."id" = better_supabase.try_column_type(deal_updated_at.subject_id, (null::"better_supabase"."deals")."id")
+$$;
+revoke execute on function "better_supabase"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."deal_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -3435,7 +3715,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:4f0e417cfaa55cf4717459a2d328c7e3122a25af976806e015b30f2a6ef5a346
+-- @bsb-hash sha256:dfb6c94cb8213eb603e61d79cc4d882739dd5d875e757c06258d985a6676e924
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4970,6 +5250,146 @@ $$;
 revoke execute on function "app_private"."deal_board"(uuid) from public, anon;
 grant execute on function "app_private"."deal_board"(uuid) to authenticated, service_role;
 
+-- item.data is { name, closeOn?, amount? (minor units), currency?, status?
+-- (open, won or lost), lostReason?, probability?, valuePeriod?, source?,
+-- nextStep?, note?, openedOn?, closedAt?, ownerId? or ownerEmail?, pipelineId?,
+-- stageId?, companyId?, personId? }, and the pipeline, stage, company and
+-- person refs name imported records. closeOn defaults to the close date, then
+-- today, with the warning IMPORT_CLOSE_DATE_DEFAULT.
+create or replace function "app_private"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_deal.item ->> 'tenant')::uuid;
+  v_data jsonb := import_deal.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_outcome text := coalesce(lower(nullif(btrim(v_data ->> 'status'), '')), 'open');
+  v_pipeline uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'))::uuid end;
+  v_stage uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'))::uuid end;
+  v_company text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'company', v_data ->> 'companyId'), '');
+  v_person text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'person', v_data ->> 'personId'), '');
+  v_owner uuid;
+  v_owner_given boolean := nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null;
+  v_close date := coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closeOn', ''), 'date') then (v_data ->> 'closeOn')::date end, case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end::date);
+  v_warnings jsonb := '[]'::jsonb;
+  v_id uuid;
+  v_current text;
+  v_closing uuid;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a deal needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_outcome not in ('open', 'won', 'lost') then
+    raise exception 'a deal''s status is open, won or lost' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_close is null then
+    v_close := current_date;
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_CLOSE_DATE_DEFAULT', 'message', 'the deal has no close date; it closes today'));
+  end if;
+  if v_stage is not null then
+    select y."pipeline_id" into v_pipeline from "better_supabase"."pipeline_stages" y
+    where y."id" = v_stage and y."tenant_id" = v_tenant and (v_pipeline is null or y."pipeline_id" = v_pipeline);
+    if v_pipeline is null then
+      raise exception 'the stage isn''t a stage of the deal''s pipeline in this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+  elsif v_pipeline is not null and not exists (select 1 from "better_supabase"."pipelines" y where y."id" = v_pipeline and y."tenant_id" = v_tenant) then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_company is not null and not false then
+    raise exception 'the company isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_person is not null and not false then
+    raise exception 'the person isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null then
+    v_owner := case when pg_input_is_valid(coalesce(v_data ->> 'ownerId', ''), 'uuid') then (v_data ->> 'ownerId')::uuid end;
+    if v_owner is null then
+      select u.id into v_owner from auth.users u where lower(u.email) = lower(btrim(v_data ->> 'ownerEmail')) limit 1;
+    end if;
+    if v_owner is null or not exists (select 1 from "better_supabase"."memberships" om where om."organization_id" = v_tenant and om."user_id" = v_owner and om."disabled_at" is null) then
+      v_owner := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;
+  if import_deal.subject_id is not null then
+    select x."id" into v_id from "app_private"."deals" x
+    where x."id" = better_supabase.try_column_type(import_deal.subject_id, (null::"app_private"."deals")."id") and x."tenant_id" = v_tenant;
+  end if;
+  if v_id is null then
+    v_id := ("app_private"."create_deal"(v_tenant, jsonb_strip_nulls(jsonb_build_object('name', v_name, 'closeOn', v_close, 'amount', case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, 'currency', upper(nullif(btrim(v_data ->> 'currency'), '')), 'company', case when v_company is not null then jsonb_build_object('type', 'company', 'id', v_company) end, 'ownerId', v_owner, 'pipelineId', v_pipeline, 'stageId', v_stage, 'probability', case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end, 'valuePeriod', nullif(btrim(v_data ->> 'valuePeriod'), ''), 'source', nullif(btrim(v_data ->> 'source'), ''), 'nextStep', nullif(btrim(v_data ->> 'nextStep'), ''), 'note', nullif(btrim(v_data ->> 'note'), ''))), case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end) ->> 'id')::uuid;
+  else
+    update "app_private"."deals" x set
+      "name" = v_name,
+      "expected_close_on" = v_close,
+      "amount" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, x."amount"),
+      "currency" = coalesce(upper(nullif(btrim(v_data ->> 'currency'), '')), x."currency"),
+      "company_type" = case when v_company is null then null else 'company' end,
+      "company_id" = v_company,
+      "owner_id" = case when v_owner_given then v_owner else x."owner_id" end,
+      "probability" = case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end,
+      "note" = nullif(btrim(v_data ->> 'note'), ''),
+      "source" = nullif(btrim(v_data ->> 'source'), ''),
+      "next_step" = nullif(btrim(v_data ->> 'nextStep'), '')
+    where x."id" = v_id;
+    if v_outcome = 'open' and v_stage is not null then
+      update "app_private"."deals" x set "pipeline_id" = v_pipeline, "stage_id" = v_stage
+      where x."id" = v_id and x."stage_id" is distinct from v_stage;
+    end if;
+    if v_person is not null then
+      perform "app_private"."set_deal_contacts"(v_id, case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end);
+    end if;
+    null;
+  end if;
+  select x."outcome"::text, x."pipeline_id" into v_current, v_pipeline from "app_private"."deals" x where x."id" = v_id;
+  if v_outcome <> 'open' and v_current is distinct from v_outcome then
+    select y."id" into v_closing from "better_supabase"."pipeline_stages" y
+    where y."pipeline_id" = v_pipeline and y."archived_at" is null
+      and y."outcome" = case v_outcome when 'won' then 'success' else 'failure' end
+    order by y."rank" collate "C" limit 1;
+    if v_closing is null then
+      perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, null, v_outcome, initcap(v_outcome), v_outcome,
+        case v_outcome when 'won' then 100 else 0 end, null, null, null, null);
+      select y."id" into v_closing from "better_supabase"."pipeline_stages" y where y."pipeline_id" = v_pipeline and y."key" = v_outcome;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_STAGE_ADDED', 'message', 'the pipeline had no ' || v_outcome || ' stage; the import added one'));
+    end if;
+    update "app_private"."deals" x set "stage_id" = v_closing,
+      "lost_reason" = case when v_outcome = 'lost' then nullif(btrim(v_data ->> 'lostReason'), '') end
+    where x."id" = v_id;
+  elsif v_outcome = 'open' and v_current is distinct from 'open' then
+    update "app_private"."deals" x set "stage_id" = coalesce(v_stage, (
+      select y."id" from "better_supabase"."pipeline_stages" y
+      where y."pipeline_id" = v_pipeline and y."archived_at" is null and y."outcome" = 'open'
+      order by y."rank" collate "C" limit 1))
+    where x."id" = v_id;
+  end if;
+  update "app_private"."deals" x set
+    "opened_on" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on"),
+    "closed_at" = case when x."outcome" <> 'open' then coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at") end
+  where x."id" = v_id
+    and (x."opened_on" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on")
+      or (x."outcome" <> 'open' and x."closed_at" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at")));
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "app_private"."deals" x where x."id" = v_id), 'warnings', v_warnings);
+end;
+$$;
+revoke execute on function "app_private"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "app_private"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "app_private"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "app_private"."deals" x
+  where x."id" = better_supabase.try_column_type(deal_updated_at.subject_id, (null::"app_private"."deals")."id")
+$$;
+revoke execute on function "app_private"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "app_private"."deal_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -5065,7 +5485,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:21bd817ffa0af4a8638221083edc8d25c914fd8310a87c80e3a8a5671e03656c
+-- @bsb-hash sha256:dcdfa0965a46a05e0e1122aaef864d80f3658eb2fd730297a1a263231e683354
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6595,6 +7015,146 @@ $$;
 revoke execute on function "better_supabase"."deal_board"(uuid) from public, anon;
 grant execute on function "better_supabase"."deal_board"(uuid) to authenticated, service_role;
 
+-- item.data is { name, closeOn?, amount? (minor units), currency?, status?
+-- (open, won or lost), lostReason?, probability?, valuePeriod?, source?,
+-- nextStep?, note?, openedOn?, closedAt?, ownerId? or ownerEmail?, pipelineId?,
+-- stageId?, companyId?, personId? }, and the pipeline, stage, company and
+-- person refs name imported records. closeOn defaults to the close date, then
+-- today, with the warning IMPORT_CLOSE_DATE_DEFAULT.
+create or replace function "better_supabase"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_deal.item ->> 'tenant')::uuid;
+  v_data jsonb := import_deal.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_outcome text := coalesce(lower(nullif(btrim(v_data ->> 'status'), '')), 'open');
+  v_pipeline uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'))::uuid end;
+  v_stage uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'))::uuid end;
+  v_company text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'company', v_data ->> 'companyId'), '');
+  v_person text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'person', v_data ->> 'personId'), '');
+  v_owner uuid;
+  v_owner_given boolean := nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null;
+  v_close date := coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closeOn', ''), 'date') then (v_data ->> 'closeOn')::date end, case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end::date);
+  v_warnings jsonb := '[]'::jsonb;
+  v_id uuid;
+  v_current text;
+  v_closing uuid;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a deal needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_outcome not in ('open', 'won', 'lost') then
+    raise exception 'a deal''s status is open, won or lost' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_close is null then
+    v_close := current_date;
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_CLOSE_DATE_DEFAULT', 'message', 'the deal has no close date; it closes today'));
+  end if;
+  if v_stage is not null then
+    select y."pipeline_id" into v_pipeline from "better_supabase"."pipeline_stages" y
+    where y."id" = v_stage and y."tenant_id" = v_tenant and (v_pipeline is null or y."pipeline_id" = v_pipeline);
+    if v_pipeline is null then
+      raise exception 'the stage isn''t a stage of the deal''s pipeline in this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+  elsif v_pipeline is not null and not exists (select 1 from "better_supabase"."pipelines" y where y."id" = v_pipeline and y."tenant_id" = v_tenant) then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_company is not null and not false then
+    raise exception 'the company isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_person is not null and not false then
+    raise exception 'the person isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null then
+    v_owner := case when pg_input_is_valid(coalesce(v_data ->> 'ownerId', ''), 'uuid') then (v_data ->> 'ownerId')::uuid end;
+    if v_owner is null then
+      select u.id into v_owner from auth.users u where lower(u.email) = lower(btrim(v_data ->> 'ownerEmail')) limit 1;
+    end if;
+    if v_owner is null or not exists (select 1 from "better_supabase"."memberships" om where om."organization_id" = v_tenant and om."user_id" = v_owner and om."disabled_at" is null) then
+      v_owner := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;
+  if import_deal.subject_id is not null then
+    select x."id" into v_id from "better_supabase"."deals" x
+    where x."id" = better_supabase.try_column_type(import_deal.subject_id, (null::"better_supabase"."deals")."id") and x."tenant_id" = v_tenant;
+  end if;
+  if v_id is null then
+    v_id := ("better_supabase"."create_deal"(v_tenant, jsonb_strip_nulls(jsonb_build_object('name', v_name, 'closeOn', v_close, 'amount', case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, 'currency', upper(nullif(btrim(v_data ->> 'currency'), '')), 'company', case when v_company is not null then jsonb_build_object('type', 'company', 'id', v_company) end, 'ownerId', v_owner, 'pipelineId', v_pipeline, 'stageId', v_stage, 'probability', case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end, 'valuePeriod', nullif(btrim(v_data ->> 'valuePeriod'), ''), 'source', nullif(btrim(v_data ->> 'source'), ''), 'nextStep', nullif(btrim(v_data ->> 'nextStep'), ''), 'note', nullif(btrim(v_data ->> 'note'), ''))), case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end) ->> 'id')::uuid;
+  else
+    update "better_supabase"."deals" x set
+      "name" = v_name,
+      "expected_close_on" = v_close,
+      "amount" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, x."amount"),
+      "currency" = coalesce(upper(nullif(btrim(v_data ->> 'currency'), '')), x."currency"),
+      "company_type" = case when v_company is null then null else 'company' end,
+      "company_id" = v_company,
+      "owner_id" = case when v_owner_given then v_owner else x."owner_id" end,
+      "probability" = case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end,
+      "note" = nullif(btrim(v_data ->> 'note'), ''),
+      "source" = nullif(btrim(v_data ->> 'source'), ''),
+      "next_step" = nullif(btrim(v_data ->> 'nextStep'), '')
+    where x."id" = v_id;
+    if v_outcome = 'open' and v_stage is not null then
+      update "better_supabase"."deals" x set "pipeline_id" = v_pipeline, "stage_id" = v_stage
+      where x."id" = v_id and x."stage_id" is distinct from v_stage;
+    end if;
+    if v_person is not null then
+      perform "better_supabase"."set_deal_contacts"(v_id, case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end);
+    end if;
+    null;
+  end if;
+  select x."outcome"::text, x."pipeline_id" into v_current, v_pipeline from "better_supabase"."deals" x where x."id" = v_id;
+  if v_outcome <> 'open' and v_current is distinct from v_outcome then
+    select y."id" into v_closing from "better_supabase"."pipeline_stages" y
+    where y."pipeline_id" = v_pipeline and y."archived_at" is null
+      and y."outcome" = case v_outcome when 'won' then 'success' else 'failure' end
+    order by y."rank" collate "C" limit 1;
+    if v_closing is null then
+      perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, null, v_outcome, initcap(v_outcome), v_outcome,
+        case v_outcome when 'won' then 100 else 0 end, null, null, null, null);
+      select y."id" into v_closing from "better_supabase"."pipeline_stages" y where y."pipeline_id" = v_pipeline and y."key" = v_outcome;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_STAGE_ADDED', 'message', 'the pipeline had no ' || v_outcome || ' stage; the import added one'));
+    end if;
+    update "better_supabase"."deals" x set "stage_id" = v_closing,
+      "lost_reason" = case when v_outcome = 'lost' then nullif(btrim(v_data ->> 'lostReason'), '') end
+    where x."id" = v_id;
+  elsif v_outcome = 'open' and v_current is distinct from 'open' then
+    update "better_supabase"."deals" x set "stage_id" = coalesce(v_stage, (
+      select y."id" from "better_supabase"."pipeline_stages" y
+      where y."pipeline_id" = v_pipeline and y."archived_at" is null and y."outcome" = 'open'
+      order by y."rank" collate "C" limit 1))
+    where x."id" = v_id;
+  end if;
+  update "better_supabase"."deals" x set
+    "opened_on" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on"),
+    "closed_at" = case when x."outcome" <> 'open' then coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at") end
+  where x."id" = v_id
+    and (x."opened_on" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on")
+      or (x."outcome" <> 'open' and x."closed_at" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at")));
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."deals" x where x."id" = v_id), 'warnings', v_warnings);
+end;
+$$;
+revoke execute on function "better_supabase"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."deals" x
+  where x."id" = better_supabase.try_column_type(deal_updated_at.subject_id, (null::"better_supabase"."deals")."id")
+$$;
+revoke execute on function "better_supabase"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."deal_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -6827,6 +7387,25 @@ as $$ select "better_supabase"."deal_board"($1) $$;
 revoke execute on function "api"."deal_board"(uuid) from public, anon;
 grant execute on function "api"."deal_board"(uuid) to authenticated, service_role;
 
+create or replace function "api"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_deal"($1, $2, $3) $$;
+revoke execute on function "api"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "api"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "api"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."deal_updated_at"($1) $$;
+revoke execute on function "api"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "api"."deal_updated_at"(text) to service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
@@ -6844,7 +7423,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:c8541a22be25a3dbdaf5ea4724bc5d6b2295ddf432f707eab8bc9f3ef07d4b85
+-- @bsb-hash sha256:e3dcdfe611adb5a9f7aca26f5ecc4be11f3aab338862b5ff2a0ac8af13d0334d
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8367,6 +8946,146 @@ $$;
 revoke execute on function "better_supabase"."deal_board"(uuid) from public, anon;
 grant execute on function "better_supabase"."deal_board"(uuid) to authenticated, service_role;
 
+-- item.data is { name, closeOn?, amount? (minor units), currency?, status?
+-- (open, won or lost), lostReason?, probability?, valuePeriod?, source?,
+-- nextStep?, note?, openedOn?, closedAt?, ownerId? or ownerEmail?, pipelineId?,
+-- stageId?, companyId?, personId? }, and the pipeline, stage, company and
+-- person refs name imported records. closeOn defaults to the close date, then
+-- today, with the warning IMPORT_CLOSE_DATE_DEFAULT.
+create or replace function "better_supabase"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_deal.item ->> 'tenant')::uuid;
+  v_data jsonb := import_deal.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_outcome text := coalesce(lower(nullif(btrim(v_data ->> 'status'), '')), 'open');
+  v_pipeline uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'))::uuid end;
+  v_stage uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'))::uuid end;
+  v_company text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'company', v_data ->> 'companyId'), '');
+  v_person text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'person', v_data ->> 'personId'), '');
+  v_owner uuid;
+  v_owner_given boolean := nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null;
+  v_close date := coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closeOn', ''), 'date') then (v_data ->> 'closeOn')::date end, case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end::date);
+  v_warnings jsonb := '[]'::jsonb;
+  v_id uuid;
+  v_current text;
+  v_closing uuid;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a deal needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_outcome not in ('open', 'won', 'lost') then
+    raise exception 'a deal''s status is open, won or lost' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_close is null then
+    v_close := current_date;
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_CLOSE_DATE_DEFAULT', 'message', 'the deal has no close date; it closes today'));
+  end if;
+  if v_stage is not null then
+    select y."pipeline_id" into v_pipeline from "better_supabase"."pipeline_stages" y
+    where y."id" = v_stage and y."tenant_id" = v_tenant and (v_pipeline is null or y."pipeline_id" = v_pipeline);
+    if v_pipeline is null then
+      raise exception 'the stage isn''t a stage of the deal''s pipeline in this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+  elsif v_pipeline is not null and not exists (select 1 from "better_supabase"."pipelines" y where y."id" = v_pipeline and y."tenant_id" = v_tenant) then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_company is not null and not false then
+    raise exception 'the company isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_person is not null and not false then
+    raise exception 'the person isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null then
+    v_owner := case when pg_input_is_valid(coalesce(v_data ->> 'ownerId', ''), 'uuid') then (v_data ->> 'ownerId')::uuid end;
+    if v_owner is null then
+      select u.id into v_owner from auth.users u where lower(u.email) = lower(btrim(v_data ->> 'ownerEmail')) limit 1;
+    end if;
+    if v_owner is null or not exists (select 1 from "better_supabase"."memberships" om where om."organization_id" = v_tenant and om."user_id" = v_owner and om."disabled_at" is null) then
+      v_owner := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;
+  if import_deal.subject_id is not null then
+    select x."id" into v_id from "better_supabase"."deals" x
+    where x."id" = better_supabase.try_column_type(import_deal.subject_id, (null::"better_supabase"."deals")."id") and x."tenant_id" = v_tenant;
+  end if;
+  if v_id is null then
+    v_id := ("better_supabase"."create_deal"(v_tenant, jsonb_strip_nulls(jsonb_build_object('name', v_name, 'closeOn', v_close, 'amount', case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, 'currency', upper(nullif(btrim(v_data ->> 'currency'), '')), 'company', case when v_company is not null then jsonb_build_object('type', 'company', 'id', v_company) end, 'ownerId', v_owner, 'pipelineId', v_pipeline, 'stageId', v_stage, 'probability', case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end, 'valuePeriod', nullif(btrim(v_data ->> 'valuePeriod'), ''), 'source', nullif(btrim(v_data ->> 'source'), ''), 'nextStep', nullif(btrim(v_data ->> 'nextStep'), ''), 'note', nullif(btrim(v_data ->> 'note'), ''))), case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end) ->> 'id')::uuid;
+  else
+    update "better_supabase"."deals" x set
+      "name" = v_name,
+      "expected_close_on" = v_close,
+      "amount" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, x."amount"),
+      "currency" = coalesce(upper(nullif(btrim(v_data ->> 'currency'), '')), x."currency"),
+      "company_type" = case when v_company is null then null else 'company' end,
+      "company_id" = v_company,
+      "owner_id" = case when v_owner_given then v_owner else x."owner_id" end,
+      "probability" = case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end,
+      "note" = nullif(btrim(v_data ->> 'note'), ''),
+      "source" = nullif(btrim(v_data ->> 'source'), ''),
+      "next_step" = nullif(btrim(v_data ->> 'nextStep'), '')
+    where x."id" = v_id;
+    if v_outcome = 'open' and v_stage is not null then
+      update "better_supabase"."deals" x set "pipeline_id" = v_pipeline, "stage_id" = v_stage
+      where x."id" = v_id and x."stage_id" is distinct from v_stage;
+    end if;
+    if v_person is not null then
+      perform "better_supabase"."set_deal_contacts"(v_id, case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end);
+    end if;
+    null;
+  end if;
+  select x."outcome"::text, x."pipeline_id" into v_current, v_pipeline from "better_supabase"."deals" x where x."id" = v_id;
+  if v_outcome <> 'open' and v_current is distinct from v_outcome then
+    select y."id" into v_closing from "better_supabase"."pipeline_stages" y
+    where y."pipeline_id" = v_pipeline and y."archived_at" is null
+      and y."outcome" = case v_outcome when 'won' then 'success' else 'failure' end
+    order by y."rank" collate "C" limit 1;
+    if v_closing is null then
+      perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, null, v_outcome, initcap(v_outcome), v_outcome,
+        case v_outcome when 'won' then 100 else 0 end, null, null, null, null);
+      select y."id" into v_closing from "better_supabase"."pipeline_stages" y where y."pipeline_id" = v_pipeline and y."key" = v_outcome;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_STAGE_ADDED', 'message', 'the pipeline had no ' || v_outcome || ' stage; the import added one'));
+    end if;
+    update "better_supabase"."deals" x set "stage_id" = v_closing,
+      "lost_reason" = case when v_outcome = 'lost' then nullif(btrim(v_data ->> 'lostReason'), '') end
+    where x."id" = v_id;
+  elsif v_outcome = 'open' and v_current is distinct from 'open' then
+    update "better_supabase"."deals" x set "stage_id" = coalesce(v_stage, (
+      select y."id" from "better_supabase"."pipeline_stages" y
+      where y."pipeline_id" = v_pipeline and y."archived_at" is null and y."outcome" = 'open'
+      order by y."rank" collate "C" limit 1))
+    where x."id" = v_id;
+  end if;
+  update "better_supabase"."deals" x set
+    "opened_on" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on"),
+    "closed_at" = case when x."outcome" <> 'open' then coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at") end
+  where x."id" = v_id
+    and (x."opened_on" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on")
+      or (x."outcome" <> 'open' and x."closed_at" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at")));
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."deals" x where x."id" = v_id), 'warnings', v_warnings);
+end;
+$$;
+revoke execute on function "better_supabase"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."deals" x
+  where x."id" = better_supabase.try_column_type(deal_updated_at.subject_id, (null::"better_supabase"."deals")."id")
+$$;
+revoke execute on function "better_supabase"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."deal_updated_at"(text) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -8462,7 +9181,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:ded3fdf5dadd0dcb2230051741e9f37f7c9430b3d4b41ee3ce756b30f28cb81f
+-- @bsb-hash sha256:e7ba7b78029fa4f3211527cc333d53f6ef0163a5ba0287ebe858a22310a1df9f
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9991,6 +10710,146 @@ end;
 $$;
 revoke execute on function "better_supabase"."deal_board"(uuid) from public, anon;
 grant execute on function "better_supabase"."deal_board"(uuid) to authenticated, service_role;
+
+-- item.data is { name, closeOn?, amount? (minor units), currency?, status?
+-- (open, won or lost), lostReason?, probability?, valuePeriod?, source?,
+-- nextStep?, note?, openedOn?, closedAt?, ownerId? or ownerEmail?, pipelineId?,
+-- stageId?, companyId?, personId? }, and the pipeline, stage, company and
+-- person refs name imported records. closeOn defaults to the close date, then
+-- today, with the warning IMPORT_CLOSE_DATE_DEFAULT.
+create or replace function "better_supabase"."import_deal"(run uuid, item jsonb, subject_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := (import_deal.item ->> 'tenant')::uuid;
+  v_data jsonb := import_deal.item -> 'data';
+  v_name text := nullif(btrim(v_data ->> 'name'), '');
+  v_outcome text := coalesce(lower(nullif(btrim(v_data ->> 'status'), '')), 'open');
+  v_pipeline uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'pipeline', v_data ->> 'pipelineId'))::uuid end;
+  v_stage uuid := case when pg_input_is_valid(coalesce(coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'), ''), 'uuid') then (coalesce(import_deal.item -> 'resolved' ->> 'stage', v_data ->> 'stageId'))::uuid end;
+  v_company text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'company', v_data ->> 'companyId'), '');
+  v_person text := nullif(coalesce(import_deal.item -> 'resolved' ->> 'person', v_data ->> 'personId'), '');
+  v_owner uuid;
+  v_owner_given boolean := nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null;
+  v_close date := coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closeOn', ''), 'date') then (v_data ->> 'closeOn')::date end, case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end::date);
+  v_warnings jsonb := '[]'::jsonb;
+  v_id uuid;
+  v_current text;
+  v_closing uuid;
+begin
+  if jsonb_typeof(v_data) is distinct from 'object' or v_name is null then
+    raise exception 'a deal needs a name' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_outcome not in ('open', 'won', 'lost') then
+    raise exception 'a deal''s status is open, won or lost' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_close is null then
+    v_close := current_date;
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_CLOSE_DATE_DEFAULT', 'message', 'the deal has no close date; it closes today'));
+  end if;
+  if v_stage is not null then
+    select y."pipeline_id" into v_pipeline from "better_supabase"."pipeline_stages" y
+    where y."id" = v_stage and y."org_id" = v_tenant and (v_pipeline is null or y."pipeline_id" = v_pipeline);
+    if v_pipeline is null then
+      raise exception 'the stage isn''t a stage of the deal''s pipeline in this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+  elsif v_pipeline is not null and not exists (select 1 from "better_supabase"."pipelines" y where y."id" = v_pipeline and y."org_id" = v_tenant) then
+    raise exception 'the pipeline isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_company is not null and not false then
+    raise exception 'the company isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_person is not null and not false then
+    raise exception 'the person isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if nullif(v_data ->> 'ownerId', '') is not null or nullif(v_data ->> 'ownerEmail', '') is not null then
+    v_owner := case when pg_input_is_valid(coalesce(v_data ->> 'ownerId', ''), 'uuid') then (v_data ->> 'ownerId')::uuid end;
+    if v_owner is null then
+      select u.id into v_owner from auth.users u where lower(u.email) = lower(btrim(v_data ->> 'ownerEmail')) limit 1;
+    end if;
+    if v_owner is null or not exists (select 1 from "better_supabase"."memberships" om where om."org_id" = v_tenant and om."user_id" = v_owner and om."disabled_at" is null) then
+      v_owner := null;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_OWNER_UNKNOWN', 'message', 'the owner is not a member of this organization'));
+    end if;
+  end if;
+  if import_deal.subject_id is not null then
+    select x."id" into v_id from "better_supabase"."deals" x
+    where x."id" = better_supabase.try_column_type(import_deal.subject_id, (null::"better_supabase"."deals")."id") and x."org_id" = v_tenant;
+  end if;
+  if v_id is null then
+    v_id := ("better_supabase"."create_deal"(v_tenant, jsonb_strip_nulls(jsonb_build_object('name', v_name, 'closeOn', v_close, 'amount', case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, 'currency', upper(nullif(btrim(v_data ->> 'currency'), '')), 'company', case when v_company is not null then jsonb_build_object('type', 'company', 'id', v_company) end, 'ownerId', v_owner, 'pipelineId', v_pipeline, 'stageId', v_stage, 'probability', case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end, 'valuePeriod', nullif(btrim(v_data ->> 'valuePeriod'), ''), 'source', nullif(btrim(v_data ->> 'source'), ''), 'nextStep', nullif(btrim(v_data ->> 'nextStep'), ''), 'note', nullif(btrim(v_data ->> 'note'), ''))), case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end) ->> 'id')::uuid;
+  else
+    update "better_supabase"."deals" x set
+      "name" = v_name,
+      "expected_close_on" = v_close,
+      "amount" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'amount', ''), 'bigint') then (v_data ->> 'amount')::bigint end, x."amount"),
+      "currency" = coalesce(upper(nullif(btrim(v_data ->> 'currency'), '')), x."currency"),
+      "company_type" = case when v_company is null then null else 'company' end,
+      "company_id" = v_company,
+      "owner_id" = case when v_owner_given then v_owner else x."owner_id" end,
+      "probability" = case when pg_input_is_valid(coalesce(v_data ->> 'probability', ''), 'smallint') then (v_data ->> 'probability')::smallint end,
+      "note" = nullif(btrim(v_data ->> 'note'), ''),
+      "source" = nullif(btrim(v_data ->> 'source'), ''),
+      "next_step" = nullif(btrim(v_data ->> 'nextStep'), '')
+    where x."id" = v_id;
+    if v_outcome = 'open' and v_stage is not null then
+      update "better_supabase"."deals" x set "pipeline_id" = v_pipeline, "stage_id" = v_stage
+      where x."id" = v_id and x."stage_id" is distinct from v_stage;
+    end if;
+    if v_person is not null then
+      perform "better_supabase"."set_deal_contacts"(v_id, case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end);
+    end if;
+    null;
+  end if;
+  select x."outcome"::text, x."pipeline_id" into v_current, v_pipeline from "better_supabase"."deals" x where x."id" = v_id;
+  if v_outcome <> 'open' and v_current is distinct from v_outcome then
+    select y."id" into v_closing from "better_supabase"."pipeline_stages" y
+    where y."pipeline_id" = v_pipeline and y."archived_at" is null
+      and y."outcome" = case v_outcome when 'won' then 'success' else 'failure' end
+    order by y."rank" collate "C" limit 1;
+    if v_closing is null then
+      perform "better_supabase"."upsert_pipeline_stage"(v_pipeline, null, v_outcome, initcap(v_outcome), v_outcome,
+        case v_outcome when 'won' then 100 else 0 end, null, null, null, null);
+      select y."id" into v_closing from "better_supabase"."pipeline_stages" y where y."pipeline_id" = v_pipeline and y."key" = v_outcome;
+      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_STAGE_ADDED', 'message', 'the pipeline had no ' || v_outcome || ' stage; the import added one'));
+    end if;
+    update "better_supabase"."deals" x set "stage_id" = v_closing,
+      "lost_reason" = case when v_outcome = 'lost' then nullif(btrim(v_data ->> 'lostReason'), '') end
+    where x."id" = v_id;
+  elsif v_outcome = 'open' and v_current is distinct from 'open' then
+    update "better_supabase"."deals" x set "stage_id" = coalesce(v_stage, (
+      select y."id" from "better_supabase"."pipeline_stages" y
+      where y."pipeline_id" = v_pipeline and y."archived_at" is null and y."outcome" = 'open'
+      order by y."rank" collate "C" limit 1))
+    where x."id" = v_id;
+  end if;
+  update "better_supabase"."deals" x set
+    "opened_on" = coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on"),
+    "closed_at" = case when x."outcome" <> 'open' then coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at") end
+  where x."id" = v_id
+    and (x."opened_on" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'openedOn', ''), 'timestamptz') then (v_data ->> 'openedOn')::timestamptz end::date, x."opened_on")
+      or (x."outcome" <> 'open' and x."closed_at" is distinct from coalesce(case when pg_input_is_valid(coalesce(v_data ->> 'closedAt', ''), 'timestamptz') then (v_data ->> 'closedAt')::timestamptz end, x."closed_at")));
+  return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."deals" x where x."id" = v_id), 'warnings', v_warnings);
+end;
+$$;
+revoke execute on function "better_supabase"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_deal"(uuid, jsonb, text) to service_role;
+
+create or replace function "better_supabase"."deal_updated_at"(subject_id text)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x."updated_at" from "better_supabase"."deals" x
+  where x."id" = better_supabase.try_column_type(deal_updated_at.subject_id, (null::"better_supabase"."deals")."id")
+$$;
+revoke execute on function "better_supabase"."deal_updated_at"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."deal_updated_at"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

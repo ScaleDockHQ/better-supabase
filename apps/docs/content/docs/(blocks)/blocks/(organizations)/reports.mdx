@@ -136,6 +136,43 @@ Row level security is the access rule. `run` and the saved forms run as
 `security invoker`, so each caller sees the rows their policies allow, and an
 entity with a `permission` also needs that key in the tenant.
 
+## Empty states
+
+A report or a dashboard panel can come back empty for three different
+reasons, and each needs its own message and action:
+
+| Case                       | How to tell                                                                                    | Show                                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| No data yet                | `run.empty === "no_rows"`: the caller sees no row of the entity in the organization            | What the report will show, and the action that creates the first row                 |
+| Filters exclude everything | `run.empty === "filtered"`: rows exist, but the definition's or the run's filters matched none | The active filters, and a button that clears them or widens the date range           |
+| Rollup pending             | A [metric](/docs/blocks/metrics#is-the-rollup-behind) next to the report has `pending: true`   | That the history is still being prepared, instead of zeros; run the metrics backfill |
+
+`run` checks only when the run found at most one group (an ungrouped run
+answers one row of totals even over no rows): it asks whether any row
+matched, and when none did, whether the caller sees any row of the entity
+at all. Both questions run as the caller, so row level security decides
+them like the run itself, and a member who may not see a legal entity's
+rows gets `no_rows`, not a hint that rows exist. `empty` is left out when a
+row matched, and `runSaved`, `runDashboard` (per panel) and exports carry it
+the same way.
+
+```tsx
+const run = await reports.run({ definition, filter }).orThrow();
+
+if (run.empty === "filtered") {
+  return <EmptyFiltered onClear={clearFilters} />;
+}
+
+if (run.empty === "no_rows") {
+  return <EmptyFirstUse href="/invoices/new" />;
+}
+```
+
+Reports read their tables directly and never wait on a rollup. Rollup
+pending only happens to [metrics](/docs/blocks/metrics) charts, which read
+stored points, so a dashboard that mixes both asks `metrics.status` for its
+metric panels.
+
 ## Save reports
 
 ```ts

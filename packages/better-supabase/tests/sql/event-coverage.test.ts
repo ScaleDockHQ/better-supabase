@@ -63,6 +63,8 @@ const NOT_LITERAL = [
   "drive-files: drive_node.review_requested",
   "orders: order.prepared",
   "orders: order.served",
+  // Recorded only with blocks.forms.options.leads.
+  "forms: form_submission.converted",
   "time-entries: timesheet.rejected",
   "pipelines: pipeline.stage_changed",
   "activities: activity.recorded",
@@ -101,6 +103,8 @@ const NOT_LITERAL = [
   "maintenance: maintenance_plan.task_opened",
   "maintenance: maintenance_plan.task_completed",
   "dam: dam_usage_right.expiry_notified",
+  // Recorded when invoices is installed, which billing every period needs.
+  "rentals: rental.invoiced",
 ];
 
 function unrecorded(): string[] {

@@ -1720,10 +1720,20 @@
       "types": "./dist/blocks/connections/index.d.ts",
       "default": "./dist/blocks/connections/index.js"
     },
+    "./blocks/custom-objects": {
+      "@better-supabase/source": "./src/blocks/custom-objects/index.ts",
+      "types": "./dist/blocks/custom-objects/index.d.ts",
+      "default": "./dist/blocks/custom-objects/index.js"
+    },
     "./blocks/stored-value": {
       "@better-supabase/source": "./src/blocks/stored-value/index.ts",
       "types": "./dist/blocks/stored-value/index.d.ts",
       "default": "./dist/blocks/stored-value/index.js"
+    },
+    "./blocks/credits": {
+      "@better-supabase/source": "./src/blocks/credits/index.ts",
+      "types": "./dist/blocks/credits/index.d.ts",
+      "default": "./dist/blocks/credits/index.js"
     },
     "./blocks/subscriptions": {
       "@better-supabase/source": "./src/blocks/subscriptions/index.ts",
@@ -3080,9 +3090,17 @@
         "types": "./dist/blocks/connections/index.d.ts",
         "default": "./dist/blocks/connections/index.js"
       },
+      "./blocks/custom-objects": {
+        "types": "./dist/blocks/custom-objects/index.d.ts",
+        "default": "./dist/blocks/custom-objects/index.js"
+      },
       "./blocks/stored-value": {
         "types": "./dist/blocks/stored-value/index.d.ts",
         "default": "./dist/blocks/stored-value/index.js"
+      },
+      "./blocks/credits": {
+        "types": "./dist/blocks/credits/index.d.ts",
+        "default": "./dist/blocks/credits/index.js"
       },
       "./blocks/subscriptions": {
         "types": "./dist/blocks/subscriptions/index.d.ts",

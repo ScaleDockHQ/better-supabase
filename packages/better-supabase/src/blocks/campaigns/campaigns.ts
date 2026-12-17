@@ -180,6 +180,7 @@ export type CampaignFeedbackKind =
 
 /** One message a sender delivers. */
 export interface CampaignMessage {
+  /** The recipient's id; empty for a test message. */
   readonly recipientId: string;
   readonly campaignId: string;
   readonly campaignKey: string;
@@ -191,8 +192,16 @@ export interface CampaignMessage {
   readonly subject: string | undefined;
   readonly text: string;
   readonly html: string | undefined;
-  /** `List-Unsubscribe` and `List-Unsubscribe-Post`, for email. */
+  /**
+   * `List-Unsubscribe` and `List-Unsubscribe-Post`, for email. A test message
+   * has none.
+   */
   readonly headers: Readonly<Record<string, string>>;
+  /**
+   * A test from `testSend`: its subject starts with `[Test]`, it has no
+   * recipient and no unsubscribe token, and feedback on it changes nothing.
+   */
+  readonly test?: boolean;
 }
 
 /** What a sender reports for a delivered message. */
@@ -216,6 +225,57 @@ export interface CampaignDispatchReport {
   readonly claimed: number;
   readonly sent: number;
   readonly failed: number;
+}
+
+/** Why a record of the audience would be held back. */
+export type CampaignHeldBackReason = "no_address" | "suppressed" | "no_consent";
+
+/** One record of a previewed audience. */
+export interface CampaignAudienceMember {
+  readonly subjectType: string;
+  readonly subjectId: string;
+  readonly address: string | undefined;
+  /** Why it would be held back; undefined when it would be sent. */
+  readonly reason: CampaignHeldBackReason | undefined;
+}
+
+/** The audience a launch would build now, as `previewAudience` returns it. */
+export interface CampaignAudiencePreview {
+  readonly campaignId: string;
+  readonly segmentId: string | undefined;
+  readonly subjectType: string | undefined;
+  readonly channel: CampaignChannel;
+  /** The records the segment holds. */
+  readonly total: number;
+  /**
+   * The records that would be sent: an address, not suppressed, consent in
+   * force. Pass it to `launch` as `confirmedCount`.
+   */
+  readonly reachable: number;
+  /** The records that would be held back, by reason. */
+  readonly heldBack: Readonly<Partial<Record<CampaignHeldBackReason, number>>>;
+  /** A few records, the reachable ones first. */
+  readonly sample: readonly CampaignAudienceMember[];
+}
+
+/** What `testSend` did, one result per address. */
+export interface CampaignTestReport {
+  readonly sent: number;
+  readonly failed: number;
+  readonly results: readonly {
+    readonly to: string;
+    /** The sender's report when it went out. */
+    readonly delivery?: CampaignDelivery;
+    /** Why it did not. */
+    readonly error?: string;
+  }[];
+}
+
+/** A launch approval request, as `requestLaunchApproval` files it. */
+export interface CampaignLaunchApproval {
+  /** The approvals block's request id. */
+  readonly id: string;
+  readonly status: string;
 }
 
 export interface CampaignUnsubscribeOptions {
@@ -251,13 +311,56 @@ export interface Campaigns {
   /** How many campaigns match the page's filters. */
   count(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
   /**
+   * The audience a launch would build now, without writing anything: the
+   * records of the segment, how many would be sent and why the others would be
+   * held back, and a sample. `refresh` re-evaluates the segment first, as a
+   * launch does, and needs `campaigns.send`. Needs `campaigns.read`.
+   */
+  previewAudience(input: {
+    readonly campaignId: string;
+    /** How many records the sample holds, 0 to 20. Default 5. */
+    readonly sample?: number;
+    readonly refresh?: boolean;
+  }): AsyncResult<CampaignAudiencePreview>;
+  /**
+   * Sends the campaign's message to a few addresses, or to the caller's own
+   * address on the channel, marked as a test. It writes no recipient, so stats,
+   * feedback and suppressions never see it. A campaign takes 20 test messages
+   * an hour and an organization 100 (`rate_limited`). Needs `campaigns.write`
+   * and the `sender` option.
+   */
+  testSend(input: {
+    readonly campaignId: string;
+    /** At most 5 addresses; default the caller's email address or phone. */
+    readonly to?: readonly string[];
+    /** The merge values to render the message with. */
+    readonly variables?: Readonly<Record<string, unknown>>;
+  }): AsyncResult<CampaignTestReport>;
+  /**
    * Refreshes the segment, turns its records into recipients and starts the
-   * send now, or at `at`. Needs `campaigns.send`.
+   * send now, or at `at`. With `confirmedCount` (the preview's `reachable` the
+   * sender confirmed), a launch that would send to more records fails with a
+   * `conflict` (`CAMPAIGN_AUDIENCE_CHANGED`) and writes nothing. With the
+   * `launchApproval` option, it needs an approved request
+   * (`CAMPAIGN_APPROVAL_REQUIRED` or `CAMPAIGN_APPROVAL_PENDING` otherwise).
+   * Needs `campaigns.send`.
    */
   launch(input: {
     readonly campaignId: string;
     readonly at?: Temporal.Instant;
+    readonly confirmedCount?: number;
   }): AsyncResult<Campaign>;
+  /**
+   * Files a request with the approvals block to launch a draft, when the
+   * `launchApproval` option is on. The request carries the reachable audience,
+   * `confirmedCount` and a hash of the message, so an approval no longer counts
+   * once the campaign changes. Needs `campaigns.send`.
+   */
+  requestLaunchApproval(input: {
+    readonly campaignId: string;
+    readonly confirmedCount?: number;
+    readonly reason?: string;
+  }): AsyncResult<CampaignLaunchApproval>;
   /**
    * Stops a campaign; its queued recipients are skipped. Needs
    * `campaigns.send`.
@@ -469,6 +572,51 @@ function statsOf(value: unknown): CampaignStats {
   };
 }
 
+const HELD_BACK: ReadonlySet<string> = new Set([
+  "no_address",
+  "suppressed",
+  "no_consent",
+]);
+
+function heldBackOf(value: unknown): CampaignHeldBackReason | undefined {
+  const text = optionalText(value);
+
+  if (text === undefined) {
+    return undefined;
+  }
+
+  if (!HELD_BACK.has(text)) {
+    throw new TypeError(`unknown held-back reason "${text}"`);
+  }
+
+  // SAFETY: checked against HELD_BACK above.
+  return text as CampaignHeldBackReason;
+}
+
+function previewOf(value: unknown): CampaignAudiencePreview {
+  const row = recordOf(value, "campaign audience preview");
+
+  return {
+    campaignId: textOf(row["campaignId"]),
+    segmentId: optionalText(row["segmentId"]),
+    subjectType: optionalText(row["subjectType"]),
+    channel: channelOf(row["channel"]),
+    total: Number(row["total"]),
+    reachable: Number(row["reachable"]),
+    heldBack: Object.fromEntries(
+      Object.entries(recordOf(row["heldBack"], "heldBack")).map(
+        ([reason, count]) => [reason, Number(count)],
+      ),
+    ),
+    sample: recordsOf(row["sample"], "sample").map((member) => ({
+      subjectType: textOf(member["subjectType"]),
+      subjectId: textOf(member["subjectId"]),
+      address: optionalText(member["address"]),
+      reason: heldBackOf(member["reason"]),
+    })),
+  };
+}
+
 function conversionOf(value: unknown): CampaignConversion | undefined {
   if (value === null || value === undefined) {
     return undefined;
@@ -502,6 +650,48 @@ interface Claim {
   readonly bodyText: string;
   readonly bodyHtml: string | undefined;
   readonly variables: Readonly<Record<string, unknown>>;
+  /** A test send's message, from `claim_campaign_test_send`. */
+  readonly test?: boolean;
+}
+
+/** The subject prefix of a test message. */
+const TEST_PREFIX = "[Test] ";
+
+/** The claims of a test send, one per address. */
+function testClaimsOf(
+  value: unknown,
+  variables: Readonly<Record<string, unknown>>,
+): Claim[] {
+  const row = recordOf(value, "campaign test send");
+  const campaignId = textOf(row["campaignId"]);
+  const addresses = Array.isArray(row["addresses"]) ? row["addresses"] : [];
+
+  return addresses.map((address) => ({
+    recipient: {
+      id: "",
+      campaignId,
+      subjectType: "",
+      subjectId: "",
+      address: textOf(address),
+      status: "sending",
+      reason: undefined,
+      provider: undefined,
+      providerMessageId: undefined,
+      error: undefined,
+      sentAt: undefined,
+      openedAt: undefined,
+      clickedAt: undefined,
+      repliedAt: undefined,
+    },
+    organizationId: textOf(row["organizationId"]),
+    campaignKey: textOf(row["campaignKey"]),
+    channel: channelOf(row["channel"]),
+    subjectLine: optionalText(row["subjectLine"]),
+    bodyText: textOf(row["bodyText"]),
+    bodyHtml: optionalText(row["bodyHtml"]),
+    variables,
+    test: true,
+  }));
 }
 
 function claimOf(value: unknown): Claim {
@@ -542,14 +732,17 @@ export function createCampaigns(options: CampaignsOptions): Campaigns {
     rowOf: (row) => campaignOf(row),
   });
 
-  /** Renders one claimed recipient into a message, or says why it can't go out. */
+  /**
+   * Renders one claimed recipient into a message, or says why it can't go out.
+   * A test has no unsubscribe token: its link is the bare unsubscribe URL.
+   */
   const messageOf = async (claim: Claim): Promise<Result<CampaignMessage>> => {
     const { recipient } = claim;
     const to = recipient.address ?? "";
     let headers: Record<string, string> = {};
-    let unsubscribeUrl = "";
+    let unsubscribeUrl = claim.test ? (options.unsubscribe?.url ?? "") : "";
 
-    if (claim.channel === "email") {
+    if (claim.channel === "email" && !claim.test) {
       if (options.unsubscribe === undefined) {
         return err(
           dbError(
@@ -580,6 +773,11 @@ export function createCampaigns(options: CampaignsOptions): Campaigns {
 
     const values = { ...claim.variables, unsubscribeUrl };
 
+    const subject =
+      claim.subjectLine === undefined
+        ? undefined
+        : renderMergeFields(claim.subjectLine, values, { escape: "text" });
+
     return ok({
       recipientId: recipient.id,
       campaignId: recipient.campaignId,
@@ -588,15 +786,16 @@ export function createCampaigns(options: CampaignsOptions): Campaigns {
       channel: claim.channel,
       to,
       subject:
-        claim.subjectLine === undefined
-          ? undefined
-          : renderMergeFields(claim.subjectLine, values, { escape: "text" }),
+        claim.test && subject !== undefined
+          ? `${TEST_PREFIX}${subject}`
+          : subject,
       text: renderMergeFields(claim.bodyText, values, { escape: "text" }),
       html:
         claim.bodyHtml === undefined
           ? undefined
           : renderMergeFields(claim.bodyHtml, values),
       headers,
+      ...(claim.test ? { test: true } : {}),
     });
   };
 
@@ -629,11 +828,91 @@ export function createCampaigns(options: CampaignsOptions): Campaigns {
     page: campaigns.page,
     facets: campaigns.facets,
     count: campaigns.count,
-    launch: ({ campaignId, at }) =>
+    previewAudience: (input) =>
+      call(
+        "preview_campaign_audience",
+        {
+          campaign: input.campaignId,
+          sample_size: input.sample ?? null,
+          refresh: input.refresh ?? false,
+        },
+        previewOf,
+      ),
+    testSend: (input) =>
+      AsyncResult.from(async () => {
+        const { sender } = options;
+
+        if (sender === undefined) {
+          return err(
+            dbError(
+              "unsupported",
+              "testSend needs createCampaigns({ sender })",
+              { hint: "CAMPAIGN_NO_SENDER" },
+            ),
+          );
+        }
+
+        const claimed = await call(
+          "claim_campaign_test_send",
+          {
+            campaign: input.campaignId,
+            addresses: input.to === undefined ? null : [...input.to],
+          },
+          (value) => testClaimsOf(value, input.variables ?? {}),
+        );
+
+        if (!claimed.ok) {
+          return claimed;
+        }
+
+        const results: CampaignTestReport["results"][number][] = [];
+
+        for (const claim of claimed.data) {
+          const to = claim.recipient.address ?? "";
+
+          try {
+            const message = await messageOf(claim);
+
+            if (message.ok) {
+              results.push({ to, delivery: await sender.send(message.data) });
+            } else {
+              results.push({
+                to,
+                error: message.error.hint ?? message.error.message,
+              });
+            }
+          } catch (error) {
+            results.push({ to, error: errorText(error) });
+          }
+        }
+
+        const sent = results.filter((result) => result.delivery).length;
+
+        return ok({ sent, failed: results.length - sent, results });
+      }),
+    launch: ({ campaignId, at, confirmedCount }) =>
       call(
         "launch_campaign",
-        { campaign: campaignId, at: instantArg(at) ?? null },
+        {
+          campaign: campaignId,
+          at: instantArg(at) ?? null,
+          confirmed_count: confirmedCount ?? null,
+        },
         campaignOf,
+      ),
+    requestLaunchApproval: (input) =>
+      call(
+        "request_campaign_launch_approval",
+        {
+          campaign: input.campaignId,
+          confirmed_count: input.confirmedCount ?? null,
+          reason: input.reason ?? null,
+        },
+        (value) => {
+          const row = recordOf(value, "campaign launch approval");
+
+          return { id: textOf(row["id"]), status: textOf(row["status"]) };
+        },
       ),
     cancel: (campaignId) =>
       call("cancel_campaign", { campaign: campaignId }, campaignOf),

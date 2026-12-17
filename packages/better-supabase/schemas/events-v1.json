@@ -526,6 +526,9 @@
     "campaign.sent.v1": {
       "$ref": "#/$defs/CampaignEventData"
     },
+    "campaign.test_sent.v1": {
+      "$ref": "#/$defs/CampaignTestSentEventData"
+    },
     "campaign.updated.v1": {
       "$ref": "#/$defs/CampaignEventData"
     },
@@ -933,6 +936,66 @@
     },
     "credential.updated.v1": {
       "$ref": "#/$defs/CredentialEventData"
+    },
+    "credit_account.low_balance_reached.v1": {
+      "$ref": "#/$defs/CreditAccountEventData"
+    },
+    "credit_account.updated.v1": {
+      "$ref": "#/$defs/CreditAccountEventData"
+    },
+    "credit_allowance.created.v1": {
+      "$ref": "#/$defs/CreditAllowanceEventData"
+    },
+    "credit_allowance.deleted.v1": {
+      "$ref": "#/$defs/CreditAllowanceEventData"
+    },
+    "credit_allowance.updated.v1": {
+      "$ref": "#/$defs/CreditAllowanceEventData"
+    },
+    "credit_grant.created.v1": {
+      "$ref": "#/$defs/CreditGrantEventData"
+    },
+    "credit_grant.expired.v1": {
+      "$ref": "#/$defs/CreditGrantEventData"
+    },
+    "credit_grant.revoked.v1": {
+      "$ref": "#/$defs/CreditGrantEventData"
+    },
+    "credit_grant.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
+    "credit_rate.created.v1": {
+      "$ref": "#/$defs/CreditRateEventData"
+    },
+    "credit_rate.deleted.v1": {
+      "$ref": "#/$defs/CreditRateEventData"
+    },
+    "credit_rate.updated.v1": {
+      "$ref": "#/$defs/CreditRateEventData"
+    },
+    "credit_transaction.consumed.v1": {
+      "$ref": "#/$defs/CreditTransactionEventData"
+    },
+    "custom_object.archived.v1": {
+      "$ref": "#/$defs/CustomObjectEventData"
+    },
+    "custom_object.created.v1": {
+      "$ref": "#/$defs/CustomObjectEventData"
+    },
+    "custom_object.restored.v1": {
+      "$ref": "#/$defs/CustomObjectEventData"
+    },
+    "custom_object.updated.v1": {
+      "$ref": "#/$defs/CustomObjectEventData"
+    },
+    "custom_object_record.created.v1": {
+      "$ref": "#/$defs/CustomObjectRecordEventData"
+    },
+    "custom_object_record.deleted.v1": {
+      "$ref": "#/$defs/CustomObjectRecordEventData"
+    },
+    "custom_object_record.updated.v1": {
+      "$ref": "#/$defs/CustomObjectRecordEventData"
     },
     "dam_rendition.recorded.v1": {
       "$ref": "#/$defs/DamRenditionEventData"
@@ -1343,6 +1406,9 @@
       "$ref": "#/$defs/FormEventData"
     },
     "form_submission.archived.v1": {
+      "$ref": "#/$defs/FormSubmissionEventData"
+    },
+    "form_submission.converted.v1": {
       "$ref": "#/$defs/FormSubmissionEventData"
     },
     "form_submission.purged.v1": {
@@ -2730,6 +2796,9 @@
     },
     "rental.extended.v1": {
       "$ref": "#/$defs/RentalEventData"
+    },
+    "rental.invoiced.v1": {
+      "$ref": "#/$defs/RentalInvoicedEventData"
     },
     "rental.line_added.v1": {
       "$ref": "#/$defs/RentalLineAddedEventData"
@@ -6116,6 +6185,65 @@
         "source"
       ]
     },
+    "CampaignTestSentEventData": {
+      "type": "object",
+      "properties": {
+        "addressCount": {
+          "type": "number"
+        },
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "channel": {
+          "enum": [
+            "email",
+            "sms",
+            "whatsapp"
+          ]
+        },
+        "status": {
+          "enum": [
+            "cancelled",
+            "draft",
+            "scheduled",
+            "sending",
+            "sent"
+          ]
+        },
+        "segmentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subjectType": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "addressCount",
+        "organizationId",
+        "id",
+        "key",
+        "name",
+        "channel",
+        "status",
+        "segmentId",
+        "subjectType"
+      ]
+    },
     "CareAlertEventData": {
       "type": "object",
       "properties": {
@@ -8774,6 +8902,246 @@
         "name"
       ]
     },
+    "CreditAccountEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "balance": {
+          "type": "string",
+          "description": "The balance now, as decimal text."
+        },
+        "threshold": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The low-balance threshold, as decimal text, or null for none."
+        }
+      },
+      "required": [
+        "organizationId",
+        "balance",
+        "threshold"
+      ]
+    },
+    "CreditAllowanceEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Null for an allowance of a plan, set for one tenant's own."
+        },
+        "plan": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "string"
+        },
+        "period": {
+          "enum": [
+            "billing",
+            "day",
+            "month",
+            "week",
+            "year"
+          ]
+        }
+      },
+      "required": [
+        "organizationId",
+        "plan",
+        "amount",
+        "period"
+      ]
+    },
+    "CreditGrantEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "adjustment",
+            "allowance",
+            "top_up"
+          ]
+        },
+        "amount": {
+          "type": "string"
+        },
+        "remaining": {
+          "type": "string",
+          "description": "What is left of the grant after the change."
+        },
+        "expiresAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601, or null for a grant that never expires."
+        },
+        "status": {
+          "enum": [
+            "active",
+            "exhausted",
+            "expired",
+            "revoked"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "kind",
+        "amount",
+        "remaining",
+        "expiresAt",
+        "status",
+        "reason"
+      ]
+    },
+    "CreditRateEventData": {
+      "type": "object",
+      "properties": {
+        "meter": {
+          "type": "string"
+        },
+        "credits": {
+          "type": "string",
+          "description": "Credits per `per` units of the meter, as decimal text."
+        },
+        "per": {
+          "type": "string"
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meter",
+        "credits",
+        "per",
+        "unit"
+      ]
+    },
+    "CreditTransactionEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "adjust",
+            "consume"
+          ],
+          "description": "`consume` for usage on a meter, `adjust` for a manual debit."
+        },
+        "amount": {
+          "type": "string",
+          "description": "The credits taken from grants, as a positive number."
+        },
+        "uncovered": {
+          "type": "string",
+          "description": "What the debit needed beyond the balance, when `enforce` is off."
+        },
+        "meter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quantity": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "balance": {
+          "type": "string",
+          "description": "The balance after the debit."
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "kind",
+        "amount",
+        "uncovered",
+        "meter",
+        "quantity",
+        "balance"
+      ]
+    },
+    "CustomObjectEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "The object's key, such as `horse`."
+        },
+        "version": {
+          "type": "number",
+          "description": "The definition version, raised by every change to the object or a field."
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "key",
+        "version"
+      ]
+    },
+    "CustomObjectRecordEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "objectId": {
+          "type": "string"
+        },
+        "objectKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "objectId",
+        "objectKey"
+      ]
+    },
     "DamRenditionEventData": {
       "type": "object",
       "properties": {
@@ -10946,6 +11314,34 @@
             "null"
           ],
           "description": "Against the pass mark; absent without one."
+        },
+        "personId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `form_submission.converted`: the person the lead form wrote."
+        },
+        "companyId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `form_submission.converted`: the company, when the form names one."
+        },
+        "dealId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `form_submission.converted`: the deal, with the deals block."
+        },
+        "matched": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "For `form_submission.converted`: whether the person existed before, matched by email or phone."
         },
         "subjectType": {
           "type": "string"
@@ -17000,6 +17396,58 @@
         "status",
         "startsAt",
         "endsAt",
+        "currency"
+      ]
+    },
+    "RentalInvoicedEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "description": "The rental."
+        },
+        "invoiceId": {
+          "type": "string"
+        },
+        "periodStart": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The first and last instant of the periods billed; null without one."
+        },
+        "periodEnd": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "billedThrough": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The end of the last period the rental has billed."
+        },
+        "amount": {
+          "type": "string",
+          "description": "Minor units, as text."
+        },
+        "currency": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "invoiceId",
+        "periodStart",
+        "periodEnd",
+        "billedThrough",
+        "amount",
         "currency"
       ]
     },

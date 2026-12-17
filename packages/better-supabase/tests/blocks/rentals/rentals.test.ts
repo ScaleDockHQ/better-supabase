@@ -391,6 +391,7 @@ describe("createRentals rates", () => {
       unitPrice: money(5000n, "EUR"),
       amount: money(15_000n, "EUR"),
       deposit: money(30_000n, "EUR"),
+      billingInterval: "on_close",
       available: true,
       includedUsage: 600,
       usageUnit: "km",
@@ -1159,7 +1160,8 @@ describe("rentals block", () => {
     expect(rentalsBlock.create).toBe(createRentals);
     expect(rentalsEvents.types).toContain("rental.line_added");
     expect(rentalsEvents.types).toContain("rental_rate.updated");
-    expect(rentalsEvents.types).toHaveLength(11);
+    expect(rentalsEvents.types).toContain("rental.invoiced");
+    expect(rentalsEvents.types).toHaveLength(12);
   });
 
   it("validates the inputs", () => {
@@ -1186,5 +1188,188 @@ describe("rentals block", () => {
         price: { amount: 5000n, currency: "EUR" },
       }).issues,
     ).toBeDefined();
+  });
+});
+
+describe("createRentals periodic billing", () => {
+  const PERIOD = {
+    periodStart: "2027-01-15T08:00:00Z",
+    periodEnd: "2027-01-31T23:00:00Z",
+    days: 17,
+    nominalDays: 31,
+    amount: "8226",
+  };
+
+  it("creates a rental billed every month from the 1st", async () => {
+    const fake = fakeTransport({
+      create_rental: {
+        ...RENTAL,
+        billingInterval: "month",
+        billingAnchor: "2027-01-01",
+        billedThrough: "2027-01-31T23:00:00Z",
+        billedAmount: "8226",
+      },
+    });
+
+    const rentals = createRentals({ transport: fake.transport, tenant: "o" });
+
+    const rental = await rentals
+      .create({
+        assetId: ASSET,
+        party: CONTACT,
+        startsAt: instant(AT),
+        endsAt: instant(END),
+        billingInterval: "month",
+        billingAnchor: Temporal.PlainDate.from("2027-01-01"),
+      })
+      .orThrow();
+
+    expect(fake.calls[0]?.[1]).toMatchObject({
+      options: { billingInterval: "month", billingAnchor: "2027-01-01" },
+    });
+    expect(rental.billingInterval).toBe("month");
+    expect(rental.billingAnchor?.toString()).toBe("2027-01-01");
+    expect(rental.billedThrough?.toString()).toBe("2027-01-31T23:00:00Z");
+    expect(rental.billedAmount).toEqual(money(8226n, "EUR"));
+  });
+
+  it("reads a rate's interval and defaults an unknown one to on_close", async () => {
+    const fake = fakeTransport({
+      save_rental_rate: { ...RATE, billingInterval: "week" },
+      list_rental_rates: [{ ...RATE, billingInterval: "fortnight" }],
+    });
+
+    const rentals = createRentals({ transport: fake.transport, tenant: "o" });
+
+    const rate = await rentals
+      .saveRate({
+        unit: "day",
+        price: money(5000n, "EUR"),
+        billingInterval: "week",
+      })
+      .orThrow();
+
+    const [listed] = await rentals.rates().orThrow();
+
+    expect(fake.calls[0]?.[1]).toMatchObject({
+      item: { billingInterval: "week" },
+    });
+    expect(rate.billingInterval).toBe("week");
+    expect(listed?.billingInterval).toBe("on_close");
+  });
+
+  it("runs the billing and reads the periods", async () => {
+    const fake = fakeTransport({
+      run_rental_billing: {
+        proForma: false,
+        asOf: "2027-02-01",
+        invoices: [
+          {
+            rentalId: "r1",
+            invoiceId: "inv-1",
+            amount: "8226",
+            currency: "EUR",
+            billedThrough: "2027-01-31T23:00:00Z",
+            periods: [PERIOD],
+          },
+        ],
+      },
+      list_rental_periods: [
+        {
+          ...PERIOD,
+          id: "p1",
+          organizationId: "org-1",
+          rentalId: "r1",
+          currency: "EUR",
+          invoiceId: "inv-1",
+          createdBy: null,
+          createdAt: AT,
+        },
+      ],
+    });
+
+    const rentals = createRentals({ transport: fake.transport, tenant: "o" });
+
+    const run = await rentals
+      .bill({ asOf: Temporal.PlainDate.from("2027-02-01"), rentalId: "r1" })
+      .orThrow();
+
+    const periods = await rentals.periods("r1").orThrow();
+
+    expect(fake.calls).toEqual([
+      [
+        "run_rental_billing",
+        {
+          tenant: "o",
+          as_of: "2027-02-01",
+          pro_forma: false,
+          only_rental: "r1",
+        },
+      ],
+      ["list_rental_periods", { rental_id: "r1" }],
+    ]);
+    expect(run.asOf.toString()).toBe("2027-02-01");
+    expect(run.invoices[0]).toMatchObject({
+      rentalId: "r1",
+      invoiceId: "inv-1",
+      amount: money(8226n, "EUR"),
+    });
+    expect(run.invoices[0]?.periods[0]).toMatchObject({
+      days: 17,
+      nominalDays: 31,
+      amount: money(8226n, "EUR"),
+    });
+    expect(periods[0]).toMatchObject({
+      id: "p1",
+      rentalId: "r1",
+      invoiceId: "inv-1",
+      amount: money(8226n, "EUR"),
+    });
+    expect(periods[0]).not.toHaveProperty("createdBy");
+  });
+
+  it("previews a run with the defaults", async () => {
+    const fake = fakeTransport({
+      run_rental_billing: {
+        proForma: true,
+        asOf: "2027-02-01",
+        invoices: [
+          {
+            rentalId: "r1",
+            invoiceId: null,
+            amount: "0",
+            currency: "EUR",
+            billedThrough: null,
+            periods: [],
+          },
+        ],
+      },
+    });
+
+    const rentals = createRentals({ transport: fake.transport, tenant: "o" });
+
+    const run = await rentals.bill().orThrow();
+
+    expect(fake.calls[0]?.[1]).toEqual({
+      tenant: "o",
+      as_of: null,
+      pro_forma: false,
+      only_rental: null,
+    });
+    expect(run.proForma).toBe(true);
+    expect(run.invoices[0]).not.toHaveProperty("invoiceId");
+    expect(run.invoices[0]).not.toHaveProperty("billedThrough");
+  });
+
+  it("fails a run without its date", async () => {
+    const fake = fakeTransport({
+      run_rental_billing: { proForma: false, asOf: null, invoices: [] },
+    });
+
+    const rentals = createRentals({ transport: fake.transport, tenant: "o" });
+
+    const result = await rentals.bill();
+
+    expect(result.ok).toBe(false);
   });
 });
