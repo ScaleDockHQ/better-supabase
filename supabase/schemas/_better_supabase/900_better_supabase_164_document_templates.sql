@@ -1,6 +1,6 @@
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:be9adc5c299988240b952c1af64dceb8d911c86754638f9f1e14cbed88cba3d6
+-- @bsb-hash sha256:facfb07c10f9a7f4d0d0df3475a867d1dd817d4c2f8c86278db0d6be81687b88
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -175,7 +175,7 @@ begin
       'discountAmount', (l."discount_amount")::bigint::text,
       'taxRateBps', l."tax_rate_bps",
       'taxCode', l."tax_code",
-      'amount', (round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0), 0))))::bigint::text
+      'amount', (round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + sign(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * least(abs(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), coalesce(l."discount_amount", 0))))::bigint::text
     ) order by l.n), '[]'::jsonb)
       from (
         select x.*, row_number() over (order by x."position", x."id") as n
@@ -235,7 +235,7 @@ begin
       'discountAmount', (l."discount_amount")::bigint::text,
       'taxRateBps', l."tax_rate_bps",
       'taxCode', l."tax_code",
-      'amount', (round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - (round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0), 0))))::bigint::text
+      'amount', (round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - (round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0) + sign(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0)) * least(abs(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") - round(round(l."quantity" * coalesce(l."periods", 1) * l."unit_amount") * l."discount_bps" / 10000.0)), coalesce(l."discount_amount", 0))))::bigint::text
     ) order by l.n), '[]'::jsonb)
       from (
         select x.*, row_number() over (order by x."position", x."id") as n

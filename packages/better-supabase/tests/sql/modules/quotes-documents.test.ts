@@ -153,7 +153,7 @@ begin
     raise exception 'answer %', v_answer;
   end if;
   if (select (total, tax_total, decided_by, decided_ip, decided_user_agent) from better_supabase.quotes where id = v_id)
-    is distinct from (32000::bigint, 4593::bigint, 'Els Jansen'::text, '10.0.0.1'::text, 'Browser/1'::text) then
+    is distinct from (32000::bigint, 4592::bigint, 'Els Jansen'::text, '10.0.0.1'::text, 'Browser/1'::text) then
     raise exception 'accepted %', (select to_jsonb(x) from better_supabase.quotes x where id = v_id);
   end if;
   if (select snapshot ->> 'total' from better_supabase.quote_versions where quote_id = v_id) <> '22000' then
@@ -246,7 +246,7 @@ begin
   perform better_supabase.decide_quote(v_id, 'accepted', null, 'Ann', '[3]'::jsonb);
   v_invoice := better_supabase.invoice_from_quote(v_id, null);
   if (v_invoice ->> 'total', v_invoice ->> 'tax_total', (v_invoice ->> 'prices_include_tax')::boolean)
-    is distinct from ('32000', '4593', true) then
+    is distinct from ('32000', '4592', true) then
     raise exception 'invoice %', v_invoice;
   end if;
   v_invoice := better_supabase.invoice_from_quote(v_id, 3000);
