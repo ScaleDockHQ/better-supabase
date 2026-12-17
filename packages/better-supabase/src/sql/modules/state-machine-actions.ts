@@ -5,14 +5,12 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { asColumnType } from "../column-type.ts";
 import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, quotedTable, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { idMatches } from "./state-machine-visible.ts";
 
 const textArray = (values: readonly string[]): string =>
   values.length === 0
     ? "'{}'::text[]"
     : `array[${values.map(sqlString).join(", ")}]::text[]`;
-
-const idMatches = (item: Machine, alias: string, param: string): string =>
-  `${alias}.${sqlIdent(item.idColumn)}::text = ${param}`;
 
 function actionEntrySql(
   ctx: BlockSqlContext,
@@ -29,7 +27,7 @@ function actionEntrySql(
   const permCheck =
     action.permission === undefined
       ? ""
-      : ` when not (${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", sqlString(action.permission))}) then jsonb_build_object('code', 'STATE_TRANSITION_FORBIDDEN', 'message', 'permission required')`;
+      : ` when not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_tenant::${ctx.idType}`, sqlString(action.permission))}) then jsonb_build_object('code', 'STATE_TRANSITION_FORBIDDEN', 'message', 'permission required')`;
 
   const fnCheck =
     action.check === undefined
@@ -105,7 +103,7 @@ function actionBranchSql(
   const permGate =
     action.permission === undefined
       ? ""
-      : `\n        if not (${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", sqlString(action.permission))}) then ${fail("STATE_TRANSITION_FORBIDDEN", "permission required", "42501")} end if;`;
+      : `\n        if not (${SERVICE_CALLER} or ${ctx.can("tenant", `v_tenant::${ctx.idType}`, sqlString(action.permission))}) then ${fail("STATE_TRANSITION_FORBIDDEN", "permission required", "42501")} end if;`;
 
   let body: string;
 

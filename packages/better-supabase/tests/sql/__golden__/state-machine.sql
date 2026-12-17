@@ -408,7 +408,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:d05053518ec66614aa015426380cbc07643456fd5c588034ed29b7d281e8cd39
+-- @bsb-hash sha256:b2723f676147040bbb9b8083ca96a4daa84daa1d9b52f8b26fdbe8455dd72ebf
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -768,7 +768,7 @@ begin
       select s."status"::text, s."tenant_id"::text
       into v_from, v_tenant
       from "better_supabase"."warranty_claims" s
-      where s."id"::text = run_action.subject_id;
+      where s."id" = (run_action.subject_id)::uuid;
       if not found then
         raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
       end if;
@@ -806,7 +806,7 @@ begin
       select s."status"::text, s."tenant_id"::text
       into v_from, v_tenant
       from "better_supabase"."subscriptions" s
-      where s."id"::text = run_action.subject_id;
+      where s."id" = (run_action.subject_id)::uuid;
       if not found then
         raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
       end if;
