@@ -23,5 +23,8 @@ export const productInputSchema: EntitySchema<ProductInput> =
       kind: { kind: "enum", values: PRODUCT_KINDS, optional: true },
       price: { ...moneyField, optional: true },
       trackInventory: { kind: "boolean", optional: true },
+      manufacturer: { kind: "string", optional: true },
+      model: { kind: "string", optional: true },
+      taxCode: { kind: "string", optional: true },
     },
   });

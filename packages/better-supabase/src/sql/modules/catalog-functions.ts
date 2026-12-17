@@ -86,6 +86,21 @@ function productSettings(
 export const productSettingTypes = (ctx: BlockSqlContext): readonly string[] =>
   productSettings(ctx).map(([, , type]) => type);
 
+function productDetails(
+  ctx: BlockSqlContext,
+): readonly (readonly [string, string, string])[] {
+  return (
+    [
+      ["manufacturer", "manufacturer", "text"],
+      ["model", "model", "text"],
+      ["taxCode", "tax_code", "text"],
+    ] as const
+  ).filter(([logical]) => ctx.has("products", logical));
+}
+
+export const productDetailTypes = (ctx: BlockSqlContext): readonly string[] =>
+  productDetails(ctx).map(([, , type]) => type);
+
 export function storefrontOption(ctx: BlockSqlContext): boolean {
   const value = ctx.text("storefront", "private");
 
@@ -225,12 +240,14 @@ export function productFunctions(ctx: BlockSqlContext, names: Names): string {
   const governed = machine !== undefined;
   const extras = productExtras(ctx);
   const settings = productSettings(ctx);
+  const details = productDetails(ctx);
+  const written = [...settings, ...details];
   const baseArgs = `${ctx.idType}, uuid, text, text, text, text`;
   const oldArgs = [baseArgs, ...productSettingTypes(ctx)].join(", ");
   const saveArgs = `${oldArgs}, text[]`;
 
   const clearable = [
-    ...settings.map(([logical]) => logical),
+    ...written.map(([logical]) => logical),
     "slug",
     ...(desc ? ["description"] : []),
   ];
@@ -248,7 +265,14 @@ export function productFunctions(ctx: BlockSqlContext, names: Names): string {
     .map(([, param, type]) => `, ${param} ${type} default null`)
     .join("")}, clear text[] default null`;
 
-  const settingSets = settings.map(
+  const detailParams = details
+    .map(([, param, type]) => `, ${param} ${type} default null`)
+    .join("");
+
+  const detailTypes = details.map(([, , type]) => `, ${type}`).join("");
+  const fieldsArg = extraFieldsArg(extras);
+
+  const settingSets = written.map(
     ([logical, param]) =>
       `${p(logical)} = case when ${clears(logical)} then null else coalesce(${logical === "currency" ? `upper(upsert_product.${param})` : `upsert_product.${param}`}, x.${p(logical)}) end`,
   );
@@ -256,7 +280,7 @@ export function productFunctions(ctx: BlockSqlContext, names: Names): string {
   const settingSet = settingSets.map((set) => `, ${set}`).join("");
 
   const settingWrite =
-    settings.length === 0
+    written.length === 0
       ? ""
       : `
   if v_created then
@@ -294,8 +318,14 @@ drop function if exists ${fn("upsert_product")}(${oldArgs}, jsonb);
 -- Creates a product (product null) or updates one. Returns its id, slug and
 -- status. On an update a null argument keeps the column and clear names the
 -- columns to empty; a cleared slug is derived from the title again.
-${staleDrops}${extraFieldsArg(extras).drop(fn("upsert_product"), saveArgs)}
-create or replace function ${fn("upsert_product")}(tenant ${ctx.idType}, product uuid, title text, slug text, description text, kind text${settingParams}${extraFieldsArg(extras).param})
+${staleDrops}${fieldsArg.drop(fn("upsert_product"), saveArgs)}${
+    details.length === 0
+      ? ""
+      : `
+drop function if exists ${fn("upsert_product")}(${saveArgs}${fieldsArg.type});
+drop function if exists ${fn("upsert_product")}(${saveArgs}${fieldsArg.type === "" ? ", jsonb" : ""}${detailTypes});`
+  }
+create or replace function ${fn("upsert_product")}(tenant ${ctx.idType}, product uuid, title text, slug text, description text, kind text${settingParams}${fieldsArg.param}${detailParams})
 returns jsonb
 language plpgsql
 security definer
@@ -382,7 +412,7 @@ begin
   };
 end;
 $$;
-${userGrant(`${fn("upsert_product")}(${saveArgs}${extraFieldsArg(extras).type})`)}
+${userGrant(`${fn("upsert_product")}(${saveArgs}${fieldsArg.type}${detailTypes})`)}
 
 -- Moves a product to another status: draft, active or archived.${governed ? "\n-- A state-machine machine owns the transitions of this table." : ""}
 create or replace function ${fn("set_product_status")}(product uuid, status text)

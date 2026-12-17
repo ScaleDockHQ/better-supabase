@@ -97,11 +97,15 @@ export interface ProductInput {
   readonly price?: Money | null;
   /** When your products table maps `trackInventory`. */
   readonly trackInventory?: boolean;
+  readonly manufacturer?: string;
+  readonly model?: string;
+  readonly taxCode?: string;
 }
 
 /**
  * `updateProduct`'s input: what it leaves out keeps its value, and `null`
- * clears `description` or derives `slug` from the title again.
+ * clears `description`, `manufacturer`, `model` or `taxCode`, or derives `slug`
+ * from the title again.
  */
 export interface ProductPatch {
   readonly title?: string;
@@ -110,6 +114,9 @@ export interface ProductPatch {
   readonly kind?: ProductKind;
   readonly price?: Money | null;
   readonly trackInventory?: boolean;
+  readonly manufacturer?: string | null;
+  readonly model?: string | null;
+  readonly taxCode?: string | null;
 }
 
 export interface SavedProduct {
@@ -731,6 +738,9 @@ export function createCatalog<
       kind,
       price,
       trackInventory,
+      manufacturer,
+      model,
+      taxCode,
       ...extra
     }: ProductPatch,
   ): AsyncResult<SavedProduct & F> => {
@@ -739,6 +749,9 @@ export function createCatalog<
         ["price", price],
         ["slug", slug],
         ["description", description],
+        ["manufacturer", manufacturer],
+        ["model", model],
+        ["taxCode", taxCode],
       ] as const
     )
       .filter(([, value]) => value === null)
@@ -761,6 +774,9 @@ export function createCatalog<
                 : amountText(price),
             currency: price?.currency,
             track_inventory: trackInventory,
+            manufacturer: manufacturer ?? undefined,
+            model: model ?? undefined,
+            tax_code: taxCode ?? undefined,
             ...(productId === null || clear.length === 0 ? {} : { clear }),
             ...more,
           },

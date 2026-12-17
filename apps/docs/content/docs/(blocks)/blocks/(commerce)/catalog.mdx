@@ -246,7 +246,11 @@ left out keeps its value, and `null` clears `sku`, `title`, `barcode` or
 `weightGrams` (`upsert_variant` takes `clear`). Clearing a SKU needs a nullable
 SKU column. `updateProduct` patches the same way: `title`, `slug`,
 `description` and `kind` left out keep their value, `description: null` clears
-the description and `slug: null` derives it from the title again. The block's
+the description and `slug: null` derives it from the title again.
+`manufacturer`, `model` and `taxCode`, when your products table maps them, are
+written on create and update the same way, and `null` clears them.
+`upsert_product` takes them as `manufacturer`, `model` and `tax_code` after
+`fields`, so a call by position keeps its meaning. The block's
 columns, the price settings and the extra columns change in one `update`, so a
 check across `kind` and an extra column holds when a product changes kind.
 

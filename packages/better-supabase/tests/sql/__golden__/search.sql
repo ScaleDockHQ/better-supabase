@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:a3755f34ac2a9ba8cb92b7e4b9846dc26b3190aea435ab898442d09898004106
+-- @bsb-hash sha256:8d81a0e9d71ba507a5eb62194e059939e27bd5410c76ffd335f3f59d64c2d6d4
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -52,17 +52,22 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. unaccent is stable
--- because its dictionary can change; pinning the dictionary makes this safe to
--- index.
+-- precomposed one, then lowercase and without accents. Schema-qualified instead
+-- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
+-- so the planner inlines it and it stays safe to index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
 immutable
 parallel safe
-set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
+  select case
+    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
+      then pg_catalog.lower(coalesce(value, ''))
+    when value is nfc normalized
+      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
+    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
+  end
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -334,13 +339,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -505,10 +517,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -731,7 +753,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:f80d1564f105aff0e05a19c32c8d5de6da3e1821337c75c3e765936f2cecb550
+-- @bsb-hash sha256:ca7515ffffcdfb019595b7a7a839692a76ac543c24c7563f3d49fab5d2d9735f
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -782,17 +804,22 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. unaccent is stable
--- because its dictionary can change; pinning the dictionary makes this safe to
--- index.
+-- precomposed one, then lowercase and without accents. Schema-qualified instead
+-- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
+-- so the planner inlines it and it stays safe to index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
 immutable
 parallel safe
-set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
+  select case
+    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
+      then pg_catalog.lower(coalesce(value, ''))
+    when value is nfc normalized
+      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
+    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
+  end
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -1064,13 +1091,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -1235,10 +1269,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -1473,7 +1517,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:7de284735153a150172481af01e10b2e97585f1dabe8db8e05105553beb9c108
+-- @bsb-hash sha256:07f77255c9c02c1074e7a85141156411ddcd2c10877fdaa7b9e45ba77b029f99
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1529,17 +1573,22 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. unaccent is stable
--- because its dictionary can change; pinning the dictionary makes this safe to
--- index.
+-- precomposed one, then lowercase and without accents. Schema-qualified instead
+-- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
+-- so the planner inlines it and it stays safe to index.
 create or replace function "app_private"."search_normalize"(value text)
 returns text
 language sql
 immutable
 parallel safe
-set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
+  select case
+    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
+      then pg_catalog.lower(coalesce(value, ''))
+    when value is nfc normalized
+      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
+    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
+  end
 $$;
 revoke execute on function "app_private"."search_normalize"(text) from public, anon;
 grant execute on function "app_private"."search_normalize"(text) to authenticated, service_role;
@@ -1811,13 +1860,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "app_private"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "app_private"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -1982,10 +2038,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "app_private"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -2208,7 +2274,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:688203176bbe5bad769c9bda78a044e927383df1fe2f6ae6af63b5d0a08e6886
+-- @bsb-hash sha256:eaaa697a04f7557361b5bb17d512a8a237636a14fbd2b7abbca57a578d74292b
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2259,17 +2325,22 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. unaccent is stable
--- because its dictionary can change; pinning the dictionary makes this safe to
--- index.
+-- precomposed one, then lowercase and without accents. Schema-qualified instead
+-- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
+-- so the planner inlines it and it stays safe to index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
 immutable
 parallel safe
-set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
+  select case
+    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
+      then pg_catalog.lower(coalesce(value, ''))
+    when value is nfc normalized
+      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
+    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
+  end
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -2541,13 +2612,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -2712,10 +2790,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -3030,7 +3118,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:95d8c999c32faf51fa8db7c6f79bb28c5d7721ead334598ab544154c0f649858
+-- @bsb-hash sha256:6b5e87ed0e72ccaba96bfb0a4ed117470b47d9da6cb04b1665688504179d6b78
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3079,17 +3167,22 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. unaccent is stable
--- because its dictionary can change; pinning the dictionary makes this safe to
--- index.
+-- precomposed one, then lowercase and without accents. Schema-qualified instead
+-- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
+-- so the planner inlines it and it stays safe to index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
 immutable
 parallel safe
-set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
+  select case
+    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
+      then pg_catalog.lower(coalesce(value, ''))
+    when value is nfc normalized
+      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
+    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
+  end
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -3361,13 +3454,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -3532,10 +3632,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -3758,7 +3868,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:fd7576a52ef37f4706397bf5aa1b8a656fd3ffece292b43daea07aa63fd73ce4
+-- @bsb-hash sha256:518d9acec1ffdaf769a38843f39bf9e5e678efd11963793a76ece3dcdb3bc59d
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3809,17 +3919,22 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. unaccent is stable
--- because its dictionary can change; pinning the dictionary makes this safe to
--- index.
+-- precomposed one, then lowercase and without accents. Schema-qualified instead
+-- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
+-- so the planner inlines it and it stays safe to index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
 immutable
 parallel safe
-set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
+  select case
+    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
+      then pg_catalog.lower(coalesce(value, ''))
+    when value is nfc normalized
+      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
+    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
+  end
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -4091,13 +4206,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."org_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -4262,10 +4384,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."org_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -4488,7 +4620,7 @@ on conflict (name) do update
 -- ==== searched subject: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:8a97e361580931b4e7ec3ef50cc1d425cd6fb985482c974e8f7448d7681200f8
+-- @bsb-hash sha256:f4438ed36fdd0a7f763566e5a10514a74d6de7ca6def0b67b66d991fb50ab8a8
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4539,17 +4671,22 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. unaccent is stable
--- because its dictionary can change; pinning the dictionary makes this safe to
--- index.
+-- precomposed one, then lowercase and without accents. Schema-qualified instead
+-- of set search_path, and ts_lexize (immutable) instead of unaccent (stable),
+-- so the planner inlines it and it stays safe to index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
 immutable
 parallel safe
-set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
+  select case
+    when pg_catalog.octet_length(coalesce(value, '')) operator(pg_catalog.=) pg_catalog.char_length(coalesce(value, ''))
+      then pg_catalog.lower(coalesce(value, ''))
+    when value is nfc normalized
+      then pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value))
+    else pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, pg_catalog.normalize(value, 'NFC')))[1], pg_catalog.normalize(value, 'NFC')))
+  end
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -4868,13 +5005,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -5039,10 +5183,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter

@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
 
+/**
+ * SQL functions the planner must inline, which a `set search_path` prevents.
+ * Their bodies schema-qualify every function and operator instead.
+ */
+const INLINED = new Set(["better_supabase.search_normalize"]);
+
 /** Every function a rendered file creates that has no `set search_path`. */
 function mutable(contents: string): string[] {
   return contents
@@ -57,7 +63,16 @@ describe("function search paths", () => {
       expect(files.some((file) => file.module === "pgtap")).toBe(true);
 
       const found = files.flatMap((file) =>
-        mutable(file.contents).map((fn) => `${file.module}: ${fn}`),
+        mutable(file.contents)
+          .filter(
+            (fn) =>
+              !INLINED.has(
+                fn
+                  .replace(/^create (?:or replace )?function /i, "")
+                  .replaceAll('"', ""),
+              ),
+          )
+          .map((fn) => `${file.module}: ${fn}`),
       );
 
       expect(found).toEqual([]);

@@ -776,13 +776,16 @@ export const carePlanActionInput: z.ZodType<{ kind?: "intervention" | "appointme
   rank: z.string().exactOptional(),
 }).meta({ title: "CarePlanActionInput" });
 
-export const productInput: z.ZodType<{ title: string; slug?: string; description?: string; kind?: "physical" | "digital" | "service"; price?: unknown; trackInventory?: boolean }> = z.object({
+export const productInput: z.ZodType<{ title: string; slug?: string; description?: string; kind?: "physical" | "digital" | "service"; price?: unknown; trackInventory?: boolean; manufacturer?: string; model?: string; taxCode?: string }> = z.object({
   title: z.string().min(1).max(500),
   slug: z.string().min(1).meta({ description: "Lower-case letters, digits and hyphens." }).exactOptional(),
   description: z.string().exactOptional(),
   kind: z.enum(["physical", "digital", "service"]).exactOptional(),
   price: z.unknown().exactOptional(),
   trackInventory: z.boolean().exactOptional(),
+  manufacturer: z.string().exactOptional(),
+  model: z.string().exactOptional(),
+  taxCode: z.string().exactOptional(),
 }).meta({ title: "ProductInput" });
 
 export const dealInput: z.ZodType<{ name: string; closeOn: Temporal.PlainDate; amount?: unknown; currency?: string; company?: Json; ownerId?: string; motion?: string; priority?: string; product?: string; seats?: number; existingAmount?: unknown; valuePeriod?: "one_time" | "monthly" | "annual"; pipelineId?: string; stageId?: string; probability?: number; forecast?: "commit" | "best_case" | "pipeline" | "omit"; nextStep?: string; nextAt?: Temporal.Instant; nextKind?: string; flags?: string[]; source?: string; note?: string; fields?: Json }> = z.object({
