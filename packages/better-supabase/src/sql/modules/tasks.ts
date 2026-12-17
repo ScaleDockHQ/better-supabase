@@ -28,6 +28,11 @@ import { taskDocuments } from "./document-contributions.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { myWorkTenant } from "./subjects.ts";
+import {
+  TASK_BLOCKERS_CONTRACT,
+  taskBlockersFunctionsSql,
+  taskBlockersTablesSql,
+} from "./tasks-blockers.ts";
 import { stageRef } from "./tasks-coordination-shared.ts";
 import {
   actorPayload,
@@ -127,6 +132,8 @@ const EVENTS: BlockSqlEvents<TasksEvents> = {
   "task.purged": { subject: "tasks", payload: [...ITEM] },
   "task.deleted": { subject: "tasks", payload: [...ITEM] },
   "task.unblocked": { subject: "tasks", payload: [...ITEM, "waitingOn"] },
+  "task.blocker_added": { subject: "tasks", payload: [...ITEM] },
+  "task.blocker_released": { subject: "tasks", payload: [...ITEM] },
   "task.claimed": {
     subject: "tasks",
     payload: [...ITEM, "holderId", "epoch", "expiresAt"],
@@ -953,7 +960,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Work items on pipelines: issues and tasks with an identifier, a parent,
 -- assignees, a priority, dates, projects and iterations.
-${tables(ctx, n)}${coordinationTables(ctx, n)}${guard(ctx, n)}${taskFunctions(ctx, n)}${createTaskWithSla(ctx, n)}`;
+${tables(ctx, n)}${coordinationTables(ctx, n)}${taskBlockersTablesSql(ctx)}${guard(ctx, n)}${taskFunctions(ctx, n)}${createTaskWithSla(ctx, n)}${taskBlockersFunctionsSql(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -1083,6 +1090,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     ...taskExtrasContract(ctx),
     ...taskLinesContract(ctx),
     ...coordinationContract(ctx),
+    ...TASK_BLOCKERS_CONTRACT,
   ];
 }
 

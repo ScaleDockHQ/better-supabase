@@ -40,6 +40,8 @@ const NAMES: BlockSqlNames = {
     "partitioned",
     "retention",
     "settle",
+    "isolateTenants",
+    "keyRetention",
   ],
   tables: {
     events: {
@@ -178,6 +180,22 @@ create table if not exists ${n.d} (
 );
 create index if not exists outbox_dead_letters_dead_at_idx on ${n.d} (${n.x("deadAt")});
 ${lockTable(n.d)}
+create table if not exists ${n.d.split(".")[0]}.outbox_consumer_tenants (
+  consumer text not null,
+  tenant_id text not null,
+  attempts integer not null default 0,
+  retry_at timestamptz,
+  last_error text,
+  updated_at timestamptz not null default now(),
+  primary key (consumer, tenant_id)
+);
+${lockTable(`${n.d.split(".")[0]}.outbox_consumer_tenants`)}
+create table if not exists ${n.d.split(".")[0]}.outbox_keys (
+  event_key text primary key,
+  created_at timestamptz not null default now()
+);
+create index if not exists outbox_keys_created_at_idx on ${n.d.split(".")[0]}.outbox_keys (created_at);
+${lockTable(`${n.d.split(".")[0]}.outbox_keys`)}
 `;
 }
 
@@ -782,8 +800,14 @@ begin
 end;
 $$;
 
--- A consumer's dead letters, newest first.
-create or replace function ${ctx.fn("outbox_dead_letters")}(consumer text, max_rows integer default 100)
+-- A consumer's dead letters, newest first, with keyset paging (B5).
+drop function if exists ${ctx.fn("outbox_dead_letters")}(text, integer);
+create or replace function ${ctx.fn("outbox_dead_letters")}(
+  consumer text,
+  max_rows integer default 100,
+  before timestamptz default null,
+  before_position bigint default null
+)
 returns jsonb
 language sql
 stable
@@ -801,9 +825,41 @@ as $$
   from (
     select * from ${n.d} d
     where d.${n.x("consumer")} = outbox_dead_letters.consumer
+      and (
+        outbox_dead_letters.before is null
+        or (d.${n.x("deadAt")}, d.${n.x("position")}) < (outbox_dead_letters.before, coalesce(outbox_dead_letters.before_position, 9223372036854775807))
+      )
     order by d.${n.x("deadAt")} desc, d.${n.x("position")} desc
     limit ${pageSize("max_rows", 100, 1000)}
   ) x
+$$;
+
+-- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
+create or replace function ${ctx.fn("outbox_replay_dead_letter")}(consumer text, dead_position bigint)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${n.d}%rowtype;
+  v_ev jsonb;
+begin
+  delete from ${n.d} d
+    where d.${n.x("consumer")} = outbox_replay_dead_letter.consumer
+      and d.${n.x("position")} = outbox_replay_dead_letter.dead_position
+    returning * into v_row;
+  if not found then
+    return false;
+  end if;
+  v_ev := v_row.${n.x("event")};
+  insert into ${n.t} (${n.e("type")}, ${n.e("payload")}${n.has("subject") ? `, ${n.e("subject")}` : ""})
+  values (
+    coalesce(v_ev ->> 'type', 'replayed.event'),
+    coalesce(v_ev -> 'data', v_ev -> 'payload', '{}'::jsonb)${n.has("subject") ? `, v_ev ->> 'subject'` : ""}
+  );
+  return true;
+end;
 $$;
 
 -- Kept events, by subject and type, oldest first.
@@ -909,7 +965,8 @@ ${service("outbox_unregister", "text")}
 ${service("outbox_claim", "text, text, integer, interval")}
 ${service("outbox_ack", "text, text, bigint")}
 ${service("outbox_fail", "text, text, bigint, text, integer, interval")}
-${service("outbox_dead_letters", "text, integer")}
+${service("outbox_dead_letters", "text, integer, timestamptz, bigint")}
+${service("outbox_replay_dead_letter", "text, bigint")}
 ${service("outbox_history", "text, text, bigint, integer")}
 ${service("purge_outbox", "interval, integer, interval")}
 ${service("outbox_has_work", "")}`;
@@ -1038,8 +1095,13 @@ export const OUTBOX: BlockSqlDefinition = {
     },
     {
       name: "outbox_dead_letters",
-      args: ["text", "integer"],
+      args: ["text", "integer", "timestamptz", "bigint"],
       returns: "jsonb",
+    },
+    {
+      name: "outbox_replay_dead_letter",
+      args: ["text", "bigint"],
+      returns: "boolean",
     },
     {
       name: "outbox_history",

@@ -1,0 +1,219 @@
+import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
+
+import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { OPERATIONS } from "./permissions-model.ts";
+
+const forbidden = (message: string): string =>
+  fail("FORBIDDEN", message, "42501");
+
+/**
+ * Tables for B6: external `task_blockers` and multi-hold `task_holds`.
+ */
+export function taskBlockersTablesSql(ctx: BlockSqlContext): string {
+  const blockers = `${ctx.schema}.task_blockers`;
+  const holds = `${ctx.schema}.task_holds`;
+
+  return `
+create table if not exists ${blockers} (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id ${ctx.idType} not null,
+  task_id uuid not null,
+  kind text not null,
+  subject_type text not null,
+  subject_id text not null,
+  note text,
+  created_at timestamptz not null default now(),
+  released_at timestamptz
+);
+create unique index if not exists bsb_task_blockers_one_open
+  on ${blockers} (task_id, kind, subject_type, subject_id)
+  where released_at is null;
+create index if not exists bsb_task_blockers_subject_idx
+  on ${blockers} (subject_type, subject_id)
+  where released_at is null;
+
+create table if not exists ${holds} (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id ${ctx.idType} not null,
+  task_id uuid not null,
+  kind text not null,
+  reason text,
+  held_by uuid,
+  held_at timestamptz not null default now(),
+  released_at timestamptz
+);
+create unique index if not exists bsb_task_holds_one_open_per_kind
+  on ${holds} (task_id, kind)
+  where released_at is null;
+`;
+}
+
+/**
+ * Functions for B6: `add_task_blocker`, `release_task_blocker`,
+ * `release_task_blockers`.
+ */
+export function taskBlockersFunctionsSql(ctx: BlockSqlContext): string {
+  const fn = (name: string): string => ctx.fn(name);
+  const blockers = `${ctx.schema}.task_blockers`;
+  const items = ctx.table("items");
+  const c = (name: string): string => ctx.col("items", name);
+  const write = ctx.permission("write", OPERATIONS["tasks.write"]);
+  const hasWaiting = ctx.has("items", "waitingOn");
+
+  return `
+-- Adds an external blocker on a task; one open row per (task, kind, subject),
+-- so a repeat returns the same blocker id (B6).
+create or replace function ${fn("add_task_blocker")}(
+  task uuid,
+  kind text,
+  subject_type text,
+  subject_id text,
+  note text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant ${ctx.idType};
+  v_title text;
+  v_id uuid;
+begin
+  select x.${c("tenant")}, x.${c("title")} into v_tenant, v_title from ${items} x where x.${c("id")} = add_task_blocker.task for update;
+  if not found then
+    ${fail("TASKS_NOT_FOUND", "task not found", "P0002")}
+  end if;
+  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", write)}) then
+    ${forbidden("not allowed to block tasks")}
+  end if;
+  select id into v_id
+    from ${blockers}
+    where task_id = add_task_blocker.task
+      and kind = add_task_blocker.kind
+      and subject_type = add_task_blocker.subject_type
+      and subject_id = add_task_blocker.subject_id
+      and released_at is null;
+  if found then
+    return v_id;
+  end if;
+  insert into ${blockers} (tenant_id, task_id, kind, subject_type, subject_id, note)
+  values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
+  returning id into v_id;
+  ${
+    hasWaiting
+      ? `update ${items} set ${c("waitingOn")} = coalesce(${c("waitingOn")}, 0) + 1 where ${c("id")} = add_task_blocker.task;`
+      : ""
+  }
+  ${ctx.record({
+    type: "task.blocker_added",
+    payload: `jsonb_build_object('organizationId', v_tenant, 'taskId', add_task_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_task_blocker.kind, 'subjectType', add_task_blocker.subject_type, 'subjectId', add_task_blocker.subject_id)`,
+    subject: `'tasks/' || add_task_blocker.task::text`,
+    tenant: "v_tenant",
+    key: `'task.blocker_added:' || v_id::text`,
+    audit: false,
+  })}
+  return v_id;
+end;
+$$;
+${userGrant(`${fn("add_task_blocker")}(uuid, text, text, text, text)`)}
+
+-- Releases one external blocker and emits task.unblocked when the last clears (B6).
+create or replace function ${fn("release_task_blocker")}(blocker uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_title text;
+  v_remaining integer := 0;
+begin
+  select id, tenant_id, task_id, kind, subject_type, subject_id
+    into v_row
+    from ${blockers}
+    where id = release_task_blocker.blocker and released_at is null
+    for update;
+  if not found then
+    return false;
+  end if;
+  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant_id", write)}) then
+    ${forbidden("not allowed to release task blockers")}
+  end if;
+  select x.${c("title")} into v_title from ${items} x where x.${c("id")} = v_row.task_id;
+  update ${blockers} set released_at = now() where id = v_row.id;
+  ${
+    hasWaiting
+      ? `update ${items} set ${c("waitingOn")} = greatest(coalesce(${c("waitingOn")}, 0) - 1, 0) where ${c("id")} = v_row.task_id returning ${c("waitingOn")} into v_remaining;`
+      : `select count(*)::integer into v_remaining from ${blockers} where task_id = v_row.task_id and released_at is null;`
+  }
+  ${ctx.record({
+    type: "task.blocker_released",
+    payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id)`,
+    subject: `'tasks/' || v_row.task_id::text`,
+    tenant: "v_row.tenant_id",
+    key: `'task.blocker_released:' || v_row.id::text`,
+    audit: false,
+  })}
+  if v_remaining = 0 then
+    ${ctx.record({
+      type: "task.unblocked",
+      payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0)`,
+      subject: `'tasks/' || v_row.task_id::text`,
+      tenant: "v_row.tenant_id",
+      key: `'task.unblocked:' || v_row.task_id::text || ':' || v_row.id::text`,
+      audit: false,
+    })}
+  end if;
+  return true;
+end;
+$$;
+${userGrant(`${fn("release_task_blocker")}(uuid)`)}
+
+-- Releases every open external blocker referencing a subject (B6).
+create or replace function ${fn("release_task_blockers")}(subject_type text, subject_id text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  for v_id in
+    select id from ${blockers}
+    where subject_type = release_task_blockers.subject_type
+      and subject_id = release_task_blockers.subject_id
+      and released_at is null
+  loop
+    if ${fn("release_task_blocker")}(v_id) then
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  return v_count;
+end;
+$$;
+${userGrant(`${fn("release_task_blockers")}(text, text)`)}
+`;
+}
+
+/** Contract entries for B6 task blocker functions. */
+export const TASK_BLOCKERS_CONTRACT: readonly BlockSqlContractFunction[] = [
+  {
+    name: "add_task_blocker",
+    args: ["uuid", "text", "text", "text", "text"],
+    returns: "uuid",
+  },
+  {
+    name: "release_task_blocker",
+    args: ["uuid"],
+    returns: "boolean",
+  },
+  {
+    name: "release_task_blockers",
+    args: ["text", "text"],
+    returns: "integer",
+  },
+];
