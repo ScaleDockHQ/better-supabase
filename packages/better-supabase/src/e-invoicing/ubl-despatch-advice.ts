@@ -20,8 +20,8 @@ import {
   standardItemId,
   tradeDocument,
 } from "./trade-document.ts";
-import { addressOf } from "./ubl.ts";
 import { quantityText } from "./ubl-numbers.ts";
+import { addressOf } from "./ubl.ts";
 
 /** The shipment fields the document states; a `Shipment` of the block fits. */
 export type UblShipmentSource = Pick<
