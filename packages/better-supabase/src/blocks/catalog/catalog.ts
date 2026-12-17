@@ -97,9 +97,9 @@ export interface ProductInput {
   readonly price?: Money | null;
   /** When your products table maps `trackInventory`. */
   readonly trackInventory?: boolean;
-  readonly manufacturer?: string;
-  readonly model?: string;
-  readonly taxCode?: string;
+  readonly manufacturer?: string | null;
+  readonly model?: string | null;
+  readonly taxCode?: string | null;
 }
 
 /**

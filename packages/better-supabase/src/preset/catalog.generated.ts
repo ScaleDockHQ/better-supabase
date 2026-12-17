@@ -19369,15 +19369,18 @@ export const PRESET_CATALOG: PresetCatalog = {
               },
               "manufacturer": {
                 "kind": "string",
-                "optional": true
+                "optional": true,
+                "nullable": true
               },
               "model": {
                 "kind": "string",
-                "optional": true
+                "optional": true,
+                "nullable": true
               },
               "taxCode": {
                 "kind": "string",
-                "optional": true
+                "optional": true,
+                "nullable": true
               }
             },
             "jsonSchema": {
@@ -19431,13 +19434,22 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "type": "boolean"
                 },
                 "manufacturer": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "model": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "taxCode": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
