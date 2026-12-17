@@ -1,0 +1,209 @@
+---
+title: Ordering documents
+description: Write a purchase order, an order response, a despatch advice and a catalogue as Peppol BIS 3 UBL documents, read a received order, and send them through an access point.
+---
+
+Next to invoices, `better-supabase/e-invoicing` writes the documents that come
+before one: an order to a supplier, the supplier's answer, the notice that goods
+are on their way, and a price list a customer can order from. Each is a UBL 2.1
+document that follows its Peppol BIS 3 specification, from the OpenPeppol
+release in `SPEC_PINS.peppolPostAward`.
+
+| Function                                 | Document         | From                                                                                              |
+| ---------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| `toUblOrder(order, options)`             | `Order`          | a [purchase order](/docs/blocks/inventory#purchase-orders) or an awarded [RFQ](/docs/blocks/rfqs) |
+| `fromUblOrder(xml)`                      | `Order`          | a received document                                                                               |
+| `toUblOrderResponse(order, { status })`  | `OrderResponse`  | the order `fromUblOrder` read                                                                     |
+| `toUblDespatchAdvice(shipment, options)` | `DespatchAdvice` | a [shipment](/docs/blocks/shipments)                                                              |
+| `toUblCatalogue(priceList, options)`     | `Catalogue`      | the [prices](/docs/blocks/catalog#prices) of a list                                               |
+
+The functions are pure and run on every WinterTC runtime. They throw a
+`TypeError` for a document the receiver would refuse, such as one without lines.
+The blocks know a line by its variant, so each writer takes an `item` callback
+that says what the variant is called and which numbers both sides know.
+
+## Order
+
+`toUblOrder` takes the input you gave `inventory.savePurchaseOrder`, with the
+number the order got. A line's net amount is its quantity times its price, and
+the total follows from the lines.
+
+```ts
+import { sumMoney } from "better-supabase/commerce";
+import { toUblOrder } from "better-supabase/e-invoicing";
+
+const { id, number } = await inventory
+  .savePurchaseOrder({ organizationId, input })
+  .orThrow();
+
+const taxes = await inventory.purchaseOrderTaxLines(id).orThrow();
+
+const document = toUblOrder(
+  { ...input, number },
+  {
+    buyer, // an EInvoiceParty: name, address and participant id
+    seller,
+    issuedAt: Temporal.Now.instant(),
+    taxTotal: sumMoney(
+      taxes.map((line) => line.tax),
+      input.currency,
+    ),
+    item: (line) => ({
+      name: variants[line.variantId].name,
+      sellersId: variants[line.variantId].supplierCode,
+      standardId: { id: variants[line.variantId].gtin },
+    }),
+  },
+);
+```
+
+`process: "order_only"` is for a supplier that sends no order response. A
+supplier registers the processes it takes in its SMP entry, which the access
+point looks up.
+
+An awarded RFQ has its lines in the request and its prices in the quote. Join
+them, and name the quotation:
+
+```ts
+const prices = new Map(
+  (quote.lines ?? []).map((line) => [line.lineId, line.unitAmount]),
+);
+
+const document = toUblOrder(
+  {
+    number,
+    currency: rfq.currency,
+    lines: rfq.lines.map((line) => ({
+      ...line,
+      id: String(line.ordinal),
+      unitCost: prices.get(line.id)!,
+    })),
+  },
+  {
+    buyer,
+    seller,
+    issuedAt,
+    quotationReference: rfq.number,
+    item: (line) => ({ name: line.description, unit: line.unit }),
+  },
+);
+```
+
+## Received order
+
+`fromUblOrder(xml)` reads an order into plain data: the parties, the lines with
+the buyer's line ids, the requested delivery and what the buyer expects to pay.
+It loads the optional peer `fast-xml-parser` on first use. It reads the document
+and does not validate it.
+
+The order is a request from outside. Match the buyer to a company by its
+participant id and the items to your variants, and take the prices from your own
+price list, then compare them with `line.unitPrice`. A price with more decimals
+than the currency has, or one for more than one unit, stays in `line.price` as
+text.
+
+## Order response
+
+Answer the order with a status. Only a `changed` order has lines, one for each
+line you answer, under the buyer's line id.
+
+```ts
+import { fromUblOrder, toUblOrderResponse } from "better-supabase/e-invoicing";
+
+const order = await fromUblOrder(xml);
+
+const answer = toUblOrderResponse(order, {
+  status: "changed",
+  id: "OR-1",
+  issuedAt: Temporal.Now.instant(),
+  salesOrderId: "SO-2026-0042",
+  lines: [
+    { id: "1", status: "changed", quantity: 10, note: "Two short" },
+    { id: "2", status: "rejected" },
+  ],
+});
+```
+
+| Status         | Code | Meaning                                |
+| -------------- | ---- | -------------------------------------- |
+| `acknowledged` | `AB` | received; a decision follows           |
+| `accepted`     | `AP` | accepted as it is                      |
+| `changed`      | `CA` | accepted with the changes in the lines |
+| `rejected`     | `RE` | refused                                |
+
+A line is `accepted`, `changed`, `rejected`, `added` or `already_delivered`. A
+`changed` line can carry a `substitute`, the item you deliver in its place.
+
+## Despatch advice
+
+`toUblDespatchAdvice` takes a `Shipment` of the block with its lines. Outbound
+lines go in and returns stay out. Each line names the order line it fills, and
+can list its lot or its serial numbers.
+
+```ts
+import { toUblDespatchAdvice } from "better-supabase/e-invoicing";
+
+const document = toUblDespatchAdvice(shipment, {
+  supplier,
+  customer,
+  issuedAt: Temporal.Now.instant(),
+  orderNumber: "PO-2026-0007",
+  item: (line) => ({
+    name: variants[line.variantId].name,
+    sellersId: variants[line.variantId].sku,
+    orderLineId: orderLineOf(line),
+  }),
+});
+```
+
+## Catalogue
+
+`toUblCatalogue` writes the prices of a list for one customer. Prices are net and
+per unit, and an item needs a seller's or a standard number. Without an `action`
+the receiver replaces the catalogue you sent before.
+
+```ts
+import { toUblCatalogue } from "better-supabase/e-invoicing";
+
+const document = toUblCatalogue(
+  { name: "Spring", prices },
+  {
+    id: "CAT-2027-1",
+    provider: supplier,
+    receiver: customer,
+    issuedAt: Temporal.Now.instant(),
+    valid: { start: Temporal.PlainDate.from("2027-01-01") },
+    item: (price) => ({
+      name: variants[price.variantId].name,
+      sellersId: variants[price.variantId].sku,
+      taxRateBps: 2100,
+    }),
+  },
+);
+```
+
+## Send
+
+An `EInvoiceChannel` that carries these documents has `sendDocument`. It is a
+method of its own next to `send`, because `send` gets the invoice behind the
+document and an order has none. The
+[eConnect channel](/docs/concepts/e-invoicing-econnect) has it.
+
+```ts
+await channel.sendDocument?.(document, {
+  organizationId,
+  sender: buyer.endpoint,
+  recipient: seller.endpoint,
+});
+```
+
+The library keeps no log of these documents. Store the XML and the returned
+`messageId` next to the order or the shipment.
+
+## Conformance
+
+The output of the writers was checked against the UBL 2.1 schemas and the
+OpenPeppol Schematron of the pinned release. There is no offline validator for
+these documents: `coreRulesValidator` knows invoices only, so let your access
+point validate them. Order responses and despatch advices are written and not
+read, and no access point was used in the tests.

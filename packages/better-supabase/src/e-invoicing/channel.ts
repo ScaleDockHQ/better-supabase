@@ -19,6 +19,18 @@ export interface EInvoiceDocument {
   readonly xml: string;
 }
 
+/**
+ * An ordering or fulfilment document, as `toUblOrder`, `toUblOrderResponse`,
+ * `toUblDespatchAdvice` and `toUblCatalogue` write it.
+ */
+export interface EInvoiceTradeDocument {
+  /** The document's root element. */
+  readonly type: "Order" | "OrderResponse" | "DespatchAdvice" | "Catalogue";
+  /** The document's own number. */
+  readonly id: string;
+  readonly xml: string;
+}
+
 /** What a format and a channel get next to the invoice. */
 export interface EInvoiceContext {
   readonly organizationId: string;
@@ -58,6 +70,14 @@ export interface EInvoiceSendContext extends EInvoiceContext {
   /** The buyer's participant id the access point delivers to. */
   readonly recipient: EInvoiceEndpoint;
   readonly invoice: Invoice;
+}
+
+/** What `sendDocument` gets next to the document. */
+export interface EInvoiceTradeContext extends EInvoiceContext {
+  /** The participant id of the party that sends the document. */
+  readonly sender: EInvoiceEndpoint;
+  /** The participant id the access point delivers to. */
+  readonly recipient: EInvoiceEndpoint;
 }
 
 /** What a channel reports after it accepted a document. */
@@ -196,6 +216,16 @@ export interface EInvoiceChannel {
   send(
     document: EInvoiceDocument,
     context: EInvoiceSendContext,
+  ): Promise<EInvoiceSent>;
+  /**
+   * Sends an order, an order response, a despatch advice or a catalogue, when
+   * the access point carries them. They have no invoice, so they don't go
+   * through `send`, which keeps its meaning for a channel that only knows
+   * invoices.
+   */
+  sendDocument?(
+    document: EInvoiceTradeDocument,
+    context: EInvoiceTradeContext,
   ): Promise<EInvoiceSent>;
   /** What the network says about a sent document, when it can be asked. */
   status?(messageId: string, context: EInvoiceContext): Promise<EInvoiceStatus>;

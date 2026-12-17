@@ -69,6 +69,37 @@ describe("testEInvoiceChannel", () => {
     expect(sends).toBe(1);
   });
 
+  it("sends the ordering document the test gives, and reports a missing id", async () => {
+    const sent: string[] = [];
+
+    const tradeDocument = {
+      document: { type: "Order" as const, id: "PO-1", xml: "<Order/>" },
+      sender: unknownRecipient,
+    };
+
+    const channel = fullChannel({
+      sendDocument: (document, context) => {
+        sent.push(
+          `${document.id} ${context.sender.id} ${context.recipient.id}`,
+        );
+
+        return Promise.resolve({ messageId: "m-2" });
+      },
+    });
+
+    await testEInvoiceChannel(channel, options);
+    await testEInvoiceChannel(channel, { ...options, tradeDocument });
+
+    expect(sent).toEqual(["PO-1 00000000 12345678"]);
+
+    await expect(
+      testEInvoiceChannel(
+        fullChannel({ sendDocument: () => Promise.resolve({ messageId: "" }) }),
+        { ...options, tradeDocument },
+      ),
+    ).rejects.toBeInstanceOf(ConformanceError);
+  });
+
   it("answers the received document the test names, and reports a failure", async () => {
     const answered: string[] = [];
 

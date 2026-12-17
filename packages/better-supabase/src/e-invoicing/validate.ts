@@ -8,6 +8,7 @@ import type { Checker, Tree } from "./ubl-tree.ts";
 
 import { isRecord, portOf } from "../core/block-helpers.ts";
 import { getXmlParser } from "../core/xml.ts";
+import { parseDocument } from "./parse-document.ts";
 import {
   NLCIUS_CUSTOMIZATION,
   PEPPOL_BIS_CUSTOMIZATION,
@@ -755,21 +756,12 @@ function rulesValidator(
     apiVersion: 1,
     key,
     async validate(document) {
+      const caller =
+        key === "xrechnung" ? "xrechnungValidator" : "coreRulesValidator";
+
       const parserModule =
         xmlParser ??
-        (await getXmlParser(
-          key === "xrechnung" ? "xrechnungValidator" : "coreRulesValidator",
-          ", or pass it as options.xmlParser",
-        ));
-
-      const parser = new parserModule.XMLParser({
-        ignoreAttributes: false,
-        attributeNamePrefix: "@",
-        removeNSPrefix: true,
-        parseTagValue: false,
-        parseAttributeValue: false,
-        processEntities: true,
-      });
+        (await getXmlParser(caller, ", or pass it as options.xmlParser"));
 
       const assertions: EInvoiceAssertion[] = [];
 
@@ -795,7 +787,7 @@ function rulesValidator(
       let parsed: unknown;
 
       try {
-        parsed = parser.parse(document.xml);
+        parsed = await parseDocument(document.xml, caller, parserModule);
       } catch (cause) {
         assertions.push({
           rule: "XML",

@@ -47,6 +47,46 @@ export async function getXmlParser(
   return module;
 }
 
+/** The longest document `parseXml` reads, in UTF-16 code units. */
+export const MAX_XML_LENGTH: number = 32 * 1024 * 1024;
+
+/**
+ * Parses a document from outside: namespace prefixes are removed, attributes
+ * stand under `@` and every value stays text. A document type declaration is
+ * refused, so a document can't declare entities (no expansion and no external
+ * ones), and so is one longer than `MAX_XML_LENGTH`.
+ */
+export async function parseXml(
+  xml: string,
+  caller: string,
+  xmlParser?: XmlParserModule,
+): Promise<unknown> {
+  if (xml.length > MAX_XML_LENGTH) {
+    throw new TypeError(
+      `${caller}: the document is longer than ${MAX_XML_LENGTH} characters`,
+    );
+  }
+
+  if (/<!(?:DOCTYPE|ENTITY)/i.test(xml)) {
+    throw new TypeError(
+      `${caller}: the document has a document type declaration, which is refused`,
+    );
+  }
+
+  const { XMLParser } =
+    xmlParser ??
+    (await getXmlParser(caller, ", or pass it as options.xmlParser"));
+
+  return new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: "@",
+    removeNSPrefix: true,
+    parseTagValue: false,
+    parseAttributeValue: false,
+    processEntities: true,
+  }).parse(xml);
+}
+
 export type Child = string | undefined;
 
 /**

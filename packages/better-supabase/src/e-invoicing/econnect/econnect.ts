@@ -6,6 +6,7 @@ import type {
   EInvoiceDocument,
   EInvoiceReceived,
   EInvoiceRegistration,
+  EInvoiceSent,
   EInvoiceStatus,
   EInvoiceWebhookEvent,
   EInvoiceWebhookRequest,
@@ -92,7 +93,7 @@ export function endpointOfParticipant(
 export function ublDocumentOf(xml: string): Omit<EInvoiceDocument, "xml"> {
   const root = /<(?:[\w-]+:)?(Invoice|CreditNote)[\s>]/.exec(xml)?.[1];
 
-  const id = /<(?:[\w-]+:)?ID(?:\s[^>]*)?>([^<]+)<\/(?:[\w-]+:)?ID>/.exec(
+  const id = /<(?:[\w-]+:)?ID(?:\s[^<>]*)?>([^<]+)<\/(?:[\w-]+:)?ID>/.exec(
     xml,
   )?.[1];
 
@@ -487,6 +488,36 @@ export function econnectChannel(
     return { ...ublDocumentOf(xml), xml, messageId };
   }
 
+  async function upload(
+    path: string,
+    xml: string,
+    what: string,
+    signal?: AbortSignal,
+  ): Promise<EInvoiceSent> {
+    const documentId = crypto.randomUUID();
+
+    const response = await request(path, {
+      method: "POST",
+      body: xml,
+      contentType: "application/xml",
+      headers: { "x-econnect-documentid": documentId },
+      signal,
+    });
+
+    if (!response.ok) {
+      throw await failure(response, `sending ${what}`);
+    }
+
+    const body = await readJson(response);
+
+    const messageId =
+      (isRecord(body)
+        ? (text(body["documentId"]) ?? text(body["id"]))
+        : text(body)) ?? documentId;
+
+    return { messageId, state: "queued" };
+  }
+
   const secrets =
     options.webhookSecret === undefined
       ? []
@@ -498,31 +529,29 @@ export function econnectChannel(
     apiVersion: 1,
     key: ECONNECT_CHANNEL,
     async send(document, context) {
-      const documentId = crypto.randomUUID();
-
-      const response = await request(
+      return upload(
         `/api/v1/${await party(context)}/salesInvoice/send`,
-        {
-          method: "POST",
-          body: document.xml,
-          contentType: "application/xml",
-          headers: { "x-econnect-documentid": documentId },
-          signal: context.signal,
-        },
+        document.xml,
+        "the invoice",
+        context.signal,
       );
+    },
+    async sendDocument(document, context) {
+      const sender =
+        options.partyId === undefined
+          ? participantId(context.sender)
+          : await options.partyId(context);
 
-      if (!response.ok) {
-        throw await failure(response, "sending the invoice");
-      }
+      const query = new URLSearchParams({
+        receiverId: participantId(context.recipient),
+      });
 
-      const body = await readJson(response);
-
-      const messageId =
-        (isRecord(body)
-          ? (text(body["documentId"]) ?? text(body["id"]))
-          : text(body)) ?? documentId;
-
-      return { messageId, state: "queued" };
+      return upload(
+        `/api/v1/${encodeURIComponent(sender)}/generic/send?${query.toString()}`,
+        document.xml,
+        `the ${document.type}`,
+        context.signal,
+      );
     },
     async status(messageId, context) {
       const response = await request(

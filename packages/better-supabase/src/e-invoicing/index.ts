@@ -14,6 +14,8 @@ export {
   type EInvoiceSendContext,
   type EInvoiceSent,
   type EInvoiceStatus,
+  type EInvoiceTradeContext,
+  type EInvoiceTradeDocument,
   type EInvoiceWebhookEvent,
   type EInvoiceWebhookRequest,
 } from "./channel.ts";
@@ -31,6 +33,7 @@ export {
 export type {
   EInvoiceAddress,
   EInvoiceEndpoint,
+  EInvoiceMailParty,
   EInvoiceParty,
 } from "./party.ts";
 
@@ -131,3 +134,62 @@ export {
   type UblProfile,
   XRECHNUNG_CUSTOMIZATION,
 } from "./profiles.ts";
+
+export type { UblItem, UblPeriod } from "./trade-document.ts";
+
+export {
+  fromUblOrder,
+  type FromUblOrderOptions,
+  toUblOrder,
+  type UblOrder,
+  type UblOrderLine,
+  type UblOrderOptions,
+  type UblOrderSource,
+  type UblOrderSourceLine,
+} from "./ubl-order.ts";
+
+export {
+  ORDER_RESPONSE_CODES,
+  ORDER_RESPONSE_LINE_CODES,
+  type OrderResponseLineStatus,
+  type OrderResponseStatus,
+  toUblOrderResponse,
+  type UblAnsweredOrder,
+  type UblOrderResponseLine,
+  type UblOrderResponseOptions,
+} from "./ubl-order-response.ts";
+
+export {
+  toUblDespatchAdvice,
+  type UblDespatchAdviceOptions,
+  type UblDespatchItem,
+  type UblShipmentSource,
+} from "./ubl-despatch-advice.ts";
+
+export {
+  toUblCatalogue,
+  type UblCatalogueOptions,
+  type UblCataloguePrice,
+  type UblPriceList,
+} from "./ubl-catalogue.ts";
+
+export {
+  CII_GUIDELINES,
+  type CiiDocument,
+  type CiiOptions,
+  type CiiProfile,
+  toCii,
+} from "./cii.ts";
+
+export { type CiiBill, fromCii, type FromCiiOptions } from "./cii-read.ts";
+
+export {
+  embedFacturX,
+  type EmbedFacturXOptions,
+  FACTUR_X_FILENAME,
+  FACTUR_X_XMP_NAMESPACE,
+  type FacturXAttachment,
+  type FacturXRelationship,
+  type FacturXWriter,
+  facturXXmp,
+} from "./factur-x.ts";

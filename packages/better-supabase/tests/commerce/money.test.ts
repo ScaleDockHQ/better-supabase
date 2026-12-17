@@ -72,6 +72,7 @@ describe("decimals", () => {
     expect(() => parseMoney("19.999", "EUR")).toThrow(/more decimals/);
     expect(() => parseMoney("1.5", "JPY")).toThrow(RangeError);
     expect(() => parseMoney("1,50", "EUR")).toThrow(/not a decimal/);
+    expect(() => parseMoney("9".repeat(65), "EUR")).toThrow(/not a decimal/);
   });
 
   it("keeps every digit of amounts beyond a double", () => {
