@@ -1,7 +1,7 @@
 import type { BlockMachine } from "../machines.ts";
 
 /** Every state of a credit grant, in the order of the check. */
-export const CREDIT_GRANT_STATES: readonly string[] = [
+const CREDIT_GRANT_STATES: readonly string[] = [
   "active",
   "exhausted",
   "expired",
