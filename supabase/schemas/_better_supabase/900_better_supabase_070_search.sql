@@ -1,6 +1,6 @@
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:d0bea36bee46e194c57dc96b637323933accee36f02758bb28d329b5cd0db46c
+-- @bsb-hash sha256:91e5391dd7da5273c6604a2844d6d3ac81fa19cf94c9c736b463340cb6f756da
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -51,28 +51,17 @@ revoke all on better_supabase.import_search_dirty from public, anon, authenticat
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. ts_lexize reads the
--- pinned unaccent dictionary as unaccent() does but is immutable, so this is
--- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
-language plpgsql
+language sql
 immutable
 parallel safe
 set search_path = ''
 as $$
-begin
-  if value is null then
-    return '';
-  end if;
-  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
-    return pg_catalog.lower(value);
-  end if;
-  if value is not nfc normalized then
-    value := pg_catalog.normalize(value, 'NFC');
-  end if;
-  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
-end;
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;

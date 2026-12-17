@@ -815,28 +815,17 @@ ${tables}
 ${enqueueTable}
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
--- precomposed one, then lowercase and without accents. ts_lexize reads the
--- pinned unaccent dictionary as unaccent() does but is immutable, so this is
--- safe to index. ASCII text skips the dictionary and NFC text skips normalize.
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function ${fn("search_normalize")}(value text)
 returns text
-language plpgsql
+language sql
 immutable
 parallel safe
 set search_path = ''
 as $$
-begin
-  if value is null then
-    return '';
-  end if;
-  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
-    return pg_catalog.lower(value);
-  end if;
-  if value is not nfc normalized then
-    value := pg_catalog.normalize(value, 'NFC');
-  end if;
-  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
-end;
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 ${userGrant(`${fn("search_normalize")}(text)`)}
 

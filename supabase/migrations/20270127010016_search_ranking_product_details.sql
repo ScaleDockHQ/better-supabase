@@ -116,29 +116,6 @@ begin
 end;
 $function$;
 
-CREATE OR REPLACE FUNCTION better_supabase.search_normalize (
-  value text
-)
-  RETURNS text
-  LANGUAGE plpgsql
-  IMMUTABLE
-  PARALLEL SAFE
-  SET search_path TO ''
-  AS $function$
-begin
-  if value is null then
-    return '';
-  end if;
-  if pg_catalog.octet_length(value) = pg_catalog.char_length(value) then
-    return pg_catalog.lower(value);
-  end if;
-  if value is not nfc normalized then
-    value := pg_catalog.normalize(value, 'NFC');
-  end if;
-  return pg_catalog.lower(coalesce((pg_catalog.ts_lexize('extensions.unaccent'::pg_catalog.regdictionary, value))[1], value));
-end;
-$function$;
-
 CREATE OR REPLACE FUNCTION better_supabase.search_page (
   q         text    DEFAULT NULL::text,
   types     text[]  DEFAULT NULL::text[],
@@ -453,10 +430,6 @@ $function$;
 REVOKE ALL ON FUNCTION "api"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION "api"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) TO "authenticated", "service_role";
-
-REVOKE ALL ON FUNCTION "better_supabase"."search_normalize"(text) FROM PUBLIC;
-
-GRANT EXECUTE ON FUNCTION "better_supabase"."search_normalize"(text) TO "authenticated", "service_role";
 
 REVOKE ALL ON FUNCTION "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) FROM PUBLIC;
 

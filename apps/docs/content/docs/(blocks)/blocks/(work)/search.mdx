@@ -199,15 +199,13 @@ rank and title similarity order the documents within it, so a typo never
 outranks an exact title. With an embedding, the tier is added to the fused
 rank. `search` ranks at most five times the requested page of candidates before it
 checks what the caller may read. A document that only the trigram index matched
-has no full-text rank, so it is scored by its title similarity alone.
+has no full-text rank, so it is scored by its title similarity alone. A
+smaller limit per subject type was measured and did not change the time (ADR
+0950).
 
 `better_supabase.search_normalize(text)` is the folding both sides use. It is
 immutable with a fixed `search_path`, so an index on `search_normalize(column)`
-serves a query on the same expression. It reads the unaccent dictionary through
-`ts_lexize`, returns ASCII text after only lowercasing it and normalizes only
-text that is not NFC yet. A
-smaller limit per subject type was measured and did not change the time (ADR
-0950).
+serves a query on the same expression.
 
 | Hint                     | When                                          |
 | ------------------------ | --------------------------------------------- |
