@@ -367,6 +367,12 @@ export const SPEC_PINS: {
    * carries major and minor; specification release 1.0.1 keeps it.
    */
   readonly a2a: "1.0";
+  /** AG-UI protocol version `createAgUiHandler` speaks (released 2026-09-17). */
+  readonly agUi: "1.0";
+  /** Open Responses specification `createResponsesHandler` follows. */
+  readonly openResponses: "2026-04-24";
+  /** MCP Apps extension (`io.modelcontextprotocol/ui`) of the `uiResources`. */
+  readonly mcpApps: "2026-01-26";
   /** WebMCP Draft Community Group Report (30 September 2026) behind `webmcp`. */
   readonly webmcp: "CG-2026-09-30";
   /** Regulation (EU) 2022/2065 (Digital Services Act), OJ L 277, 27.10.2022. */
@@ -573,6 +579,9 @@ export const SPEC_PINS: {
   ap2: "0.2",
   x402: "2",
   a2a: "1.0",
+  agUi: "1.0",
+  openResponses: "2026-04-24",
+  mcpApps: "2026-01-26",
   webmcp: "CG-2026-09-30",
   euDsa: "2022/2065",
   euNis2: "2022/2555",

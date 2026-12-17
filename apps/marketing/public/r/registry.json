@@ -245,7 +245,7 @@
       "name": "ai-chat-next",
       "type": "registry:file",
       "title": "AI chat routes (Next.js)",
-      "description": "lib/assistant.ts and the app/api/chat routes: the ai-chat block's assistant, the tools it may call, and the routes that send a message, resume its stream and stop it.",
+      "description": "lib/assistant.ts and the app/api/chat routes: the ai-chat block's assistant, the tools it may call, the routes that send a message, resume its stream and stop it, and the AG-UI route for another front end.",
       "dependencies": ["better-supabase@^0.114.0", "ai", "server-only"],
       "files": [
         {
@@ -257,6 +257,11 @@
           "path": "items/app/api/chat/route.ts",
           "type": "registry:file",
           "target": "~/app/api/chat/route.ts"
+        },
+        {
+          "path": "items/app/api/ag-ui/route.ts",
+          "type": "registry:file",
+          "target": "~/app/api/ag-ui/route.ts"
         },
         {
           "path": "items/app/api/chat/[id]/stream/route.ts",

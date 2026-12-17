@@ -329,6 +329,11 @@
       "types": "./dist/mcp/sdk/index.d.ts",
       "default": "./dist/mcp/sdk/index.js"
     },
+    "./mcp/views": {
+      "@better-supabase/source": "./src/mcp/views/index.ts",
+      "types": "./dist/mcp/views/index.d.ts",
+      "default": "./dist/mcp/views/index.js"
+    },
     "./webmcp": {
       "@better-supabase/source": "./src/webmcp/index.ts",
       "types": "./dist/webmcp/index.d.ts",
@@ -888,6 +893,11 @@
       "@better-supabase/source": "./src/ai-sdk/mcp/index.ts",
       "types": "./dist/ai-sdk/mcp/index.d.ts",
       "default": "./dist/ai-sdk/mcp/index.js"
+    },
+    "./ai-sdk/protocols": {
+      "@better-supabase/source": "./src/ai-sdk/protocols/index.ts",
+      "types": "./dist/ai-sdk/protocols/index.d.ts",
+      "default": "./dist/ai-sdk/protocols/index.js"
     },
     "./ai-sdk/react": {
       "@better-supabase/source": "./src/ai-sdk/react/index.ts",
@@ -1966,6 +1976,10 @@
         "types": "./dist/mcp/sdk/index.d.ts",
         "default": "./dist/mcp/sdk/index.js"
       },
+      "./mcp/views": {
+        "types": "./dist/mcp/views/index.d.ts",
+        "default": "./dist/mcp/views/index.js"
+      },
       "./webmcp": {
         "types": "./dist/webmcp/index.d.ts",
         "default": "./dist/webmcp/index.js"
@@ -2413,6 +2427,10 @@
       "./ai-sdk/mcp": {
         "types": "./dist/ai-sdk/mcp/index.d.ts",
         "default": "./dist/ai-sdk/mcp/index.js"
+      },
+      "./ai-sdk/protocols": {
+        "types": "./dist/ai-sdk/protocols/index.d.ts",
+        "default": "./dist/ai-sdk/protocols/index.js"
       },
       "./ai-sdk/react": {
         "types": "./dist/ai-sdk/react/index.d.ts",

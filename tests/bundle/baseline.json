@@ -1,6 +1,6 @@
 {
   ".": 72727,
-  "./ai-sdk": 44083,
+  "./ai-sdk": 46388,
   "./ai-sdk/agents": 57504,
   "./ai-sdk/batches": 11353,
   "./ai-sdk/cache": 30223,
@@ -9,6 +9,7 @@
   "./ai-sdk/files": 45634,
   "./ai-sdk/mcp": 35420,
   "./ai-sdk/memory": 4084,
+  "./ai-sdk/protocols": 53764,
   "./ai-sdk/react": 1706,
   "./ai-sdk/react (react-server)": 1009,
   "./ai-sdk/workflow": 97356,
@@ -273,6 +274,7 @@
   "./list/order": 1329,
   "./mcp": 225017,
   "./mcp/sdk": 200820,
+  "./mcp/views": 8475,
   "./nestjs": 40385,
   "./next": 305366,
   "./next/auth-gate": 1014,

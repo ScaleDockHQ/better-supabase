@@ -58,12 +58,16 @@ export interface ToolInfo {
   readonly inputSchema: Json;
   readonly outputSchema?: Json;
   readonly annotations?: ToolAnnotations;
+  /** Extension data, such as the MCP Apps view in `_meta.ui`. */
+  readonly _meta?: Json;
 }
 
 export interface ToolResult {
   readonly content: readonly { readonly type: "text"; readonly text: string }[];
   readonly structuredContent?: Json;
   readonly isError?: boolean;
+  /** Data for the client, such as which values were cut. */
+  readonly _meta?: Json;
 }
 
 /** What a server tells clients about itself. */
@@ -123,23 +127,27 @@ export function isModernMessage(message: JsonRpcRequest): boolean {
 export function initializeResult(
   requested: unknown,
   server: ServerDescription,
+  capabilities: Json = {},
 ): Json {
   return {
     protocolVersion:
       typeof requested === "string" && LEGACY_VERSIONS.includes(requested)
         ? requested
         : LEGACY_VERSIONS[0],
-    capabilities: CAPABILITIES,
+    capabilities: { ...CAPABILITIES, ...capabilities },
     serverInfo: server.info,
     ...(server.instructions ? { instructions: server.instructions } : {}),
   };
 }
 
 /** The `server/discover` result for a 2026-07-28 client. */
-export function discoverResult(server: ServerDescription): Json {
+export function discoverResult(
+  server: ServerDescription,
+  capabilities: Json = {},
+): Json {
   return {
     supportedVersions: [...SUPPORTED_VERSIONS],
-    capabilities: CAPABILITIES,
+    capabilities: { ...CAPABILITIES, ...capabilities },
     ...(server.instructions ? { instructions: server.instructions } : {}),
     ttlMs: LIST_TTL_MS,
     cacheScope: "private",
@@ -154,7 +162,12 @@ export function modernResult(result: object, server: ServerDescription): Json {
   return {
     resultType: "complete",
     ...result,
-    _meta: { [META_SERVER_INFO]: server.info },
+    _meta: {
+      ...("_meta" in result && isObject(result["_meta"])
+        ? result["_meta"]
+        : {}),
+      [META_SERVER_INFO]: server.info,
+    },
   };
 }
 

@@ -50,8 +50,8 @@ export function assistantTools(
   return {};
 }
 
-/** Per request, so `run` uses the caller's tools. */
-const requestTools = new WeakMap<AssistantContext, ToolSet>();
+/** By the request's chat block, so `run` uses the caller's tools. */
+const requestTools = new WeakMap<AiChat, ToolSet>();
 
 let assistantInstance: ReturnType<typeof createAssistant> | undefined;
 
@@ -64,14 +64,22 @@ export function assistant(): ReturnType<typeof createAssistant> {
       wake: "poll",
     }),
     defaultModel: DEFAULT_MODEL,
-    run: ({ model, messages, abortSignal, providerOptions, context }) =>
+    run: ({
+      model,
+      messages,
+      abortSignal,
+      providerOptions,
+      context,
+      clientTools,
+    }) =>
       streamText({
         model,
         instructions: INSTRUCTIONS,
         messages,
         abortSignal,
         providerOptions,
-        tools: requestTools.get(context) ?? {},
+        // The app's tools win over a tool the front end declares.
+        tools: { ...clientTools, ...requestTools.get(context.chats) },
         stopWhen: isStepCount(5),
       }),
   });
@@ -92,7 +100,7 @@ export function assistantContext(
     waitUntil: after,
   };
 
-  requestTools.set(context, assistantTools(supabase, organizationId));
+  requestTools.set(context.chats, assistantTools(supabase, organizationId));
 
   return context;
 }

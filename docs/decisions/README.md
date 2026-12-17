@@ -792,6 +792,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1436](1436-state-vat-inclusive-invoices-net-and-bill-later-charges-as-debit-notes.md) | `toUbl` converts gross lines to net per line, puts a per-group rounding cent on a line instead of BT-114, and `toUblDebitNote` bills charges added after issue as a `383` debit note | accepted | 2026-12-15 |
 | [1443](1443-write-the-ordering-documents-around-an-invoice.md) | `toUblOrder`, `toUblOrderResponse`, `toUblDespatchAdvice` and `toUblCatalogue` in `e-invoicing`, sent through an optional `sendDocument` | accepted | 2026-12-16 |
 | [1444](1444-write-cii-from-the-ubl-the-library-writes.md) | `toCii` binds the terms of `toUbl` to CII, and `embedFacturX` takes the PDF library as a port | accepted | 2026-12-16 |
+| [1447](1447-serve-the-assistant-over-ag-ui-and-open-responses.md) | Both endpoints start the chat assistant, so a protocol never gets its own run store, checks or history | accepted | 2026-12-16 |
+| [1448](1448-let-only-people-decide-tool-approvals.md) | The assistant refuses an approval decision from an API key, an OAuth client, an agent or the service role | accepted | 2026-12-16 |
+| [1449](1449-serve-block-views-as-mcp-apps.md) | `createMcp` serves static `ui://` pages that render a tool's structured result, and A2UI and json-render stay out | accepted | 2026-12-16 |
 
 ## Archive
 

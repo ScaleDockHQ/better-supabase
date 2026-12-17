@@ -310,6 +310,12 @@ export interface BudgetedResultOptions {
   readonly hint?: string;
 }
 
+/**
+ * The result `_meta` key with the JSON Pointers of the values that were cut, so
+ * a view that shows `structuredContent` can say it is incomplete.
+ */
+const META_CUT = "com.bettersupabase/cut";
+
 /** The hint for a result that has no smaller form to ask for. */
 const VALUE_CUT_HINT =
   "Do not treat the cut values as complete; this tool returns no more of them.";
@@ -346,6 +352,7 @@ export function budgetedResult(
         text: `${first?.text ?? ""}\n${cutNotice(fitted.cuts, maxBytes, hint)}`,
       },
     ],
+    _meta: { [META_CUT]: fitted.cuts.map((cut) => cut.path) },
   };
 }
 

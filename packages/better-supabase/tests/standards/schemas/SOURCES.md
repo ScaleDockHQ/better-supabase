@@ -39,6 +39,9 @@ the matching `SPEC_PINS` entry in one change.
 | `gen-ai-output-messages.json` | OpenTelemetry GenAI conventions 0.1.0, `gen_ai.output.messages` (Apache-2.0) | https://raw.githubusercontent.com/open-telemetry/semantic-conventions-genai/v0.1.0/model/gen-ai/gen-ai-output-messages.json | `01daaafa9d7fd06e1f532ee4f50e4b9d3b4f9b9145d195018dbd6273006bfad7` |
 | `gen-ai-system-instructions.json` | OpenTelemetry GenAI conventions 0.1.0, `gen_ai.system_instructions` (Apache-2.0) | https://raw.githubusercontent.com/open-telemetry/semantic-conventions-genai/v0.1.0/model/gen-ai/gen-ai-system-instructions.json | `821a5e19900e6a47f7eb00f959576862d5684813a57cfae84b199b645fc32d28` |
 | `gen-ai-retrieval-documents.json` | OpenTelemetry GenAI conventions 0.1.0, `gen_ai.retrieval.documents` (Apache-2.0) | https://raw.githubusercontent.com/open-telemetry/semantic-conventions-genai/v0.1.0/model/gen-ai/gen-ai-retrieval-documents.json | `051d5e2f31789949763fc27c69356e8e5cfb7067fe6262a2a24066a7a474af29` |
+| `ag-ui-1.0.json` | AG-UI 1.0 (MIT) | https://docs.ag-ui.com/spec/1.0/schema.json | `4b5c93226838a0e72d88e6c5df20633c686c49fcb75d9be2815c6cbf9e48e71a` |
+| `open-responses-2026-04-24.json` | Open Responses 2026-04-24 (Apache-2.0) | https://www.openresponses.org/openapi/2026-04-24/openapi.json | `d598753c3a86fd8a2434828fe39dcc8786a7a694bbe46080a0d24c9fa40e72df` |
+| `mcp-apps-2026-01-26.json` | MCP Apps 2026-01-26, the schema of its SDK 2.0.3 | https://raw.githubusercontent.com/modelcontextprotocol/ext-apps/82221c0c8ce7661efa6771c9d461511b1650495f/src/generated/schema.json | `e9af2289956641a266d99273facb746c2023bae48567d64bb83c63aadecb856f` |
 
 The SARIF and OpenAPI 3.0 schemas are draft-04. Draft-04 and draft-07 differ
 in those files only in the `id` keyword (draft-07 calls it `$id`) and in the

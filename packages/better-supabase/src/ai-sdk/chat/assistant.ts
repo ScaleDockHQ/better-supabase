@@ -27,6 +27,7 @@ import type {
 } from "../../blocks/ai-chat/ai-chat.ts";
 import type { AiMessage } from "../../blocks/ai-chat/message.ts";
 import type { AiStoredMessage } from "../../blocks/ai-chat/records.ts";
+import type { AiRunActorKind } from "../../blocks/ai-chat/run-evidence.ts";
 import type { DbError } from "../../core/errors.ts";
 import type { StreamStore } from "../../streams/store.ts";
 import type {
@@ -38,6 +39,7 @@ import type {
   CostBackfillPayload,
   GatewayOptions,
 } from "../gateway.ts";
+import type { AssistantContinuation } from "./continuation.ts";
 
 import {
   pathToHistory,
@@ -47,7 +49,7 @@ import { errorText } from "../../core/error-text.ts";
 import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
 import { problemResponse } from "../../core/problem.ts";
-import { resumeFromStore, teeToStore } from "../../streams/tee.ts";
+import { resumeFromStore, writeToStore } from "../../streams/tee.ts";
 import { aiErrorMessage, aiErrorToDbError } from "../errors.ts";
 import { downgradedGatewayOptions } from "../gateway-budget.ts";
 import { gatewayOptions, problem429, runRelease, usageOf } from "../gateway.ts";
@@ -59,6 +61,14 @@ import {
   toUIMessage,
   toUIMessages,
 } from "../messages.ts";
+import { approvalsWaiting, decide, settle } from "./continuation.ts";
+
+/** Who makes a request when it is not the user alone. */
+export interface AssistantActor {
+  readonly kind: AiRunActorKind;
+  /** The API key, OAuth client, agent or admin id. */
+  readonly id: string;
+}
 
 /** Who asks, for one request. */
 export interface AssistantContext {
@@ -74,10 +84,46 @@ export interface AssistantContext {
    */
   readonly organizationId: string | null;
   /**
+   * Set when an API key, an OAuth client, an agent or an admin asks instead of
+   * the user: `assistantActorOf(session)` reads it from the verified session.
+   * The run records it, and such a caller can't decide a tool approval: that
+   * answers 403 with `ACTOR_APPROVAL_FORBIDDEN`.
+   */
+  readonly actor?: AssistantActor;
+  /**
    * Keeps the function alive until the answer is stored, after the response is
    * sent: `after` in Next.js, `ctx.waitUntil` on Workers and Vercel.
    */
   readonly waitUntil?: (promise: Promise<unknown>) => void;
+}
+
+/**
+ * What a protocol caller (AG-UI, Open Responses) sent beside its message. All
+ * of it is the caller's own text: never take a user, a tenant or a permission
+ * from it.
+ */
+export interface AssistantCaller {
+  readonly protocol: "ag-ui" | "open-responses";
+  /**
+   * The sampling settings the caller asked for, in the names `streamText`
+   * takes. Spread them into the call to honor them.
+   */
+  readonly settings?: {
+    readonly temperature?: number;
+    readonly topP?: number;
+    readonly presencePenalty?: number;
+    readonly frequencyPenalty?: number;
+    readonly maxOutputTokens?: number;
+  };
+  /** The `state` of an AG-UI run input. */
+  readonly state?: unknown;
+  /** The `context` entries of an AG-UI run input. */
+  readonly context?: readonly {
+    readonly description: string;
+    readonly value: string;
+  }[];
+  /** The `forwardedProps` of an AG-UI run input. */
+  readonly forwardedProps?: unknown;
 }
 
 /** What `run` gets to generate one answer. */
@@ -104,6 +150,13 @@ export interface AssistantRunOptions<UI_MESSAGE extends UIMessage = UIMessage> {
    * `undefined` for a new user turn.
    */
   readonly continuationOf?: string;
+  /**
+   * The tools a protocol caller runs itself. Put them before the app's own, so
+   * a caller can't replace one: `{ ...args.clientTools, ...tools }`.
+   */
+  readonly clientTools?: ToolSet;
+  /** What a protocol caller sent beside its message. */
+  readonly caller?: AssistantCaller;
   readonly context: AssistantContext;
 }
 
@@ -343,9 +396,65 @@ export interface AssistantTurn<UI_MESSAGE extends UIMessage = UIMessage> {
   readonly providerOptions: { readonly gateway: GatewayOptions };
 }
 
+/** What one `start` call adds to the request body. */
+export interface AssistantStartOptions {
+  /**
+   * Stops the run when it aborts, such as when the client leaves. Without it
+   * the answer is finished and stored after the client left.
+   */
+  readonly signal?: AbortSignal;
+  /** The columns of the chat, when this turn makes it. */
+  readonly newChat?: {
+    readonly agentId?: string;
+    readonly temporary?: boolean;
+  };
+  /**
+   * Continues a stored answer with approval decisions and the outputs of the
+   * caller's own tools, in place of a message in the body.
+   */
+  readonly continue?: AssistantContinuation;
+  /**
+   * Answers 409 with `AI_APPROVAL_PENDING` when the chat's last answer still
+   * waits for an approval.
+   */
+  readonly requireSettled?: boolean;
+  /** Passed to `run` as `clientTools`. */
+  readonly clientTools?: ToolSet;
+  /** Passed to `run` as `caller`. */
+  readonly caller?: AssistantCaller;
+}
+
+/** A started answer: what `start` returns. */
+export interface AssistantAnswer<UI_MESSAGE extends UIMessage = UIMessage> {
+  readonly chat: AiChatRecord;
+  readonly model: string;
+  readonly runId: string | undefined;
+  /** The id the answer is stored under. */
+  readonly messageId: string;
+  /** The stored answer this one continues, with what was decided on it. */
+  readonly continues: UI_MESSAGE | undefined;
+  /** The answer as it is written. Read it to the end or cancel it. */
+  readonly chunks: ReadableStream<UIMessageChunk>;
+  /**
+   * What was stored, once the answer and its usage are; call it after `chunks`
+   * ended. `undefined` when the stream broke before an answer.
+   */
+  readonly finished: () => Promise<AssistantFinish<UI_MESSAGE> | undefined>;
+}
+
 export interface Assistant<UI_MESSAGE extends UIMessage = UIMessage> {
   /** Stores the user's message, starts the answer and streams it (SSE). */
   respond(request: Request, context: AssistantContext): Promise<Response>;
+  /**
+   * `respond` without HTTP: the same checks, claim, storage and usage, with the
+   * answer as UI message chunks. `better-supabase/ai-sdk/protocols` builds its
+   * endpoints on it.
+   */
+  start(
+    body: unknown,
+    context: AssistantContext,
+    options?: AssistantStartOptions,
+  ): Promise<AssistantAnswer<UI_MESSAGE> | Response>;
   /**
    * The checks and writes before a generation, without one: parses the body
    * `useAssistant` sends, creates the chat on first use, picks the model,
@@ -392,18 +501,31 @@ const respondsToApproval = (message: UIMessage): boolean =>
     (part) => isToolUIPart(part) && part.state === "approval-responded",
   );
 
-function parseBody<UI_MESSAGE extends UIMessage>(
+/** The chat and the model a body names. */
+function parseTurn(
   value: unknown,
-): AssistantRequestBody<UI_MESSAGE> | string {
+): { readonly id: string; readonly model: string | undefined } | string {
   if (!isRecord(value)) {
     return "Expected a JSON object.";
   }
 
-  const { id, trigger, messageId, model } = value;
+  const { id, model } = value;
 
-  if (typeof id !== "string" || id === "") {
-    return "Expected the chat id.";
+  return typeof id !== "string" || id === ""
+    ? "Expected the chat id."
+    : { id, model: typeof model === "string" ? model : undefined };
+}
+
+function parseBody<UI_MESSAGE extends UIMessage>(
+  value: unknown,
+): AssistantRequestBody<UI_MESSAGE> | string {
+  const turn = parseTurn(value);
+
+  if (typeof turn === "string" || !isRecord(value)) {
+    return typeof turn === "string" ? turn : "Expected a JSON object.";
   }
+
+  const { trigger, messageId } = value;
 
   const messages: unknown = value["messages"];
   const last: unknown = Array.isArray(messages) ? messages.at(-1) : undefined;
@@ -421,87 +543,21 @@ function parseBody<UI_MESSAGE extends UIMessage>(
   }
 
   return {
-    id,
+    id: turn.id,
     // SAFETY: options.validate checks the message against the app's UI_MESSAGE schemas when set.
     message: message as UI_MESSAGE,
     ...(trigger === "regenerate-message" ? { trigger } : {}),
     ...(typeof messageId === "string" ? { messageId } : {}),
-    ...(typeof model === "string" ? { model } : {}),
+    ...(turn.model === undefined ? {} : { model: turn.model }),
   };
 }
 
-/**
- * Copies the approval decisions of `sent` onto the stored assistant message
- * `stored`. Nothing else the client sent is used, so a forged output or input
- * changes nothing. With a `secret`, a decision must carry the signature the
- * stored request has.
- */
-function decide(
-  stored: UIMessage,
-  sent: UIMessage,
-  secret: string | Uint8Array | undefined,
-): UIMessage | DbError {
-  const decisions = sent.parts.filter(isToolUIPart);
-  const outcome = { applied: 0, forged: false };
-
-  const parts = stored.parts.map((part) => {
-    if (!isToolUIPart(part) || part.approval === undefined) {
-      return part;
-    }
-
-    const { approval } = part;
-
-    const match = decisions.find(
-      (candidate) =>
-        candidate.toolCallId === part.toolCallId &&
-        candidate.state === "approval-responded" &&
-        candidate.approval.id === approval.id,
-    );
-
-    if (match?.state !== "approval-responded") {
-      return part;
-    }
-
-    if (
-      secret !== undefined &&
-      match.approval.signature !== approval.signature
-    ) {
-      outcome.forged = true;
-
-      return part;
-    }
-
-    if (part.state !== "approval-requested") {
-      return part;
-    }
-
-    outcome.applied += 1;
-
-    // SAFETY: only the decision and its reason change; the part keeps its tool, input and signature.
-    return {
-      ...part,
-      state: "approval-responded" as const,
-      approval: {
-        ...approval,
-        approved: match.approval.approved,
-        ...(match.approval.reason === undefined
-          ? {}
-          : { reason: match.approval.reason }),
-      },
-    };
-  });
-
-  if (outcome.forged) {
-    return dbError("forbidden", "The approval does not match its request.", {
-      code: "AI_APPROVAL_SIGNATURE",
-    });
-  }
-
-  return outcome.applied === 0
-    ? dbError("conflict", "No pending approval matches the decision.", {
-        code: "AI_APPROVAL_NOT_PENDING",
-      })
-    : { ...stored, parts };
+/** The stored answer a turn continues. */
+interface ContinuedTurn {
+  readonly chatId: string;
+  /** Defaults to the chat's leaf. */
+  readonly messageId: string | undefined;
+  readonly model: string | undefined;
 }
 
 /** The model of one answer, with what the budget changed about it. */
@@ -510,7 +566,7 @@ interface ChosenModel {
   readonly downgrade?: GatewayModelDowngrade;
 }
 
-const settle = async <T>(
+const settled = async <T>(
   value: PromiseLike<T> | undefined,
 ): Promise<T | undefined> => {
   try {
@@ -547,6 +603,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
   async function chatOf(
     context: AssistantContext,
     body: AssistantRequestBody<UI_MESSAGE>,
+    newChat: AssistantStartOptions["newChat"],
   ): Promise<AiChatRecord | Response> {
     const found = await context.chats.chats.get(body.id);
 
@@ -563,6 +620,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       input: {
         id: body.id,
         ...(body.model === undefined ? {} : { model: body.model }),
+        ...newChat,
       },
     });
 
@@ -733,21 +791,22 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
   }
 
   /**
-   * Continues the stored assistant message `body.message` after a tool
-   * approval.
+   * Continues the stored answer `messageId` with what `apply` changes on it: an
+   * approval decision, or the output of a tool the caller runs.
    */
-  async function approved(
-    body: AssistantRequestBody<UI_MESSAGE>,
+  async function continued(
     context: AssistantContext,
+    { chatId, messageId: named, model: requested }: ContinuedTurn,
+    apply: (stored: UIMessage, complete: boolean) => UIMessage | DbError,
   ): Promise<AssistantTurn<UI_MESSAGE> | Response> {
-    const found = await context.chats.chats.get(body.id);
+    const found = await context.chats.chats.get(chatId);
 
     if (!found.ok) {
       return problemResponse(found.error);
     }
 
     const chat = found.data;
-    const model = await modelOf(context, chat, body.model);
+    const model = await modelOf(context, chat, requested);
 
     if (model instanceof Response) {
       return model;
@@ -759,9 +818,11 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       return chosen;
     }
 
+    const messageId = named ?? chat.leafId;
+
     const path = await context.chats.messages.path({
       chatId: chat.id,
-      leafId: body.message.id,
+      ...(messageId === undefined ? {} : { leafId: messageId }),
       native: true,
     });
 
@@ -772,21 +833,18 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     const stored = path.data.at(-1);
 
     if (
-      stored?.id !== body.message.id ||
+      stored === undefined ||
+      stored.id !== messageId ||
       stored.role !== "assistant" ||
       stored.parentId === undefined
     ) {
       return badRequest("The message to continue is not a stored answer.");
     }
 
-    const decided = decide(
-      toUIMessage(stored),
-      body.message,
-      options.toolApprovalSecret,
-    );
+    const next = apply(toUIMessage(stored), stored.status === "complete");
 
-    if ("kind" in decided) {
-      return problemResponse(decided);
+    if ("kind" in next) {
+      return problemResponse(next);
     }
 
     return turnOf(
@@ -794,16 +852,61 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       chat,
       chosen,
       stored.parentId,
-      // SAFETY: a stored message is the app's UI_MESSAGE; decide only changed approval states.
-      [...historyOf(path.data.slice(0, -1)), decided as UI_MESSAGE],
+      // SAFETY: a stored message is the app's UI_MESSAGE; apply only changed the state of tool parts.
+      [...historyOf(path.data.slice(0, -1)), next as UI_MESSAGE],
       stored.id,
     );
+  }
+
+  /** The 409 for a chat whose last answer still waits for an approval. */
+  async function unsettled(
+    context: AssistantContext,
+    chatId: string,
+  ): Promise<Response | undefined> {
+    const path = await context.chats.messages.path({ chatId, native: true });
+
+    if (!path.ok) {
+      return problemResponse(path.error);
+    }
+
+    const last = path.data.at(-1);
+
+    return last?.role === "assistant" && approvalsWaiting(toUIMessage(last))
+      ? problemResponse(
+          dbError("conflict", "The last answer waits for an approval.", {
+            code: "AI_APPROVAL_PENDING",
+          }),
+        )
+      : undefined;
   }
 
   async function prepare(
     value: unknown,
     context: AssistantContext,
+    start: AssistantStartOptions = {},
   ): Promise<AssistantTurn<UI_MESSAGE> | Response> {
+    const { continue: continuation } = start;
+
+    if (continuation !== undefined) {
+      const turn = parseTurn(value);
+
+      return typeof turn === "string"
+        ? badRequest(turn)
+        : continued(
+            context,
+            {
+              chatId: turn.id,
+              messageId: continuation.messageId,
+              model: turn.model,
+            },
+            (stored, complete) =>
+              settle(stored, continuation, {
+                complete,
+                principal: context.actor === undefined,
+              }),
+          );
+    }
+
     const body = parseBody<UI_MESSAGE>(value);
 
     if (typeof body === "string") {
@@ -826,14 +929,32 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       }
     }
 
-    if (body.message.role === "assistant") {
-      return approved(body, context);
+    const { message } = body;
+
+    if (message.role === "assistant") {
+      return continued(
+        context,
+        { chatId: body.id, messageId: message.id, model: body.model },
+        (stored) =>
+          decide(stored, message, {
+            secret: options.toolApprovalSecret,
+            principal: context.actor === undefined,
+          }),
+      );
     }
 
-    const chat = await chatOf(context, body);
+    const chat = await chatOf(context, body, start.newChat);
 
     if (chat instanceof Response) {
       return chat;
+    }
+
+    if (start.requireSettled === true && chat.leafId !== undefined) {
+      const waiting = await unsettled(context, chat.id);
+
+      if (waiting) {
+        return waiting;
+      }
     }
 
     const model = await modelOf(context, chat, body.model);
@@ -882,14 +1003,23 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     return turnOf(context, chat, chosen, parentId, historyOf(path.data));
   }
 
-  async function respond(
-    request: Request,
+  async function start(
+    body: unknown,
     context: AssistantContext,
-  ): Promise<Response> {
-    const turn = await prepare(await getJson(request), context);
+    startOptions: AssistantStartOptions = {},
+  ): Promise<AssistantAnswer<UI_MESSAGE> | Response> {
+    const turn = await prepare(body, context, startOptions);
 
     if (turn instanceof Response) {
       return turn;
+    }
+
+    const { signal } = startOptions;
+
+    if (signal?.aborted === true) {
+      return problemResponse(
+        dbError("aborted", "The client left before the answer started."),
+      );
     }
 
     const { chat, model, parentId, uiMessages } = turn;
@@ -919,12 +1049,33 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     const runId = claim.data.runId;
     const abort = new AbortController();
 
+    signal?.addEventListener(
+      "abort",
+      () => {
+        abort.abort(signal.reason);
+      },
+      { once: true },
+    );
+
     const release = (status: AiRunStatus, usage?: AiUsage, error?: string) =>
       context.chats.runs.release({
         chatId: chat.id,
         streamId,
         ...runRelease(status, usage, error),
       });
+
+    if (context.actor !== undefined && runId !== undefined) {
+      const recorded = await context.chats.runs.update({
+        runId,
+        patch: { actorKind: context.actor.kind, actorId: context.actor.id },
+      });
+
+      if (!recorded.ok) {
+        await release("failed", undefined, recorded.error.message);
+
+        return problemResponse(recorded.error);
+      }
+    }
 
     const runArgs: AssistantRunOptions<UI_MESSAGE> = {
       chat,
@@ -940,6 +1091,12 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       ...(turn.continuationOf === undefined
         ? {}
         : { continuationOf: turn.continuationOf }),
+      ...(startOptions.clientTools === undefined
+        ? {}
+        : { clientTools: startOptions.clientTools }),
+      ...(startOptions.caller === undefined
+        ? {}
+        : { caller: startOptions.caller }),
       context,
     };
 
@@ -961,7 +1118,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       );
     }
 
-    let finished: Promise<void> | undefined;
+    let finished: Promise<AssistantFinish<UI_MESSAGE>> | undefined;
     let streamError: unknown;
 
     const onEnd: UIMessageStreamOnEndCallback<UI_MESSAGE> = (event) => {
@@ -969,7 +1126,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
         options.parts?.compact?.(event.responseMessage) ??
         event.responseMessage;
 
-      finished = (async () => {
+      const ending = (async () => {
         const stopped = event.isAborted || abort.signal.aborted;
         const { outcome } = event;
 
@@ -1006,8 +1163,8 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
         });
 
         const usage = usageOf({
-          usage: await settle(result.usage),
-          finalStep: await settle(result.finalStep),
+          usage: await settled(result.usage),
+          finalStep: await settled(result.finalStep),
         });
 
         await release(
@@ -1027,7 +1184,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
           });
         }
 
-        await options.onFinish?.({
+        const finish: AssistantFinish<UI_MESSAGE> = {
           chat,
           message: responseMessage,
           status,
@@ -1037,10 +1194,16 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
             : { downgrade: turn.downgrade }),
           usage,
           context,
-        });
+        };
+
+        await options.onFinish?.(finish);
+
+        return finish;
       })();
 
-      return finished;
+      finished = ending;
+
+      return ending.then(() => undefined);
     };
 
     const extra =
@@ -1072,10 +1235,12 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       );
     }
 
-    const teed = teeToStore(
+    const [live, copy] = chunks.tee();
+
+    const persisted = writeToStore(
       options.streams,
       streamId,
-      chunks.pipeThrough(new JsonToSseTransformStream()),
+      copy.pipeThrough(new JsonToSseTransformStream()),
       {
         owner: chat.ownerId,
         ...(chat.organizationId === undefined
@@ -1091,12 +1256,32 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
 
     context.waitUntil?.(
       (async () => {
-        await teed.persisted;
+        await persisted;
         await finished;
       })(),
     );
 
-    return sse(teed.stream);
+    return {
+      chat,
+      model,
+      runId,
+      messageId: assistantId,
+      continues:
+        turn.continuationOf === undefined ? undefined : uiMessages.at(-1),
+      chunks: live,
+      finished: async () => finished,
+    };
+  }
+
+  async function respond(
+    request: Request,
+    context: AssistantContext,
+  ): Promise<Response> {
+    const answer = await start(await getJson(request), context);
+
+    return answer instanceof Response
+      ? answer
+      : sse(answer.chunks.pipeThrough(new JsonToSseTransformStream()));
   }
 
   async function resume(
@@ -1152,5 +1337,11 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     return new Response(null, { status: 204 });
   }
 
-  return { respond, prepare, resume, stop };
+  return {
+    respond,
+    start,
+    prepare: (body, context) => prepare(body, context),
+    resume,
+    stop,
+  };
 }

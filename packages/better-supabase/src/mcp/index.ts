@@ -56,6 +56,17 @@ export type {
   ToolResult,
 } from "./mcp.ts";
 
+export { UI_EXTENSION, UI_MIME_TYPE } from "./ui.ts";
+
+export type {
+  ToolAudience,
+  ToolUi,
+  UiCsp,
+  UiPermission,
+  UiResources,
+  UiView,
+} from "./ui.ts";
+
 export type { GuardOptions } from "../server/respond.ts";
 
 export type {

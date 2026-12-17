@@ -412,6 +412,115 @@ to: `draft-2020-12` (the default) or `draft-07`. Clients on protocol
 versions before `2025-11-25` get draft-07 either way (see
 [Protocol versions](#protocol-versions)).
 
+## Views
+
+A tool can come with a view: an HTML page that a host such as Claude shows in a
+sandboxed frame, filled with the tool's result. This is the
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) extension,
+version 2026-01-26. `better-supabase/mcp/views` has two views for blocks:
+
+| View                | Shows                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `invoiceView`       | One invoice of the [`invoices`](/docs/blocks/invoices) block, with lines and totals |
+| `bookingPickerView` | The free times of a service of [`bookings`](/docs/blocks/bookings), and a button    |
+
+Register the views by `ui://` URI and link a tool to one with `ui`:
+
+```ts title="src/mcp.ts"
+import { createMcp, defineTool } from "better-supabase/mcp";
+import { bookingPickerView, invoiceView } from "better-supabase/mcp/views";
+
+export const bsb = createMcp(betterSupabase, {
+  name: "acme",
+  version: "1.0.0",
+  authorizer,
+  uiResources: {
+    "ui://acme/invoice": invoiceView(),
+    "ui://acme/booking-picker": bookingPickerView({ holdTool: "hold_slot" }),
+  },
+  tools: [
+    defineTool({
+      name: "show_invoice",
+      description: "Shows one invoice to the user.",
+      permission: "invoices.read",
+      input: z.object({ id: z.uuid() }),
+      annotations: { readOnlyHint: true },
+      ui: { resourceUri: "ui://acme/invoice" },
+      run: ({ id }, ctx) => ctx.db.invoices.get(id),
+    }),
+    defineTool({
+      name: "pick_booking_time",
+      description:
+        "Shows the free times of a service, for the user to pick one.",
+      permission: "bookings.read",
+      input: z.object({ serviceId: z.uuid() }),
+      annotations: { readOnlyHint: true },
+      ui: { resourceUri: "ui://acme/booking-picker" },
+      run: async ({ serviceId }, ctx) => ({
+        serviceId,
+        slots: await ctx.db.bookings
+          .availableSlots({ serviceId, range: nextTwoWeeks() })
+          .orThrow(),
+      }),
+    }),
+    holdSlotTool,
+  ],
+});
+```
+
+The server then answers `resources/list` and `resources/read` and advertises the
+extension. A host without MCP Apps ignores the view and shows the result text,
+which every tool still returns.
+
+### What a view can do
+
+A view runs with the rights of the signed-in user, never with more. The button of
+the booking picker calls `hold_slot` through the host, and the server checks that
+tool's `permission`, its authorizer and its approval as for a call from the model.
+A view can't approve anything.
+
+`ui.visibility` tells the host who may call a tool. `["app"]` hides a tool from the
+model, such as one that loads the next page of a view. The host applies it, not
+the server, so it is no access check. `tools/list` leaves such a tool out for a
+client that says it renders no views.
+
+The HTML is the same for every caller and can be cached, so never put data of a
+user or an organization in it. The data arrives in the tool result.
+
+### Your own view
+
+`viewDocument` builds the page: base styles that follow the host's theme, and a
+`host` object that does the handshake. The script sets `host.onresult` and builds
+elements with `el`, which writes text and never parses HTML:
+
+```ts
+import { viewDocument } from "better-supabase/mcp/views";
+
+const orderView = {
+  name: "order",
+  html: viewDocument({
+    title: "Order",
+    script: `
+      host.onresult = ({ structuredContent: order }) => {
+        root.replaceChildren(el("h1", {}, order.number), el("p", {}, order.note));
+      };
+    `,
+  }),
+};
+```
+
+A view loads nothing from another origin unless you list the origin: `csp` takes
+`connectDomains`, `resourceDomains`, `frameDomains` and `baseUriDomains`, and the
+host blocks the rest. `permissions` asks for the camera, the microphone, the
+location or the clipboard, which a host may refuse.
+
+A result over the tool's [budget](#result-budgets) is cut for the view as well. Its
+`_meta["com.bettersupabase/cut"]` lists the cut values, and both block views then
+say that something is missing.
+
+Both block views are in English by default. Pass `labels` and `lang` for another
+language; dates and amounts follow the host's locale.
+
 ## Authorizing tools
 
 `requiredRoles` refuses the whole server to a signed-in user without one of

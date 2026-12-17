@@ -61,6 +61,7 @@ import {
   META_VERSION,
   METHOD_NOT_FOUND,
   PARSE_ERROR,
+  RESOURCE_NOT_FOUND,
   UNSUPPORTED_PROTOCOL_VERSION,
   headerName,
   isObject,
@@ -95,6 +96,7 @@ import {
   listWithin,
 } from "./result-budget.ts";
 import { defaultOperations, tableTools } from "./table-tools.ts";
+import { isViewOnly, rendersViews, toolMeta, uiRegistry } from "./ui.ts";
 
 export { MCP_PROTOCOL_VERSION } from "./protocol.ts";
 
@@ -186,6 +188,7 @@ export function defineTool<
       ...(definition.annotations
         ? { annotations: definition.annotations }
         : {}),
+      ...toolMeta(definition.ui),
     },
     ...(definition.input ? { input: definition.input } : {}),
     ...(definition.meta === undefined ? {} : { meta: definition.meta }),
@@ -280,7 +283,9 @@ export function createMcp<
     ): Promise<Invocation>;
   }
 
+  const views = uiRegistry(options.uiResources ?? {});
   const registry = new Map<string, Entry>();
+  const hasViews = Object.keys(options.uiResources ?? {}).length > 0;
   let allTools: ToolInfo[] | undefined;
   const listed = new Map<ToolSchemaTarget, ToolInfo[]>();
   /** Bumped on every registration, so cached visible lists built before it miss. */
@@ -291,6 +296,7 @@ export function createMcp<
       throw new TypeError(`Duplicate MCP tool "${entry.info.name}"`);
     }
 
+    views.check(entry.info);
     registry.set(entry.info.name, entry);
     allTools = undefined;
     listed.clear();
@@ -831,9 +837,16 @@ export function createMcp<
       return mismatch(`Mcp-Method must be ${message.method}`);
     }
 
-    const name = message.params?.["name"];
+    const name =
+      message.method === "resources/read"
+        ? message.params?.["uri"]
+        : message.params?.["name"];
 
-    if (message.method === "tools/call" && typeof name === "string") {
+    if (
+      (message.method === "tools/call" ||
+        message.method === "resources/read") &&
+      typeof name === "string"
+    ) {
       const sent = headers.get("mcp-name");
 
       if (sent === null || headerName(sent) !== name) {
@@ -956,9 +969,11 @@ export function createMcp<
         modern ? 404 : 200,
       );
 
+    const cache = modern ? { ttlMs: LIST_TTL_MS, cacheScope: "private" } : {};
+
     switch (message.method) {
       case "server/discover": {
-        return reply(discoverResult(description));
+        return reply(discoverResult(description, views.capabilities));
       }
 
       case "initialize": {
@@ -968,6 +983,7 @@ export function createMcp<
               initializeResult(
                 message.params?.["protocolVersion"],
                 description,
+                views.capabilities,
               ),
             );
       }
@@ -977,17 +993,49 @@ export function createMcp<
       }
 
       case "tools/list": {
-        return reply({
-          // A request without the header is on 2025-03-26, the revision
-          // before the header existed.
-          tools: await visibleTools(
-            toolContext,
-            schemaTargetFor(
-              modern ? MCP_PROTOCOL_VERSION : (header ?? "2025-03-26"),
-            ),
+        // A request without the header is on 2025-03-26, the revision before
+        // the header existed.
+        const tools = await visibleTools(
+          toolContext,
+          schemaTargetFor(
+            modern ? MCP_PROTOCOL_VERSION : (header ?? "2025-03-26"),
           ),
-          ...(modern ? { ttlMs: LIST_TTL_MS, cacheScope: "private" } : {}),
+        );
+
+        return reply({
+          // A tool for views only is no use to a client that says it has none.
+          // Older revisions don't repeat the client's capabilities.
+          tools:
+            modern && !rendersViews(message.params)
+              ? tools.filter((tool) => !isViewOnly(tool))
+              : tools,
+          ...cache,
         });
+      }
+
+      case "resources/list": {
+        return hasViews
+          ? reply({ resources: views.list(), ...cache })
+          : notFound();
+      }
+
+      case "resources/read": {
+        if (!hasViews) {
+          return notFound();
+        }
+
+        const uri = message.params?.["uri"];
+        const contents = views.read(uri);
+
+        return contents === undefined
+          ? rpcError(
+              message.id,
+              modern ? INVALID_PARAMS : RESOURCE_NOT_FOUND,
+              "Resource not found",
+              200,
+              { uri },
+            )
+          : reply({ contents, ...cache });
       }
 
       case "tools/call": {
