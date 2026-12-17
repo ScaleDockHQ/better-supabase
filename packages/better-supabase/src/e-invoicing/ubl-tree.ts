@@ -1,3 +1,4 @@
+import { withoutTrailingZeros } from "../commerce/scaled.ts";
 import { isRecord } from "../core/block-helpers.ts";
 
 // Reads a UBL document as fast-xml-parser parses it, with the namespace
@@ -93,10 +94,9 @@ export const show = (value: bigint): string => {
   const magnitude = abs(value);
   const whole = magnitude / SCALE;
 
-  const fraction = (magnitude % SCALE)
-    .toString()
-    .padStart(DIGITS, "0")
-    .replace(/0+$/, "");
+  const fraction = withoutTrailingZeros(
+    (magnitude % SCALE).toString().padStart(DIGITS, "0"),
+  );
 
   return `${negative ? "-" : ""}${whole}${fraction === "" ? "" : `.${fraction}`}`;
 };

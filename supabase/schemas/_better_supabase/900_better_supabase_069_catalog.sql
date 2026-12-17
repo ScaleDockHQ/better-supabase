@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:19cd7101d6ac4295cac0a8bcf5a51174bb94d91f0f6afde358f5c552afa9730e
+-- @bsb-hash sha256:2fdbb633d7c4b58af0f04866a231c367131436bdf23b6638c9e2a90aa4690664
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -495,7 +495,7 @@ create index product_variants_discount_group_idx on "better_supabase"."product_v
 -- status. On an update a null argument keeps the column and clear names the
 -- columns to empty; a cleared slug is derived from the title again.
 
-create or replace function "better_supabase"."upsert_product"(tenant uuid, product uuid, title text, slug text, description text, kind text, clear text[] default null)
+create or replace function "better_supabase"."upsert_product"(tenant uuid, product uuid, title text, slug text, description text, kind text, clear text[] default null, manufacturer text default null, model text default null, tax_code text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -521,8 +521,8 @@ begin
     raise exception 'not allowed to manage the catalog' using errcode = '42501', hint = 'CATALOG_FORBIDDEN';
   end if;
   end if;
-  if exists (select 1 from unnest(coalesce(upsert_product.clear, '{}'::text[])) c where c <> all ('{slug,description}'::text[])) then
-    raise exception 'clear names only slug, description' using errcode = '22023', hint = 'CATALOG_CLEAR_INVALID';
+  if exists (select 1 from unnest(coalesce(upsert_product.clear, '{}'::text[])) c where c <> all ('{manufacturer,model,taxCode,slug,description}'::text[])) then
+    raise exception 'clear names only manufacturer, model, taxCode, slug, description' using errcode = '22023', hint = 'CATALOG_CLEAR_INVALID';
   end if;
   if not v_created then
     select coalesce(v_title, x."title"), case when v_slug is null and not 'slug' = any (coalesce(upsert_product.clear, '{}'::text[])) then x."slug" else v_slug end
@@ -553,7 +553,7 @@ begin
       values (upsert_product.tenant, v_title, v_slug, coalesce(upsert_product.description, (jsonb_populate_record(null::"better_supabase"."products", v_defaults))."description"), coalesce(upsert_product.kind, 'physical'))
       returning "id", "status" into v_id, v_status;
     else
-      update "better_supabase"."products" x set "title" = v_title, "slug" = v_slug, "description" = case when 'description' = any (coalesce(upsert_product.clear, '{}'::text[])) then null else coalesce(upsert_product.description, x."description") end, "kind" = coalesce(upsert_product.kind, x."kind"), "updated_at" = now()
+      update "better_supabase"."products" x set "title" = v_title, "slug" = v_slug, "description" = case when 'description' = any (coalesce(upsert_product.clear, '{}'::text[])) then null else coalesce(upsert_product.description, x."description") end, "kind" = coalesce(upsert_product.kind, x."kind"), "updated_at" = now(), "manufacturer" = case when 'manufacturer' = any (coalesce(upsert_product.clear, '{}'::text[])) then null else coalesce(upsert_product.manufacturer, x."manufacturer") end, "model" = case when 'model' = any (coalesce(upsert_product.clear, '{}'::text[])) then null else coalesce(upsert_product.model, x."model") end, "tax_code" = case when 'taxCode' = any (coalesce(upsert_product.clear, '{}'::text[])) then null else coalesce(upsert_product.tax_code, x."tax_code") end
       where x."id" = upsert_product.product and x."tenant_id" = upsert_product.tenant
       returning x."status" into v_status;
       if not found then
@@ -578,6 +578,12 @@ begin
     end;
   end;
   if v_created then
+    update "better_supabase"."products" x set "manufacturer" = case when 'manufacturer' = any (coalesce(upsert_product.clear, '{}'::text[])) then null else coalesce(upsert_product.manufacturer, x."manufacturer") end,
+      "model" = case when 'model' = any (coalesce(upsert_product.clear, '{}'::text[])) then null else coalesce(upsert_product.model, x."model") end,
+      "tax_code" = case when 'taxCode' = any (coalesce(upsert_product.clear, '{}'::text[])) then null else coalesce(upsert_product.tax_code, x."tax_code") end
+    where x."id" = v_id;
+  end if;
+  if v_created then
     perform "better_supabase".emit_event('product.created', jsonb_build_object('organizationId', upsert_product.tenant, 'id', v_id, 'slug', v_slug, 'kind', coalesce(upsert_product.kind, 'physical')), 'products/' || v_id::text, (upsert_product.tenant)::text, null, 'better-supabase/catalog');
   else
     perform "better_supabase".emit_event('product.updated', jsonb_build_object('organizationId', upsert_product.tenant, 'id', v_id, 'slug', v_slug), 'products/' || v_id::text, (upsert_product.tenant)::text, null, 'better-supabase/catalog');
@@ -593,8 +599,8 @@ begin
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'status', v_status);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) from public, anon;
+grant execute on function "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) to authenticated, service_role;
 
 -- Moves a product to another status: draft, active or archived.
 create or replace function "better_supabase"."set_product_status"(product uuid, status text)
@@ -4419,14 +4425,14 @@ as $$ select "better_supabase"."currency_minor_units"($1) $$;
 revoke execute on function "api"."currency_minor_units"(text) from public;
 grant execute on function "api"."currency_minor_units"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_product"(tenant uuid, product uuid, title text, slug text, description text, kind text, clear text[] default null)
+create or replace function "api"."upsert_product"(tenant uuid, product uuid, title text, slug text, description text, kind text, clear text[] default null, manufacturer text default null, model text default null, tax_code text default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."upsert_product"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."upsert_product"(uuid, uuid, text, text, text, text, text[]) from public, anon;
-grant execute on function "api"."upsert_product"(uuid, uuid, text, text, text, text, text[]) to authenticated, service_role;
+as $$ select "better_supabase"."upsert_product"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
+revoke execute on function "api"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) from public, anon;
+grant execute on function "api"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) to authenticated, service_role;
 
 create or replace function "api"."set_product_status"(product uuid, status text)
 returns jsonb

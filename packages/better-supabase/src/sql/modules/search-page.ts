@@ -2,6 +2,27 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { fail, userGrant } from "../shared.ts";
 
+export function searchScore(c: (column: string) => string): string {
+  const fts = `(d.${c("tsv")} @@ v_web or (v_prefix is not null and d.${c("tsv")} @@ v_prefix))`;
+
+  return `(case
+            when d.${c("titleSearch")} = v_norm then 3
+            when starts_with(d.${c("titleSearch")}, v_norm) then 2
+            when ${fts} then 1
+            else 0
+          end + r.base / (1 + r.base))`;
+}
+
+export function searchBase(c: (column: string) => string): string {
+  return `cross join lateral (
+          select case when d.${c("tsv")} @@ v_web or (v_prefix is not null and d.${c("tsv")} @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d.${c("tsv")}, v_web), 0)
+              + coalesce(ts_rank_cd(d.${c("tsv")}, v_prefix), 0)
+            else 0
+          end + extensions.similarity(d.${c("titleSearch")}, v_norm)::double precision as base
+        ) r`;
+}
+
 /**
  * The `search_page(...)` function: keyset browsing and cursor paging, as the
  * caller.
@@ -161,10 +182,9 @@ begin
   else
     with pool as materialized (
       select d.${c("subjectType")} as subject_type, d.${c("subjectId")} as subject_id,
-        round((2 * coalesce(ts_rank_cd(d.${c("tsv")}, v_web), 0)
-          + coalesce(ts_rank_cd(d.${c("tsv")}, v_prefix), 0)
-          + extensions.similarity(d.${c("titleSearch")}, v_norm))::numeric, 6) as score
+        round(${searchScore(c)}::numeric, 6) as score
       from ${docs} d
+      ${searchBase(c)}
       where ${filters}
         and (d.${c("tsv")} @@ v_web
           or (v_prefix is not null and d.${c("tsv")} @@ v_prefix)

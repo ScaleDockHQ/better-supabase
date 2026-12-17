@@ -33,3 +33,10 @@ export interface EInvoiceParty {
     readonly email?: string;
   };
 }
+
+/**
+ * The seller or the buyer of a document that doesn't travel over Peppol, such
+ * as a Factur-X invoice in an email, so it may have no participant id.
+ */
+export type EInvoiceMailParty = Omit<EInvoiceParty, "endpoint"> &
+  Partial<Pick<EInvoiceParty, "endpoint">>;

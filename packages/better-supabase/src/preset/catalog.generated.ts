@@ -19366,6 +19366,21 @@ export const PRESET_CATALOG: PresetCatalog = {
               "trackInventory": {
                 "kind": "boolean",
                 "optional": true
+              },
+              "manufacturer": {
+                "kind": "string",
+                "optional": true,
+                "nullable": true
+              },
+              "model": {
+                "kind": "string",
+                "optional": true,
+                "nullable": true
+              },
+              "taxCode": {
+                "kind": "string",
+                "optional": true,
+                "nullable": true
               }
             },
             "jsonSchema": {
@@ -19417,6 +19432,24 @@ export const PRESET_CATALOG: PresetCatalog = {
                 },
                 "trackInventory": {
                   "type": "boolean"
+                },
+                "manufacturer": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "taxCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [

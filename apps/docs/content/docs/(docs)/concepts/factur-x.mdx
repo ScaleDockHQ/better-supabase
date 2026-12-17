@@ -1,0 +1,169 @@
+---
+title: Factur-X and ZUGFeRD
+description: Write an invoice as UN/CEFACT CII, put it in the invoice PDF as a Factur-X or ZUGFeRD hybrid with your own PDF library, and read the XML of a received one.
+---
+
+A Factur-X invoice is a PDF a person reads with the same invoice as XML inside.
+ZUGFeRD is its German name, and the two are one specification.
+`better-supabase/e-invoicing` writes the XML with `toCii`, hands it to your PDF
+library with `embedFacturX`, and reads the XML of a received one with `fromCii`.
+It follows the release in `SPEC_PINS.facturX`, on the CII release in
+`SPEC_PINS.ciiEn16931`.
+
+## Write the XML
+
+`toCii(invoice, options)` takes what [`toUbl`](/docs/concepts/e-invoicing#write)
+takes and gives the same amounts in the other syntax of EN 16931. A hybrid goes
+by mail, so a party needs no Peppol participant id and the invoice no buyer
+reference. It loads the optional peer `fast-xml-parser` on first use.
+
+```ts
+import { toCii } from "better-supabase/e-invoicing";
+
+const cii = await toCii(issued, {
+  seller,
+  buyer,
+  payment: { iban: "NL91ABNA0417164300" },
+});
+// { type: "CrossIndustryInvoice", id, profile: "EN16931", xml }
+```
+
+| Profile             | What it is                                                                      |
+| ------------------- | ------------------------------------------------------------------------------- |
+| `EN16931` (default) | the European core; take this one unless your buyer asks for the other           |
+| `EXTENDED`          | the core with room for more; `toCii` adds the VAT exemption reason of each line |
+
+## Put it in the PDF
+
+`embedFacturX` gives the PDF and the XML to a `FacturXWriter`, a port over the
+PDF library you choose. better-supabase has no PDF dependency.
+
+A [print format](/docs/blocks/print-formats) stores and hashes the PDF its
+renderer returns, so embed the XML in the renderer. The record then is of the
+file you send:
+
+```ts
+import type { PdfRenderer } from "better-supabase/blocks/print-formats";
+
+import { embedFacturX } from "better-supabase/e-invoicing";
+
+const renderer: PdfRenderer = {
+  name: "factur-x",
+  render: async (input) =>
+    embedFacturX(await pdfRenderer.render(input), cii, {
+      writer: pdfLibWriter,
+      modifiedAt: Temporal.Now.instant(),
+    }),
+};
+
+const { pdf } = await createPrinter({ formats, renderer, store })
+  .print({ document: { type: "invoice", id: invoiceId }, body: invoiceHtml })
+  .orThrow();
+```
+
+A PDF you render yourself from a
+[document template](/docs/blocks/document-templates) goes through the same call.
+
+A writer over [pdf-lib](https://pdf-lib.js.org), which attaches the file and adds
+the Factur-X properties to the XMP metadata the PDF has:
+
+```ts title="lib/factur-x-writer.ts"
+import type { FacturXWriter } from "better-supabase/e-invoicing";
+
+import {
+  AFRelationship,
+  decodePDFRawStream,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+} from "pdf-lib";
+
+const METADATA = PDFName.of("Metadata");
+
+export const pdfLibWriter: FacturXWriter = {
+  apiVersion: 1,
+  key: "pdf-lib",
+  async attach(pdf, file) {
+    const document = await PDFDocument.load(pdf, { updateMetadata: false });
+    const modified = new Date(file.modifiedAt.epochMilliseconds);
+
+    await document.attach(file.content, file.filename, {
+      mimeType: file.mimeType,
+      description: file.description,
+      afRelationship: AFRelationship[file.relationship],
+      creationDate: modified,
+      modificationDate: modified,
+    });
+
+    const metadata = document.catalog.lookup(METADATA);
+
+    if (!(metadata instanceof PDFRawStream)) {
+      throw new TypeError("The PDF has no XMP metadata, so it is no PDF/A");
+    }
+
+    const xmp = new TextDecoder()
+      .decode(decodePDFRawStream(metadata).decode())
+      .replace("</rdf:RDF>", () => `${file.xmp}</rdf:RDF>`);
+
+    document.catalog.set(
+      METADATA,
+      document.context.register(
+        document.context.stream(new TextEncoder().encode(xmp), {
+          Type: "Metadata",
+          Subtype: "XML",
+        }),
+      ),
+    );
+
+    return document.save({ useObjectStreams: false });
+  },
+};
+```
+
+### PDF/A-3 is the writer's part
+
+Factur-X requires a PDF/A-3 file, and whether the result is one depends on the
+PDF you render and on the writer. The library checks that a PDF goes in and comes
+out and that the XML names the profile of the metadata, and nothing else about
+the PDF. The writer and the renderer before it answer for:
+
+- every font embedded, no encryption and no scripts
+- an output intent with a color profile
+- `pdfaid:part` 3 in the XMP metadata, with its conformance level
+- `factur-x.xml` in the `EmbeddedFiles` name tree and in the catalog's `AF` array,
+  with the relationship and the modification date it gets
+- the `xmp` it gets, inside the `rdf:RDF` of the metadata
+
+A PDF from a browser or from React PDF is not PDF/A yet. Convert it first, for
+example with a PDF service that has a PDF/A-3 option, and check one result with
+a validator such as [veraPDF](https://verapdf.org). The tests of better-supabase
+use a writer in memory and make no claim about PDF/A-3.
+
+## Read a received one
+
+Take `factur-x.xml` out of the PDF with your PDF library (older ZUGFeRD files
+name it `zugferd-invoice.xml`), then read it. `fromCii` gives what
+[`fromUbl`](/docs/concepts/e-invoicing#read) gives, with parties that may have no
+participant id, and the `guideline` the document names.
+
+```ts
+import { fromCii } from "better-supabase/e-invoicing";
+
+const bill = await fromCii(xml);
+
+const created = await db.invoices
+  .create(organizationId, { ...bill.input, company: supplier }, bill.lines)
+  .orThrow();
+```
+
+It reads the profiles with lines: BASIC, EN 16931, EXTENDED and an XRechnung in
+CII. MINIMUM and BASIC WL have no lines and are refused. A freight charge of the
+EXTENDED profile becomes a line, and its grouping and information lines are left
+out, because their amounts repeat other lines. When the lines, discounts and
+charges don't add up to the total before VAT, it throws instead of making a bill
+that is wrong.
+
+The document comes from outside. `fromCii` refuses a document type declaration,
+a very long document and a number or date of more than 64 characters, and does
+not validate the rest. Match the supplier by
+VAT number and compare the bill's totals before you approve it.

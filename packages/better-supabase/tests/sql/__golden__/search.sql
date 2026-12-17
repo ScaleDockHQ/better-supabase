@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:a3755f34ac2a9ba8cb92b7e4b9846dc26b3190aea435ab898442d09898004106
+-- @bsb-hash sha256:ee7548fbfd1bf2cd87bfda50abb185716c518495f539f5cd2f01f7d2c0180bea
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -334,13 +334,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -505,10 +512,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -731,7 +748,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:f80d1564f105aff0e05a19c32c8d5de6da3e1821337c75c3e765936f2cecb550
+-- @bsb-hash sha256:172ad4d29ccc1b9d2fd56790ff3bc454b1bb2361e6eba667ae9363a009d8757f
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1064,13 +1081,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -1235,10 +1259,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -1473,7 +1507,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:7de284735153a150172481af01e10b2e97585f1dabe8db8e05105553beb9c108
+-- @bsb-hash sha256:834834f38861a4fe42afd772864eddf02cf2219a6f6f1634a3c8cb8fe228569b
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1811,13 +1845,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "app_private"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "app_private"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -1982,10 +2023,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "app_private"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -2208,7 +2259,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:688203176bbe5bad769c9bda78a044e927383df1fe2f6ae6af63b5d0a08e6886
+-- @bsb-hash sha256:d9f3ce28850651e5f79e5ecc6fffe6d2bf07f8e9c960731baf7118bfb06f2baa
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2541,13 +2592,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -2712,10 +2770,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -3030,7 +3098,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:95d8c999c32faf51fa8db7c6f79bb28c5d7721ead334598ab544154c0f649858
+-- @bsb-hash sha256:32ac8c656d92d4a0344c5aec6e6720bec8ffc924daad46238e2ab45661164958
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3361,13 +3429,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -3532,10 +3607,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -3758,7 +3843,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:fd7576a52ef37f4706397bf5aa1b8a656fd3ffece292b43daea07aa63fd73ce4
+-- @bsb-hash sha256:7b2e27205215ec89522e3b9a0013a29e0810046dd1109a9650f01ca0294c0af1
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4091,13 +4176,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."org_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -4262,10 +4354,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."org_id" = search_page.tenant)
           and d."facets" @> v_filter
@@ -4488,7 +4590,7 @@ on conflict (name) do update
 -- ==== searched subject: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:8a97e361580931b4e7ec3ef50cc1d425cd6fb985482c974e8f7448d7681200f8
+-- @bsb-hash sha256:6d08e26b5d66d00c6732739b971e5debe7500e105d38d04ef076babfbad6a432
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4868,13 +4970,20 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d."subject_type" as subject_type, d."subject_id" as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+          (case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base)) as score
+        from "better_supabase"."search_documents" d
+        cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
             then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
               + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
             else 0
-          end + extensions.similarity(d."title_search", v_norm) as score
-        from "better_supabase"."search_documents" d
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
         where (search.types is null or d."subject_type" = any (search.types))
           and (search.tenant is null or d."tenant_id" = search.tenant)
           and (d."tsv" @@ v_web
@@ -5039,10 +5148,20 @@ begin
   else
     with pool as materialized (
       select d."subject_type" as subject_type, d."subject_id" as subject_id,
-        round((2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
-          + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
-          + extensions.similarity(d."title_search", v_norm))::numeric, 6) as score
+        round((case
+            when d."title_search" = v_norm then 3
+            when starts_with(d."title_search", v_norm) then 2
+            when (d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)) then 1
+            else 0
+          end + r.base / (1 + r.base))::numeric, 6) as score
       from "better_supabase"."search_documents" d
+      cross join lateral (
+          select case when d."tsv" @@ v_web or (v_prefix is not null and d."tsv" @@ v_prefix)
+            then 2 * coalesce(ts_rank_cd(d."tsv", v_web), 0)
+              + coalesce(ts_rank_cd(d."tsv", v_prefix), 0)
+            else 0
+          end + extensions.similarity(d."title_search", v_norm)::double precision as base
+        ) r
       where (search_page.types is null or d."subject_type" = any (search_page.types))
           and (search_page.tenant is null or d."tenant_id" = search_page.tenant)
           and d."facets" @> v_filter

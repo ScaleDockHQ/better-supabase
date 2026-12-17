@@ -12,7 +12,6 @@ import {
   roundCents,
   SCALE,
   show,
-  sum,
   text,
   textOf,
 } from "./ubl-tree.ts";
@@ -489,17 +488,21 @@ export function checkCategories(
       }
     }
 
+    // Added up once: a document has as many breakdowns as its sender likes.
+    const amounts = new Map<bigint | undefined, bigint>();
+
+    for (const { percent, amount } of own) {
+      const rate = rated ? percent : undefined;
+      amounts.set(rate, (amounts.get(rate) ?? 0n) + amount);
+    }
+
     for (const subtotal of breakdowns) {
       const category = child(subtotal, "TaxCategory");
       const percent = decimalOf(text(category, "Percent"));
       const taxable = decimalOf(text(subtotal, "TaxableAmount"));
       const tax = decimalOf(text(subtotal, "TaxAmount"));
 
-      const expected = sum(
-        own
-          .filter((item) => !rated || item.percent === percent)
-          .map((item) => item.amount),
-      );
+      const expected = amounts.get(rated ? percent : undefined) ?? 0n;
 
       if (taxable !== undefined && taxable !== expected) {
         check.fatal(id("08"), `${show(taxable)} against ${show(expected)}`);

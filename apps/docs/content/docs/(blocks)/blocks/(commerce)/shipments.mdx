@@ -162,6 +162,9 @@ the shipment, and `shipment.return_received` records how many lines and how
 much came back. Quantities are strings or numbers in, and strings on the
 shipment's `lines`, so fractional units keep their precision.
 
+[`toUblDespatchAdvice`](/docs/concepts/ordering-documents#despatch-advice)
+writes a shipment with its lines as a Peppol despatch advice.
+
 ## Archive and restore
 
 `archive(id)` hides a delivered, returned or cancelled shipment from the

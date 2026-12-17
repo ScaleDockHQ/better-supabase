@@ -64,6 +64,10 @@ describe("participant ids", () => {
       type: "Invoice",
       id: "I-9",
     });
+    expect(ublDocumentOf("<ID ".repeat(50_000))).toEqual({
+      type: "Invoice",
+      id: "",
+    });
     expect(ublDocumentOf("nothing")).toEqual({ type: "Invoice", id: "" });
   });
 });
@@ -91,6 +95,62 @@ describe("econnectChannel", () => {
     );
     expect(calls[0]?.body).toContain("grant_type=client_credentials");
     expect(calls[0]?.body).toContain("scope=ap");
+  });
+
+  it("sends an ordering document to the receiver the app names", async () => {
+    const order = { type: "Order" as const, id: "PO-1", xml: "<Order/>" };
+
+    const context = {
+      ...CONTEXT,
+      sender: { scheme: "0106", id: "87654321" },
+      recipient: ENDPOINT,
+    };
+
+    const { channel: ap, calls } = channel(() => ({
+      body: { documentId: "d-1" },
+    }));
+
+    expect(await ap.sendDocument?.(order, context)).toEqual({
+      messageId: "d-1",
+      state: "queued",
+    });
+
+    const call = calls.at(-1);
+
+    expect(call?.url).toBe(
+      "https://psb.test/api/v1/0106%3A1/generic/send?receiverId=0106%3A12345678",
+    );
+    expect(call?.body).toBe("<Order/>");
+
+    const { channel: refusing } = channel(() => ({ status: 400 }));
+
+    await expect(refusing.sendDocument?.(order, context)).rejects.toThrow(
+      "sending the Order",
+    );
+  });
+
+  it("sends from the sender's own participant id without a partyId", async () => {
+    const fake = fakeFetch((call) => ({
+      body: call.url.endsWith("/connect/token")
+        ? { access_token: "t", expires_in: 120 }
+        : { documentId: "d-1" },
+    }));
+
+    await econnectChannel({
+      clientId: "c",
+      clientSecret: "s",
+      hosts: HOSTS,
+      fetch: fake.fetch,
+    }).sendDocument?.(
+      { type: "Order", id: "PO-1", xml: "<Order/>" },
+      {
+        ...CONTEXT,
+        sender: { scheme: "0106", id: "87654321" },
+        recipient: ENDPOINT,
+      },
+    );
+
+    expect(fake.calls.at(-1)?.url).toContain("/api/v1/0106%3A87654321/");
   });
 
   it("reuses the token until it expires", async () => {

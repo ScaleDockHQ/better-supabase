@@ -23,22 +23,23 @@ export const accessPoint = econnectChannel({
 });
 ```
 
-| Option             | What it does                                                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `clientId`         | The PSB API client; the adapter gets a token with OAuth2 client credentials (scope `ap`) and reuses it until it expires                     |
-| `clientSecret`     | Its secret                                                                                                                                  |
-| `environment`      | `acceptance` (the default, the sandbox) or `production`                                                                                     |
-| `hosts`            | The PSB and identity hosts, instead of `environment`                                                                                        |
-| `partyId`          | The eConnect party a call acts for, as `scheme:id`. Defaults to the seller's participant id, which only `send` has, so pass it for the rest |
-| `webhookSecret`    | The secret of each hook, several while you rotate. Without it every webhook is refused                                                      |
-| `webhookTolerance` | Seconds a hook's `sentOn` may be old; default 300                                                                                           |
-| `fetch`            | The `fetch` to call; defaults to the global one                                                                                             |
+| Option             | What it does                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clientId`         | The PSB API client; the adapter gets a token with OAuth2 client credentials (scope `ap`) and reuses it until it expires                                         |
+| `clientSecret`     | Its secret                                                                                                                                                      |
+| `environment`      | `acceptance` (the default, the sandbox) or `production`                                                                                                         |
+| `hosts`            | The PSB and identity hosts, instead of `environment`                                                                                                            |
+| `partyId`          | The eConnect party a call acts for, as `scheme:id`. Defaults to the seller's participant id, which only `send` and `sendDocument` have, so pass it for the rest |
+| `webhookSecret`    | The secret of each hook, several while you rotate. Without it every webhook is refused                                                                          |
+| `webhookTolerance` | Seconds a hook's `sentOn` may be old; default 300                                                                                                               |
+| `fetch`            | The `fetch` to call; defaults to the global one                                                                                                                 |
 
 ## What each method calls
 
 | Method         | PSB route                                                         | Result                                                                                |
 | -------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `send`         | `POST /api/v1/{partyId}/salesInvoice/send`                        | The PSB document id as the message id, with an `X-EConnect-DocumentId` idempotency id |
+| `sendDocument` | `POST /api/v1/{partyId}/generic/send?receiverId=...`              | The same, for an [ordering document](/docs/concepts/ordering-documents)               |
 | `lookup`       | `GET /api/v1/peppol/deliveryOption`                               | Whether the buyer is on Peppol (not the e-mail fallback)                              |
 | `status`       | `GET /api/v1/{partyId}/salesInvoice/{documentId}/status`          | `pending`, `delivered` or `rejected` with the reason                                  |
 | `receive`      | `GET /api/v1/{partyId}/purchaseInvoice`, then each `.../download` | The received documents, or only `messageIds`                                          |

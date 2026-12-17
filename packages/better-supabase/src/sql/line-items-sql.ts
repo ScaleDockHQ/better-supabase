@@ -1237,12 +1237,13 @@ revoke execute on function ${options.recount}(uuid) from public, anon, authentic
   const valuesSql = `
 -- The totals a record's counted lines give, as jsonb: tenant, list, discount,
 -- subtotal, tax, total and the groups per rate and code (rate, code, net, tax,
--- gross, discount). Writes nothing.
+-- gross, discount). Writes nothing. Only the block's definer functions call
+-- it, so it runs with their rights.
 create or replace function ${options.values}(parent uuid)
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 declare

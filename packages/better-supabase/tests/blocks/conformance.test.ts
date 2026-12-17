@@ -296,7 +296,7 @@ const withoutComments = (source: string): string =>
  * The block's own code: its creator's file, or every file of a one-block
  * directory.
  */
-const sourcesOf = (block: AnyBlock): string => {
+const readSources = (block: AnyBlock): string => {
   // The rate-limit creator lives in `better-supabase/rate-limit`; the queue
   // directory only holds its manifest.
   const dir =
@@ -323,6 +323,17 @@ const sourcesOf = (block: AnyBlock): string => {
   return picked
     .map((file) => withoutComments(readFileSync(join(dir, file), "utf-8")))
     .join("\n");
+};
+
+const SOURCES = new Map<string, string>();
+
+/** `readSources`, read once per block, since several checks need it. */
+const sourcesOf = (block: AnyBlock): string => {
+  const source = SOURCES.get(block.name) ?? readSources(block);
+
+  SOURCES.set(block.name, source);
+
+  return source;
 };
 
 /** A block with a TypeScript side: a directory with an `index.ts` entry. */
@@ -555,12 +566,15 @@ describe("the block contract", () => {
     const creators = withCreator.map((block) => block.create?.name ?? "");
     expect(
       failing(withCreator, (block) => {
-        const source = sourcesOf(block);
+        // One pass over the source, not one per creator.
+        const called = new Set(
+          [...sourcesOf(block).matchAll(/\b(\w+)\(/gu)].map(
+            (match) => match[1],
+          ),
+        );
 
         return creators.every(
-          (creator) =>
-            creator === block.create?.name ||
-            !new RegExp(`\\b${creator}\\(`).test(source),
+          (creator) => creator === block.create?.name || !called.has(creator),
         );
       }),
     ).toEqual(SIBLING_CLIENTS);

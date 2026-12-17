@@ -696,6 +696,9 @@ Creating an order records `purchase_order.created`, and saving a draft again
 `idempotency` option on `createInventory`, so a repeated request returns the first
 order instead of a second one.
 
+[`toUblOrder`](/docs/concepts/ordering-documents#order) writes the order as a
+Peppol document for a supplier that takes one.
+
 ### Orders in another currency
 
 A variant keeps its average cost in one currency. To receive an order in

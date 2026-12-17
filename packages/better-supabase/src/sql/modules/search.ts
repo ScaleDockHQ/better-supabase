@@ -29,7 +29,7 @@ import {
   typedEqual,
   typedIn,
 } from "./search-keys.ts";
-import { searchPageFunction } from "./search-page.ts";
+import { searchBase, searchPageFunction, searchScore } from "./search-page.ts";
 import { userStateFunctions } from "./search-state.ts";
 import { fixedUserState } from "./share-links-state.ts";
 
@@ -553,7 +553,7 @@ function searchFunction(
       select coalesce(t.subject_type, v.subject_type) as subject_type,
         coalesce(t.subject_id, v.subject_id) as subject_id,
         case when search.query_embedding is null then coalesce(t.score, 0)
-          else coalesce(1.0 / (60 + t.rank), 0) + coalesce(1.0 / (60 + v.rank), 0)
+          else coalesce(floor(t.score), 0) + coalesce(1.0 / (60 + t.rank), 0) + coalesce(1.0 / (60 + v.rank), 0)
         end as score
       from text_hits t
       full join vector_hits v on v.subject_type = t.subject_type and v.subject_id = t.subject_id
@@ -601,13 +601,9 @@ begin
         row_number() over (order by h.score desc) as rank
       from (
         select d.${c("subjectType")} as subject_type, d.${c("subjectId")} as subject_id,
-          -- A row only the trigram index matched has no rank to compute.
-          case when d.${c("tsv")} @@ v_web or (v_prefix is not null and d.${c("tsv")} @@ v_prefix)
-            then 2 * coalesce(ts_rank_cd(d.${c("tsv")}, v_web), 0)
-              + coalesce(ts_rank_cd(d.${c("tsv")}, v_prefix), 0)
-            else 0
-          end + extensions.similarity(d.${c("titleSearch")}, v_norm) as score
+          ${searchScore(c)} as score
         from ${docs} d
+        ${searchBase(c)}
         where (search.types is null or d.${c("subjectType")} = any (search.types))
           and (search.tenant is null or d.${c("tenant")} = search.tenant)
           and (d.${c("tsv")} @@ v_web

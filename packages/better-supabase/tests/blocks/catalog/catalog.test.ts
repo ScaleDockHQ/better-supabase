@@ -808,6 +808,64 @@ describe("catalog block", () => {
     ]);
   });
 
+  it("writes and clears the manufacturer, model and tax code", async () => {
+    const { calls, transport } = recorder({
+      id: "p1",
+      slug: "drill",
+      status: "draft",
+    });
+
+    const catalog = createCatalog({ transport });
+    await catalog
+      .createProduct({
+        organizationId: "org",
+        input: {
+          title: "Drill",
+          manufacturer: "Bosch",
+          model: "GSR 18V",
+          taxCode: "high",
+        },
+      })
+      .orThrow();
+    await catalog
+      .updateProduct({
+        organizationId: "org",
+        productId: "p1",
+        input: { manufacturer: "Makita", model: null, taxCode: null },
+      })
+      .orThrow();
+    await catalog
+      .updateProduct({
+        organizationId: "org",
+        productId: "p1",
+        input: { title: "Drill 2" },
+      })
+      .orThrow();
+    expect(calls.map((call) => call.args)).toEqual([
+      expect.objectContaining({
+        product: null,
+        manufacturer: "Bosch",
+        model: "GSR 18V",
+        tax_code: "high",
+      }),
+      expect.objectContaining({
+        product: "p1",
+        manufacturer: "Makita",
+        model: undefined,
+        tax_code: undefined,
+        clear: ["model", "taxCode"],
+      }),
+      {
+        tenant: "org",
+        product: "p1",
+        title: "Drill 2",
+        slug: null,
+        description: null,
+        kind: null,
+      },
+    ]);
+  });
+
   it("replaces options and reads the variant matrix", async () => {
     const { calls, transport } = recorder({
       options: [{ id: "o1", name: "Size", values: [{ id: "s", value: "S" }] }],
