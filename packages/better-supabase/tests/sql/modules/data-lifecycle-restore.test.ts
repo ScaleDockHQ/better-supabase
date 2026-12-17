@@ -40,6 +40,8 @@ const RESTORABLE: ReadonlySet<string> = new Set<string>([
   "billable-time.hoursApprovalEntries",
   "billable-time.hoursApprovals",
   "contacts.identities",
+  // Credit grants are balances a tenant can spend, not access grants.
+  "credits.grants",
   "forms.answerKeys",
   "segments.members",
   "tills.sessions",
