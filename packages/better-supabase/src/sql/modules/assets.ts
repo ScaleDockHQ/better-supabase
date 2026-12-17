@@ -24,6 +24,10 @@ import {
   depreciationFunctions,
   depreciationTables,
 } from "./assets-depreciation.ts";
+import {
+  assetsCustodyAndHoldsContract,
+  assetsCustodyAndHoldsSql,
+} from "./assets-custody-holds.ts";
 import { dueCheckImportTargets, dueChecksSql } from "./assets-due-checks.ts";
 import {
   assetsFunctions,
@@ -137,6 +141,38 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
       "entryId",
     ],
   },
+  "asset.custody_changed": {
+    subject: "assets",
+    payload: [
+      "organizationId",
+      "id",
+      "custodyId",
+      "holderType",
+      "holderId",
+      "kind",
+      "startedAt",
+    ],
+  },
+  "asset.hold_placed": {
+    subject: "assets",
+    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+  },
+  "asset.hold_started": {
+    subject: "assets",
+    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+  },
+  "asset.hold_ended": {
+    subject: "assets",
+    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+  },
+  "asset.hold_expired": {
+    subject: "assets",
+    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+  },
+  "asset.hold_released": {
+    subject: "assets",
+    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -147,6 +183,10 @@ const NAMES: BlockSqlNames = {
     "statuses",
     "lifecycle",
     "links",
+    "custody",
+    "holds",
+    "transfer",
+    "vehicles",
   ],
   entities: {
     asset: {
@@ -654,6 +694,7 @@ ${links}
   return `${schemaPreamble(ctx)}
 ${tables}
 ${assetsFunctions(ctx)}
+${assetsCustodyAndHoldsSql(ctx)}
 ${meterReadingsSql(ctx)}
 ${dueChecksSql(ctx)}
 ${vehiclesSql(ctx)}
@@ -788,6 +829,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const id = "{id}";
 
   return [
+    ...assetsCustodyAndHoldsContract(ctx),
     {
       name: "list_assets",
       args: [

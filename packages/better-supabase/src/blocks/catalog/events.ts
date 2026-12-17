@@ -19,6 +19,9 @@ export type CatalogEvents = {
   readonly "catalog.price_changed": CommerceEventData;
   readonly "storefront.published": CommerceEventData;
   readonly "storefront.unpublished": CommerceEventData;
+  readonly "listing.published": CommerceEventData;
+  readonly "listing.reserved": CommerceEventData;
+  readonly "listing.sold": CommerceEventData;
 };
 
 /** The `catalog` block's event types, for its manifest and `onBlockEvent`. */
@@ -37,4 +40,7 @@ export const catalogEvents: Events<CatalogEvents> = defineEvents({
   "catalog.price_changed": event<CommerceEventData>(),
   "storefront.published": event<CommerceEventData>(),
   "storefront.unpublished": event<CommerceEventData>(),
+  "listing.published": event<CommerceEventData>(),
+  "listing.reserved": event<CommerceEventData>(),
+  "listing.sold": event<CommerceEventData>(),
 });

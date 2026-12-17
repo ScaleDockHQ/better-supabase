@@ -30,6 +30,12 @@ export {
 } from "./assets.ts";
 
 export {
+  tradingLifecycle,
+  type TradingLifecycleOptions,
+  type TradingLifecyclePreset,
+} from "./trading-lifecycle.ts";
+
+export {
   extendBlock,
   withBlockHooks,
   wrapTransport,
