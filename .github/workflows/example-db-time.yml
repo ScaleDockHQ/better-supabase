@@ -46,14 +46,22 @@ jobs:
       - name: Install the browser
         run: pnpm --filter @better-supabase/example-nextjs exec playwright install --with-deps chromium
 
-      - name: Resolve the detail URLs, then measure
+      - name: Resolve the detail URLs
         # resolve-urls.spec.ts writes the ids of the seeded rows. They change on every reset, so a
         # stale urls.json sends the detail routes to rows that do not exist.
-        # The stack's address is the default of the spec's BSB_DB_ADMIN_URL.
         run: >-
           pnpm exec dotenv -e .env.development.local --
           pnpm --filter @better-supabase/example-nextjs exec playwright test
-          resolve-urls db-time --project=chromium --workers=1
+          resolve-urls --project=chromium --workers=1
+
+      - name: Measure
+        # A call of its own: db-time.spec.ts lists its routes from urls.json when it loads, so in
+        # the resolving call it would see no detail route. It reaches the stack as supabase_admin
+        # on the port of SUPABASE_DB_URL from .env.development.local.
+        run: >-
+          pnpm exec dotenv -e .env.development.local --
+          pnpm --filter @better-supabase/example-nextjs exec playwright test
+          db-time --project=chromium --workers=1
 
       - name: Upload the measurements
         if: always()
