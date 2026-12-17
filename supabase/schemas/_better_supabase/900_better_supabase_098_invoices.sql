@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:6165f1233235ef93c42259bbfc200bcab42c815a06f44929f554aa32df13b986
+-- @bsb-hash sha256:00f02064148a827c203ebf126cb060032d5451c322769a2e400413663e600105
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -971,12 +971,13 @@ using (exists (select 1 from "better_supabase"."invoices" x where x."id" = "pare
 
 -- The totals a record's counted lines give, as jsonb: tenant, list, discount,
 -- subtotal, tax, total and the groups per rate and code (rate, code, net, tax,
--- gross, discount). Writes nothing.
+-- gross, discount). Writes nothing. Only the block's definer functions call
+-- it, so it runs with their rights.
 create or replace function "better_supabase"."invoice_totals_by_rate"(parent uuid)
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 declare

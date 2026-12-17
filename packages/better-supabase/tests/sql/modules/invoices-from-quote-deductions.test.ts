@@ -318,31 +318,66 @@ const breakdown = (lines: readonly Line[]): [number, number, number][] => {
     .filter(([, net, tax]) => net !== 0 || tax !== 0);
 };
 
+// The lines as the deposit's JSON and the deduction rows the model expects.
+const caseOf = (lines: readonly Line[]): [string, string] => [
+  JSON.stringify(
+    lines.map((each) => ({
+      description: "Line",
+      quantity: each.quantity,
+      unitAmount: String(each.unit),
+      discountBps: each.bps,
+      discountAmount: String(each.off),
+      taxRateBps: each.rate,
+    })),
+  ),
+  JSON.stringify(
+    breakdown(lines).map(([rate, net, tax]) => [rate, -net, -tax]),
+  ),
+];
+
+const deducts = async (lines: readonly Line[]): Promise<void> => {
+  const [json, rows] = caseOf(lines);
+
+  await run(check(NO_HEADER, `'${json}'`, rows, true), FIXED);
+};
+
+// Two properties of 15 runs each, so neither passes the unit time limit: one
+// for VAT and percentage discounts on several lines a rate, one for fixed
+// discounts on credit lines.
 describe("deposit deductions, property", BOOT, () => {
   it("deducts each rate's net and VAT, counted once per rate", async () => {
+    const charged = fc.record({
+      quantity: fc.constantFrom(1, 2, 3, 1.5),
+      unit: fc.integer({ min: 1, max: 20_000 }),
+      bps: fc.constantFrom(0, 1000, 333, 5000),
+      off: fc.constant(0),
+      rate: fc.constantFrom(0, 900, 2100),
+    });
+
     await assertAsyncProperty(
       fc.asyncProperty(
-        fc.array(line, { minLength: 1, maxLength: 6 }),
-        async (lines) => {
-          const json = JSON.stringify(
-            lines.map((each) => ({
-              description: "Line",
-              quantity: each.quantity,
-              unitAmount: String(each.unit),
-              discountBps: each.bps,
-              discountAmount: String(each.off),
-              taxRateBps: each.rate,
-            })),
-          );
-
-          const rows = JSON.stringify(
-            breakdown(lines).map(([rate, net, tax]) => [rate, -net, -tax]),
-          );
-
-          await run(check(NO_HEADER, `'${json}'`, rows, true), FIXED);
-        },
+        fc.array(charged, { minLength: 2, maxLength: 6 }),
+        deducts,
       ),
-      { numRuns: 40 },
+      { numRuns: 15 },
+    );
+  });
+
+  it("takes a fixed discount off each line in its own sign", async () => {
+    const credit = fc.record({
+      quantity: fc.constantFrom(1, 2, 1.5),
+      unit: fc.integer({ min: -2000, max: -1 }),
+      bps: fc.constantFrom(0, 1000),
+      off: fc.constantFrom(1, 99, 250),
+      rate: fc.constantFrom(0, 1000, 2100),
+    });
+
+    await assertAsyncProperty(
+      fc.asyncProperty(
+        fc.tuple(credit, fc.array(line, { maxLength: 4 })),
+        ([first, rest]) => deducts([first, ...rest]),
+      ),
+      { numRuns: 15 },
     );
   });
 });
