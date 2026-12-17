@@ -18,7 +18,7 @@ const castUuid = (text: string): string =>
   `case when pg_input_is_valid(coalesce(${text}, ''), 'uuid') then (${text})::uuid end`;
 
 /** The person and company fields a lead takes from the answers. */
-export const LEAD_FIELDS = [
+const LEAD_FIELDS = [
   "name",
   "givenName",
   "lastName",

@@ -17,7 +17,7 @@ const invalid = (message: string): string =>
  * `prefix_` in front when the name doesn't start with a letter. 56 characters
  * at most, so a 7-character suffix still fits the 63 a key allows.
  */
-export function keyFromName(name: string, prefix: string): string {
+function keyFromName(name: string, prefix: string): string {
   const words = `btrim(regexp_replace(lower(${name}), '[^a-z0-9]+', '_', 'g'), '_')`;
 
   return `left(case when ${words} ~ '^[a-z]' then ${words} else '${prefix}_' || ${words} end, 56)`;
