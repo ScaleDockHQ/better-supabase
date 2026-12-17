@@ -59,6 +59,7 @@ const EVENTS: BlockSqlEvents<LeasesEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
+  hooks: ["before_lease_rent_post", "after_lease_rent_post"],
   entities: {
     lease: {
       table: "leases",

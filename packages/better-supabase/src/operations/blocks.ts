@@ -1,0 +1,611 @@
+import type { ResolvedConfig } from "../config/index.ts";
+import type { OperationHooks } from "../core/block-operations.ts";
+import type { DbError } from "../core/errors.ts";
+import type { Result } from "../core/result.ts";
+import type { OperationContext, OperationDefinition } from "./types.ts";
+
+import { startOperation } from "../core/block-operations.ts";
+import { dbError } from "../core/errors.ts";
+import { err, ok } from "../core/result.ts";
+import { defineOperation } from "./operation.ts";
+
+/** Minimal RPC client surface accepted by block operations. */
+export interface BlockOperationClient {
+  rpc(
+    fn: string,
+    args?: Readonly<Record<string, unknown>>,
+  ): PromiseLike<{ readonly data: unknown; readonly error: unknown }>;
+}
+
+/** Options for building a block's operation definitions. */
+export interface BlockOperationsOptions {
+  /** Override permission keys by operation name (for example from `listActions(config)`). */
+  readonly permissions?: Readonly<Record<string, string>>;
+  /** Optional lifecycle hooks with compensation (`defineOperationHooks`). */
+  readonly operationHooks?: OperationHooks<Readonly<Record<string, unknown>>>;
+}
+
+type BlockOpDescriptor = {
+  readonly name: string;
+  readonly block: string;
+  readonly title: string;
+  readonly description: string;
+  readonly fn: string;
+  readonly permission: string;
+  readonly subjectType: string;
+  readonly risk: "low" | "medium" | "high";
+  readonly idempotent: boolean;
+  readonly expectedVersion?: boolean;
+  readonly emits: readonly string[];
+  readonly errors?: readonly string[];
+};
+
+async function invokeBlockRpc(
+  descriptor: BlockOpDescriptor,
+  input: Readonly<Record<string, unknown>>,
+  ctx: OperationContext<BlockOperationClient>,
+  hooks: OperationHooks<Readonly<Record<string, unknown>>> | undefined,
+): Promise<Result<unknown>> {
+  const client = ctx.db;
+
+  if (client === undefined || typeof client.rpc !== "function") {
+    return err(
+      dbError(
+        "unexpected",
+        `Operation "${descriptor.name}" requires ctx.db with rpc()`,
+      ),
+    );
+  }
+
+  const op =
+    hooks === undefined
+      ? undefined
+      : startOperation(hooks, {
+          block: descriptor.block,
+          operation: descriptor.name,
+        });
+
+  const args: Record<string, unknown> = {
+    ...input,
+    ...(descriptor.idempotent && ctx.idempotencyKey !== undefined
+      ? { idempotency_key: ctx.idempotencyKey }
+      : {}),
+    ...(descriptor.expectedVersion && ctx.expectedVersion !== undefined
+      ? { expected_version: ctx.expectedVersion }
+      : {}),
+  };
+
+  const response = await client.rpc(descriptor.fn, args);
+
+  if (response.error !== null && response.error !== undefined) {
+    const error: DbError =
+      typeof response.error === "object" &&
+      "kind" in response.error &&
+      "message" in response.error
+        ? // SAFETY: checked DbError shape above.
+          (response.error as DbError)
+        : dbError(
+            "unexpected",
+            typeof response.error === "object" && "message" in response.error
+              ? String((response.error as { readonly message: unknown }).message)
+              : `RPC ${descriptor.fn} failed`,
+          );
+
+    if (op !== undefined) {
+      await op.fail(error);
+    }
+
+    return err(error);
+  }
+
+  return ok(response.data);
+}
+
+function buildBlockOperations(
+  descriptors: readonly BlockOpDescriptor[],
+  options: BlockOperationsOptions = {},
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return descriptors.map((descriptor) =>
+    defineOperation<
+      Readonly<Record<string, unknown>>,
+      unknown,
+      BlockOperationClient
+    >({
+      name: descriptor.name,
+      title: descriptor.title,
+      description: descriptor.description,
+      permission: options.permissions?.[descriptor.name] ?? descriptor.permission,
+      meta: { risk: descriptor.risk, effects: ["write"] },
+      subject: { type: descriptor.subjectType },
+      idempotent: descriptor.idempotent,
+      ...(descriptor.expectedVersion === undefined
+        ? {}
+        : { expectedVersion: descriptor.expectedVersion }),
+      emits: descriptor.emits,
+      ...(descriptor.errors === undefined ? {} : { errors: descriptor.errors }),
+      handler: (input, ctx) =>
+        invokeBlockRpc(descriptor, input, ctx, options.operationHooks),
+    }),
+  );
+}
+
+const INVENTORY_DESCRIPTORS: readonly BlockOpDescriptor[] = [
+  {
+    name: "inventory.adjust",
+    block: "inventory",
+    title: "Adjust stock",
+    description: "Adjusts on-hand stock for a variant at a location.",
+    fn: "adjust_stock",
+    permission: "inventory.manage",
+    subjectType: "stock_level",
+    risk: "medium",
+    idempotent: true,
+    emits: ["stock.adjusted"],
+    errors: ["STOCK_REQUEST_REUSED", "STOCK_PERIOD_CLOSED"],
+  },
+  {
+    name: "inventory.receive",
+    block: "inventory",
+    title: "Receive purchase order",
+    description: "Receives stock lines on a purchase order.",
+    fn: "receive_purchase_order",
+    permission: "inventory.manage",
+    subjectType: "purchase_order",
+    risk: "medium",
+    idempotent: true,
+    emits: ["purchase_order.received"],
+    errors: ["STOCK_REQUEST_REUSED", "STOCK_PERIOD_CLOSED"],
+  },
+  {
+    name: "inventory.transfer_ship",
+    block: "inventory",
+    title: "Ship stock transfer",
+    description: "Ships a stock transfer out of its source location.",
+    fn: "ship_transfer",
+    permission: "inventory.manage",
+    subjectType: "transfer",
+    risk: "medium",
+    idempotent: true,
+    emits: ["transfer.shipped"],
+    errors: ["STOCK_REQUEST_REUSED", "STOCK_PERIOD_CLOSED"],
+  },
+  {
+    name: "inventory.transfer_receive",
+    block: "inventory",
+    title: "Receive stock transfer",
+    description: "Receives a stock transfer into its destination location.",
+    fn: "receive_transfer",
+    permission: "inventory.manage",
+    subjectType: "transfer",
+    risk: "medium",
+    idempotent: true,
+    emits: ["transfer.received"],
+    errors: ["STOCK_REQUEST_REUSED", "STOCK_PERIOD_CLOSED"],
+  },
+  {
+    name: "inventory.count_post",
+    block: "inventory",
+    title: "Post stock count",
+    description: "Posts a stock count and books variance movements.",
+    fn: "post_stock_count",
+    permission: "inventory.manage",
+    subjectType: "stock_count",
+    risk: "high",
+    idempotent: true,
+    emits: ["stock_count.posted"],
+    errors: ["STOCK_PERIOD_CLOSED"],
+  },
+];
+
+const ASSETS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
+  {
+    name: "assets.transfer",
+    block: "assets",
+    title: "Transfer asset ownership",
+    description: "Transfers ownership of an asset to a new owner or ownership kind.",
+    fn: "transfer_asset",
+    permission: "assets.manage",
+    subjectType: "asset",
+    risk: "high",
+    idempotent: true,
+    expectedVersion: true,
+    emits: ["asset.transferred"],
+  },
+  {
+    name: "assets.assign",
+    block: "assets",
+    title: "Assign asset",
+    description: "Assigns an asset to a holder or location.",
+    fn: "assign_asset",
+    permission: "assets.manage",
+    subjectType: "asset",
+    risk: "medium",
+    idempotent: true,
+    emits: ["asset.assigned"],
+  },
+  {
+    name: "assets.hold",
+    block: "assets",
+    title: "Place asset hold",
+    description: "Places a calendar hold on an asset for a time range.",
+    fn: "hold_asset",
+    permission: "assets.manage",
+    subjectType: "asset",
+    risk: "medium",
+    idempotent: true,
+    emits: ["asset.hold_placed"],
+    errors: ["ASSET_HELD"],
+  },
+  {
+    name: "assets.release_hold",
+    block: "assets",
+    title: "Release asset hold",
+    description: "Releases an active hold on an asset.",
+    fn: "release_asset_hold",
+    permission: "assets.manage",
+    subjectType: "asset",
+    risk: "low",
+    idempotent: true,
+    emits: ["asset.hold_released"],
+  },
+];
+
+const RENTALS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
+  {
+    name: "rentals.check_out",
+    block: "rentals",
+    title: "Check out rental",
+    description: "Checks out a reserved rental asset to the customer.",
+    fn: "check_out_rental",
+    permission: "rentals.manage",
+    subjectType: "rental",
+    risk: "medium",
+    idempotent: true,
+    emits: ["rental.checked_out"],
+    errors: ["ASSET_HELD"],
+  },
+  {
+    name: "rentals.check_in",
+    block: "rentals",
+    title: "Check in rental",
+    description: "Checks in a returned rental asset.",
+    fn: "check_in_rental",
+    permission: "rentals.manage",
+    subjectType: "rental",
+    risk: "medium",
+    idempotent: true,
+    emits: ["rental.returned"],
+  },
+  {
+    name: "rentals.close",
+    block: "rentals",
+    title: "Close rental",
+    description: "Closes a returned rental and posts final charges.",
+    fn: "close_rental",
+    permission: "rentals.manage",
+    subjectType: "rental",
+    risk: "high",
+    idempotent: true,
+    emits: ["rental.closed"],
+  },
+  {
+    name: "rentals.cancel",
+    block: "rentals",
+    title: "Cancel rental",
+    description: "Cancels a rental and releases its asset hold.",
+    fn: "cancel_rental",
+    permission: "rentals.manage",
+    subjectType: "rental",
+    risk: "medium",
+    idempotent: true,
+    emits: ["rental.cancelled"],
+  },
+];
+
+const LEASES_DESCRIPTORS: readonly BlockOpDescriptor[] = [
+  {
+    name: "leases.activate",
+    block: "leases",
+    title: "Activate lease",
+    description: "Activates a draft lease and places an asset hold.",
+    fn: "activate_lease",
+    permission: "leases.manage",
+    subjectType: "lease",
+    risk: "high",
+    idempotent: true,
+    emits: ["lease.activated"],
+    errors: ["ASSET_HELD"],
+  },
+  {
+    name: "leases.renew",
+    block: "leases",
+    title: "Renew lease",
+    description: "Renews an active lease for a new term.",
+    fn: "renew_lease",
+    permission: "leases.manage",
+    subjectType: "lease",
+    risk: "high",
+    idempotent: true,
+    emits: ["lease.renewed"],
+  },
+  {
+    name: "leases.terminate",
+    block: "leases",
+    title: "Terminate lease",
+    description: "Terminates an active lease and releases its asset hold.",
+    fn: "terminate_lease",
+    permission: "leases.manage",
+    subjectType: "lease",
+    risk: "high",
+    idempotent: true,
+    emits: ["lease.terminated"],
+  },
+  {
+    name: "leases.post_rent",
+    block: "leases",
+    title: "Post due lease rent",
+    description: "Posts due rent charges or invoices for active leases.",
+    fn: "post_due_rent",
+    permission: "leases.manage",
+    subjectType: "lease",
+    risk: "high",
+    idempotent: true,
+    emits: ["lease.rent_posted"],
+  },
+];
+
+const BOOKINGS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
+  {
+    name: "bookings.reserve",
+    block: "bookings",
+    title: "Reserve booking",
+    description: "Reserves a booking slot for a service and resource.",
+    fn: "reserve_booking",
+    permission: "bookings.manage",
+    subjectType: "booking",
+    risk: "medium",
+    idempotent: true,
+    emits: ["booking.reserved"],
+    errors: ["ASSET_HELD"],
+  },
+  {
+    name: "bookings.confirm",
+    block: "bookings",
+    title: "Confirm booking",
+    description: "Confirms a reserved booking.",
+    fn: "confirm_booking",
+    permission: "bookings.manage",
+    subjectType: "booking",
+    risk: "low",
+    idempotent: true,
+    emits: ["booking.confirmed"],
+  },
+  {
+    name: "bookings.cancel",
+    block: "bookings",
+    title: "Cancel booking",
+    description: "Cancels a booking and releases its resource hold.",
+    fn: "cancel_booking",
+    permission: "bookings.manage",
+    subjectType: "booking",
+    risk: "medium",
+    idempotent: true,
+    emits: ["booking.cancelled"],
+  },
+];
+
+const CONTRACTS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
+  {
+    name: "contracts.decide_coverage",
+    block: "contracts",
+    title: "Decide coverage",
+    description: "Evaluates coverages and stores the payer decision for a work line.",
+    fn: "decide_coverage",
+    permission: "contracts.manage",
+    subjectType: "contract",
+    risk: "medium",
+    idempotent: true,
+    emits: ["coverage.decided"],
+  },
+  {
+    name: "contracts.redecide_coverage",
+    block: "contracts",
+    title: "Re-decide coverage",
+    description: "Re-evaluates coverage for a work line after a rejected claim.",
+    fn: "redecide_coverage",
+    permission: "contracts.manage",
+    subjectType: "contract",
+    risk: "medium",
+    idempotent: true,
+    emits: ["coverage.redecided"],
+  },
+  {
+    name: "contracts.grant_warranty",
+    block: "contracts",
+    title: "Grant warranty coverage",
+    description: "Creates warranty coverage for an asset.",
+    fn: "grant_warranty",
+    permission: "contracts.manage",
+    subjectType: "asset",
+    risk: "medium",
+    idempotent: true,
+    emits: ["warranty.granted"],
+  },
+];
+
+const SUBSCRIPTIONS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
+  {
+    name: "subscriptions.activate",
+    block: "subscriptions",
+    title: "Activate subscription",
+    description: "Activates a subscription and emits access grant.",
+    fn: "activate_subscription",
+    permission: "subscriptions.manage",
+    subjectType: "subscription",
+    risk: "medium",
+    idempotent: true,
+    emits: ["subscription.activated", "subscription.access_granted"],
+  },
+  {
+    name: "subscriptions.change_quantity",
+    block: "subscriptions",
+    title: "Change subscription quantity",
+    description: "Changes seat quantity on a subscription with optional proration.",
+    fn: "change_subscription_quantity",
+    permission: "subscriptions.manage",
+    subjectType: "subscription",
+    risk: "medium",
+    idempotent: true,
+    emits: ["subscription.quantity_changed"],
+  },
+  {
+    name: "subscriptions.pause",
+    block: "subscriptions",
+    title: "Pause subscription",
+    description: "Pauses an active subscription.",
+    fn: "pause_subscription",
+    permission: "subscriptions.manage",
+    subjectType: "subscription",
+    risk: "medium",
+    idempotent: true,
+    emits: ["subscription.paused", "subscription.access_revoked"],
+  },
+  {
+    name: "subscriptions.resume",
+    block: "subscriptions",
+    title: "Resume subscription",
+    description: "Resumes a paused subscription.",
+    fn: "resume_subscription",
+    permission: "subscriptions.manage",
+    subjectType: "subscription",
+    risk: "medium",
+    idempotent: true,
+    emits: ["subscription.resumed", "subscription.access_granted"],
+  },
+  {
+    name: "subscriptions.close",
+    block: "subscriptions",
+    title: "Close subscription",
+    description: "Closes a subscription and revokes access.",
+    fn: "close_subscription",
+    permission: "subscriptions.manage",
+    subjectType: "subscription",
+    risk: "high",
+    idempotent: true,
+    emits: ["subscription.closed", "subscription.access_revoked"],
+  },
+];
+
+const BY_BLOCK: Readonly<Record<string, readonly BlockOpDescriptor[]>> = {
+  inventory: INVENTORY_DESCRIPTORS,
+  assets: ASSETS_DESCRIPTORS,
+  rentals: RENTALS_DESCRIPTORS,
+  leases: LEASES_DESCRIPTORS,
+  bookings: BOOKINGS_DESCRIPTORS,
+  contracts: CONTRACTS_DESCRIPTORS,
+  subscriptions: SUBSCRIPTIONS_DESCRIPTORS,
+};
+
+/** Operations exported by the inventory block. */
+export function inventoryOperations(
+  options?: BlockOperationsOptions,
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return buildBlockOperations(INVENTORY_DESCRIPTORS, options);
+}
+
+/** Operations exported by the assets block. */
+export function assetsOperations(
+  options?: BlockOperationsOptions,
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return buildBlockOperations(ASSETS_DESCRIPTORS, options);
+}
+
+/** Operations exported by the rentals block. */
+export function rentalsOperations(
+  options?: BlockOperationsOptions,
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return buildBlockOperations(RENTALS_DESCRIPTORS, options);
+}
+
+/** Operations exported by the leases block. */
+export function leasesOperations(
+  options?: BlockOperationsOptions,
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return buildBlockOperations(LEASES_DESCRIPTORS, options);
+}
+
+/** Operations exported by the bookings block. */
+export function bookingsOperations(
+  options?: BlockOperationsOptions,
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return buildBlockOperations(BOOKINGS_DESCRIPTORS, options);
+}
+
+/** Operations exported by the contracts block. */
+export function contractsOperations(
+  options?: BlockOperationsOptions,
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return buildBlockOperations(CONTRACTS_DESCRIPTORS, options);
+}
+
+/** Operations exported by the subscriptions block. */
+export function subscriptionsOperations(
+  options?: BlockOperationsOptions,
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return buildBlockOperations(SUBSCRIPTIONS_DESCRIPTORS, options);
+}
+
+/** Returns the block operation definitions for every installed block in `config`. */
+export function blockOperations(
+  config: Pick<ResolvedConfig, "blocks">,
+  options: BlockOperationsOptions = {},
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  const installed = Object.keys(config.blocks ?? {});
+  const descriptors: BlockOpDescriptor[] = [];
+
+  for (const name of installed) {
+    const list = BY_BLOCK[name];
+
+    if (list !== undefined) {
+      descriptors.push(...list);
+    }
+  }
+
+  return buildBlockOperations(descriptors, options);
+}

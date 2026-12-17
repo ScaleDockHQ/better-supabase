@@ -129,6 +129,11 @@
       "types": "./dist/records/index.d.ts",
       "default": "./dist/records/index.js"
     },
+    "./operations": {
+      "@better-supabase/source": "./src/operations/index.ts",
+      "types": "./dist/operations/index.d.ts",
+      "default": "./dist/operations/index.js"
+    },
     "./claims": {
       "@better-supabase/source": "./src/claims/index.ts",
       "types": "./dist/claims/index.d.ts",
@@ -1815,6 +1820,10 @@
       "./records": {
         "types": "./dist/records/index.d.ts",
         "default": "./dist/records/index.js"
+      },
+      "./operations": {
+        "types": "./dist/operations/index.d.ts",
+        "default": "./dist/operations/index.js"
       },
       "./claims": {
         "types": "./dist/claims/index.d.ts",

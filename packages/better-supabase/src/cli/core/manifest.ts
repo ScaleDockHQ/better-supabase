@@ -905,6 +905,13 @@ export const COMMANDS: readonly CommandSpec[] = [
         effects: [],
       },
       {
+        name: "operations",
+        description:
+          "Lists every block operation definition with its authorization key, permission, risk, idempotency and emitted events",
+        docs: "/docs/cli/config#list-the-operations",
+        effects: [],
+      },
+      {
         name: "functions",
         description:
           "Counts the functions of each schema by caller: policy, trigger, app RPC, service only or unreferenced; --all lists each, --shareable checks candidates for a shared fill",

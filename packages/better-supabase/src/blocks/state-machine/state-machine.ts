@@ -1,5 +1,6 @@
 import type { TransitionActor } from "../../core/block-helpers.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
+import type { DbError } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { RecordRef } from "../../schema/types.ts";
@@ -30,6 +31,96 @@ export interface StateMachineOptions<
   readonly logger?: Logger;
 }
 
+/** One available or blocked action on a record, shared across REST, MCP and AI results. */
+export interface RecordAction {
+  readonly name: string;
+  readonly to: string | readonly string[];
+  readonly available: boolean;
+  readonly blocked: { readonly code: string; readonly message: string } | null;
+  readonly requiresApproval: boolean;
+  readonly risk: "low" | "medium" | "high" | undefined;
+}
+
+/** Tagged union of domain errors raised by state-machine actions and transitions. */
+export type StateMachineError =
+  | { readonly tag: "invalid_transition"; readonly error: DbError }
+  | { readonly tag: "guard_failed"; readonly error: DbError }
+  | { readonly tag: "forbidden"; readonly error: DbError }
+  | { readonly tag: "approval_required"; readonly error: DbError }
+  | { readonly tag: "locked"; readonly error: DbError }
+  | { readonly tag: "paused"; readonly error: DbError }
+  | { readonly tag: "stale_write"; readonly error: DbError }
+  | { readonly tag: "not_found"; readonly error: DbError }
+  | { readonly tag: "other"; readonly error: DbError };
+
+/** Maps a `DbError` from a state-machine call to the tagged `StateMachineError` union. */
+export function toStateMachineError(error: DbError): StateMachineError {
+  switch (error.hint) {
+    case "STATE_TRANSITION_INVALID":
+    case "STATE_ACTION_UNKNOWN":
+    case "STATE_MACHINE_UNKNOWN": {
+      return { tag: "invalid_transition", error };
+    }
+
+    case "STATE_GUARD_FAILED":
+    case "STATE_ACTION_INPUT_INVALID": {
+      return { tag: "guard_failed", error };
+    }
+
+    case "STATE_TRANSITION_FORBIDDEN": {
+      return { tag: "forbidden", error };
+    }
+
+    case "STATE_APPROVAL_REQUIRED": {
+      return { tag: "approval_required", error };
+    }
+
+    case "STATE_LOCKED": {
+      return { tag: "locked", error };
+    }
+
+    case "STATE_PAUSED": {
+      return { tag: "paused", error };
+    }
+
+    case "STALE_WRITE":
+    case "STATE_STATUS_UNEXPECTED": {
+      return { tag: "stale_write", error };
+    }
+
+    case "STATE_SUBJECT_NOT_FOUND": {
+      return { tag: "not_found", error };
+    }
+
+    default: {
+      return { tag: "other", error };
+    }
+  }
+}
+
+/** Input for `machine.run(...)`. */
+export interface RunActionInput<
+  S extends string = string,
+  A extends string = string,
+> {
+  readonly subject: RecordRef<S>;
+  readonly action: A;
+  readonly input?: Readonly<Record<string, unknown>>;
+  readonly idempotencyKey?: string;
+  readonly expectedVersion?: Temporal.Instant;
+  readonly expectedStatus?: string;
+  readonly reason?: string;
+}
+
+/** Result of `machine.run(...)`. */
+export interface RunActionResult {
+  readonly action: string;
+  readonly from: string;
+  readonly to: string;
+  readonly version: Temporal.Instant;
+  readonly result: Readonly<Record<string, unknown>>;
+}
+
 /** Where a record is in its machine, from `state()`. */
 export interface StatusState {
   readonly organizationId: string;
@@ -41,6 +132,8 @@ export interface StatusState {
    * the record is paused. Edges in `requiresApproval` stay in the list.
    */
   readonly next: readonly string[];
+  /** Every named action (or transition) evaluated for the caller and row. */
+  readonly actions: readonly RecordAction[];
   /** The machine's `order`, empty when it sets none. */
   readonly order: readonly string[];
   /** The status's 1-based position in `order`, `undefined` outside it. */
@@ -135,6 +228,15 @@ export interface StateMachine<S extends string = string> {
   }): AsyncResult<boolean>;
   /** The record's status, progress, flags, pause and pinned version. */
   state(subject: RecordRef<S>): AsyncResult<StatusState>;
+  /** Batched `state()` for up to 200 ids of one subject type in one query. */
+  states(
+    subjectType: S,
+    subjectIds: readonly string[],
+  ): AsyncResult<Readonly<Record<string, StatusState>>>;
+  /** Runs one named action with idempotency, expected status and lock handling. */
+  run<A extends string = string>(
+    input: RunActionInput<S, A>,
+  ): AsyncResult<RunActionResult>;
   /**
    * Status changes, newest first; page with the last change's `createdAt` as
    * `cursor` and its `id` as `cursorId`, so changes made at the same time are
@@ -156,14 +258,46 @@ export interface StateMachine<S extends string = string> {
 const optionalNumber = (value: unknown): number | undefined =>
   value === null || value === undefined ? undefined : Number(value);
 
+function actionOf(value: unknown): RecordAction {
+  const row = recordOf(value, "status_state.actions");
+  const blockedRaw = row["blocked"];
+  const blocked =
+    blockedRaw !== null &&
+    typeof blockedRaw === "object" &&
+    !Array.isArray(blockedRaw)
+      ? {
+          code: textOf((blockedRaw as Record<string, unknown>)["code"]),
+          message: textOf((blockedRaw as Record<string, unknown>)["message"]),
+        }
+      : null;
+  const riskRaw = row["risk"];
+  const risk =
+    riskRaw === "low" || riskRaw === "medium" || riskRaw === "high"
+      ? riskRaw
+      : undefined;
+  const toRaw = row["to"];
+  const to = Array.isArray(toRaw) ? stringsOf(toRaw) : textOf(toRaw);
+
+  return {
+    name: textOf(row["name"]),
+    to,
+    available: row["available"] === true,
+    blocked,
+    requiresApproval: row["requiresApproval"] === true,
+    risk,
+  };
+}
+
 function stateOf(value: unknown): StatusState {
   const row = recordOf(value, "status_state");
+  const rawActions = Array.isArray(row["actions"]) ? row["actions"] : [];
 
   return {
     organizationId: textOf(row["organizationId"]),
     subject: subjectRefOf(row["subjectType"], row["subjectId"]),
     status: textOf(row["status"]),
     next: stringsOf(row["next"]),
+    actions: rawActions.map(actionOf),
     order: stringsOf(row["order"]),
     step: optionalNumber(row["step"]),
     steps: optionalNumber(row["steps"]),
@@ -255,6 +389,58 @@ export function createStateMachine<S extends string = string>(
         { subject_type: subject.type, subject_id: subject.id },
         stateOf,
       ),
+    states: (subjectType, subjectIds) =>
+      call(
+        "status_states",
+        { subject_type: subjectType, subject_ids: [...subjectIds] },
+        (value) => {
+          const map = recordOf(value, "status_states");
+          const out: Record<string, StatusState> = {};
+
+          for (const [id, entry] of Object.entries(map)) {
+            out[id] = stateOf(entry);
+          }
+
+          return out;
+        },
+      ),
+    run: ({
+      subject,
+      action,
+      input,
+      idempotencyKey,
+      expectedVersion,
+      expectedStatus,
+      reason,
+    }) =>
+      call(
+        "run_action",
+        {
+          subject_type: subject.type,
+          subject_id: subject.id,
+          action,
+          input: input ?? {},
+          idempotency_key: idempotencyKey ?? null,
+          expected_version: instantArg(expectedVersion) ?? null,
+          expected_status: expectedStatus ?? null,
+          reason: reason ?? null,
+        },
+        (value) => {
+          const row = recordOf(value, "run_action");
+          const res = row["result"];
+
+          return {
+            action: textOf(row["action"]),
+            from: textOf(row["from"]),
+            to: textOf(row["to"]),
+            version: requiredInstant(row["version"], "version"),
+            result:
+              res !== null && typeof res === "object" && !Array.isArray(res)
+                ? (res as Readonly<Record<string, unknown>>)
+                : {},
+          };
+        },
+      ),
     history: ({ subject, page }) =>
       call(
         "list_status_history",
@@ -279,4 +465,33 @@ export function createStateMachine<S extends string = string>(
     block: "state-machine",
     ...(options.logger ? { logger: options.logger } : {}),
   });
+}
+
+/** Attaches `actions` from `status_states()` to each repository row in one query. */
+export async function attachActions<
+  Row extends Readonly<Record<string, unknown>>,
+  S extends string = string,
+>(
+  rows: readonly Row[],
+  options: {
+    readonly machine: StateMachine<S>;
+    readonly subjectType: S;
+    readonly id: (row: Row) => string;
+  },
+): Promise<readonly (Row & { readonly actions: readonly RecordAction[] })[]> {
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const ids = [...new Set(rows.map(options.id))];
+  const res = await options.machine.states(options.subjectType, ids);
+
+  if (!res.ok) {
+    return rows.map((row) => ({ ...row, actions: [] }));
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    actions: res.data[options.id(row)]?.actions ?? [],
+  }));
 }

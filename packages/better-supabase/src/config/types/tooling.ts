@@ -129,6 +129,10 @@ export interface GenConfig {
    * `true`; `false` writes `blockConfig` as one object.
    */
   readonly blockModules?: boolean;
+  /** Emit `functions.ts` with one typed wrapper per callable SQL function. */
+  readonly functionWrappers?: boolean;
+  /** Emit payload types and JSON Schemas for installed block and app events. */
+  readonly events?: boolean;
   /**
    * Writes the permission catalog of the installed blocks as a migration
    * (`<stamp>_better_supabase_permission_catalog.sql`): a row for every key the

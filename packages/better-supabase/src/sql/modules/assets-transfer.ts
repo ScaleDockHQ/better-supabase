@@ -133,6 +133,12 @@ begin
     ${invalid("ASSETS_TRANSFER_DATE_INVALID", "effective_at can't be in the future or before the current owner's start")}
   end if;${refuse("assignments", "note", "nullif(trim(transfer_asset.note), '')", "note")}
   v_previous := v_row.${s("ownership")};
+  ${ctx.hook("before_asset_transfer", [
+    ["uuid", `v_row.${s("id")}`],
+    ["text", "transfer_asset.ownership"],
+    ["text", "transfer_asset.owner_type"],
+    ["text", "transfer_asset.owner_id"],
+  ])}
   if transfer_asset.owner_type is not null then
     ${ctx.hook("before_asset_assign", [
       ["uuid", `v_row.${s("id")}`],
@@ -176,6 +182,10 @@ begin
   if transfer_asset.owner_type is not null then
     ${ctx.hook("after_asset_assign", [["uuid", `v_row.${s("id")}`]])}
   end if;
+  ${ctx.hook("after_asset_transfer", [
+    ["uuid", `v_row.${s("id")}`],
+    ["text", `v_row.${s("ownership")}`],
+  ])}
   return ${assetJson("v_row")};
 end;
 $$;

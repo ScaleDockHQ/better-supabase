@@ -1,6 +1,12 @@
 export {
+  attachActions,
   createStateMachine,
+  toStateMachineError,
+  type RecordAction,
+  type RunActionInput,
+  type RunActionResult,
   type StateMachine,
+  type StateMachineError,
   type StateMachineOptions,
   type StatusChange,
   type StatusStage,

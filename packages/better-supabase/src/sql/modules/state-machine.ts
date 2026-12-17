@@ -26,6 +26,7 @@ import {
   ACTOR_EMAIL_CHECK,
   actorEmailUpgrade,
 } from "./state-machine-actor-email.ts";
+import { actionsJsonFor, runActionSql } from "./state-machine-actions.ts";
 import { EVENT_NAMES_UPGRADE, EVENTS } from "./state-machine-event-names.ts";
 import {
   guardCheck,
@@ -785,7 +786,7 @@ ${life}${graph?.load ?? ""}${next}
       v_step := array_position(${order}, v_status);
       return jsonb_build_object(
         'organizationId', v_tenant, 'subjectType', ${sqlString(item.name)}, 'subjectId', status_state.subject_id,
-        'status', v_status, 'next', to_jsonb(v_next), 'order', to_jsonb(${order}), 'step', v_step, 'steps', ${graph?.steps ?? (steps === 0 ? "null" : String(steps))}, 'progress', ${progress},
+        'status', v_status, 'next', to_jsonb(v_next), 'actions', ${actionsJsonFor(ctx, item)}, 'order', to_jsonb(${order}), 'step', v_step, 'steps', ${graph?.steps ?? (steps === 0 ? "null" : String(steps))}, 'progress', ${progress},
         ${lifeJson});`;
   };
 
@@ -916,6 +917,25 @@ end;
 $$;
 ${userGrant(`${ctx.fn("status_state")}(text, text)`)}
 
+-- Batched status_state for up to 200 ids of one subject_type, as the caller.
+create or replace function ${ctx.fn("status_states")}(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(
+      id,
+      ${ctx.fn("status_state")}(status_states.subject_type, id)
+    ),
+    '{}'::jsonb
+  )
+  from unnest(coalesce(status_states.subject_ids, '{}'::text[])[1:200]) as id;
+$$;
+${userGrant(`${ctx.fn("status_states")}(text, text[])`)}
+
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
 -- share a time order by id as text in byte order, which is uuid order.
@@ -1023,6 +1043,7 @@ begin
 end;
 $$;
 ${userGrant(`${ctx.fn("transition")}(text, text, text, text, jsonb)`)}
+${runActionSql(ctx, list)}
 
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
@@ -1080,6 +1101,21 @@ function contract(): readonly BlockSqlContractFunction[] {
       returns: "boolean",
     },
     { name: "status_state", args: ["text", "text"], returns: "jsonb" },
+    { name: "status_states", args: ["text", "text[]"], returns: "jsonb" },
+    {
+      name: "run_action",
+      args: [
+        "text",
+        "text",
+        "text",
+        "jsonb",
+        "text",
+        "timestamp with time zone",
+        "text",
+        "text",
+      ],
+      returns: "jsonb",
+    },
     {
       name: "list_status_history",
       args: ["text", "text", "timestamp with time zone", "text", "integer"],

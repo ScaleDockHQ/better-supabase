@@ -185,3 +185,15 @@ export {
   toolSearchFrom,
   type ToolSearchFromOptions,
 } from "./tool-search.ts";
+
+export { operationTools } from "./operation.ts";
+
+export type {
+  AiOperationTool,
+  AiOperationToolResult,
+  AnyOperationDefinition,
+  OperationToolGroup,
+  OperationToolsOptions,
+  OperationToolsProjection,
+  OperationToolsReport,
+} from "./operation.ts";

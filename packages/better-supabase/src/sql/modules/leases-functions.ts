@@ -487,6 +487,11 @@ begin
       if not exists (select 1 from ${charges} y where y.${c("lease")} = v_row.${l("id")} and y.${c("periodStart")} = v_start) then
         exit periods when v_count >= v_max;
         v_end := least((v_row.${l("startsOn")} + (v_n + 1) * ${step(`v_row.${l("frequency")}`)})::date, coalesce(v_row.${l("endsOn")}, 'infinity'::date));
+        ${ctx.hook("before_lease_rent_post", [
+          ["uuid", `v_row.${l("id")}`],
+          ["date", "v_start"],
+          ["date", "v_end"],
+        ])}
         v_tx := ${ledger.fn("ledger_post")}(v_row.${l("tenant")}, 'lease.rent',
           jsonb_build_array(
             jsonb_build_object('account', ${rentAccount("v_row")}, 'amount', v_row.${l("rent")}),
@@ -499,6 +504,10 @@ begin
         values (v_row.${l("tenant")}, v_row.${l("id")}, v_start, v_end, v_row.${l("rent")}, v_row.${l("currency")}, v_tx)
         returning * into v_charge;
         ${bookSource(ctx, "lease_rent", `v_charge.${c("id")}`)}
+        ${ctx.hook("after_lease_rent_post", [
+          ["uuid", `v_row.${l("id")}`],
+          ["uuid", `v_charge.${c("id")}`],
+        ])}
         ${ctx.record({
           type: "lease.charged",
           payload: `jsonb_build_object('organizationId', v_charge.${c("tenant")}, 'id', v_charge.${c("id")}, 'leaseId', v_charge.${c("lease")}, 'periodStart', v_charge.${c("periodStart")}, 'periodEnd', v_charge.${c("periodEnd")}, 'amount', v_charge.${c("amount")}::text, 'currency', v_charge.${c("currency")}, 'transactionId', v_charge.${c("transaction")})`,

@@ -346,12 +346,17 @@ export function purchaseOrderFunctions(
     name: string,
     status: string,
     location = "v_row.location",
+    keyExpr?: string,
   ): string =>
     ctx.record({
       type,
       payload: `jsonb_build_object('organizationId', v_row.tenant, 'id', ${name}.purchase_order, 'locationId', ${location}, 'status', ${status}, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id)`,
       subject: `'purchase-orders/' || ${name}.purchase_order::text`,
       tenant: "v_row.tenant",
+      key:
+        keyExpr ??
+        `'${type}:' || ${name}.purchase_order::text || ':' || coalesce((${status})::text, '')`,
+      row: "v_row",
       audit: false,
     });
 
@@ -361,6 +366,7 @@ export function purchaseOrderFunctions(
       payload: `jsonb_build_object('organizationId', ${save}.tenant, 'id', v_id, 'locationId', ${save}.location, 'status', 'draft', 'supplierType', ${save}.supplier_type, 'supplierId', ${save}.supplier_id)`,
       subject: "'purchase-orders/' || v_id::text",
       tenant: `${save}.tenant`,
+      key: `'${type}:' || v_id::text`,
       audit: false,
     });
 
@@ -692,6 +698,10 @@ begin
       : ""
   }
   v_location := coalesce((${receive}.lines -> 0 ->> 'locationId')::uuid, v_row.location);${receipt.start}
+  ${ctx.hook("before_purchase_order_receive", [
+    ["uuid", `${receive}.purchase_order`],
+    ["jsonb", `${receive}.lines`],
+  ])}
   for v_line in
     select y.${pl("id")} as id, y.${pl("variant")} as variant, y.${pl("quantity")}${canceled("y")} as ordered,
       y.${pl("received")} as received, (e ->> 'quantity')::numeric as quantity, y.${pl("unitCost")} as unit_cost,
@@ -739,6 +749,10 @@ ${
   update ${orders} x set ${po("status")} = ${ctx.cast("purchaseOrders", "status", "v_status")},${stamp("receivedAt", "v_status = 'received'")} ${po("updatedAt")} = now()
   where x.${po("id")} = ${receive}.purchase_order;
   ${event("purchase_order.received", receive, "v_status", "v_location")}${receipt.finish}
+  ${ctx.hook("after_purchase_order_receive", [
+    ["uuid", `${receive}.purchase_order`],
+    ["text", "v_status"],
+  ])}
   return jsonb_build_object('status', v_status, 'backordered', v_backordered${receipt.result});
 end;
 $$;

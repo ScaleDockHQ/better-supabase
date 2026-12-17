@@ -296,6 +296,8 @@ const NAMES: BlockSqlNames = {
     "after_stock_adjust",
     "before_stock_reserve",
     "after_stock_reserve",
+    "before_purchase_order_receive",
+    "after_purchase_order_receive",
   ],
   tables: {
     locations: {

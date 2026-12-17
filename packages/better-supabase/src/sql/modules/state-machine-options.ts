@@ -81,6 +81,20 @@ export interface Machine {
   readonly contributed?: true;
   /** The name of each move, by `from>to`, for the event's `transition`. */
   readonly moves?: Readonly<Record<string, string>>;
+  /** Named domain actions on this machine (`options.machines.<name>.actions`). */
+  readonly actions?: readonly MachineAction[];
+}
+
+/** One named action on a machine (`options.machines.<name>.actions.<name>`). */
+export interface MachineAction {
+  readonly name: string;
+  readonly from: readonly string[];
+  readonly to: string | { readonly oneOf: readonly string[] };
+  readonly permission?: string;
+  readonly check?: string;
+  readonly requiresApproval?: boolean;
+  readonly risk?: "low" | "medium" | "high";
+  readonly run?: string;
 }
 
 /**
@@ -320,7 +334,9 @@ function machine(
   const table = record["table"];
   const column = record["column"];
   const initial = record["initial"];
-  const transitions = record["transitions"];
+  const actions = actionsOf(record["actions"], `${where}.actions`);
+  const transitions =
+    record["transitions"] ?? (actions.length > 0 ? {} : undefined);
 
   if (typeof table !== "string" || typeof column !== "string") {
     throw new TypeError(`${where} needs table and column`);
@@ -351,6 +367,34 @@ function machine(
     `${where}.requiresApproval`,
   );
 
+  // Desugar named actions into transitions, guards, and requiresApproval.
+  const actionGuards: Guard[] = [];
+
+  for (const action of actions) {
+    const targets = typeof action.to === "string" ? [action.to] : action.to.oneOf;
+
+    for (const from of action.from) {
+      edges[from] = [...new Set([...(edges[from] ?? []), ...targets])];
+
+      if (action.requiresApproval === true) {
+        gated[from] = [...new Set([...(gated[from] ?? []), ...targets])];
+      }
+
+      if (action.permission !== undefined || action.check !== undefined) {
+        for (const to of targets) {
+          actionGuards.push({
+            from,
+            to,
+            ...(action.permission === undefined
+              ? {}
+              : { permission: action.permission }),
+            ...(action.check === undefined ? {} : { check: action.check }),
+          });
+        }
+      }
+    }
+  }
+
   for (const [from, to] of Object.entries(gated)) {
     for (const status of to) {
       if (!edges[from]?.includes(status)) {
@@ -369,11 +413,14 @@ function machine(
 
   const stamps = stampsOf(record["stamps"], `${where}.stamps`, known);
 
-  const guards = guardsOf(
-    record["guards"],
-    `${where}.guards`,
-    (from, to) => workflow !== undefined || edges[from]?.includes(to) === true,
-  );
+  const guards = [
+    ...guardsOf(
+      record["guards"],
+      `${where}.guards`,
+      (from, to) => workflow !== undefined || edges[from]?.includes(to) === true,
+    ),
+    ...actionGuards,
+  ];
 
   const idType = record["idType"];
 
@@ -473,6 +520,7 @@ function machine(
     ...(insertStatuses.length === 0 ? {} : { insertStatuses }),
     ...(lock === undefined ? {} : { lock }),
     ...(cascade === true ? { cascade: true as const } : {}),
+    ...(actions.length === 0 ? {} : { actions }),
     ...templateOf(table, registry),
   };
 }
@@ -531,6 +579,113 @@ function templateOf(
   }
 
   return {};
+}
+
+function actionsOf(
+  value: unknown,
+  where: string,
+): readonly MachineAction[] {
+  if (value === undefined) {
+    return [];
+  }
+
+  return Object.entries(objectOf(value, where)).map(
+    ([actionName, raw]): MachineAction => {
+      const at = `${where}.${actionName}`;
+
+      if (!NAME.test(actionName)) {
+        throw new TypeError(`${at} has an invalid action name`);
+      }
+
+      const entry = objectOf(raw, at);
+      const fromRaw = entry["from"];
+      const from =
+        typeof fromRaw === "string"
+          ? [fromRaw]
+          : Array.isArray(fromRaw) &&
+              fromRaw.length > 0 &&
+              fromRaw.every((item) => typeof item === "string")
+            ? (fromRaw as readonly string[])
+            : undefined;
+
+      if (from === undefined) {
+        throw new TypeError(`${at}.from must be a status or list of statuses`);
+      }
+
+      const toRaw = entry["to"];
+      let to: string | { readonly oneOf: readonly string[] };
+
+      if (typeof toRaw === "string" && toRaw !== "") {
+        to = toRaw;
+      } else if (
+        isRecord(toRaw) &&
+        Array.isArray(toRaw["oneOf"]) &&
+        toRaw["oneOf"].length > 0 &&
+        toRaw["oneOf"].every((item) => typeof item === "string")
+      ) {
+        to = { oneOf: toRaw["oneOf"] as readonly string[] };
+      } else {
+        throw new TypeError(
+          `${at}.to must be a status or { oneOf: [...] }`,
+        );
+      }
+
+      const permission = entry["permission"];
+
+      if (
+        permission !== undefined &&
+        (typeof permission !== "string" || permission === "")
+      ) {
+        throw new TypeError(`${at}.permission must be a permission key`);
+      }
+
+      const check = entry["check"];
+
+      if (
+        check !== undefined &&
+        (typeof check !== "string" || !FUNCTION.test(check))
+      ) {
+        throw new TypeError(`${at}.check must be a SQL function name`);
+      }
+
+      const run = entry["run"];
+
+      if (run !== undefined && (typeof run !== "string" || !FUNCTION.test(run))) {
+        throw new TypeError(`${at}.run must be a SQL function name`);
+      }
+
+      const requiresApproval = entry["requiresApproval"];
+
+      if (
+        requiresApproval !== undefined &&
+        typeof requiresApproval !== "boolean"
+      ) {
+        throw new TypeError(`${at}.requiresApproval must be true or false`);
+      }
+
+      const risk = entry["risk"];
+
+      if (
+        risk !== undefined &&
+        risk !== "low" &&
+        risk !== "medium" &&
+        risk !== "high"
+      ) {
+        throw new TypeError(`${at}.risk must be "low", "medium" or "high"`);
+      }
+
+      return {
+        name: actionName,
+        from,
+        to,
+        ...(permission === undefined ? {} : { permission }),
+        ...(check === undefined ? {} : { check }),
+        ...(requiresApproval === undefined ? {} : { requiresApproval }),
+        ...(risk === undefined ? {} : { risk }),
+        ...(run === undefined ? {} : { run }),
+      };
+    },
+  );
 }
 
 function edgesOf(

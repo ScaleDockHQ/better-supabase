@@ -96,7 +96,14 @@ const NAMES: BlockSqlNames = {
     rental_rate: { table: "rates", singular: "rental_rate" },
   },
   events: EVENTS,
-  hooks: ["before_rental_bill", "after_rental_bill"],
+  hooks: [
+    "before_rental_bill",
+    "after_rental_bill",
+    "before_rental_check_out",
+    "after_rental_check_out",
+    "before_rental_check_in",
+    "after_rental_check_in",
+  ],
   options: ["noOverlap", "timeZone"],
   tables: {
     rates: {

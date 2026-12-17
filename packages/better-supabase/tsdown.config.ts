@@ -19,6 +19,7 @@ const entries = [
   "react/native/index",
   "query/index",
   "records/index",
+  "operations/index",
   "claims/index",
   "auth/index",
   "contract/index",

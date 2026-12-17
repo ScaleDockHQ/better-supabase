@@ -169,7 +169,12 @@ const NAMES: BlockSqlNames = {
     },
   },
   events: EVENTS,
-  hooks: ["before_asset_assign", "after_asset_assign"],
+  hooks: [
+    "before_asset_assign",
+    "after_asset_assign",
+    "before_asset_transfer",
+    "after_asset_transfer",
+  ],
   tables: {
     locations: {
       name: "asset_locations",

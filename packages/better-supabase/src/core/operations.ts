@@ -9,6 +9,7 @@ export const OPERATION_PREFIXES = {
   mcpTool: "mcp.tool.",
   aiTool: "ai.tool.",
   inboxCommand: "inbox.command.",
+  operation: "operation.",
 } as const;
 
 /**

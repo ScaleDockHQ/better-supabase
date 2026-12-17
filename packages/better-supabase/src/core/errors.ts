@@ -296,6 +296,14 @@ export function dbErrorOfStatus(
  * A plain `DbError`. A `DbException` carries the same fields but is not one;
  * `dbErrorOf()` reads the `DbError` out of it.
  */
+/** Whether `value` is a `DbError` with `hint === code`. */
+export function isRaised<Code extends string>(
+  error: DbError,
+  code: Code,
+): error is DbError & { readonly hint: Code } {
+  return error.hint === code;
+}
+
 export function isDbError(value: unknown): value is DbError {
   // SAFETY: value is a non-null object here, and each property read is type-checked.
   return (
