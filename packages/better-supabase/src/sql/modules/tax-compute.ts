@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { discountOn } from "../line-items-pricing-sql.ts";
 import {
   countedLine,
   declared,
@@ -18,17 +19,19 @@ import { taxSql } from "./tax-sql.ts";
 /**
  * `compute_document_tax`: the tax of a document's lines per code.
  *
- * Every line rounds once to its amount after the line discount. With prices
- * that include tax, the tax is the part of an amount at `rate / (10000 +
- * rate)`; otherwise it is added on top. The document discount (basis points of
- * the net plus a fixed amount, at most the net) is spread over the groups in
- * proportion, the last group taking the rounding, and each group's tax drops by
- * the tax on its share.
+ * Every line rounds once to its amount after the line discount. The document
+ * discount (basis points of the net plus a fixed amount, at most the net) is
+ * spread over the groups in proportion, the last group taking the rounding.
+ * Each group's tax is counted once, on its amount less its share (EN 16931
+ * counts VAT per rate, BT-117), plus the fixed tax of its lines; a rate of 0
+ * charges no tax, fixed or not. With prices that include tax, the tax is the
+ * part of an amount at `rate / (10000 + rate)`; otherwise it is added on top.
  *
  * - Margin scheme (type `margin`): the price is always tax inclusive and the tax
  *   is due on the margin, price less cost (`quantity * unitCost`, never below
- *   zero): `round(margin * rate / (10000 + rate))`. The document shows no tax
- *   amount (`showTaxAmount` is false).
+ *   zero), counted per group less its share of the document discount:
+ *   `round(margin * rate / (10000 + rate))`. The document shows no tax amount
+ *   (`showTaxAmount` is false).
  * - Credit restriction: `credit_restriction_bps` is the part of each base the tax
  *   doesn't apply to, so the tax is computed on `base * (10000 - bps) /
  *   10000`.
@@ -48,7 +51,8 @@ export function taxCompute(ctx: BlockSqlContext): string {
 -- rateBps, net, tax, gross, discount, showTax }], subtotal, taxTotal, total,
 -- discountTotal, showTaxAmount }, amounts as text. A line's rate is its tax
 -- code's rate on on_date; taxRateBps stands in when no rate covers the day or
--- the line has no code. A line with fixedTax keeps that tax and takes no share
+-- the line has no code. Tax counts once per group. A line with fixedTax keeps
+-- that tax (none at a rate of 0) and takes no share
 -- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
 create or replace function ${fn("tax_compute_lines")}(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
@@ -114,21 +118,17 @@ begin
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
-    select p.*, round(p.amount * p.disc_bps / 10000.0) + least(p.disc_amount, greatest(p.amount - round(p.amount * p.disc_bps / 10000.0), 0)) as disc from priced p
+    select p.*, ${discountOn("p.amount", "p.disc_bps", "p.disc_amount")} as disc from priced p
   ), counted as (
     select d.*, d.amount - d.disc as after, round(d.qty * d.unit_cost) as cost from discounted d
   ), taxed as (
     select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc, n.fixed,
-      case
-        when n.fixed is not null then n.fixed
-        when n.rate <= 0 then 0
-        when n.type = 'margin' then round(greatest(n.after - n.cost, 0) * n.rate / (10000.0 + n.rate))
-        else round(n.after * (10000 - v_restriction) * n.rate / (10000.0 * ${denominator("n.rate")}))
-      end as tax
+      case when n.fixed is not null and n.rate > 0 then n.fixed else 0 end as tax,
+      case when n.type = 'margin' then greatest(n.after - n.cost, 0) else n.after end as taxable
     from counted n
   )
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'rate', t.rate, 'codeId', t.code_id, 'code', t.code, 'type', t.type,
-      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
+      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'taxable', t.taxable::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
     into v_lines
   from taxed t;
   if exists (select 1 from jsonb_to_recordset(v_lines) r(rate integer) where r.rate < 0) then
@@ -142,11 +142,12 @@ begin
   end;
   with grouped as (
     select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax,
-      coalesce(sum(r.after) filter (where not r.fixed), 0) as base
-    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, fixed boolean)
+      coalesce(sum(r.after) filter (where not r.fixed), 0) as base,
+      coalesce(sum(r.taxable) filter (where not r.fixed), 0) as taxable
+    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, taxable bigint, fixed boolean)
     group by 1, 2, 3, 4
   ), shared as (
-    select g.rate, g.code_id, g.code, g.type, g.amount, g.tax,
+    select g.rate, g.code_id, g.code, g.type, g.amount, g.tax, g.taxable,
       case when v_net > 0
         then round(v_record_discount * sum(g.base) over w / v_net) - round(v_record_discount * (sum(g.base) over w - g.base) / v_net)
         else 0
@@ -155,10 +156,10 @@ begin
     window w as (order by g.rate, g.code nulls first, g.code_id nulls first rows between unbounded preceding and current row)
   ), reduced as (
     select s.rate, s.code_id, s.code, s.type, s.share, s.amount - s.share as amount,
-      s.tax - case
+      s.tax + case
         when s.rate <= 0 then 0
-        when s.type = 'margin' then round(s.share * s.rate / (10000.0 + s.rate))
-        else round(s.share * (10000 - v_restriction) * s.rate / (10000.0 * ${denominator("s.rate")}))
+        when s.type = 'margin' then round((s.taxable - s.share) * s.rate / (10000.0 + s.rate))
+        else round((s.taxable - s.share) * (10000 - v_restriction) * s.rate / (10000.0 * ${denominator("s.rate")}))
       end as tax
     from shared s
   )
