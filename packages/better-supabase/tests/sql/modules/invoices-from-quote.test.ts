@@ -618,12 +618,12 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
-  it("leaves the deposits as they were without the column", () => {
+  it("deducts from the deposit totals per rate without the column", () => {
     for (const modules of [{}, SHARED]) {
       const sql = sqlOf(modules);
       expect(sql).not.toContain("fixedTax");
       expect(sql).not.toContain("INVOICE_DEPOSIT_EXCEEDS_RATE");
-      expect(sql).toContain("round(y.amount * 10000.0 / (10000 + y.rate))");
+      expect(sql).toContain(`"better_supabase"."invoice_totals_by_rate"(e.id)`);
     }
 
     expect(sqlOf(FIXED)).toContain("INVOICE_DEPOSIT_EXCEEDS_RATE");

@@ -110,11 +110,13 @@ const result = await db.tax
 // result.taxTotal is EUR 210.00 and result.total is EUR 1,210.00
 ```
 
-Every line rounds once, to its amount after the line discount. With
-`pricesIncludeTax` the tax is the part of an amount at `rate / (10000 +
-rate)`, otherwise it is added on top.
+Every line rounds once, to its amount after the line discount. The tax is
+counted once per rate and code, on the sum of those amounts less their share
+of the document discount, as EN 16931 counts the VAT of a category (BT-117).
+With `pricesIncludeTax` the tax is the part of an amount at `rate / (10000 +
+rate)`, otherwise it is added on top. A rate of 0 charges no tax.
 
-A line with `fixedTax` keeps that tax instead, and the document discount
+A line with `fixedTax` keeps that tax instead (none at a rate of 0), and the document discount
 leaves it out: a deposit deduction on a final invoice carries the tax its
 deposit charged. On issue, an invoice reads it from the invoice lines column
 the invoices block maps for it (see
