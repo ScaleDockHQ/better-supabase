@@ -37,4 +37,18 @@ describe("reactCacheSignal on React before 19.2", () => {
     vi.doUnmock("react");
     vi.resetModules();
   });
+
+  it("passes on the AbortSignal a render's cacheSignal returns", async () => {
+    const signal = new AbortController().signal;
+
+    vi.resetModules();
+    vi.doMock(import("react"), () => ({ cacheSignal: () => signal }));
+
+    const { reactCacheSignal: read } =
+      await import("../../src/next/render-signal.ts");
+
+    expect(read()?.()).toBe(signal);
+    vi.doUnmock("react");
+    vi.resetModules();
+  });
 });
