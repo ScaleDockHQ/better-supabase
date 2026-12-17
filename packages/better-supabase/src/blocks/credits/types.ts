@@ -320,16 +320,14 @@ export interface Credits<F extends object = Record<never, never>> {
    * Sets the balance under which the tenant's credit managers are notified;
    * `null` goes back to the module default. Needs `credits.manage`.
    */
-  setThreshold(
-    threshold: number | null,
-    options?: {
-      /**
-       * The account's `updatedAt` as you read it. The write is refused with a
-       * `STALE_WRITE` conflict when the account changed since (ADR 0809).
-       */
-      readonly expectedVersion?: Temporal.Instant;
-    },
-  ): AsyncResult<CreditThreshold>;
+  setThreshold(input: {
+    readonly threshold: number | null;
+    /**
+     * The account's `updatedAt` as you read it. The write is refused with a
+     * `STALE_WRITE` conflict when the account changed since (ADR 0809).
+     */
+    readonly expectedVersion?: Temporal.Instant;
+  }): AsyncResult<CreditThreshold>;
   /** The rate card. Every signed-in user may read it. */
   rates(): AsyncResult<readonly CreditRate[]>;
   /** Sets a meter's price. Service role or platform staff. */

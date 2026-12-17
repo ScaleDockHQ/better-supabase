@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { sqlString } from "../../core/template.ts";
+import { whenAbsent } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { decimalsOf } from "./credits-functions.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -299,10 +300,7 @@ begin
   if v_delta <= 0 then
     return null;
   end if;
-  select * into v_rate from ${rates} x where x.${r("meter")} = new.${c("meter")};
-  if not found then
-    return null;
-  end if;
+  ${whenAbsent(`select * into v_rate from ${rates} x where x.${r("meter")} = new.${c("meter")};`, "return null;")}
   v_cost := round(ceil(v_delta * v_rate.${r("credits")} / v_rate.${r("per")} * ${String(scale)}) / ${String(scale)}, ${String(decimalsOf(ctx))});
   if v_cost <= 0 then
     return null;

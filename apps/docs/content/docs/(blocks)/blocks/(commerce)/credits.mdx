@@ -241,7 +241,7 @@ spent, expired and revoked grants too.
 ## Low balance
 
 ```ts
-await credits.setThreshold(100).orThrow();
+await credits.setThreshold({ threshold: 100 }).orThrow();
 ```
 
 When a debit leaves the balance under the threshold, the module records

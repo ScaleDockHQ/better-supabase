@@ -222,8 +222,8 @@
     "row-triggers": 1
   },
   "credits": {
-    "security-definer-functions": 163,
-    "row-triggers": 24,
+    "security-definer-functions": 164,
+    "row-triggers": 30,
     "fractional-number-column": 10,
     "table-without-created-at": 2
   },

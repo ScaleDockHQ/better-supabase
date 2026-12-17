@@ -961,6 +961,9 @@
     "credit_grant.revoked.v1": {
       "$ref": "#/$defs/CreditGrantEventData"
     },
+    "credit_grant.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "credit_rate.created.v1": {
       "$ref": "#/$defs/CreditRateEventData"
     },

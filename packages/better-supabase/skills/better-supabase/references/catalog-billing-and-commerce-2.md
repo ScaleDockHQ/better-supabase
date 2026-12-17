@@ -118,8 +118,8 @@ A credit balance per tenant: plan allowances that reset each period, top-up pack
 - Client: `creditsBlock` from `better-supabase/blocks/credits`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `usage`
-- Works with: `outbox`, `audit`, `notifications`, `entitlements`, `ledger`
+- Works with: `outbox`, `audit`, `notifications`, `entitlements`, `ledger`, `state-machine`
 - Entities: `credit_grant`, `credit_account`, `credit_transaction`, `credit_rate`, `credit_allowance`
 - Tables: `credit_grants`, `credit_accounts`, `credit_transactions`, `credit_rates`, `credit_allowances`
 - Permission keys: `credits.read`, `credits.manage`, `credits.grant`
-- Events (`CreditsEvents`): `credit_account.low_balance_reached`, `credit_account.updated`, `credit_allowance.created`, `credit_allowance.deleted`, `credit_allowance.updated`, `credit_grant.created`, `credit_grant.expired`, `credit_grant.revoked`, `credit_rate.created`, `credit_rate.deleted`, `credit_rate.updated`, `credit_transaction.consumed`
+- Events (`CreditsEvents`): `credit_account.low_balance_reached`, `credit_account.updated`, `credit_allowance.created`, `credit_allowance.deleted`, `credit_allowance.updated`, `credit_grant.created`, `credit_grant.expired`, `credit_grant.revoked`, `credit_grant.status_changed`, `credit_rate.created`, `credit_rate.deleted`, `credit_rate.updated`, `credit_transaction.consumed`

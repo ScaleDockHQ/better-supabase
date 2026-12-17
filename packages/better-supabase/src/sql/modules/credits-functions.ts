@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -790,10 +791,11 @@ begin
   if not ${staff} then
     ${forbidden("only the service role or platform staff revoke credits")}
   end if;
-  select * into v_grant from ${grants} x where x.${g("id")} = revoke_credit_grant.grant_id;
-  if not found then
-    ${fail("CREDITS_NOT_FOUND", "no such credit grant", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_grant from ${grants} x where x.${g("id")} = revoke_credit_grant.grant_id;`,
+    fail("CREDITS_NOT_FOUND", "no such credit grant", "P0002"),
+    "guard before lookup",
+  )}
   perform ${fn("credit_lock")}(v_grant.${g("tenant")});
   perform ${fn("credit_grant_close")}(v_grant.${g("id")}, 'revoked', nullif(trim(revoke_credit_grant.reason), ''));
   select * into v_grant from ${grants} x where x.${g("id")} = revoke_credit_grant.grant_id;

@@ -41,7 +41,7 @@ describe.skipIf(!live)("credits", () => {
           expiresAt: Temporal.Now.instant().add({ hours: 24 }),
         })
         .orThrow();
-      await credits.setThreshold(95).orThrow();
+      await credits.setThreshold({ threshold: 95 }).orThrow();
 
       await s.asRole(owner);
 

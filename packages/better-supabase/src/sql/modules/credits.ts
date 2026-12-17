@@ -8,10 +8,12 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
 import { creditsCatalogFunctions, usageTrigger } from "./credits-catalog.ts";
 import { creditsFunctions, GRANT_RESERVED } from "./credits-functions.ts";
+import { CREDIT_MACHINES } from "./credits-machines.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const GRANT = [
@@ -66,6 +68,7 @@ const EVENTS: BlockSqlEvents<CreditsEvents> = {
     subject: "credit-allowances",
     payload: ALLOWANCE,
   },
+  "credit_grant.status_changed": statusEvent("credit-grants"),
 };
 
 const NAMES: BlockSqlNames = {
@@ -214,7 +217,7 @@ create table if not exists ${grants} (
   ${g("remaining")} numeric not null check (${g("remaining")} >= 0),
   ${g("expiresAt")} timestamptz,
   ${g("periodStart")} timestamptz,
-  ${g("status")} text not null default 'active' check (${g("status")} in ('active', 'exhausted', 'expired', 'revoked')),
+  ${g("status")} text not null default 'active' check (${statesCheck(ctx, CREDIT_MACHINES, "grants")}),
   ${g("reason")} text check (${g("reason")} is null or length(${g("reason")}) <= 2000),
   ${g("referenceType")} text check (${g("referenceType")} is null or length(${g("referenceType")}) <= 100),
   ${g("referenceId")} text check (${g("referenceId")} is null or length(${g("referenceId")}) <= 200),
@@ -371,5 +374,6 @@ export const CREDITS: BlockSqlDefinition = {
   version: 1,
   names: NAMES,
   contract,
+  machines: CREDIT_MACHINES,
   build,
 };

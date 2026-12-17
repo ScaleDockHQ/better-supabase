@@ -1,6 +1,6 @@
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:e5191a2dd10b365ef7e8dd3089612b9bdf5a36e47ecfca5a8ab86a7dbab65a20
+-- @bsb-hash sha256:d2ebc066da5594045a2d38a0f7b8b831671c7c7336d84468a60649565abd0732
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1312,6 +1312,64 @@ revoke execute on function "better_supabase"."credit_usage_consume"() from publi
 
 create trigger "bsb_credit_usage_consume" after insert or update on "better_supabase"."usage_counters"
   for each row execute function "better_supabase"."credit_usage_consume"();
+
+-- The credit_grant status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_credit_grant_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'active>exhausted' then 'exhaust' when 'active>expired' then 'expire' when 'active>revoked' then 'revoke' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the credit grant can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_credit_grant_status"() from public, anon, authenticated;
+create trigger "bsb_credit_grant_status_guard" after update on "better_supabase"."credit_grants"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_credit_grant_status"();
+-- Records each credit_grant status change. An import records none.
+create or replace function "better_supabase"."record_credit_grant_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('credit_grant.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'credit_grant', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'active>exhausted' then 'exhaust' when 'active>expired' then 'expire' when 'active>revoked' then 'revoke' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'credit-grants/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/credits');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'credit_grant', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_credit_grant_status"() from public, anon, authenticated;
+create trigger "bsb_credit_grant_status_record" after update on "better_supabase"."credit_grants"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_credit_grant_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

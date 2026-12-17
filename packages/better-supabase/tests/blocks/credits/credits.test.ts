@@ -337,10 +337,9 @@ describe("createCredits", () => {
       delete_credit_allowance: () => true,
     });
 
-    expect(await credits.setThreshold(10).orThrow()).toMatchObject({
-      threshold: 10,
-      balance: 75.5,
-    });
+    expect(
+      await credits.setThreshold({ threshold: 10 }).orThrow(),
+    ).toMatchObject({ threshold: 10, balance: 75.5 });
     expect(
       (
         await credits
@@ -401,7 +400,7 @@ describe("createCredits", () => {
     });
 
     const account = await credits
-      .setThreshold(10, { expectedVersion: version })
+      .setThreshold({ threshold: 10, expectedVersion: version })
       .orThrow();
 
     await credits

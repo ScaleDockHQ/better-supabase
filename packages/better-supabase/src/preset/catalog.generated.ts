@@ -15129,11 +15129,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         "audit",
         "notifications",
         "entitlements",
-        "ledger"
+        "ledger",
+        "state-machine"
       ],
       "manifest": "credits",
       "scopes": [
         "tenant"
+      ],
+      "contributes": [
+        "state-machine"
       ],
       "entities": {
         "specs": {
@@ -24342,6 +24346,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "credit_grant.created",
           "credit_grant.expired",
           "credit_grant.revoked",
+          "credit_grant.status_changed",
           "credit_transaction.consumed",
           "credit_account.updated",
           "credit_account.low_balance_reached",

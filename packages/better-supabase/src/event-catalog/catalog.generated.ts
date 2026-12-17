@@ -761,6 +761,7 @@ export const CATALOG_EVENTS: Readonly<Record<string, CatalogEvent>> = {
   "credit_grant.created": {"blocks":["credits"],"schema":"CreditGrantEventData","subject":"credit-grants"},
   "credit_grant.expired": {"blocks":["credits"],"schema":"CreditGrantEventData","subject":"credit-grants"},
   "credit_grant.revoked": {"blocks":["credits"],"schema":"CreditGrantEventData","subject":"credit-grants"},
+  "credit_grant.status_changed": {"blocks":["credits"],"schema":"StatusChangedEventData","subject":"credit-grants"},
   "credit_rate.created": {"blocks":["credits"],"schema":"CreditRateEventData","subject":"credit-rates"},
   "credit_rate.deleted": {"blocks":["credits"],"schema":"CreditRateEventData","subject":"credit-rates"},
   "credit_rate.updated": {"blocks":["credits"],"schema":"CreditRateEventData","subject":"credit-rates"},

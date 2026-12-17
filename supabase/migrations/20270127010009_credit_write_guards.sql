@@ -2,6 +2,7 @@
 -- credits block in this release, so no released client calls the old signatures.
 -- squawk-ignore-file ban-drop-function
 SET local check_function_bodies = off;
+SET lock_timeout = '5s';
 
 DROP FUNCTION "api"."set_credit_allowance"(uuid, text, numeric, text);
 

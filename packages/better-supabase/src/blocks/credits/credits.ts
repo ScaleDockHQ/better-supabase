@@ -218,7 +218,7 @@ export function createCredits<
             ),
         ),
       ),
-    setThreshold: (threshold, { expectedVersion } = {}) =>
+    setThreshold: ({ threshold, expectedVersion }) =>
       tenant().andThen((organizationId) =>
         call(
           "set_credit_threshold",

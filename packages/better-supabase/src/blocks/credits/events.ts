@@ -1,3 +1,4 @@
+import type { StatusChangedEventData } from "../../core/block-events.ts";
 import type { Events } from "../../core/event-map.ts";
 
 import { defineEvents, event } from "../../core/event-map.ts";
@@ -67,6 +68,7 @@ export type CreditsEvents = {
   readonly "credit_grant.created": CreditGrantEventData;
   readonly "credit_grant.expired": CreditGrantEventData;
   readonly "credit_grant.revoked": CreditGrantEventData;
+  readonly "credit_grant.status_changed": StatusChangedEventData;
   readonly "credit_transaction.consumed": CreditTransactionEventData;
   readonly "credit_account.updated": CreditAccountEventData;
   readonly "credit_account.low_balance_reached": CreditAccountEventData;
@@ -83,6 +85,7 @@ export const creditsEvents: Events<CreditsEvents> = defineEvents({
   "credit_grant.created": event<CreditGrantEventData>(),
   "credit_grant.expired": event<CreditGrantEventData>(),
   "credit_grant.revoked": event<CreditGrantEventData>(),
+  "credit_grant.status_changed": event<StatusChangedEventData>(),
   "credit_transaction.consumed": event<CreditTransactionEventData>(),
   "credit_account.updated": event<CreditAccountEventData>(),
   "credit_account.low_balance_reached": event<CreditAccountEventData>(),

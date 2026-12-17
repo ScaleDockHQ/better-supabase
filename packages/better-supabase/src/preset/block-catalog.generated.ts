@@ -6445,7 +6445,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "audit",
         "notifications",
         "entitlements",
-        "ledger"
+        "ledger",
+        "state-machine"
       ],
       "modes": [
         "managed",
@@ -6460,6 +6461,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "credit_grant.created",
         "credit_grant.expired",
         "credit_grant.revoked",
+        "credit_grant.status_changed",
         "credit_rate.created",
         "credit_rate.deleted",
         "credit_rate.updated",
