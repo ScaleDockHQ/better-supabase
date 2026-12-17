@@ -1,6 +1,12 @@
 export { parseCsv } from "../../core/csv.ts";
 
 export {
+  pullFile,
+  type PullFileOptions,
+  type PullFileResult,
+} from "./pull-file.ts";
+
+export {
   defineImport,
   dryRun,
   runImport,

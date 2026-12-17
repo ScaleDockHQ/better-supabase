@@ -8,6 +8,8 @@ export interface SourceItem {
   readonly data: Readonly<Record<string, unknown>>;
   readonly refs?: Readonly<Record<string, string>>;
   readonly sourceUpdatedAt?: string;
+  /** Optional caller-supplied content hash used to skip unchanged items (B15). */
+  readonly hash?: string;
 }
 
 /** What a preview shows before a run starts. */

@@ -20,6 +20,7 @@ export const ownerStatementsBlock: BlockOf<
     owner_statement: {
       mutability: "state-machine",
       emits: { create: true },
+      idempotent: ["create"],
     },
   },
   concerns: ["lifecycle"],

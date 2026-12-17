@@ -23,6 +23,8 @@ export interface ImportItem {
   readonly refs?: Readonly<Record<string, string>>;
   /** When the source last changed this row. An older time skips the write. */
   readonly sourceUpdatedAt?: string;
+  /** Optional caller-supplied content hash used to skip unchanged items (B15). */
+  readonly hash?: string;
 }
 
 /** The outcome counts of one batch or one entity of a run. */

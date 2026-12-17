@@ -86,6 +86,8 @@ export type SubscriptionsEvents = {
   readonly "subscription.renewed": SubscriptionEventData;
   readonly "subscription.closed": SubscriptionEventData;
   readonly "subscription.exception_cleared": SubscriptionEventData;
+  readonly "subscription.access_granted": SubscriptionEventData;
+  readonly "subscription.access_revoked": SubscriptionEventData;
   readonly "subscription.invoiced": SubscriptionInvoicedEventData;
   readonly "subscription.charged": SubscriptionChargeEventData;
   readonly "subscription.charge_failed": SubscriptionChargeEventData;
@@ -105,6 +107,8 @@ export const subscriptionsEvents: Events<SubscriptionsEvents> = defineEvents({
   "subscription.renewed": event<SubscriptionEventData>(),
   "subscription.closed": event<SubscriptionEventData>(),
   "subscription.exception_cleared": event<SubscriptionEventData>(),
+  "subscription.access_granted": event<SubscriptionEventData>(),
+  "subscription.access_revoked": event<SubscriptionEventData>(),
   "subscription.invoiced": event<SubscriptionInvoicedEventData>(),
   "subscription.charged": event<SubscriptionChargeEventData>(),
   "subscription.charge_failed": event<SubscriptionChargeEventData>(),

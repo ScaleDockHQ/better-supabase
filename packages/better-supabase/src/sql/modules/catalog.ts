@@ -38,6 +38,10 @@ import {
   storefrontOption,
 } from "./catalog-functions.ts";
 import {
+  catalogExtensionsContract,
+  catalogExtensionsSql,
+} from "./catalog-extensions.ts";
+import {
   catalogListingsContract,
   catalogListingsSql,
 } from "./catalog-listings.ts";
@@ -105,6 +109,7 @@ const NAMES: BlockSqlNames = {
     "variantInUse",
     "maxVariants",
     "listings",
+    "relationKinds",
   ],
   tables: {
     products: {
@@ -789,6 +794,7 @@ ${currencyMinorUnitsFunction(names.fn("currency_minor_units"))}
 ${tables(ctx, names)}${supplyColumns(ctx)}${discountColumns(ctx)}${productFunctions(ctx, names)}${variantFunctions(ctx, names)}${productImportSql(ctx)}${variantStatusFunction(ctx, names)}${optionFunctions(ctx, names)}${priceFunctions(ctx, names)}${categoryFunctions(ctx, names)}${collectionFunctions(ctx, names)}${storefrontFunctions(ctx, names)}${channelModuleFunctions(ctx, names)}${supplyFunctions(ctx, names)}${discountFunctions(ctx, names)}
 ${ctx.hasTable("storefronts") ? storefrontPolicies(ctx, names) : ""}
 ${catalogListingsSql(ctx)}
+${catalogExtensionsSql(ctx)}
 `;
 }
 
@@ -798,6 +804,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 
   return [
     ...catalogListingsContract(ctx),
+    ...catalogExtensionsContract(),
     { name: "currency_minor_units", args: ["text"], returns: "integer" },
     {
       name: "upsert_product",

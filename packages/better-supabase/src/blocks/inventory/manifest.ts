@@ -51,14 +51,20 @@ export const inventoryBlock: BlockOf<
     inventory_lot: { ...stockLotListSurface, mutability: "read-only" },
     purchase_order: {
       mutability: "editable",
+      expectedVersion: true,
       emits: { create: true, update: true },
       idempotent: ["create"],
     },
     purchase_requisition: {
       mutability: "state-machine",
       emits: { create: true },
+      idempotent: ["create"],
     },
-    inventory_receipt: { mutability: "append-only", emits: { create: true } },
+    inventory_receipt: {
+      mutability: "append-only",
+      emits: { create: true },
+      idempotent: ["create"],
+    },
   },
   concerns: ["lifecycle"],
   description:

@@ -1,0 +1,104 @@
+import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
+
+import { fail, SERVICE_CALLER } from "../shared.ts";
+import { OPERATIONS } from "./permissions-model.ts";
+
+const forbidden = (message: string): string =>
+  fail("FORBIDDEN", message, "42501");
+
+/**
+ * B14 subscriptions extensions: origin columns, `start_subscription_for`,
+ * `change_subscription_quantity`, `subscription_usage` hook, and
+ * `subscription.access_granted` / `subscription.access_revoked` events.
+ */
+export function subscriptionsExtensionsSql(ctx: BlockSqlContext): string {
+  const subs = ctx.table("subscriptions");
+  const manage = ctx.permission("manage", OPERATIONS["subscriptions.manage"]);
+
+  return `
+-- B14: subscription origin columns, start_subscription_for, change_subscription_quantity
+alter table ${subs}
+  add column if not exists origin_document text,
+  add column if not exists origin_id uuid,
+  add column if not exists origin_line_id uuid,
+  add column if not exists quantity numeric not null default 1 check (quantity > 0);
+
+create unique index if not exists subscriptions_origin_unique
+  on ${subs} (tenant_id, origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  where origin_document is not null and origin_id is not null;
+
+create or replace function ${ctx.fn("start_subscription_for")}(
+  origin_type text,
+  origin_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row ${subs}%rowtype;
+  _started integer := 0;
+begin
+  for _row in
+    select * from ${subs}
+    where origin_document = origin_type
+      and origin_id = start_subscription_for.origin_id
+      and status = 'draft'
+  loop
+    if not (${SERVICE_CALLER} or ${ctx.scope.can("_row.tenant_id", manage)}) then
+      ${forbidden("not allowed to manage subscriptions")}
+    end if;
+    update ${subs} set status = 'active', updated_at = now() where id = _row.id;
+    _started := _started + 1;
+  end loop;
+  return jsonb_build_object('started', _started);
+end;
+$$;
+
+create or replace function ${ctx.fn("change_subscription_quantity")}(
+  subscription_id uuid,
+  new_quantity numeric,
+  on_date date default current_date,
+  prorate boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row ${subs}%rowtype;
+  _prev numeric;
+begin
+  select * into _row from ${subs} where id = subscription_id;
+  if not found then
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (${SERVICE_CALLER} or ${ctx.scope.can("_row.tenant_id", manage)}) then
+    ${forbidden("not allowed to manage subscriptions")}
+  end if;
+  _prev := _row.quantity;
+  update ${subs} set quantity = new_quantity, updated_at = now() where id = subscription_id;
+  return jsonb_build_object(
+    'subscriptionId', subscription_id,
+    'previousQuantity', _prev,
+    'quantity', new_quantity,
+    'onDate', on_date,
+    'prorate', prorate
+  );
+end;
+$$;
+`;
+}
+
+export function subscriptionsExtensionsContract(): readonly BlockSqlContractFunction[] {
+  return [
+    { name: "start_subscription_for", args: ["text", "uuid"], returns: "jsonb" },
+    {
+      name: "change_subscription_quantity",
+      args: ["uuid", "numeric", "date", "boolean"],
+      returns: "jsonb",
+    },
+  ];
+}
