@@ -77,9 +77,7 @@ improvements, investigations and work that waits on someone outside the code.
     brief item 1.22), and a doctor check for a watched search table that has no
     watch trigger. See [ADR 1294](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1294-imports.md). Small to medium each.
 11. **ERP follow-ups.** An invoices list function that returns the three-way
-    match status of each purchase bill; `toUbl` for invoices whose prices
-    include VAT, which it refuses today because EN 16931 states net prices.
-    Medium each.
+    match status of each purchase bill. Medium.
 12. **Payload filters on subscriptions.** A webhook endpoint or outbox consumer
     that subscribes to `enrollment.*` gets every program's events; a filter on
     `data.program` would let it keep only `sequence:` runs. Medium.

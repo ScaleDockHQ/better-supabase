@@ -1,6 +1,6 @@
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:2d5268d1b83af4e54c51acf23840ceabcbaece8a1cf604ded65723692c4a06da
+-- @bsb-hash sha256:2022f5ae21edaa39b82a31e7e41c0bbf475239dec6cf80b59d6424e6e6f80132
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -104,6 +104,7 @@ begin
       when 'financing_agreement' then (select s."tenant_id"::text from "better_supabase"."financing_agreements" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'subscription' then (select s."tenant_id"::text from "better_supabase"."subscriptions" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'value_wallet' then (select s."tenant_id"::text from "better_supabase"."value_wallets" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
+      when 'custom_object_record' then (select s."tenant_id"::text from "better_supabase"."custom_object_records" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'expense_report' then (select s."tenant_id"::text from "better_supabase"."expense_reports" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'expense_line' then (select s."tenant_id"::text from "better_supabase"."expense_lines" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)
       when 'donation_fund' then (select s."tenant_id"::text from "better_supabase"."donation_funds" s where s."id" = ((create_channel.attrs ->> 'subjectId'))::uuid)

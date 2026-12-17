@@ -788,6 +788,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1432](1432-describe-exports-from-the-database-catalog.md) | The exporter reads the types and keys of an export from Postgres and writes DCAT, CSVW and JSON Schema files next to the data, without database comments | accepted | 2026-12-15 |
 | [1433](1433-say-when-the-budget-picks-a-cheaper-model.md) | A budget tier returns the cheaper model with a downgrade record, tags the call and drops the old fallbacks, so no answer changes model in silence | accepted | 2026-12-15 |
 | [1434](1434-declare-the-status-machines-of-a-block.md) | Declare the status machines of a block | accepted | 2026-12-16 |
+| [1435](1435-store-runtime-custom-objects-as-checked-jsonb-rows.md) | The custom-objects block keeps tenant-defined entity types and their records in shared tables, checks every write in Postgres and never runs DDL at runtime | accepted | 2026-12-16 |
+| [1436](1436-state-vat-inclusive-invoices-net-and-bill-later-charges-as-debit-notes.md) | `toUbl` converts gross lines to net per line, puts a per-group rounding cent on a line instead of BT-114, and `toUblDebitNote` bills charges added after issue as a `383` debit note | accepted | 2026-12-15 |
 
 ## Archive
 

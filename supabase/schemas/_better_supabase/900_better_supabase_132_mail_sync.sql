@@ -1,6 +1,6 @@
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:f4f77cc0cd50062661710d60e15e23eb036fe1bb695332cd759e649296d8ce7f
+-- @bsb-hash sha256:2e1f8c80dec9362154256a954082d17775065fc21a7083df52dbe1171992103b
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -728,6 +728,7 @@ begin
       when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
       when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
       when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'custom_object_record' then exists (select 1 from "better_supabase"."custom_object_records" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."custom_object_records")."tenant_id"))
       when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
       when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
       when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = ((v_item ->> 'id'))::uuid and s."tenant_id" = better_supabase.try_column_type(v_tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))

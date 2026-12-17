@@ -388,6 +388,12 @@ may be your own enum or domain.
   - `better_supabase.field_definitions`: `id`, `tenant_id`, `entity`, `key`, `label`, `type`, `required`, `sensitive`, `permission`
   - `better_supabase.field_options`: `id`, `definition_id`, `value`, `label`
   - `better_supabase.field_values`: `id`, `tenant_id`, `value_text`, `value_number`, `value_date`, `value_bool`; typed: `type`, `subject_type`
+- `custom-objects`
+  - `better_supabase.custom_objects`: `id`, `tenant_id`, `key`, `singular_label`, `plural_label`, `icon`, `title_field`, `version`, `archived_at`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.custom_object_fields`: `id`, `tenant_id`, `object_id`, `key`, `label`, `type`, `settings`, `target`, `required`, `is_unique`, `indexed`, `position`, `archived_at`, `created_at`, `updated_at`
+  - `better_supabase.custom_object_records`: `id`, `tenant_id`, `object_id`, `object_key`, `data`, `title`, `created_by`, `updated_by`, `created_at`, `updated_at`, `archived_at`
+  - `better_supabase.custom_object_unique_values`: `tenant_id`, `field_id`, `value`, `record_id`
+  - `better_supabase.custom_object_index_values`: `tenant_id`, `field_id`, `record_id`, `value_text`, `value_number`, `value_at`
 - `dam`
   - `better_supabase.dam_usage_rights`: `id`, `tenant_id`, `node_id`, `licensee`, `territory`, `channel`, `starts_on`, `expires_on`, `note`, `revoked_at`, `reminded_for`, `created_by`, `created_at`
   - `better_supabase.dam_renditions`: `id`, `tenant_id`, `node_id`, `kind`, `status`, `format`, `width`, `height`, `size_bytes`, `path`, `error`, `created_at`, `updated_at`

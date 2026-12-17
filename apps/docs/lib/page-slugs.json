@@ -98,6 +98,7 @@
   "blocks/credentials",
   "blocks/crm",
   "blocks/custom-fields",
+  "blocks/custom-objects",
   "blocks/dam",
   "blocks/data-lifecycle",
   "blocks/deadlines",

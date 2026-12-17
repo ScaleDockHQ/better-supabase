@@ -1,0 +1,378 @@
+---
+title: Custom objects
+description: Let each tenant define its own entity types at runtime, with typed fields, and store, list, search and permission their records with the same guarantees as a real table, without DDL at runtime.
+---
+
+The `custom-objects` block lets a tenant add its own entity types while the app
+runs: a garage defines vehicles, a school defines rooms, a law firm defines
+matters. An object has a key, labels, an icon and typed fields. Its records
+live in one shared table as `jsonb`, and Postgres checks every write against
+the object's fields, keeps unique values unique and indexed values sortable,
+and keeps each record's title in step. No tenant action ever runs DDL.
+
+```bash
+better-supabase add custom-objects
+```
+
+The block needs `memberships` and `permissions`. It registers its records with
+the [subjects](/docs/blocks/subjects) module, so comments, tags, attachments,
+search and the other subject blocks work on them, and it writes events to the
+outbox and the audit log when those are installed.
+
+## Defining an object
+
+```ts
+const vehicle = await db.customObjects
+  .createObject({
+    organizationId,
+    key: "vehicle",
+    singularLabel: "Vehicle",
+    pluralLabel: "Vehicles",
+    icon: "car",
+    titleField: "plate",
+    fields: [
+      {
+        key: "plate",
+        label: "Plate",
+        type: "text",
+        required: true,
+        unique: true,
+      },
+      { key: "mileage", label: "Mileage", type: "number", indexed: true },
+      {
+        key: "fuel",
+        label: "Fuel",
+        type: "select",
+        settings: { options: [{ value: "diesel" }, { value: "electric" }] },
+      },
+      { key: "owner", label: "Owner", type: "relation", target: "customer" },
+      {
+        key: "price",
+        label: "Price",
+        type: "money",
+        settings: { currency: "EUR" },
+      },
+    ],
+  })
+  .orThrow();
+```
+
+`key` names the object in code, URLs and relations and never changes; the
+labels and icon are for people. `titleField` names the field whose value is
+each record's title, which search, subject lists and links show. Without one a
+record is titled with the singular label and the start of its id.
+
+Every change to an object or its fields raises `version` and returns the whole
+object. Pass its `updatedAt` back as `expectedVersion` to refuse a change made
+on a stale copy:
+
+```ts
+await db.customObjects
+  .addField({
+    objectId: vehicle.id,
+    field: { key: "vin", label: "VIN", type: "text", unique: true },
+    expectedVersion: vehicle.updatedAt,
+  })
+  .orThrow();
+```
+
+`updateObject`, `updateField`, `archiveObject`, `archiveField` and their
+`restore` partners take the same `expectedVersion`. Archiving hides an object
+or a field and keeps the data: an archived object's records stay readable but
+refuse changes, and an archived field's values come back on restore. Nothing
+is ever deleted by a definition change.
+
+## Field types
+
+| Type           | A value is                                                | Settings                               | Unique | Indexed |
+| -------------- | --------------------------------------------------------- | -------------------------------------- | ------ | ------- |
+| `text`         | a string of at most 1000 characters                       |                                        | yes    | yes     |
+| `long_text`    | a string of at most 100000 characters                     |                                        |        |         |
+| `number`       | a JSON number                                             | `scale`: the most decimals, 0 to 10    | yes    | yes     |
+| `money`        | `{ amount, currency }`, the amount in minor units as text | `currency`: one ISO 4217 code          |        | yes     |
+| `date`         | `YYYY-MM-DD`                                              |                                        | yes    | yes     |
+| `datetime`     | an ISO 8601 instant with an offset                        |                                        | yes    | yes     |
+| `boolean`      | `true` or `false`                                         |                                        |        | yes     |
+| `select`       | one option's `value`                                      | `options`: 1 to 200 `{ value, label }` |        | yes     |
+| `multi_select` | a list of distinct option values                          | `options`                              |        |         |
+| `relation`     | the id of a record of `target` in the same organization   |                                        |        | yes     |
+| `user`         | the id of an active member of the organization            |                                        |        | yes     |
+| `email`        | an email address                                          |                                        | yes    | yes     |
+| `url`          | an `http` or `https` URL                                  |                                        | yes    | yes     |
+
+A relation's `target` is a registered record type with a tenant (`customer`,
+`invoice`, another block's subject) or `object:<key>` for another custom
+object. The database checks that the record exists, is not deleted and belongs
+to the same organization.
+
+A field's `key` never changes. Its `type` changes only when every stored value
+fits the new type: `text` to `long_text`, and `email` or `url` to `text` or
+`long_text`, always fit, and any other change is checked against the stored
+values and refused with `CUSTOM_OBJECT_FIELD_CHANGE_REFUSED` when one does not
+fit. A field becomes `required` only when every live record has a value, and a
+new field on an object that has records cannot start out required: add it,
+fill it in, then require it.
+
+## Records
+
+```ts
+const record = await db.customObjects
+  .createRecord({
+    organizationId,
+    object: "vehicle",
+    data: { plate: "AB-123-C", mileage: 1200, fuel: "diesel" },
+    idempotencyKey: request.headers.get("Idempotency-Key") ?? undefined,
+  })
+  .orThrow();
+
+await db.customObjects
+  .updateRecord({
+    recordId: record.id,
+    data: { mileage: 1350, fuel: null },
+    expectedVersion: record.updatedAt,
+  })
+  .orThrow();
+```
+
+`updateRecord` merges `data` into the record's, and a `null` clears a field.
+Every write is checked in Postgres, whoever writes it, the client, a job on the
+service role or a restore from the [trash](/docs/blocks/trash): an unknown key,
+a value of the wrong type, a missing required field, an option the select does
+not offer, or a relation to another organization's record fails with
+`CUSTOM_OBJECT_DATA_INVALID` and the field in the message, and a unique value
+another record of the object holds fails with `CUSTOM_OBJECT_VALUE_TAKEN`.
+`deleteRecord` soft deletes a record and frees its unique values.
+
+`idempotencyKey` on `createObject` and `createRecord` runs a retried create
+once; it needs the `idempotency` option, as on the other blocks.
+
+## Listing and search
+
+```ts
+const page = await db.customObjects
+  .listRecords({
+    organizationId,
+    object: "vehicle",
+    filters: [
+      { field: "fuel", op: "eq", value: "electric" },
+      { field: "mileage", op: "gte", value: 1000 },
+    ],
+    sort: "mileage",
+    direction: "asc",
+    limit: 25,
+  })
+  .orThrow();
+
+if (page.nextCursor !== undefined) {
+  const next = await db.customObjects
+    .listRecords({ organizationId, object: "vehicle", after: page.nextCursor })
+    .orThrow();
+}
+```
+
+| Option      | What it does                                                                                  |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| `filters`   | At most 20 conditions, all of which must match.                                               |
+| `sort`      | `createdAt` (the default, newest first), `title`, or an indexed field.                        |
+| `direction` | `asc` or `desc`. Records without a value for a sort field come last ascending.                |
+| `q`         | Matches the title, ignoring case.                                                             |
+| `limit`     | 50 by default, at most 200.                                                                   |
+| `after`     | The `nextCursor` of the page before. Pages are keyset pages, so new records never shift them. |
+
+`eq` and `in` (up to 100 values) work on any field, and `empty` matches a field
+without a value (`value: false` for one with a value). `gt`, `gte`, `lt` and
+`lte` need an indexed field. A filter on an unknown or archived field fails with
+`CUSTOM_OBJECT_FILTER_INVALID`.
+
+## Typed records
+
+Pass Standard Schemas (Zod, Valibot, ArkType) by object key, and the records of
+those objects are typed by them and checked against them when read:
+
+```ts
+import { z } from "zod";
+
+const customObjects = createCustomObjects({
+  transport,
+  schemas: {
+    vehicle: z.object({ plate: z.string(), mileage: z.number().optional() }),
+  },
+});
+
+const page = await customObjects
+  .listRecords({ organizationId, object: "vehicle" })
+  .orThrow();
+
+page.items[0]?.data.plate; // string
+```
+
+The database stays the authority on what a record may hold; the schema only
+types the result and catches a definition that moved away from the code.
+
+## Storage and indexes
+
+Records live in `custom_object_records`: one row per record with its tenant,
+object, `title` and `data jsonb`, so a new object or field never changes the
+schema. Two side tables, kept by a trigger on every write, do what `jsonb`
+alone cannot:
+
+- `custom_object_unique_values` has a primary key on `(tenant, field, value)`,
+  one row per value of a unique field, so Postgres itself refuses a duplicate,
+  also between two concurrent writes.
+- `custom_object_index_values` holds one typed value (`value_text`,
+  `value_number` or `value_at`) per indexed field of a record, with an index on
+  `(field, value, record)` for each kind. A range filter or a sort on an indexed
+  field reads that index instead of every record of the object.
+
+`eq` and `in` filters go through a `jsonb_path_ops` GIN index on `data`, and the
+default list order reads `(tenant, object, created_at, id)`. Each record also
+keeps its object's `key` in `object_key`, indexed with the tenant, so a policy
+or a report can narrow by object type without a join.
+
+## Caps and plan limits
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "custom-objects", options: { maxObjects: 50, maxFields: 200 } },
+],
+```
+
+| Option        | What it does                                                                       |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `maxObjects`  | The most live objects per organization. Default 50.                                |
+| `maxFields`   | The most fields per object, archived ones included. Default 200.                   |
+| `objectScope` | A scope your authorization provider declares, for grants on one object. See below. |
+
+Going over a cap fails with `CUSTOM_OBJECT_LIMIT_REACHED`. A per-plan limit on
+records uses the [usage](/docs/blocks/usage) metering: `createRecord` declares a
+limit and a meter on `custom_object_records_created`, so with
+`createBlocks({ metering: true })` each record counts against the plan's quota.
+
+## Permissions
+
+| Permission              | Lets a member                                          | Default roles     |
+| ----------------------- | ------------------------------------------------------ | ----------------- |
+| `custom_objects.read`   | read objects and their records                         | `admin`, `member` |
+| `custom_objects.write`  | create, change and delete records                      | `admin`, `member` |
+| `custom_objects.manage` | define, change, archive and restore objects and fields | `admin`           |
+
+The keys hold for every object of the organization. To grant one object, set
+`objectScope` to a scope your authorization provider declares over custom
+object ids, such as `custom_object`. Every check then also passes for a member
+who holds the key on that object, through the provider's `can(scope, id, key)`.
+The provider decides who holds which object, and must only grant objects of the
+member's own organization.
+
+## Records as subjects
+
+Every record is a subject of the one type `custom_object_record`. The subject
+registry is fixed when the SQL is generated, while objects come and go at
+runtime, so a type per object would need a migration per object. Comments,
+attachments, tags, search and links take a record id with that type, and a
+record's `objectKey` tells which object it belongs to.
+
+## Field-level access
+
+The [field-access](/docs/blocks/field-access) block masks table columns, and a
+custom object's fields are keys inside one `jsonb` column, so it does not apply
+to them. Keep data a role may not see in a separate object with its own grant
+for now.
+
+## Export to code
+
+When an object outgrows runtime definition, `customObjectSql` turns its
+definition into declarative SQL for a real table to put in `supabase/schemas`:
+
+```ts
+import { customObjectSql } from "better-supabase/blocks/custom-objects";
+
+const object = await db.customObjects
+  .getObject({ organizationId, key: "vehicle" })
+  .orThrow();
+
+if (object !== undefined) {
+  console.log(customObjectSql({ object, table: "vehicles" }));
+}
+```
+
+```sql
+create table "public"."vehicles" (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  "plate" text not null,
+  "mileage" numeric,
+  "fuel" text,
+  ...
+  check ("fuel" in ('diesel', 'electric')),
+  unique (organization_id, "plate")
+);
+
+create index "vehicles_mileage_idx" on "public"."vehicles" (organization_id, "mileage");
+```
+
+It writes one column per live field, `not null` for required ones, a check for
+select options, a unique constraint per unique field and an index per indexed
+one, and enables RLS. Add the policies the way your other tables have them,
+then copy the records over in a data migration.
+
+## Errors
+
+| Hint                                 | Cause                                                                                                       |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `CUSTOM_OBJECT_FORBIDDEN`            | the caller lacks the permission                                                                             |
+| `CUSTOM_OBJECT_NOT_FOUND`            | no object the caller can read has this key or id                                                            |
+| `CUSTOM_OBJECT_RECORD_NOT_FOUND`     | no record the caller can read has this id                                                                   |
+| `CUSTOM_OBJECT_FIELD_NOT_FOUND`      | the object has no field with this key                                                                       |
+| `CUSTOM_OBJECT_INVALID`              | a bad object key, label or title field                                                                      |
+| `CUSTOM_OBJECT_KEY_TAKEN`            | the organization has an object with this key, maybe archived                                                |
+| `CUSTOM_OBJECT_FIELD_INVALID`        | a bad field key, label, type, settings or target                                                            |
+| `CUSTOM_OBJECT_FIELD_KEY_TAKEN`      | the object has a field with this key, maybe archived                                                        |
+| `CUSTOM_OBJECT_FIELD_CHANGE_REFUSED` | the change does not fit the stored values, or archives the title field                                      |
+| `CUSTOM_OBJECT_DATA_INVALID`         | a record's data does not fit the fields                                                                     |
+| `CUSTOM_OBJECT_VALUE_TAKEN`          | another record of the object holds the unique value                                                         |
+| `CUSTOM_OBJECT_ARCHIVED`             | the object is archived; restore it first                                                                    |
+| `CUSTOM_OBJECT_LIMIT_REACHED`        | the organization or object is at `maxObjects` or `maxFields`                                                |
+| `CUSTOM_OBJECT_FILTER_INVALID`       | a filter, sort or direction the list does not take                                                          |
+| `CUSTOM_OBJECT_CURSOR_INVALID`       | `after` is not a cursor a page returned; the client answers a cursor it cannot decode with `CURSOR_INVALID` |
+| `STALE_WRITE`                        | the object or record changed since the `expectedVersion` you passed                                         |
+
+## Events
+
+| Event                                                         | Data                                            |
+| ------------------------------------------------------------- | ----------------------------------------------- |
+| `custom_object.created`, `.updated`, `.archived`, `.restored` | `organizationId`, `id`, `key`, `version`        |
+| `custom_object_record.created`, `.updated`, `.deleted`        | `organizationId`, `id`, `objectId`, `objectKey` |
+
+A field change records `custom_object.updated` with the object's new version.
+
+## With ReUI
+
+There is no prebuilt custom objects UI. List the objects in a sidebar with
+their icons, show records in a `data-grid` whose columns come from the object's
+fields, edit a record in a `Dialog` with one input per field type, and use
+`filters` for the list's `filters`. Define fields in a `Dialog` too, and show
+`CUSTOM_OBJECT_FIELD_CHANGE_REFUSED` inline, because the person has to fix the
+records first.
+
+## Why it works this way
+
+Objects are rows, not tables: a tenant action that ran `create table` would need
+DDL rights for users, break migrations and schema diffs, and leave every tenant
+with a different schema. One `jsonb` table checked by triggers gives the same
+guarantees a column type and a constraint give, for every writer, at the cost of
+the side tables for unique and indexed values. Changes that could lose or
+reinterpret data are refused instead of converted, and archiving replaces
+deleting, so a definition change never destroys what was stored.
+
+## Without the client
+
+`db.customObjects` is this client. Code that does not go through `bsb.db()`
+builds it with a transport:
+
+```ts
+import { createCustomObjects } from "better-supabase/blocks/custom-objects";
+
+const customObjects = createCustomObjects({ transport });
+
+await customObjects.listObjects({ organizationId }).orThrow();
+```
