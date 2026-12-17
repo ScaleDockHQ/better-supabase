@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { sqlString } from "../../core/template.ts";
 import { fail, userGrant } from "../shared.ts";
 import { decimalsOf } from "./credits-functions.ts";
@@ -27,6 +28,9 @@ export function creditsCatalogFunctions(ctx: BlockSqlContext): string {
   const invalid = (message: string): string =>
     fail("CREDITS_INVALID", message, "22023");
 
+  const stale = (message: string): string =>
+    fail(STALE_WRITE, message, STALE_WRITE_SQLSTATE);
+
   const rateJson = (row: string): string =>
     `jsonb_build_object('meter', ${row}.${r("meter")}, 'credits', ${row}.${r("credits")}::text, 'per', ${row}.${r("per")}::text,
       'unit', coalesce(${row}.${r("unit")}, ${usage.fn("usage_meters")}() -> ${row}.${r("meter")} ->> 'unit'),
@@ -34,7 +38,7 @@ export function creditsCatalogFunctions(ctx: BlockSqlContext): string {
 
   const allowanceJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${w("id")}, 'organizationId', ${row}.${w("tenant")}, 'plan', ${row}.${w("plan")}, 'amount', ${row}.${w("amount")}::text,
-      'period', ${row}.${w("period")}, 'createdAt', ${row}.${w("createdAt")})`;
+      'period', ${row}.${w("period")}, 'createdAt', ${row}.${w("createdAt")}, 'updatedAt', ${row}.${w("updatedAt")})`;
 
   const rateRecord = (type: string, row: string, summary: string): string =>
     ctx.record({
@@ -70,9 +74,10 @@ export function creditsCatalogFunctions(ctx: BlockSqlContext): string {
   return `
 -- Sets what one use of meter costs: credits per "per" units (default 1),
 -- with an optional unit and label for price lists. A meter outside the
--- usage meter catalog is refused when the catalog lists any. Service role or
--- platform staff with credits.grant.
-create or replace function ${fn("set_credit_rate")}(meter text, credits numeric, per numeric default 1, unit text default null, label text default null)
+-- usage meter catalog is refused when the catalog lists any. expected_version
+-- is the rate's updatedAt as the caller read it: a rate changed since is
+-- refused with STALE_WRITE. Service role or platform staff with credits.grant.
+create or replace function ${fn("set_credit_rate")}(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -82,6 +87,7 @@ as $$
 declare
   v_rate ${rates}%rowtype;
   v_new boolean;
+  v_seen timestamptz;
 begin
   if not ${staff} then
     ${forbidden("only the service role or platform staff set credit rates")}
@@ -92,7 +98,11 @@ begin
   if ${usage.fn("usage_meters")}() <> '{}'::jsonb and not (${usage.fn("usage_meters")}() ? set_credit_rate.meter) then
     ${fail("CREDITS_METER_UNKNOWN", "the meter is not in the usage meter catalog", "22023")}
   end if;
-  v_new := not exists (select 1 from ${rates} x where x.${r("meter")} = set_credit_rate.meter);
+  select x.${r("updatedAt")} into v_seen from ${rates} x where x.${r("meter")} = set_credit_rate.meter for update;
+  v_new := not found;
+  if set_credit_rate.expected_version is not null and not v_new and v_seen is distinct from set_credit_rate.expected_version then
+    ${stale("the credit rate changed since it was read")}
+  end if;
   insert into ${rates} as x (${r("meter")}, ${r("credits")}, ${r("per")}, ${r("unit")}, ${r("label")})
   values (set_credit_rate.meter, set_credit_rate.credits, coalesce(set_credit_rate.per, 1), set_credit_rate.unit, set_credit_rate.label)
   on conflict (${r("meter")}) do update set ${r("credits")} = excluded.${r("credits")}, ${r("per")} = excluded.${r("per")},
@@ -109,7 +119,7 @@ exception
     ${invalid("a meter is lowercase letters, digits and . _ : -, and a unit or label is short text")}
 end;
 $$;
-${userGrant(`${fn("set_credit_rate")}(text, numeric, numeric, text, text)`)}
+${userGrant(`${fn("set_credit_rate")}(text, numeric, numeric, text, text, timestamptz)`)}
 
 -- Removes meter from the rate card: its usage costs nothing from then on.
 -- Service role or platform staff with credits.grant.
@@ -151,9 +161,11 @@ ${userGrant(`${fn("list_credit_rates")}()`)}
 
 -- Sets the credits plan grants each period (day, week, month, year or
 -- billing, the subscription's period), or with tenant set, that tenant's own
--- allowance (plan names it). A change applies from the next period. Service
--- role or platform staff with credits.grant.
-create or replace function ${fn("set_credit_allowance")}(tenant ${id}, plan text, amount numeric, period text default 'billing')
+-- allowance (plan names it). A change applies from the next period.
+-- expected_version is the allowance's updatedAt as the caller read it: one
+-- changed since is refused with STALE_WRITE. Service role or platform staff
+-- with credits.grant.
+create or replace function ${fn("set_credit_allowance")}(tenant ${id}, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -173,15 +185,21 @@ begin
   end if;
   select * into v_row from ${allowances} x
     where (x.${w("tenant")} = set_credit_allowance.tenant or (x.${w("tenant")} is null and set_credit_allowance.tenant is null))
-      and x.${w("plan")} = set_credit_allowance.plan;
+      and x.${w("plan")} = set_credit_allowance.plan
+    for update;
   v_new := not found;
+  if set_credit_allowance.expected_version is not null and not v_new
+    and v_row.${w("updatedAt")} is distinct from set_credit_allowance.expected_version then
+    ${stale("the credit allowance changed since it was read")}
+  end if;
   if v_new then
     insert into ${allowances} (${w("tenant")}, ${w("plan")}, ${w("amount")}, ${w("period")})
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
     returning * into v_row;
     ${allowanceRecord("credit_allowance.created", "v_row", "set a credit allowance")}
   else
-    update ${allowances} x set ${w("amount")} = set_credit_allowance.amount, ${w("period")} = coalesce(set_credit_allowance.period, 'billing')
+    update ${allowances} x set ${w("amount")} = set_credit_allowance.amount, ${w("period")} = coalesce(set_credit_allowance.period, 'billing'),
+      ${w("updatedAt")} = now()
       where x.${w("id")} = v_row.${w("id")}
       returning * into v_row;
     ${allowanceRecord("credit_allowance.updated", "v_row", "changed a credit allowance")}
@@ -192,7 +210,7 @@ exception
     ${invalid("a plan is 1 to 100 characters")}
 end;
 $$;
-${userGrant(`${fn("set_credit_allowance")}(${id}, text, numeric, text)`)}
+${userGrant(`${fn("set_credit_allowance")}(${id}, text, numeric, text, timestamptz)`)}
 
 -- Removes an allowance; grants already made stay until they expire. Service
 -- role or platform staff with credits.grant.

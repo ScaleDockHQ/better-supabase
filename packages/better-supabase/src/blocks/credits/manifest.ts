@@ -24,17 +24,25 @@ export const creditsBlock: BlockOf<
     credit_grant: {
       mutability: "state-machine",
       emits: { create: true },
+      idempotent: ["create"],
       permissions: { read: "credits.read", create: "credits.grant" },
     },
     credit_account: {
       mutability: "editable",
       emits: { update: true },
+      expectedVersion: true,
       permissions: { read: "credits.read", update: "credits.manage" },
     },
-    credit_transaction: { mutability: "append-only", emits: { create: true } },
+    credit_transaction: {
+      mutability: "append-only",
+      emits: { create: true },
+      idempotent: ["create"],
+    },
     credit_rate: {
       mutability: "editable",
       emits: { create: true, update: true, delete: true },
+      expectedVersion: true,
+      idempotent: ["create"],
       permissions: {
         create: "credits.grant",
         update: "credits.grant",
@@ -44,6 +52,8 @@ export const creditsBlock: BlockOf<
     credit_allowance: {
       mutability: "editable",
       emits: { create: true, update: true, delete: true },
+      expectedVersion: true,
+      idempotent: ["create"],
       permissions: {
         create: "credits.grant",
         update: "credits.grant",

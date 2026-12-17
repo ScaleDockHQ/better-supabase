@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:f4760c8fb20a64f2fc67cbc98b43ffbafffe0743baf7040effbdfe913b9b4ac4
+-- @bsb-hash sha256:0f7bef4f14f98f101f0d99f0ab42ef64818dd702bd605c139725ac81de899385
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -120,6 +120,7 @@ create table "better_supabase"."credit_allowances" (
   "amount" numeric not null constraint bsb_credit_allowances_amount_check check ("amount" > 0),
   "period" text not null default 'billing' constraint bsb_credit_allowances_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing')),
   "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "plan")
 );
 create index "credit_allowances_tenant_idx" on "better_supabase"."credit_allowances" ("tenant_id");
@@ -893,7 +894,7 @@ grant execute on function "better_supabase"."list_credit_transactions"(uuid, int
 
 -- Sets the balance under which tenant's credit managers are notified; null
 -- goes back to the module's lowBalance option. Needs credits.manage.
-create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric)
+create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -902,6 +903,7 @@ as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."credit_accounts"%rowtype;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -912,24 +914,29 @@ begin
   if set_credit_threshold.threshold < 0 then
     raise exception 'threshold must be zero or more' using errcode = '22023', hint = 'CREDITS_INVALID';
   end if;
+  select x."updated_at" into v_seen from "better_supabase"."credit_accounts" x where x."tenant_id" = set_credit_threshold.tenant for update;
+  if set_credit_threshold.expected_version is not null and found and v_seen is distinct from set_credit_threshold.expected_version then
+    raise exception 'the credit account changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_accounts" as x ("tenant_id", "low_threshold") values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict ("tenant_id") do update set "low_threshold" = excluded."low_threshold", "low_notified_at" = null, "updated_at" = now()
   returning * into v_account;
   null;
   perform "better_supabase"."credit_low_check"(set_credit_threshold.tenant);
   return jsonb_build_object('organizationId', set_credit_threshold.tenant, 'threshold', coalesce(v_account."low_threshold", 0)::text,
-    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text);
+    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text, 'updatedAt', v_account."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) from public, anon;
-grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
 
 
 -- Sets what one use of meter costs: credits per "per" units (default 1),
 -- with an optional unit and label for price lists. A meter outside the
--- usage meter catalog is refused when the catalog lists any. Service role or
--- platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null)
+-- usage meter catalog is refused when the catalog lists any. expected_version
+-- is the rate's updatedAt as the caller read it: a rate changed since is
+-- refused with STALE_WRITE. Service role or platform staff with credits.grant.
+create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -939,6 +946,7 @@ as $$
 declare
   v_rate "better_supabase"."credit_rates"%rowtype;
   v_new boolean;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -952,7 +960,11 @@ begin
   if "better_supabase"."usage_meters"() <> '{}'::jsonb and not ("better_supabase"."usage_meters"() ? set_credit_rate.meter) then
     raise exception 'the meter is not in the usage meter catalog' using errcode = '22023', hint = 'CREDITS_METER_UNKNOWN';
   end if;
-  v_new := not exists (select 1 from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter);
+  select x."updated_at" into v_seen from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter for update;
+  v_new := not found;
+  if set_credit_rate.expected_version is not null and not v_new and v_seen is distinct from set_credit_rate.expected_version then
+    raise exception 'the credit rate changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_rates" as x ("meter", "credits", "per", "unit", "label")
   values (set_credit_rate.meter, set_credit_rate.credits, coalesce(set_credit_rate.per, 1), set_credit_rate.unit, set_credit_rate.label)
   on conflict ("meter") do update set "credits" = excluded."credits", "per" = excluded."per",
@@ -971,8 +983,8 @@ exception
     raise exception 'a meter is lowercase letters, digits and . _ : -, and a unit or label is short text' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
 
 -- Removes meter from the rate card: its usage costs nothing from then on.
 -- Service role or platform staff with credits.grant.
@@ -1021,9 +1033,11 @@ grant execute on function "better_supabase"."list_credit_rates"() to authenticat
 
 -- Sets the credits plan grants each period (day, week, month, year or
 -- billing, the subscription's period), or with tenant set, that tenant's own
--- allowance (plan names it). A change applies from the next period. Service
--- role or platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing')
+-- allowance (plan names it). A change applies from the next period.
+-- expected_version is the allowance's updatedAt as the caller read it: one
+-- changed since is refused with STALE_WRITE. Service role or platform staff
+-- with credits.grant.
+create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1046,28 +1060,34 @@ begin
   end if;
   select * into v_row from "better_supabase"."credit_allowances" x
     where (x."tenant_id" = set_credit_allowance.tenant or (x."tenant_id" is null and set_credit_allowance.tenant is null))
-      and x."plan" = set_credit_allowance.plan;
+      and x."plan" = set_credit_allowance.plan
+    for update;
   v_new := not found;
+  if set_credit_allowance.expected_version is not null and not v_new
+    and v_row."updated_at" is distinct from set_credit_allowance.expected_version then
+    raise exception 'the credit allowance changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_new then
     insert into "better_supabase"."credit_allowances" ("tenant_id", "plan", "amount", "period")
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
     returning * into v_row;
     null;
   else
-    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing')
+    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing'),
+      "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     null;
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text,
-      'period', v_row."period", 'createdAt', v_row."created_at");
+      'period', v_row."period", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when check_violation then
     raise exception 'a plan is 1 to 100 characters' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
 
 -- Removes an allowance; grants already made stay until they expire. Service
 -- role or platform staff with credits.grant.
@@ -1117,7 +1137,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'plan', x."plan", 'amount', x."amount"::text,
-      'period', x."period", 'createdAt', x."created_at") order by x."tenant_id" nulls first, x."plan")
+      'period', x."period", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."tenant_id" nulls first, x."plan")
     from "better_supabase"."credit_allowances" x
     where list_credit_allowances.tenant is null or x."tenant_id" is null or x."tenant_id" = list_credit_allowances.tenant
   ), '[]'::jsonb);
@@ -1222,6 +1242,9 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_account
 create trigger bsb_updated_at before update on "better_supabase"."credit_rates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."credit_allowances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
@@ -1240,7 +1263,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:defce8599c11bdf4df3e2b67b68f3c446aff14825e6ee62537f7237a1a7ac0f7
+-- @bsb-hash sha256:47e87cd5a4a5148972849c18e357d0c819bea2304a0e97ea2d243d1e88384fa8
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1359,6 +1382,7 @@ create table "better_supabase"."credit_allowances" (
   "amount" numeric not null constraint bsb_credit_allowances_amount_check check ("amount" > 0),
   "period" text not null default 'billing' constraint bsb_credit_allowances_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing')),
   "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "plan")
 );
 create index "credit_allowances_tenant_idx" on "better_supabase"."credit_allowances" ("tenant_id");
@@ -2202,7 +2226,7 @@ grant execute on function "better_supabase"."list_credit_transactions"(uuid, int
 
 -- Sets the balance under which tenant's credit managers are notified; null
 -- goes back to the module's lowBalance option. Needs credits.manage.
-create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric)
+create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2211,6 +2235,7 @@ as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."credit_accounts"%rowtype;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -2220,6 +2245,10 @@ begin
   end if;
   if set_credit_threshold.threshold < 0 then
     raise exception 'threshold must be zero or more' using errcode = '22023', hint = 'CREDITS_INVALID';
+  end if;
+  select x."updated_at" into v_seen from "better_supabase"."credit_accounts" x where x."tenant_id" = set_credit_threshold.tenant for update;
+  if set_credit_threshold.expected_version is not null and found and v_seen is distinct from set_credit_threshold.expected_version then
+    raise exception 'the credit account changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
   end if;
   insert into "better_supabase"."credit_accounts" as x ("tenant_id", "low_threshold") values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict ("tenant_id") do update set "low_threshold" = excluded."low_threshold", "low_notified_at" = null, "updated_at" = now()
@@ -2236,18 +2265,19 @@ begin
   );
   perform "better_supabase"."credit_low_check"(set_credit_threshold.tenant);
   return jsonb_build_object('organizationId', set_credit_threshold.tenant, 'threshold', coalesce(v_account."low_threshold", 0)::text,
-    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text);
+    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text, 'updatedAt', v_account."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) from public, anon;
-grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
 
 
 -- Sets what one use of meter costs: credits per "per" units (default 1),
 -- with an optional unit and label for price lists. A meter outside the
--- usage meter catalog is refused when the catalog lists any. Service role or
--- platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null)
+-- usage meter catalog is refused when the catalog lists any. expected_version
+-- is the rate's updatedAt as the caller read it: a rate changed since is
+-- refused with STALE_WRITE. Service role or platform staff with credits.grant.
+create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2257,6 +2287,7 @@ as $$
 declare
   v_rate "better_supabase"."credit_rates"%rowtype;
   v_new boolean;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -2270,7 +2301,11 @@ begin
   if "better_supabase"."usage_meters"() <> '{}'::jsonb and not ("better_supabase"."usage_meters"() ? set_credit_rate.meter) then
     raise exception 'the meter is not in the usage meter catalog' using errcode = '22023', hint = 'CREDITS_METER_UNKNOWN';
   end if;
-  v_new := not exists (select 1 from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter);
+  select x."updated_at" into v_seen from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter for update;
+  v_new := not found;
+  if set_credit_rate.expected_version is not null and not v_new and v_seen is distinct from set_credit_rate.expected_version then
+    raise exception 'the credit rate changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_rates" as x ("meter", "credits", "per", "unit", "label")
   values (set_credit_rate.meter, set_credit_rate.credits, coalesce(set_credit_rate.per, 1), set_credit_rate.unit, set_credit_rate.label)
   on conflict ("meter") do update set "credits" = excluded."credits", "per" = excluded."per",
@@ -2305,8 +2340,8 @@ exception
     raise exception 'a meter is lowercase letters, digits and . _ : -, and a unit or label is short text' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
 
 -- Removes meter from the rate card: its usage costs nothing from then on.
 -- Service role or platform staff with credits.grant.
@@ -2363,9 +2398,11 @@ grant execute on function "better_supabase"."list_credit_rates"() to authenticat
 
 -- Sets the credits plan grants each period (day, week, month, year or
 -- billing, the subscription's period), or with tenant set, that tenant's own
--- allowance (plan names it). A change applies from the next period. Service
--- role or platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing')
+-- allowance (plan names it). A change applies from the next period.
+-- expected_version is the allowance's updatedAt as the caller read it: one
+-- changed since is refused with STALE_WRITE. Service role or platform staff
+-- with credits.grant.
+create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2388,8 +2425,13 @@ begin
   end if;
   select * into v_row from "better_supabase"."credit_allowances" x
     where (x."tenant_id" = set_credit_allowance.tenant or (x."tenant_id" is null and set_credit_allowance.tenant is null))
-      and x."plan" = set_credit_allowance.plan;
+      and x."plan" = set_credit_allowance.plan
+    for update;
   v_new := not found;
+  if set_credit_allowance.expected_version is not null and not v_new
+    and v_row."updated_at" is distinct from set_credit_allowance.expected_version then
+    raise exception 'the credit allowance changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_new then
     insert into "better_supabase"."credit_allowances" ("tenant_id", "plan", "amount", "period")
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
@@ -2405,7 +2447,8 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period")
   );
   else
-    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing')
+    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing'),
+      "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     perform "better_supabase".emit_event('credit_allowance.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"), 'credit-allowances/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/credits');
@@ -2420,14 +2463,14 @@ begin
   );
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text,
-      'period', v_row."period", 'createdAt', v_row."created_at");
+      'period', v_row."period", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when check_violation then
     raise exception 'a plan is 1 to 100 characters' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
 
 -- Removes an allowance; grants already made stay until they expire. Service
 -- role or platform staff with credits.grant.
@@ -2486,7 +2529,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'plan', x."plan", 'amount', x."amount"::text,
-      'period', x."period", 'createdAt', x."created_at") order by x."tenant_id" nulls first, x."plan")
+      'period', x."period", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."tenant_id" nulls first, x."plan")
     from "better_supabase"."credit_allowances" x
     where list_credit_allowances.tenant is null or x."tenant_id" is null or x."tenant_id" = list_credit_allowances.tenant
   ), '[]'::jsonb);
@@ -2591,6 +2634,9 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_account
 create trigger bsb_updated_at before update on "better_supabase"."credit_rates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."credit_allowances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_grants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_grant","event_prefix":"credit_grant"}');
@@ -2616,7 +2662,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:6225ecfe8ade2b6201c872c8f58cd80b1bf6af643102de3862f5dac950f68e71
+-- @bsb-hash sha256:186e76810dc43f656b60585f4ef816f0b0bca1ef3e2c19717ab09bc236ed6b99
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2740,6 +2786,7 @@ create table "app_private"."credit_allowances" (
   "amount" numeric not null constraint bsb_credit_allowances_amount_check check ("amount" > 0),
   "period" text not null default 'billing' constraint bsb_credit_allowances_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing')),
   "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "plan")
 );
 create index "credit_allowances_tenant_idx" on "app_private"."credit_allowances" ("tenant_id");
@@ -3513,7 +3560,7 @@ grant execute on function "app_private"."list_credit_transactions"(uuid, integer
 
 -- Sets the balance under which tenant's credit managers are notified; null
 -- goes back to the module's lowBalance option. Needs credits.manage.
-create or replace function "app_private"."set_credit_threshold"(tenant uuid, threshold numeric)
+create or replace function "app_private"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3522,6 +3569,7 @@ as $$
 #variable_conflict use_column
 declare
   v_account "app_private"."credit_accounts"%rowtype;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3532,24 +3580,29 @@ begin
   if set_credit_threshold.threshold < 0 then
     raise exception 'threshold must be zero or more' using errcode = '22023', hint = 'CREDITS_INVALID';
   end if;
+  select x."updated_at" into v_seen from "app_private"."credit_accounts" x where x."tenant_id" = set_credit_threshold.tenant for update;
+  if set_credit_threshold.expected_version is not null and found and v_seen is distinct from set_credit_threshold.expected_version then
+    raise exception 'the credit account changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "app_private"."credit_accounts" as x ("tenant_id", "low_threshold") values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict ("tenant_id") do update set "low_threshold" = excluded."low_threshold", "low_notified_at" = null, "updated_at" = now()
   returning * into v_account;
   null;
   perform "app_private"."credit_low_check"(set_credit_threshold.tenant);
   return jsonb_build_object('organizationId', set_credit_threshold.tenant, 'threshold', coalesce(v_account."low_threshold", 0)::text,
-    'balance', "app_private"."credit_available"(set_credit_threshold.tenant)::text);
+    'balance', "app_private"."credit_available"(set_credit_threshold.tenant)::text, 'updatedAt', v_account."updated_at");
 end;
 $$;
-revoke execute on function "app_private"."set_credit_threshold"(uuid, numeric) from public, anon;
-grant execute on function "app_private"."set_credit_threshold"(uuid, numeric) to authenticated, service_role;
+revoke execute on function "app_private"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
+grant execute on function "app_private"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
 
 
 -- Sets what one use of meter costs: credits per "per" units (default 1),
 -- with an optional unit and label for price lists. A meter outside the
--- usage meter catalog is refused when the catalog lists any. Service role or
--- platform staff with credits.grant.
-create or replace function "app_private"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null)
+-- usage meter catalog is refused when the catalog lists any. expected_version
+-- is the rate's updatedAt as the caller read it: a rate changed since is
+-- refused with STALE_WRITE. Service role or platform staff with credits.grant.
+create or replace function "app_private"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3559,6 +3612,7 @@ as $$
 declare
   v_rate "app_private"."credit_rates"%rowtype;
   v_new boolean;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3572,7 +3626,11 @@ begin
   if "better_supabase"."usage_meters"() <> '{}'::jsonb and not ("better_supabase"."usage_meters"() ? set_credit_rate.meter) then
     raise exception 'the meter is not in the usage meter catalog' using errcode = '22023', hint = 'CREDITS_METER_UNKNOWN';
   end if;
-  v_new := not exists (select 1 from "app_private"."credit_rates" x where x."meter" = set_credit_rate.meter);
+  select x."updated_at" into v_seen from "app_private"."credit_rates" x where x."meter" = set_credit_rate.meter for update;
+  v_new := not found;
+  if set_credit_rate.expected_version is not null and not v_new and v_seen is distinct from set_credit_rate.expected_version then
+    raise exception 'the credit rate changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "app_private"."credit_rates" as x ("meter", "credits", "per", "unit", "label")
   values (set_credit_rate.meter, set_credit_rate.credits, coalesce(set_credit_rate.per, 1), set_credit_rate.unit, set_credit_rate.label)
   on conflict ("meter") do update set "credits" = excluded."credits", "per" = excluded."per",
@@ -3591,8 +3649,8 @@ exception
     raise exception 'a meter is lowercase letters, digits and . _ : -, and a unit or label is short text' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "app_private"."set_credit_rate"(text, numeric, numeric, text, text) from public, anon;
-grant execute on function "app_private"."set_credit_rate"(text, numeric, numeric, text, text) to authenticated, service_role;
+revoke execute on function "app_private"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
+grant execute on function "app_private"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
 
 -- Removes meter from the rate card: its usage costs nothing from then on.
 -- Service role or platform staff with credits.grant.
@@ -3641,9 +3699,11 @@ grant execute on function "app_private"."list_credit_rates"() to authenticated, 
 
 -- Sets the credits plan grants each period (day, week, month, year or
 -- billing, the subscription's period), or with tenant set, that tenant's own
--- allowance (plan names it). A change applies from the next period. Service
--- role or platform staff with credits.grant.
-create or replace function "app_private"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing')
+-- allowance (plan names it). A change applies from the next period.
+-- expected_version is the allowance's updatedAt as the caller read it: one
+-- changed since is refused with STALE_WRITE. Service role or platform staff
+-- with credits.grant.
+create or replace function "app_private"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3666,28 +3726,34 @@ begin
   end if;
   select * into v_row from "app_private"."credit_allowances" x
     where (x."tenant_id" = set_credit_allowance.tenant or (x."tenant_id" is null and set_credit_allowance.tenant is null))
-      and x."plan" = set_credit_allowance.plan;
+      and x."plan" = set_credit_allowance.plan
+    for update;
   v_new := not found;
+  if set_credit_allowance.expected_version is not null and not v_new
+    and v_row."updated_at" is distinct from set_credit_allowance.expected_version then
+    raise exception 'the credit allowance changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_new then
     insert into "app_private"."credit_allowances" ("tenant_id", "plan", "amount", "period")
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
     returning * into v_row;
     null;
   else
-    update "app_private"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing')
+    update "app_private"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing'),
+      "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     null;
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text,
-      'period', v_row."period", 'createdAt', v_row."created_at");
+      'period', v_row."period", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when check_violation then
     raise exception 'a plan is 1 to 100 characters' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "app_private"."set_credit_allowance"(uuid, text, numeric, text) from public, anon;
-grant execute on function "app_private"."set_credit_allowance"(uuid, text, numeric, text) to authenticated, service_role;
+revoke execute on function "app_private"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
+grant execute on function "app_private"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
 
 -- Removes an allowance; grants already made stay until they expire. Service
 -- role or platform staff with credits.grant.
@@ -3737,7 +3803,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'plan', x."plan", 'amount', x."amount"::text,
-      'period', x."period", 'createdAt', x."created_at") order by x."tenant_id" nulls first, x."plan")
+      'period', x."period", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."tenant_id" nulls first, x."plan")
     from "app_private"."credit_allowances" x
     where list_credit_allowances.tenant is null or x."tenant_id" is null or x."tenant_id" = list_credit_allowances.tenant
   ), '[]'::jsonb);
@@ -3842,6 +3908,9 @@ create trigger bsb_updated_at before update on "app_private"."credit_accounts"
 create trigger bsb_updated_at before update on "app_private"."credit_rates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."credit_allowances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
@@ -3860,7 +3929,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:d7e8652838131d012210e387bfe1e1d746d29c37f4904afb4fc05985b583a691
+-- @bsb-hash sha256:f5c2325f5be82f6c6ece046f6cf01d0a5d47d6d178ffbcdb53a2873044f54c03
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3979,6 +4048,7 @@ create table "better_supabase"."credit_allowances" (
   "amount" numeric not null constraint bsb_credit_allowances_amount_check check ("amount" > 0),
   "period" text not null default 'billing' constraint bsb_credit_allowances_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing')),
   "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "plan")
 );
 create index "credit_allowances_tenant_idx" on "better_supabase"."credit_allowances" ("tenant_id");
@@ -4752,7 +4822,7 @@ grant execute on function "better_supabase"."list_credit_transactions"(uuid, int
 
 -- Sets the balance under which tenant's credit managers are notified; null
 -- goes back to the module's lowBalance option. Needs credits.manage.
-create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric)
+create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4761,6 +4831,7 @@ as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."credit_accounts"%rowtype;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -4771,24 +4842,29 @@ begin
   if set_credit_threshold.threshold < 0 then
     raise exception 'threshold must be zero or more' using errcode = '22023', hint = 'CREDITS_INVALID';
   end if;
+  select x."updated_at" into v_seen from "better_supabase"."credit_accounts" x where x."tenant_id" = set_credit_threshold.tenant for update;
+  if set_credit_threshold.expected_version is not null and found and v_seen is distinct from set_credit_threshold.expected_version then
+    raise exception 'the credit account changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_accounts" as x ("tenant_id", "low_threshold") values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict ("tenant_id") do update set "low_threshold" = excluded."low_threshold", "low_notified_at" = null, "updated_at" = now()
   returning * into v_account;
   null;
   perform "better_supabase"."credit_low_check"(set_credit_threshold.tenant);
   return jsonb_build_object('organizationId', set_credit_threshold.tenant, 'threshold', coalesce(v_account."low_threshold", 0)::text,
-    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text);
+    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text, 'updatedAt', v_account."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) from public, anon;
-grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
 
 
 -- Sets what one use of meter costs: credits per "per" units (default 1),
 -- with an optional unit and label for price lists. A meter outside the
--- usage meter catalog is refused when the catalog lists any. Service role or
--- platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null)
+-- usage meter catalog is refused when the catalog lists any. expected_version
+-- is the rate's updatedAt as the caller read it: a rate changed since is
+-- refused with STALE_WRITE. Service role or platform staff with credits.grant.
+create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4798,6 +4874,7 @@ as $$
 declare
   v_rate "better_supabase"."credit_rates"%rowtype;
   v_new boolean;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -4811,7 +4888,11 @@ begin
   if "better_supabase"."usage_meters"() <> '{}'::jsonb and not ("better_supabase"."usage_meters"() ? set_credit_rate.meter) then
     raise exception 'the meter is not in the usage meter catalog' using errcode = '22023', hint = 'CREDITS_METER_UNKNOWN';
   end if;
-  v_new := not exists (select 1 from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter);
+  select x."updated_at" into v_seen from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter for update;
+  v_new := not found;
+  if set_credit_rate.expected_version is not null and not v_new and v_seen is distinct from set_credit_rate.expected_version then
+    raise exception 'the credit rate changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_rates" as x ("meter", "credits", "per", "unit", "label")
   values (set_credit_rate.meter, set_credit_rate.credits, coalesce(set_credit_rate.per, 1), set_credit_rate.unit, set_credit_rate.label)
   on conflict ("meter") do update set "credits" = excluded."credits", "per" = excluded."per",
@@ -4830,8 +4911,8 @@ exception
     raise exception 'a meter is lowercase letters, digits and . _ : -, and a unit or label is short text' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
 
 -- Removes meter from the rate card: its usage costs nothing from then on.
 -- Service role or platform staff with credits.grant.
@@ -4880,9 +4961,11 @@ grant execute on function "better_supabase"."list_credit_rates"() to authenticat
 
 -- Sets the credits plan grants each period (day, week, month, year or
 -- billing, the subscription's period), or with tenant set, that tenant's own
--- allowance (plan names it). A change applies from the next period. Service
--- role or platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing')
+-- allowance (plan names it). A change applies from the next period.
+-- expected_version is the allowance's updatedAt as the caller read it: one
+-- changed since is refused with STALE_WRITE. Service role or platform staff
+-- with credits.grant.
+create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4905,28 +4988,34 @@ begin
   end if;
   select * into v_row from "better_supabase"."credit_allowances" x
     where (x."tenant_id" = set_credit_allowance.tenant or (x."tenant_id" is null and set_credit_allowance.tenant is null))
-      and x."plan" = set_credit_allowance.plan;
+      and x."plan" = set_credit_allowance.plan
+    for update;
   v_new := not found;
+  if set_credit_allowance.expected_version is not null and not v_new
+    and v_row."updated_at" is distinct from set_credit_allowance.expected_version then
+    raise exception 'the credit allowance changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_new then
     insert into "better_supabase"."credit_allowances" ("tenant_id", "plan", "amount", "period")
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
     returning * into v_row;
     null;
   else
-    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing')
+    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing'),
+      "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     null;
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text,
-      'period', v_row."period", 'createdAt', v_row."created_at");
+      'period', v_row."period", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when check_violation then
     raise exception 'a plan is 1 to 100 characters' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
 
 -- Removes an allowance; grants already made stay until they expire. Service
 -- role or platform staff with credits.grant.
@@ -4976,7 +5065,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'plan', x."plan", 'amount', x."amount"::text,
-      'period', x."period", 'createdAt', x."created_at") order by x."tenant_id" nulls first, x."plan")
+      'period', x."period", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."tenant_id" nulls first, x."plan")
     from "better_supabase"."credit_allowances" x
     where list_credit_allowances.tenant is null or x."tenant_id" is null or x."tenant_id" = list_credit_allowances.tenant
   ), '[]'::jsonb);
@@ -5081,6 +5170,9 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_account
 create trigger bsb_updated_at before update on "better_supabase"."credit_rates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."credit_allowances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.credits.api: entry points for the Data API.
 create schema if not exists "api";
@@ -5171,23 +5263,23 @@ as $$ select "better_supabase"."list_credit_transactions"($1, $2, $3) $$;
 revoke execute on function "api"."list_credit_transactions"(uuid, integer, timestamptz) from public, anon;
 grant execute on function "api"."list_credit_transactions"(uuid, integer, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."set_credit_threshold"(tenant uuid, threshold numeric)
+create or replace function "api"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_credit_threshold"($1, $2) $$;
-revoke execute on function "api"."set_credit_threshold"(uuid, numeric) from public, anon;
-grant execute on function "api"."set_credit_threshold"(uuid, numeric) to authenticated, service_role;
+as $$ select "better_supabase"."set_credit_threshold"($1, $2, $3) $$;
+revoke execute on function "api"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
+grant execute on function "api"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null)
+create or replace function "api"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_credit_rate"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_credit_rate"(text, numeric, numeric, text, text) from public, anon;
-grant execute on function "api"."set_credit_rate"(text, numeric, numeric, text, text) to authenticated, service_role;
+as $$ select "better_supabase"."set_credit_rate"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
+grant execute on function "api"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."delete_credit_rate"(meter text)
 returns boolean
@@ -5208,14 +5300,14 @@ as $$ select "better_supabase"."list_credit_rates"() $$;
 revoke execute on function "api"."list_credit_rates"() from public, anon;
 grant execute on function "api"."list_credit_rates"() to authenticated, service_role;
 
-create or replace function "api"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing')
+create or replace function "api"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_credit_allowance"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_credit_allowance"(uuid, text, numeric, text) from public, anon;
-grant execute on function "api"."set_credit_allowance"(uuid, text, numeric, text) to authenticated, service_role;
+as $$ select "better_supabase"."set_credit_allowance"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
+grant execute on function "api"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."delete_credit_allowance"(tenant uuid, plan text)
 returns boolean
@@ -5253,7 +5345,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:d3076a6de115afbbdc2b91686b797462b98838c7f47774dae54d1293c69b1a3a
+-- @bsb-hash sha256:85bd270f53d568ae360b317b1d7f519d25e140a88fd9f43df0a549f251278c12
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5365,6 +5457,7 @@ alter table "better_supabase"."credit_allowances" add column if not exists "plan
 alter table "better_supabase"."credit_allowances" add column if not exists "amount" numeric constraint bsb_credit_allowances_amount_check check ("amount" > 0);
 alter table "better_supabase"."credit_allowances" add column if not exists "period" text not null default 'billing' constraint bsb_credit_allowances_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing'));
 alter table "better_supabase"."credit_allowances" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."credit_allowances" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists "credit_allowances_id_idx" on "better_supabase"."credit_allowances" ("id");
 create index if not exists "credit_allowances_tenant_idx" on "better_supabase"."credit_allowances" ("tenant_id");
 alter table "better_supabase"."credit_allowances" enable row level security;
@@ -6136,7 +6229,7 @@ grant execute on function "better_supabase"."list_credit_transactions"(uuid, int
 
 -- Sets the balance under which tenant's credit managers are notified; null
 -- goes back to the module's lowBalance option. Needs credits.manage.
-create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric)
+create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6145,6 +6238,7 @@ as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."credit_accounts"%rowtype;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -6155,24 +6249,29 @@ begin
   if set_credit_threshold.threshold < 0 then
     raise exception 'threshold must be zero or more' using errcode = '22023', hint = 'CREDITS_INVALID';
   end if;
+  select x."updated_at" into v_seen from "better_supabase"."credit_accounts" x where x."tenant_id" = set_credit_threshold.tenant for update;
+  if set_credit_threshold.expected_version is not null and found and v_seen is distinct from set_credit_threshold.expected_version then
+    raise exception 'the credit account changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_accounts" as x ("tenant_id", "low_threshold") values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict ("tenant_id") do update set "low_threshold" = excluded."low_threshold", "low_notified_at" = null, "updated_at" = now()
   returning * into v_account;
   null;
   perform "better_supabase"."credit_low_check"(set_credit_threshold.tenant);
   return jsonb_build_object('organizationId', set_credit_threshold.tenant, 'threshold', coalesce(v_account."low_threshold", 0)::text,
-    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text);
+    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text, 'updatedAt', v_account."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) from public, anon;
-grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
 
 
 -- Sets what one use of meter costs: credits per "per" units (default 1),
 -- with an optional unit and label for price lists. A meter outside the
--- usage meter catalog is refused when the catalog lists any. Service role or
--- platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null)
+-- usage meter catalog is refused when the catalog lists any. expected_version
+-- is the rate's updatedAt as the caller read it: a rate changed since is
+-- refused with STALE_WRITE. Service role or platform staff with credits.grant.
+create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6182,6 +6281,7 @@ as $$
 declare
   v_rate "better_supabase"."credit_rates"%rowtype;
   v_new boolean;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -6195,7 +6295,11 @@ begin
   if "better_supabase"."usage_meters"() <> '{}'::jsonb and not ("better_supabase"."usage_meters"() ? set_credit_rate.meter) then
     raise exception 'the meter is not in the usage meter catalog' using errcode = '22023', hint = 'CREDITS_METER_UNKNOWN';
   end if;
-  v_new := not exists (select 1 from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter);
+  select x."updated_at" into v_seen from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter for update;
+  v_new := not found;
+  if set_credit_rate.expected_version is not null and not v_new and v_seen is distinct from set_credit_rate.expected_version then
+    raise exception 'the credit rate changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_rates" as x ("meter", "credits", "per", "unit", "label")
   values (set_credit_rate.meter, set_credit_rate.credits, coalesce(set_credit_rate.per, 1), set_credit_rate.unit, set_credit_rate.label)
   on conflict ("meter") do update set "credits" = excluded."credits", "per" = excluded."per",
@@ -6214,8 +6318,8 @@ exception
     raise exception 'a meter is lowercase letters, digits and . _ : -, and a unit or label is short text' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
 
 -- Removes meter from the rate card: its usage costs nothing from then on.
 -- Service role or platform staff with credits.grant.
@@ -6264,9 +6368,11 @@ grant execute on function "better_supabase"."list_credit_rates"() to authenticat
 
 -- Sets the credits plan grants each period (day, week, month, year or
 -- billing, the subscription's period), or with tenant set, that tenant's own
--- allowance (plan names it). A change applies from the next period. Service
--- role or platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing')
+-- allowance (plan names it). A change applies from the next period.
+-- expected_version is the allowance's updatedAt as the caller read it: one
+-- changed since is refused with STALE_WRITE. Service role or platform staff
+-- with credits.grant.
+create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6289,28 +6395,34 @@ begin
   end if;
   select * into v_row from "better_supabase"."credit_allowances" x
     where (x."tenant_id" = set_credit_allowance.tenant or (x."tenant_id" is null and set_credit_allowance.tenant is null))
-      and x."plan" = set_credit_allowance.plan;
+      and x."plan" = set_credit_allowance.plan
+    for update;
   v_new := not found;
+  if set_credit_allowance.expected_version is not null and not v_new
+    and v_row."updated_at" is distinct from set_credit_allowance.expected_version then
+    raise exception 'the credit allowance changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_new then
     insert into "better_supabase"."credit_allowances" ("tenant_id", "plan", "amount", "period")
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
     returning * into v_row;
     null;
   else
-    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing')
+    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing'),
+      "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     null;
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text,
-      'period', v_row."period", 'createdAt', v_row."created_at");
+      'period', v_row."period", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when check_violation then
     raise exception 'a plan is 1 to 100 characters' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
 
 -- Removes an allowance; grants already made stay until they expire. Service
 -- role or platform staff with credits.grant.
@@ -6360,7 +6472,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'plan', x."plan", 'amount', x."amount"::text,
-      'period', x."period", 'createdAt', x."created_at") order by x."tenant_id" nulls first, x."plan")
+      'period', x."period", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."tenant_id" nulls first, x."plan")
     from "better_supabase"."credit_allowances" x
     where list_credit_allowances.tenant is null or x."tenant_id" is null or x."tenant_id" = list_credit_allowances.tenant
   ), '[]'::jsonb);
@@ -6465,6 +6577,9 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_account
 create trigger bsb_updated_at before update on "better_supabase"."credit_rates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."credit_allowances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
@@ -6483,7 +6598,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:81f536288974dff46c404ba427f95d4aefd5ae273b46866f62b389107a20e901
+-- @bsb-hash sha256:0d9f75c411b0764584268e7d5acc1e15b90040217f0070850ee44049f866d4d6
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6602,6 +6717,7 @@ create table "better_supabase"."credit_allowances" (
   "amount" numeric not null constraint bsb_credit_allowances_amount_check check ("amount" > 0),
   "period" text not null default 'billing' constraint bsb_credit_allowances_period_check check ("period" in ('day', 'week', 'month', 'year', 'billing')),
   "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
   unique nulls not distinct ("org_id", "plan")
 );
 create index "credit_allowances_tenant_idx" on "better_supabase"."credit_allowances" ("org_id");
@@ -7375,7 +7491,7 @@ grant execute on function "better_supabase"."list_credit_transactions"(uuid, int
 
 -- Sets the balance under which tenant's credit managers are notified; null
 -- goes back to the module's lowBalance option. Needs credits.manage.
-create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric)
+create or replace function "better_supabase"."set_credit_threshold"(tenant uuid, threshold numeric, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -7384,6 +7500,7 @@ as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."credit_accounts"%rowtype;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -7394,24 +7511,29 @@ begin
   if set_credit_threshold.threshold < 0 then
     raise exception 'threshold must be zero or more' using errcode = '22023', hint = 'CREDITS_INVALID';
   end if;
+  select x."updated_at" into v_seen from "better_supabase"."credit_accounts" x where x."org_id" = set_credit_threshold.tenant for update;
+  if set_credit_threshold.expected_version is not null and found and v_seen is distinct from set_credit_threshold.expected_version then
+    raise exception 'the credit account changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_accounts" as x ("org_id", "low_threshold") values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict ("org_id") do update set "low_threshold" = excluded."low_threshold", "low_notified_at" = null, "updated_at" = now()
   returning * into v_account;
   null;
   perform "better_supabase"."credit_low_check"(set_credit_threshold.tenant);
   return jsonb_build_object('organizationId', set_credit_threshold.tenant, 'threshold', coalesce(v_account."low_threshold", 0)::text,
-    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text);
+    'balance', "better_supabase"."credit_available"(set_credit_threshold.tenant)::text, 'updatedAt', v_account."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) from public, anon;
-grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_threshold"(uuid, numeric, timestamptz) to authenticated, service_role;
 
 
 -- Sets what one use of meter costs: credits per "per" units (default 1),
 -- with an optional unit and label for price lists. A meter outside the
--- usage meter catalog is refused when the catalog lists any. Service role or
--- platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null)
+-- usage meter catalog is refused when the catalog lists any. expected_version
+-- is the rate's updatedAt as the caller read it: a rate changed since is
+-- refused with STALE_WRITE. Service role or platform staff with credits.grant.
+create or replace function "better_supabase"."set_credit_rate"(meter text, credits numeric, per numeric default 1, unit text default null, label text default null, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -7421,6 +7543,7 @@ as $$
 declare
   v_rate "better_supabase"."credit_rates"%rowtype;
   v_new boolean;
+  v_seen timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -7434,7 +7557,11 @@ begin
   if "better_supabase"."usage_meters"() <> '{}'::jsonb and not ("better_supabase"."usage_meters"() ? set_credit_rate.meter) then
     raise exception 'the meter is not in the usage meter catalog' using errcode = '22023', hint = 'CREDITS_METER_UNKNOWN';
   end if;
-  v_new := not exists (select 1 from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter);
+  select x."updated_at" into v_seen from "better_supabase"."credit_rates" x where x."meter" = set_credit_rate.meter for update;
+  v_new := not found;
+  if set_credit_rate.expected_version is not null and not v_new and v_seen is distinct from set_credit_rate.expected_version then
+    raise exception 'the credit rate changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   insert into "better_supabase"."credit_rates" as x ("meter", "credits", "per", "unit", "label")
   values (set_credit_rate.meter, set_credit_rate.credits, coalesce(set_credit_rate.per, 1), set_credit_rate.unit, set_credit_rate.label)
   on conflict ("meter") do update set "credits" = excluded."credits", "per" = excluded."per",
@@ -7453,8 +7580,8 @@ exception
     raise exception 'a meter is lowercase letters, digits and . _ : -, and a unit or label is short text' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_rate"(text, numeric, numeric, text, text, timestamptz) to authenticated, service_role;
 
 -- Removes meter from the rate card: its usage costs nothing from then on.
 -- Service role or platform staff with credits.grant.
@@ -7503,9 +7630,11 @@ grant execute on function "better_supabase"."list_credit_rates"() to authenticat
 
 -- Sets the credits plan grants each period (day, week, month, year or
 -- billing, the subscription's period), or with tenant set, that tenant's own
--- allowance (plan names it). A change applies from the next period. Service
--- role or platform staff with credits.grant.
-create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing')
+-- allowance (plan names it). A change applies from the next period.
+-- expected_version is the allowance's updatedAt as the caller read it: one
+-- changed since is refused with STALE_WRITE. Service role or platform staff
+-- with credits.grant.
+create or replace function "better_supabase"."set_credit_allowance"(tenant uuid, plan text, amount numeric, period text default 'billing', expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -7528,28 +7657,34 @@ begin
   end if;
   select * into v_row from "better_supabase"."credit_allowances" x
     where (x."org_id" = set_credit_allowance.tenant or (x."org_id" is null and set_credit_allowance.tenant is null))
-      and x."plan" = set_credit_allowance.plan;
+      and x."plan" = set_credit_allowance.plan
+    for update;
   v_new := not found;
+  if set_credit_allowance.expected_version is not null and not v_new
+    and v_row."updated_at" is distinct from set_credit_allowance.expected_version then
+    raise exception 'the credit allowance changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
+  end if;
   if v_new then
     insert into "better_supabase"."credit_allowances" ("org_id", "plan", "amount", "period")
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
     returning * into v_row;
     null;
   else
-    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing')
+    update "better_supabase"."credit_allowances" x set "amount" = set_credit_allowance.amount, "period" = coalesce(set_credit_allowance.period, 'billing'),
+      "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
     null;
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'plan', v_row."plan", 'amount', v_row."amount"::text,
-      'period', v_row."period", 'createdAt', v_row."created_at");
+      'period', v_row."period", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception
   when check_violation then
     raise exception 'a plan is 1 to 100 characters' using errcode = '22023', hint = 'CREDITS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) from public, anon;
-grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_credit_allowance"(uuid, text, numeric, text, timestamptz) to authenticated, service_role;
 
 -- Removes an allowance; grants already made stay until they expire. Service
 -- role or platform staff with credits.grant.
@@ -7599,7 +7734,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'plan', x."plan", 'amount', x."amount"::text,
-      'period', x."period", 'createdAt', x."created_at") order by x."org_id" nulls first, x."plan")
+      'period', x."period", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."org_id" nulls first, x."plan")
     from "better_supabase"."credit_allowances" x
     where list_credit_allowances.tenant is null or x."org_id" is null or x."org_id" = list_credit_allowances.tenant
   ), '[]'::jsonb);
@@ -7702,6 +7837,9 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_account
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."credit_rates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."credit_allowances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 

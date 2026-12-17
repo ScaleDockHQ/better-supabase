@@ -870,7 +870,7 @@ export interface BlockNameRegistry {
       readonly "grants": "id" | "tenant" | "kind" | "amount" | "remaining" | "expiresAt" | "periodStart" | "status" | "reason" | "referenceType" | "referenceId" | "requestKey" | "createdBy" | "createdAt";
       readonly "transactions": "id" | "tenant" | "kind" | "amount" | "uncovered" | "grant" | "meter" | "quantity" | "slices" | "balanceAfter" | "reason" | "requestKey" | "actor" | "createdAt";
       readonly "rates": "meter" | "credits" | "per" | "unit" | "label" | "updatedAt";
-      readonly "allowances": "id" | "tenant" | "plan" | "amount" | "period" | "createdAt";
+      readonly "allowances": "id" | "tenant" | "plan" | "amount" | "period" | "createdAt" | "updatedAt";
     };
     readonly functions: "adjust_credits" | "credit_allowance_for" | "credit_available" | "credit_balance" | "credit_debit" | "credit_grant_add" | "credit_grant_close" | "credit_lock" | "credit_low_check" | "credit_pending_allowance" | "credit_price" | "credit_sync" | "credit_usage_consume" | "delete_credit_allowance" | "delete_credit_rate" | "estimate_credits" | "expire_credits" | "grant_credits" | "list_credit_allowances" | "list_credit_grants" | "list_credit_rates" | "list_credit_transactions" | "revoke_credit_grant" | "set_credit_allowance" | "set_credit_rate" | "set_credit_threshold" | "spend_credits";
     readonly actions: "read" | "manage" | "grant";
@@ -880,7 +880,7 @@ export interface BlockNameRegistry {
       readonly "credit_account": "tenant_id" | "low_threshold" | "low_notified_at" | "updated_at";
       readonly "credit_transaction": "id" | "tenant_id" | "kind" | "amount" | "uncovered" | "grant_id" | "meter" | "quantity" | "slices" | "balance_after" | "reason" | "request_key" | "actor_id" | "created_at";
       readonly "credit_rate": "meter" | "credits" | "per" | "unit" | "label" | "updated_at";
-      readonly "credit_allowance": "id" | "tenant_id" | "plan" | "amount" | "period" | "created_at";
+      readonly "credit_allowance": "id" | "tenant_id" | "plan" | "amount" | "period" | "created_at" | "updated_at";
     };
     readonly primary: "credit_grant";
   };

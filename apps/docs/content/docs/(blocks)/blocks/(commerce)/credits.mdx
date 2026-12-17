@@ -146,6 +146,28 @@ A change to an allowance applies from the next period.
 `adjust` takes credits away, expiring first, and never below zero. Each
 `requestKey` makes a retried webhook grant once.
 
+## Concurrent changes and retries
+
+`setThreshold`, `setRate` and `setAllowance` take an `expectedVersion`, the
+`updatedAt` of the account, rate or allowance as you read it. A write to a row
+that changed since is refused with a `STALE_WRITE` conflict, so two admins
+editing the same rate don't overwrite each other.
+
+```ts
+const [rate] = await credits.rates().orThrow();
+
+await credits
+  .setRate({ meter: "exports", credits: 6, expectedVersion: rate?.updatedAt })
+  .orThrow();
+```
+
+`grant`, `setRate` and `setAllowance` take an `idempotencyKey` that the
+idempotency block claims, so a retried call runs once. Pass
+`idempotency: createIdempotency(...)` to `createCredits`; a key without it
+fails with `IDEMPOTENCY_NOT_CONFIGURED`. `spend` keeps its own
+`idempotencyKey`, and `requestKey` on `grant` still works without the
+idempotency block.
+
 ## Estimate, check and spend
 
 ```ts
@@ -324,7 +346,7 @@ hook can raise to refuse.
 | `spend_credits(tenant, actions, idempotency_key, source, metadata, actor)`  | `usage.record`                |
 | `grant_credits(tenant, item)`, `adjust_credits`, `revoke_credit_grant`      | service role, `credits.grant` |
 | `list_credit_grants`, `list_credit_transactions`                            | `credits.read`                |
-| `set_credit_threshold(tenant, threshold)`                                   | `credits.manage`              |
+| `set_credit_threshold(tenant, threshold, expected_version)`                 | `credits.manage`              |
 | `set_credit_rate`, `delete_credit_rate`                                     | service role, `credits.grant` |
 | `list_credit_rates()`                                                       | every signed-in user          |
 | `set_credit_allowance`, `delete_credit_allowance`, `list_credit_allowances` | service role, `credits.grant` |

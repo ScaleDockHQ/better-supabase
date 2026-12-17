@@ -13,6 +13,7 @@ import type {
   CreditRate,
   CreditSlice,
   CreditSpend,
+  CreditThreshold,
   CreditTransaction,
   CreditTransactionKind,
 } from "./types.ts";
@@ -274,17 +275,16 @@ export function allowanceOf(value: unknown, fn: string): CreditAllowance {
     amount: numberOf(row["amount"], `${fn}.amount`),
     period: enumOrThrow(row["period"], PERIODS, `${fn}.period`),
     createdAt: requiredInstant(row["createdAt"], `${fn}.createdAt`),
+    updatedAt: requiredInstant(row["updatedAt"], `${fn}.updatedAt`),
   };
 }
 
-export const thresholdOf = (
-  value: unknown,
-  fn: string,
-): { readonly threshold: number; readonly balance: number } => {
+export const thresholdOf = (value: unknown, fn: string): CreditThreshold => {
   const row = recordOf(value, fn);
 
   return {
     threshold: numberOf(row["threshold"], `${fn}.threshold`),
     balance: numberOf(row["balance"], `${fn}.balance`),
+    updatedAt: requiredInstant(row["updatedAt"], `${fn}.updatedAt`),
   };
 };

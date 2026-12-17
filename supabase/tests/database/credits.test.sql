@@ -2,11 +2,35 @@
 -- prices exports at five credits and sells Acme (…0001) a pack of twelve.
 -- Its owner (…00a1) reads the balance, sees that three exports cost more than
 -- is left, is refused when spending them, and spends two. Only the service
--- role or platform staff grant credits.
+-- role or platform staff grant credits, and a rate or allowance changed since
+-- it was read is refused as a stale write.
 begin;
-select plan(8);
+select plan(11);
 
 select better_supabase.set_credit_rate('exports', 5, 1, 'export', 'Exports');
+
+select throws_ok(
+  $$select better_supabase.set_credit_rate('exports', 6, 1, 'export', 'Exports', '2000-01-01T00:00:00Z')$$,
+  'BS409',
+  'the credit rate changed since it was read',
+  'a rate write with a stale version is refused'
+);
+
+select is(
+  (better_supabase.set_credit_rate('exports', 5, 1, 'export', 'Exports',
+    (select r.updated_at from better_supabase.credit_rates r where r.meter = 'exports')) ->> 'credits')::numeric,
+  5::numeric,
+  'a rate write with the version it read goes through'
+);
+
+select better_supabase.set_credit_allowance(null, 'pro', 50);
+
+select throws_ok(
+  $$select better_supabase.set_credit_allowance(null, 'pro', 60, 'billing', '2000-01-01T00:00:00Z')$$,
+  'BS409',
+  'the credit allowance changed since it was read',
+  'an allowance write with a stale version is refused'
+);
 select better_supabase.grant_credits(
   '00000000-0000-4000-8000-000000000001',
   '{"kind":"top_up","amount":12,"requestKey":"pack-1"}'::jsonb

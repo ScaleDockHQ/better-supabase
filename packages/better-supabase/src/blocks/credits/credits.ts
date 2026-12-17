@@ -14,8 +14,15 @@ import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { dbError } from "../../core/errors.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult } from "../../core/result.ts";
-import { applyTemporal, blockCall, recordOf, recordsOf } from "../shared.ts";
+import {
+  applyTemporal,
+  blockCall,
+  instantArg,
+  recordOf,
+  recordsOf,
+} from "../shared.ts";
 import {
   allowanceOf,
   balanceOf,
@@ -121,29 +128,33 @@ export function createCredits<
         ),
       ),
     grant: (input) =>
-      fields
-        .args(input.fields)
-        .andThen((checked) =>
-          tenant().andThen((organizationId) =>
-            service(
-              "grant_credits",
-              {
-                tenant: organizationId,
-                item: {
-                  kind: input.kind ?? "top_up",
-                  amount: input.amount,
-                  ...optional("expiresAt", input.expiresAt?.toString()),
-                  ...optional("reason", input.reason),
-                  ...optional("referenceType", input.reference?.type),
-                  ...optional("referenceId", input.reference?.id),
-                  ...optional("requestKey", input.requestKey),
-                },
-                ...(checked === undefined ? {} : { fields: checked }),
-              },
-              (value) => value,
-            ).andThen((value) => grantResult(value, "grant_credits")),
-          ),
-        ),
+      fields.args(input.fields).andThen((checked) =>
+        tenant().andThen((organizationId) => {
+          const sent = {
+            tenant: organizationId,
+            item: {
+              kind: input.kind ?? "top_up",
+              amount: input.amount,
+              ...optional("expiresAt", input.expiresAt?.toString()),
+              ...optional("reason", input.reason),
+              ...optional("referenceType", input.reference?.type),
+              ...optional("referenceId", input.reference?.id),
+              ...optional("requestKey", input.requestKey),
+            },
+            ...(checked === undefined ? {} : { fields: checked }),
+          };
+
+          return idempotentCall({
+            claims: options.idempotency,
+            key: input.idempotencyKey,
+            scope: organizationId,
+            name: "grant_credits",
+            args: sent,
+            run: () => service("grant_credits", sent, (value) => value),
+            decode: (value) => value,
+          }).andThen((value) => grantResult(value, "grant_credits"));
+        }),
+      ),
     adjust: ({ amount, reason, requestKey }) =>
       tenant().andThen((organizationId) =>
         service(
@@ -207,11 +218,15 @@ export function createCredits<
             ),
         ),
       ),
-    setThreshold: (threshold) =>
+    setThreshold: (threshold, { expectedVersion } = {}) =>
       tenant().andThen((organizationId) =>
         call(
           "set_credit_threshold",
-          { tenant: organizationId, threshold },
+          {
+            tenant: organizationId,
+            threshold,
+            expected_version: instantArg(expectedVersion) ?? null,
+          },
           (value) => thresholdOf(value, "set_credit_threshold"),
         ),
       ),
@@ -221,18 +236,25 @@ export function createCredits<
           rateOf(row, "list_credit_rates"),
         ),
       ),
-    setRate: ({ meter, credits, per, unit, label }) =>
-      service(
-        "set_credit_rate",
-        {
-          meter,
-          credits,
-          per: per ?? 1,
-          unit: unit ?? null,
-          label: label ?? null,
-        },
-        (value) => rateOf(value, "set_credit_rate"),
-      ),
+    setRate: (input) => {
+      const sent = {
+        meter: input.meter,
+        credits: input.credits,
+        per: input.per ?? 1,
+        unit: input.unit ?? null,
+        label: input.label ?? null,
+        expected_version: instantArg(input.expectedVersion) ?? null,
+      };
+
+      return idempotentCall({
+        claims: options.idempotency,
+        key: input.idempotencyKey,
+        name: "set_credit_rate",
+        args: sent,
+        run: () => service("set_credit_rate", sent, (value) => value),
+        decode: (value) => rateOf(value, "set_credit_rate"),
+      });
+    },
     deleteRate: (meter) =>
       service("delete_credit_rate", { meter }, (value) => value === true),
     allowances: ({ organizationId } = {}) =>
@@ -244,17 +266,25 @@ export function createCredits<
             allowanceOf(row, "list_credit_allowances"),
           ),
       ),
-    setAllowance: ({ organizationId, plan, amount, period }) =>
-      service(
-        "set_credit_allowance",
-        {
-          tenant: organizationId ?? null,
-          plan,
-          amount,
-          period: period ?? "billing",
-        },
-        (value) => allowanceOf(value, "set_credit_allowance"),
-      ),
+    setAllowance: (input) => {
+      const sent = {
+        tenant: input.organizationId ?? null,
+        plan: input.plan,
+        amount: input.amount,
+        period: input.period ?? "billing",
+        expected_version: instantArg(input.expectedVersion) ?? null,
+      };
+
+      return idempotentCall({
+        claims: options.idempotency,
+        key: input.idempotencyKey,
+        scope: input.organizationId,
+        name: "set_credit_allowance",
+        args: sent,
+        run: () => service("set_credit_allowance", sent, (value) => value),
+        decode: (value) => allowanceOf(value, "set_credit_allowance"),
+      });
+    },
     deleteAllowance: ({ organizationId, plan }) =>
       service(
         "delete_credit_allowance",

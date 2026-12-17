@@ -320,10 +320,15 @@ describe("createCredits", () => {
       amount: 500,
       period: "billing",
       createdAt: AT,
+      updatedAt: AT,
     };
 
     const { calls, credits } = base({
-      set_credit_threshold: () => ({ threshold: 10, balance: 75.5 }),
+      set_credit_threshold: () => ({
+        threshold: 10,
+        balance: 75.5,
+        updatedAt: AT,
+      }),
       set_credit_rate: () => RATE,
       list_credit_rates: () => [RATE],
       delete_credit_rate: () => true,
@@ -332,7 +337,7 @@ describe("createCredits", () => {
       delete_credit_allowance: () => true,
     });
 
-    expect(await credits.setThreshold(10).orThrow()).toEqual({
+    expect(await credits.setThreshold(10).orThrow()).toMatchObject({
       threshold: 10,
       balance: 75.5,
     });
@@ -359,13 +364,74 @@ describe("createCredits", () => {
       per: 1000,
       unit: null,
       label: null,
+      expected_version: null,
     });
     expect(calls[4]?.[1]).toEqual({
       tenant: null,
       plan: "pro",
       amount: 500,
       period: "billing",
+      expected_version: null,
     });
+  });
+
+  it("sends the expectedVersion of the threshold, a rate and an allowance", async () => {
+    const version = Temporal.Instant.from(AT);
+
+    const { calls, credits } = base({
+      set_credit_threshold: () => ({
+        threshold: 10,
+        balance: 75.5,
+        updatedAt: AT,
+      }),
+      set_credit_rate: () => ({
+        meter: "ai_tokens",
+        credits: 2,
+        per: 1,
+        updatedAt: AT,
+      }),
+      set_credit_allowance: () => ({
+        id: GRANT_ID,
+        plan: "pro",
+        amount: 500,
+        period: "billing",
+        createdAt: AT,
+        updatedAt: AT,
+      }),
+    });
+
+    const account = await credits
+      .setThreshold(10, { expectedVersion: version })
+      .orThrow();
+
+    await credits
+      .setRate({ meter: "ai_tokens", credits: 2, expectedVersion: version })
+      .orThrow();
+    await credits
+      .setAllowance({ plan: "pro", amount: 500, expectedVersion: version })
+      .orThrow();
+
+    expect(account.updatedAt.equals(version)).toBe(true);
+    expect(calls.map(([, args]) => args["expected_version"])).toEqual([
+      version.toString(),
+      version.toString(),
+      version.toString(),
+    ]);
+  });
+
+  it("needs the idempotency option for an idempotencyKey", async () => {
+    const { calls, credits } = base({});
+
+    const result = await credits.setRate({
+      meter: "ai_tokens",
+      credits: 2,
+      idempotencyKey: "rate-1",
+    });
+
+    expect(result.ok ? undefined : result.error.hint).toBe(
+      "IDEMPOTENCY_NOT_CONFIGURED",
+    );
+    expect(calls).toEqual([]);
   });
 
   it("rejects a malformed row", async () => {

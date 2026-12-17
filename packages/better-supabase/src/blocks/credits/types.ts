@@ -1,5 +1,6 @@
 import type { FieldsOf } from "../../core/block-fields.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
@@ -189,6 +190,8 @@ export interface CreditAllowance {
   readonly amount: number;
   readonly period: CreditAllowancePeriod;
   readonly createdAt: Temporal.Instant;
+  /** Pass it back as `expectedVersion` to refuse a stale write. */
+  readonly updatedAt: Temporal.Instant;
 }
 
 /** What `grant` takes. */
@@ -203,6 +206,11 @@ export interface CreditGrantInput<F extends object = Record<never, never>> {
   readonly reference?: RecordRef;
   /** A repeat with the same key returns the first grant. */
   readonly requestKey?: string;
+  /**
+   * Runs a retried grant once, claimed through the idempotency block; needs the
+   * `idempotency` option (ADR 0809).
+   */
+  readonly idempotencyKey?: string;
   /** Values for the extra columns of the grants table. */
   readonly fields?: Partial<F>;
 }
@@ -242,6 +250,19 @@ export interface CreditsOptions<
   readonly hooks?: NoInfer<BlockHooks<Credits<FieldsOf<S>>>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
   readonly logger?: Logger;
+  /**
+   * Claims the `idempotencyKey` of `grant`, `setRate` and `setAllowance`:
+   * `createIdempotency(...)`.
+   */
+  readonly idempotency?: IdempotencyClaims | undefined;
+}
+
+/** The credit account as `setThreshold` left it. */
+export interface CreditThreshold {
+  readonly threshold: number;
+  readonly balance: number;
+  /** Pass it back as `expectedVersion` to refuse a stale write. */
+  readonly updatedAt: Temporal.Instant;
 }
 
 /** The `credits` SQL module as typed calls. */
@@ -301,7 +322,14 @@ export interface Credits<F extends object = Record<never, never>> {
    */
   setThreshold(
     threshold: number | null,
-  ): AsyncResult<{ readonly threshold: number; readonly balance: number }>;
+    options?: {
+      /**
+       * The account's `updatedAt` as you read it. The write is refused with a
+       * `STALE_WRITE` conflict when the account changed since (ADR 0809).
+       */
+      readonly expectedVersion?: Temporal.Instant;
+    },
+  ): AsyncResult<CreditThreshold>;
   /** The rate card. Every signed-in user may read it. */
   rates(): AsyncResult<readonly CreditRate[]>;
   /** Sets a meter's price. Service role or platform staff. */
@@ -311,6 +339,13 @@ export interface Credits<F extends object = Record<never, never>> {
     readonly per?: number;
     readonly unit?: string;
     readonly label?: string;
+    /**
+     * The rate's `updatedAt` as you read it. The write is refused with a
+     * `STALE_WRITE` conflict when the rate changed since (ADR 0809).
+     */
+    readonly expectedVersion?: Temporal.Instant;
+    /** Runs a retried call once; needs the `idempotency` option. */
+    readonly idempotencyKey?: string;
   }): AsyncResult<CreditRate>;
   /** Removes a meter from the rate card. Service role or platform staff. */
   deleteRate(meter: string): AsyncResult<boolean>;
@@ -330,6 +365,13 @@ export interface Credits<F extends object = Record<never, never>> {
     readonly plan: string;
     readonly amount: number;
     readonly period?: CreditAllowancePeriod;
+    /**
+     * The allowance's `updatedAt` as you read it. The write is refused with a
+     * `STALE_WRITE` conflict when the allowance changed since (ADR 0809).
+     */
+    readonly expectedVersion?: Temporal.Instant;
+    /** Runs a retried call once; needs the `idempotency` option. */
+    readonly idempotencyKey?: string;
   }): AsyncResult<CreditAllowance>;
   /** Removes an allowance. Service role or platform staff. */
   deleteAllowance(input: {

@@ -15226,7 +15226,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "plan": "plan",
               "amount": "amount",
               "period": "period",
-              "createdAt": "created_at"
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
             }
           }
         },

@@ -20,6 +20,7 @@ export type {
   CreditSlice,
   CreditSpend,
   CreditSpendInput,
+  CreditThreshold,
   CreditsOptions,
   CreditTransaction,
   CreditTransactionKind,

@@ -164,6 +164,7 @@ const NAMES: BlockSqlNames = {
         amount: "amount",
         period: "period",
         createdAt: "created_at",
+        updatedAt: "updated_at",
       },
     },
   },
@@ -280,6 +281,7 @@ create table if not exists ${allowances} (
   ${w("amount")} numeric not null check (${w("amount")} > 0),
   ${w("period")} text not null default 'billing' check (${w("period")} in ('day', 'week', 'month', 'year', 'billing')),
   ${w("createdAt")} timestamptz not null default now(),
+  ${w("updatedAt")} timestamptz not null default now(),
   unique nulls not distinct (${w("tenant")}, ${w("plan")})
 );
 create index if not exists ${index("allowances", "tenant_idx")} on ${allowances} (${w("tenant")});

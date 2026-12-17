@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { sqlString } from "../../core/template.ts";
 import {
   extraFieldsArg,
@@ -884,7 +885,7 @@ ${userGrant(`${fn("list_credit_transactions")}(${id}, integer, timestamptz)`)}
 
 -- Sets the balance under which tenant's credit managers are notified; null
 -- goes back to the module's lowBalance option. Needs credits.manage.
-create or replace function ${fn("set_credit_threshold")}(tenant ${id}, threshold numeric)
+create or replace function ${fn("set_credit_threshold")}(tenant ${id}, threshold numeric, expected_version timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -893,6 +894,7 @@ as $$
 #variable_conflict use_column
 declare
   v_account ${accounts}%rowtype;
+  v_seen timestamptz;
 begin
   if not ${can("set_credit_threshold.tenant", manage)} then
     ${forbidden("not allowed to manage credits in this tenant")}
@@ -900,16 +902,20 @@ begin
   if set_credit_threshold.threshold < 0 then
     ${invalid("threshold must be zero or more")}
   end if;
+  select x.${a("updatedAt")} into v_seen from ${accounts} x where x.${a("tenant")} = set_credit_threshold.tenant for update;
+  if set_credit_threshold.expected_version is not null and found and v_seen is distinct from set_credit_threshold.expected_version then
+    ${fail(STALE_WRITE, "the credit account changed since it was read", STALE_WRITE_SQLSTATE)}
+  end if;
   insert into ${accounts} as x (${a("tenant")}, ${a("threshold")}) values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict (${a("tenant")}) do update set ${a("threshold")} = excluded.${a("threshold")}, ${a("notifiedAt")} = null, ${a("updatedAt")} = now()
   returning * into v_account;
   ${accountRecord("credit_account.updated", "set_credit_threshold.tenant", "v_account")}
   perform ${fn("credit_low_check")}(set_credit_threshold.tenant);
   return jsonb_build_object('organizationId', set_credit_threshold.tenant, 'threshold', ${threshold("v_account")}::text,
-    'balance', ${fn("credit_available")}(set_credit_threshold.tenant)::text);
+    'balance', ${fn("credit_available")}(set_credit_threshold.tenant)::text, 'updatedAt', v_account.${a("updatedAt")});
 end;
 $$;
-${userGrant(`${fn("set_credit_threshold")}(${id}, numeric)`)}
+${userGrant(`${fn("set_credit_threshold")}(${id}, numeric, timestamptz)`)}
 
 `;
 }

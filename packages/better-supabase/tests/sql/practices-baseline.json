@@ -223,7 +223,7 @@
   },
   "credits": {
     "security-definer-functions": 163,
-    "row-triggers": 18,
+    "row-triggers": 24,
     "fractional-number-column": 10,
     "table-without-created-at": 2
   },
