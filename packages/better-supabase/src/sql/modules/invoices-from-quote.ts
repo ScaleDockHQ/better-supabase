@@ -5,6 +5,7 @@ import { sqlString } from "../../core/template.ts";
 import { tryColumnType } from "../column-type.ts";
 import { isDocumentType, storedType } from "../document-type.ts";
 import { carriedLineValues } from "../line-items-carried-sql.ts";
+import { discountOn } from "../line-items-pricing-sql.ts";
 import {
   countedLine,
   declared,
@@ -175,19 +176,6 @@ export function invoiceFromQuote(
       ? `case when x.${ql("productId")} is null then null else jsonb_build_object('type', null, 'id', x.${ql("productId")}::text) end`
       : "null";
 
-  const dl = (column: string): string => n.c("lines", column);
-  const depositList = lineAmount(ctx, "lines", "dl");
-
-  const depositNet = `${depositList} - ${lineDiscount(
-    ctx,
-    "lines",
-    "dl",
-    depositList,
-    ctx.has("lines", "discountBps")
-      ? lineColumn(ctx, "lines", "dl", "discountBps")
-      : null,
-  )}`;
-
   const invoiceExtras = new Set(n.extras.map((extra) => extra.name));
 
   const headerFields = quotes
@@ -228,14 +216,6 @@ export function invoiceFromQuote(
   const issuedDeposits = (alias: string): string =>
     `${originIs(alias)} and ${isDeposit(alias) === "" ? "false" : `(${isDeposit(alias)})`} and ${st(`${alias}.${i("status")}`, ["draft", "void"], true)} and ${live(alias)}`;
 
-  const depositInclusive = has("pricesIncludeTax")
-    ? `d.${i("pricesIncludeTax")}`
-    : "false";
-
-  const deducted = has("pricesIncludeTax")
-    ? `case when ${depositInclusive} = ${inclusive} then y.amount when ${depositInclusive} then round(y.amount * 10000.0 / (10000 + y.rate))::bigint else round(y.amount * (10000 + y.rate) / 10000.0)::bigint end`
-    : "y.amount";
-
   // With the block's totals and deposits to deduct, a header discount
   // would also take its share off the deductions, so the discount
   // stays as lines then.
@@ -249,16 +229,13 @@ export function invoiceFromQuote(
 
   const tax = linked(ctx, "tax");
 
-  // The taxable amount and tax per rate of invoice `id`, times `sign`: its tax
-  // lines once issued with the tax block, otherwise its lines as the totals
-  // count them.
+  // The taxable amount and tax per rate of invoice `id`, times `sign`, as the
+  // invoice itself counts them: its tax lines once issued with the tax block,
+  // otherwise the block's breakdown of its lines (invoice_totals_by_rate), the
+  // one its totals come from. So a deduction is the deposit's own breakdown.
   const perRate = (id: string, sign: string): string => {
-    const own = `select ${lineColumn(ctx, "lines", "dl", "taxRateBps")} as rate, ${depositNet} as amount, ${fixedTax(ctx, "lines", "dl") ?? "null::bigint"} as fixed, ${has("pricesIncludeTax") ? `di.${i("pricesIncludeTax")}` : "false"} as inclusive
-          from ${t("lines")} dl join ${t("invoices")} di on di.${i("id")} = dl.${dl("parent")}
-          where dl.${dl("parent")} = ${id} and ${countedLine(ctx, "lines", "dl")}`;
-
-    const counted = `select z.rate, ${sign} * sum(case when z.inclusive then z.amount - z.tax else z.amount end) as net, ${sign} * sum(z.tax) as tax
-        from (select o.rate, o.amount, o.inclusive, coalesce(o.fixed, round(o.amount * o.rate / case when o.inclusive then 10000.0 + o.rate else 10000.0 end)::bigint) as tax from (${own}) o) z
+    const counted = `select (g ->> 'rate')::integer as rate, ${sign} * sum((g ->> 'net')::bigint) as net, ${sign} * sum((g ->> 'tax')::bigint) as tax
+        from jsonb_array_elements(${fn("invoice_totals_by_rate")}(${id}) -> 'groups') g
         group by 1`;
 
     if (tax === undefined) {
@@ -275,14 +252,45 @@ export function invoiceFromQuote(
         select w.rate, w.net, w.tax from (${counted}) w where not exists (select 1 ${stored})`;
   };
 
+  // With the app's totals, the block can't count them the app's way (a VAT
+  // regime, its own rounding), so a deduction adds up to the subtotal and tax
+  // the invoice stores, split over its rates in proportion to its breakdown,
+  // each rate taking the rounding of the ones before it.
+  const split = n.appTotals && has("subtotal") && has("taxTotal");
+
+  const rates = (id: string, sign: string): string => {
+    if (!split) {
+      return perRate(id, sign);
+    }
+
+    const part = (
+      total: string,
+      weight: string,
+      running: string,
+      all: string,
+    ): string =>
+      `case when s.${all} <> 0 then round(h.${total} * s.${running} / s.${all}) - round(h.${total} * (s.${running} - s.${weight}) / s.${all}) when s.last then h.${total} else 0 end`;
+
+    return `select s.rate, ${sign} * ${part("net", "net", "net_run", "nets")} as net, ${sign} * ${part("tax", "weight", "tax_run", "taxes")} as tax
+        from (
+          select w.rate, w.net, w.weight, sum(w.net) over (order by w.rate) as net_run, sum(w.net) over () as nets,
+            sum(w.weight) over (order by w.rate) as tax_run, sum(w.weight) over () as taxes,
+            row_number() over (order by w.rate desc) = 1 as last
+          from (select v.rate, v.net::numeric as net, (case when sum(v.tax) over () <> 0 then v.tax else v.net end)::numeric as weight
+            from (${perRate(id, "1")}) v) w
+        ) s
+        cross join (select x.${i("subtotal")} as net, x.${i("taxTotal")} as tax from ${t("invoices")} x where x.${i("id")} = ${id}) h`;
+  };
+
   const issuedOn = has("issuedOn")
     ? `to_char(d.${i("issuedOn")}, 'YYYY-MM-DD')`
     : "null::text";
 
   // One line per deposit and rate, its taxable amount and tax less those of
-  // its credit notes, priced as the final invoice prices. A rate the
-  // deductions take below zero is refused.
-  const fixedDeductions = `
+  // its credit notes, priced as the final invoice prices. With a fixed tax
+  // column the line keeps the deposit's tax, and a rate the deductions take
+  // below zero is refused; without one the final invoice counts the tax again.
+  const deductions = `
     with deposits as (
       select d.${i("id")} as id, d.${i("identifier")} as identifier, ${issuedOn} as issued
       from ${t("invoices")} d where ${issuedDeposits("d")}
@@ -290,20 +298,22 @@ export function invoiceFromQuote(
       select e.id as deposit, y.rate, sum(y.net)::bigint as net, sum(y.tax)::bigint as tax
       from deposits e
       cross join lateral (
-        ${perRate("e.id", "1")}
+        ${rates("e.id", "1")}
         union all
         select k.rate, k.net, k.tax
         from ${t("invoices")} c
-        cross join lateral (${perRate(`c.${i("id")}`, "-1")}) k
+        cross join lateral (${rates(`c.${i("id")}`, "-1")}) k
         where c.${i("original")} = e.id and ${kd(`c.${i("kind")}`, ["credit_note"])} and ${st(`c.${i("status")}`, ["draft", "void"], true)}
       ) y
       group by 1, 2
     )
     select v_lines || coalesce(jsonb_agg(jsonb_build_object('description', replace(replace(${depositDescription}, '{identifier}', coalesce(e.identifier, '')), '{date}', coalesce(e.issued, '')), 'quantity', 1,
-        'unitAmount', (-(case when ${inclusive} then a.net + a.tax else a.net end))::text, 'taxRateBps', a.rate, 'fixedTax', (-a.tax)::text${depositFields}) order by e.identifier, a.rate), '[]'::jsonb)
+        'unitAmount', (-(case when ${inclusive} then a.net + a.tax else a.net end))::text, 'taxRateBps', a.rate${fixed ? ", 'fixedTax', (-a.tax)::text" : ""}${depositFields}) order by e.identifier, a.rate), '[]'::jsonb)
       into v_lines
     from amounts a join deposits e on e.id = a.deposit
-    where a.net <> 0 or a.tax <> 0;
+    where a.net <> 0 or a.tax <> 0;${
+      fixed
+        ? `
     if exists (
       with x as (
         select coalesce((l.value ->> 'taxRateBps')::integer, 0) as rate, l.value ->> 'fixedTax' is not null as fixed,
@@ -311,7 +321,7 @@ export function invoiceFromQuote(
           coalesce((l.value ->> 'discountBps')::integer, 0) as bps, coalesce((l.value ->> 'discountAmount')::bigint, 0) as off
         from jsonb_array_elements(v_lines) l
       ), y as (
-        select x.rate, x.fixed, x.amount - round(x.amount * x.bps / 10000.0) - least(x.off, greatest(x.amount - round(x.amount * x.bps / 10000.0), 0)) as net from x
+        select x.rate, x.fixed, x.amount - ${discountOn("x.amount", "x.bps", "x.off")} as net from x
       ), g as (
         select y.rate, coalesce(sum(y.net) filter (where not y.fixed), 0) as base, coalesce(sum(y.net) filter (where y.fixed), 0) as deducted from y group by 1
       ), s as (
@@ -321,7 +331,9 @@ export function invoiceFromQuote(
       where g.base + g.deducted - case when s.total > 0 then least(s.total, round(s.total * ${headerDiscount ? "coalesce((v_header ->> 'discountBps')::integer, 0)" : "0"} / 10000.0) + ${headerDiscount ? "coalesce((v_header ->> 'discountAmount')::bigint, 0)" : "0"}) * g.base / s.total else 0 end < 0
     ) then
       ${fail("INVOICE_DEPOSIT_EXCEEDS_RATE", "the deposits deducted exceed what the quote charges at a tax rate", "22023")}
-    end if;`;
+    end if;`
+        : ""
+    }`;
 
   // What the quote charges per tax rate, the weights a deposit is split by.
   const weights =
@@ -403,23 +415,7 @@ export function invoiceFromQuote(
         ${SALES_KEYS.map((key) => `${sqlString(key)}, ${lineColumn(quotes, "lines", "x", key)}`).join(", ")},
         'product', ${product}${lineFieldsSql}
       )${lineKeysSql} order by x.${ql("position")}), '[]'::jsonb) into v_lines
-    from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")};${taken}${discount}${
-      deposits && fixed
-        ? fixedDeductions
-        : deposits
-          ? `
-    select v_lines || coalesce(jsonb_agg(jsonb_build_object('description', replace(${depositDescription}, '{identifier}', d.${i("identifier")}), 'quantity', 1, 'unitAmount', (-(${deducted}))::text,
-        'taxRateBps', y.rate${depositFields}) order by d.${i("identifier")}, y.rate), '[]'::jsonb)
-      into v_lines
-    from ${t("invoices")} d
-    cross join lateral (
-      select ${lineColumn(ctx, "lines", "dl", "taxRateBps")} as rate, sum(${depositNet})::bigint as amount
-      from ${t("lines")} dl where dl.${dl("parent")} = d.${i("id")} and ${countedLine(ctx, "lines", "dl")}
-      group by 1
-    ) y
-    where ${issuedDeposits("d")} and y.amount <> 0;`
-          : ""
-    }${amountLine}
+    from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")} and ${continuingLine(quotes, "x")};${taken}${discount}${deposits ? deductions : ""}${amountLine}
   else${
     fixed
       ? depositParts(
@@ -451,14 +447,15 @@ export function invoiceFromQuote(
 -- An invoice from an accepted quote. With deposit_bps (2000 for 20%) it is
 -- a deposit invoice for that share of the quote${amountDeposits ? ", and with deposit_amount\n-- one for that amount, tax included" : ""}; without, the full invoice,
 -- which subtracts the deposits already issued, one line per deposit and tax
--- rate described by deposit_description ({identifier} is the deposit's), and
--- is made once per quote.${headerDiscount ? "\n-- The quote's document discount stays on the invoice's header." : ""}${
+-- rate described by deposit_description ({identifier} is the deposit's,
+-- {date} its issue date), and is made once per quote. A deduction is the
+-- deposit's own breakdown per rate, less its credit notes: its tax lines, else
+-- what invoice_totals_by_rate counts${split ? ", scaled to the subtotal and tax\n-- the deposit stores (the app keeps the totals)" : ""}.${headerDiscount ? "\n-- The quote's document discount stays on the invoice's header." : ""}${
     fixed
       ? `
 -- A deposit is split over the quote's tax rates with its tax fixed, so it
--- charges the amount asked for. A deduction takes off the taxable amount and
--- tax the deposit charged per rate, less its credit notes, with that tax fixed
--- and out of the document discount ({date} is the deposit's issue date).
+-- charges the amount asked for. A deduction keeps the tax the deposit charged
+-- as its fixed tax and stays out of the document discount.
 -- INVOICE_DEPOSIT_EXCEEDS_RATE when the deductions exceed a rate's amount.`
       : ""
   }

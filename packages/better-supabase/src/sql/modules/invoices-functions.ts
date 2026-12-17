@@ -971,6 +971,7 @@ ${updateInvoiceSql()}${lineItemsSql(
     },
     {
       setter: "set_invoice_lines",
+      breakdown: "invoice_totals_by_rate",
       readable: seen,
       guard: `if not exists (select 1 from ${t("invoices")} x where x.${i("id")} = v_parent and ${can("x", n.update)}) then
     if exists (select 1 from ${t("invoices")} x where x.${i("id")} = v_parent and ${seen("x")}) then

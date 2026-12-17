@@ -106,13 +106,13 @@ A line's `unit` is a UN/ECE Recommendation 20 code; `unitCodeOf` from
 throws on a unit it can't read.
 
 The totals are the invoice's own, to the cent. The invoices block rounds
-each line's tax on its own, and the VAT breakdown sums that tax per category
-and rate, which EN 16931 accepts when it is less than one currency unit from
-the taxable amount times the rate (BR-CO-17). An app that counts its own totals
-and rounds the tax once per category and rate gets that rounding on the
-document instead, when its stored tax matches it. `toUbl` throws for a category
-whose line tax drifts one unit or more, which takes some hundreds of lines at
-one rate. The discount on the whole invoice is spread
+the tax once per rate on its taxable amount, as BR-CO-17 counts it, and the
+document states that rounding when the stored tax matches it. An invoice whose
+stored tax is the sum of each line's rounded tax, such as one counted before
+the block rounded per rate, is stated that way, which EN 16931 accepts when it
+is less than one currency unit from the taxable amount times the rate.
+`toUbl` throws for a category whose line tax drifts one unit or more, which
+takes some hundreds of lines at one rate. The discount on the whole invoice is spread
 over the categories by their net amount, the way the block spreads it. A total
 that differs from the subtotal plus tax by a few cents goes into the rounding
 amount (BT-114), and the payable amount stays the invoice's total.
@@ -154,13 +154,14 @@ converted line by line, the way the invoices block counts it:
   block spreads it, and each group's allowance (BT-92) is its share less the VAT
   in that share.
 
-The VAT per group is the sum of each line's rounded VAT, within one unit of the
-taxable amount times the rate (BR-CO-17), and the total with VAT (BT-112) is the
-invoice's gross total to the cent, with no rounding amount. When an app stored
-the VAT rounded once per group instead, the group's taxable amount is its gross
-amount less that VAT, and the cent the per-line conversion leaves goes onto the
-group's line with the largest net amount, so the lines still add up to the
-taxable amount (BR-CO-10 and BR-S-08).
+The invoices block rounds the VAT once per group, on the group's gross amount.
+The group's taxable amount is then its gross amount less that VAT, and the cent
+the per-line conversion leaves goes onto the group's line with the largest net
+amount, so the lines still add up to the taxable amount (BR-CO-10 and BR-S-08).
+An invoice whose stored VAT is the sum of each line's rounded VAT instead, such
+as one counted before the block rounded per group, states that sum, within one
+unit of the taxable amount times the rate (BR-CO-17). Either way the total with
+VAT (BT-112) is the invoice's gross total to the cent, with no rounding amount.
 
 ```ts
 const issued = await db.invoices.issue({ invoiceId }).orThrow();
