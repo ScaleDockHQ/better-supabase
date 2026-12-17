@@ -202,6 +202,7 @@ const SUBJECT_EVENTS = [
   "form_submission.archived",
   "form_submission.restored",
   "form_submission.purged",
+  "form_submission.converted",
   "signature_request.requested",
   "signature_request.signed",
   "signature_request.completed",
@@ -355,6 +356,7 @@ const SUBJECT_EVENTS = [
   "shift_assignment.status_changed",
   "shift_swap.status_changed",
   "time_rule_run.status_changed",
+  "credit_grant.status_changed",
 ] as const satisfies readonly SubjectEventType<AllBlockEvents>[];
 
 /**

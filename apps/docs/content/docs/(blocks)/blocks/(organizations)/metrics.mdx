@@ -142,6 +142,68 @@ Through [`createBlocks`](/docs/blocks/create-blocks#outbox-sinks), the
 metrics block's `sink` option (`{ on, time }`) builds the same sink into
 `sinks.metrics`.
 
+## Backfill
+
+A rollup only rebuilds its window, so rows older than the stored points,
+such as an existing table when the block is added or seeded rows dated in
+the past, would never reach a chart. `metrics_backfill` rolls up the history
+before the oldest stored bucket (or before now, for a metric without points)
+back to the metric's oldest row. It works newest first in chunks of
+`options.backfillChunk` (default `"30 days"`), at most `maxChunks` (default 24) per metric and call, and resolves to how far it got:
+
+```ts
+const result = await serviceMetrics
+  .backfill({ metric: "orders", organizationId })
+  .orThrow();
+// { rows: 412, complete: false, metrics: [{ metric: "orders", rows: 412, chunks: 24, complete: false, before: Instant }] }
+
+if (!result.complete) {
+  await serviceMetrics.backfill({ metric: "orders", organizationId }).orThrow();
+}
+```
+
+A call without `before` carries on from the oldest stored bucket, so calling
+it again finishes what the last call left. Without `organizationId` it rolls
+up every organization's rows. It is service only, and each chunk runs
+`before_metric_rollup` and `after_metric_rollup` like a rollup does.
+
+Three paths run it for you:
+
+- The first `metrics_rollup()` without `since` (the scheduled job) of a metric
+  that has no points backfills it before the window.
+- `seed_tenant_defaults`, which `create_organization` calls, backfills the new
+  organization after its defaults.
+- Every `better-supabase db seed` that writes to the database backfills the
+  seeded organizations ([CLI](/docs/cli/db#metrics-after-a-seed)).
+
+A row inserted later into a range that already has points is not history:
+the rollup window or `metricsSink` picks it up, or
+`rollup({ since, until })` for an older range.
+
+| Hint                             | When                                  |
+| -------------------------------- | ------------------------------------- |
+| `METRIC_UNKNOWN`                 | No metric has this key                |
+| `METRIC_BACKFILL_CHUNKS_INVALID` | `maxChunks` is not between 1 and 1000 |
+
+### Is the rollup behind?
+
+A chart that reads stored points shows nothing for rows the rollup hasn't
+reached. `status({ metric, organizationId })` tells that apart from a range
+without rows, with the same permission check as `series`:
+
+```ts
+const status = await db.metrics
+  .status({ metric: "orders", organizationId })
+  .orThrow();
+// { metric: "orders", rolledUp: true, oldestRow: Instant, oldestPoint: null, newestPoint: null, pending: true }
+```
+
+`pending` is true when the organization has rows older than every stored
+point: show "Your history is still being prepared" rather than "No orders
+yet", and run `backfill`. A metric with `rollup: false` reads its table and is
+never pending. The [reports](/docs/blocks/reports#empty-states) page lists the
+empty states a dashboard shows.
+
 ## Read series and KPIs
 
 `createMetrics({ transport, metrics })` types the metric keys and each

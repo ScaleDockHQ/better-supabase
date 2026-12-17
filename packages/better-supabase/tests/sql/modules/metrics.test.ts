@@ -149,4 +149,29 @@ describe("metrics module", () => {
     expect(overApp).not.toContain('"better_supabase"."metric_points"');
     expect(overApp).toContain(`delete from "analytics"."points"`);
   });
+
+  it("backfills a metric's history in chunks and on its first rollup", () => {
+    const sql = sqlOf({ metrics: [orders], backfillChunk: "2 weeks" });
+
+    expect(sql).toContain(
+      "v_lo := greatest(v_hi - interval '2 weeks', v_oldest);",
+    );
+    expect(sql).toContain(
+      `and not exists (select 1 from "better_supabase"."metric_points" p where p."metric" = 'orders') then`,
+    );
+    expect(sql).toContain(
+      `v_total := v_total + ("better_supabase"."metrics_backfill"('orders', null, v_until, null) ->> 'rows')::integer;`,
+    );
+    expect(sql).toContain("and (p_tenant is null or s.tenant = p_tenant)");
+    expect(() =>
+      sqlOf({ metrics: [orders], backfillChunk: "forever" }),
+    ).toThrow(/backfillChunk/);
+  });
+
+  it("reports a metric without stored grains as never pending", () => {
+    const sql = sqlOf({ metrics: [{ ...orders, rollup: false }] });
+
+    expect(sql).toContain("'rolledUp', false");
+    expect(sql).toContain("'pending', false");
+  });
 });

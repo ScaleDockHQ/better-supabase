@@ -168,7 +168,7 @@
           "additionalProperties": false
         }
       ],
-      "description": "A named preset (minimal, saas, consumer, crm, projects, helpdesk, chat, commerce, cms, erp, manufacturing, pim, marketplace, scheduling, people, psa, filings, ats, intranet, drive, docs, invoicing, forms, property, field-service, clinic, care, lms, events, legal, spend, contracts, customer-success, logistics, pos, fitness, nonprofit, itsm, compliance, qms, ehs, isms, construction, claims, community, feedback, ai, ai-chat, ai-agents, developer-api, automation, enterprise, admin, everything), a code from app.bettersupabase.com/create, or its URL. defineConfig expands it into blocks and its conventions, and the keys you set win."
+      "description": "A named preset (minimal, saas, consumer, crm, projects, helpdesk, chat, commerce, cms, erp, manufacturing, pim, marketplace, scheduling, people, psa, filings, ats, intranet, drive, docs, invoicing, forms, property, field-service, clinic, care, lms, events, legal, spend, contracts, customer-success, logistics, vehicle-dealer, pos, fitness, nonprofit, itsm, compliance, qms, ehs, isms, construction, claims, community, feedback, ai, ai-chat, ai-agents, developer-api, automation, enterprise, admin, everything), a code from app.bettersupabase.com/create, or its URL. defineConfig expands it into blocks and its conventions, and the keys you set win."
     },
     "database": {
       "type": "object",
@@ -2298,6 +2298,7 @@
               "courses",
               "created-by",
               "credentials",
+              "credits",
               "custom-fields",
               "custom-objects",
               "dam",
@@ -2520,6 +2521,7 @@
                   "courses",
                   "created-by",
                   "credentials",
+                  "credits",
                   "custom-fields",
                   "custom-objects",
                   "dam",
@@ -2834,6 +2836,9 @@
             },
             "credentials": {
               "$ref": "#/$defs/blocks/credentials"
+            },
+            "credits": {
+              "$ref": "#/$defs/blocks/credits"
             },
             "custom-fields": {
               "$ref": "#/$defs/blocks/custom-fields"
@@ -5813,6 +5818,7 @@
                   "type": "string"
                 }
               },
+              "lifecycle": {},
               "links": {}
             }
           }
@@ -6175,7 +6181,11 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "addresses": {}
+              "addresses": {},
+              "launchApproval": {
+                "type": "boolean",
+                "default": false
+              }
             }
           }
         }
@@ -6534,6 +6544,30 @@
               "secretStorage": {
                 "type": "string",
                 "default": "vault"
+              }
+            }
+          }
+        }
+      },
+      "credits": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "decimals": {
+                "type": "number",
+                "default": 2
+              },
+              "enforce": {
+                "type": "boolean",
+                "default": true
+              },
+              "lowBalance": {
+                "type": "number",
+                "default": 0
               }
             }
           }
@@ -7129,6 +7163,7 @@
             "additionalProperties": false,
             "properties": {
               "handlers": {},
+              "leads": {},
               "publicLimit": {}
             }
           }
@@ -8065,6 +8100,10 @@
               "window": {
                 "type": "string",
                 "default": "3 days"
+              },
+              "backfillChunk": {
+                "type": "string",
+                "default": "30 days"
               }
             }
           }

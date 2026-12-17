@@ -2350,7 +2350,12 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "share-links",
         "rate-limit",
         "outbox",
-        "audit"
+        "audit",
+        "contacts",
+        "deals",
+        "pipelines",
+        "activities",
+        "assignment"
       ],
       "modes": [
         "managed",
@@ -2532,7 +2537,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "audit",
         "state-machine",
-        "notifications"
+        "notifications",
+        "imports"
       ],
       "modes": [
         "managed",
@@ -2612,7 +2618,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "queue",
         "bookings",
         "contacts",
-        "tasks"
+        "tasks",
+        "imports"
       ],
       "modes": [
         "managed",
@@ -2649,6 +2656,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "numbering",
         "activities",
         "custom-fields",
+        "imports",
         "document-links",
         "pipelines"
       ],
@@ -3326,6 +3334,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "quotes",
         "outbox",
         "audit",
+        "state-machine",
         "imports"
       ],
       "modes": [
@@ -5450,7 +5459,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "seeds",
       "title": "Seeds",
       "category": "Tenancy & accounts",
-      "description": "seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order. The organizations block calls it when an organization is created.",
+      "description": "seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order, then backfills the metrics for the organization when the metrics block is installed. The organizations block calls it when an organization is created.",
       "requires": [],
       "integrates": [],
       "modes": [
@@ -5767,7 +5776,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "outbox",
-        "audit"
+        "audit",
+        "invoices",
+        "housekeeping"
       ],
       "modes": [
         "managed",
@@ -6067,6 +6078,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "consents",
+        "approvals",
         "outbox",
         "audit",
         "data-lifecycle"
@@ -6079,6 +6091,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "campaign.created",
         "campaign.launched",
         "campaign.sent",
+        "campaign.test_sent",
         "campaign.updated",
         "campaign_conversion.recorded",
         "campaign_recipient.bounced",
@@ -6416,6 +6429,47 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/payments",
       "react": null,
       "docs": "/docs/blocks/payments"
+    },
+    {
+      "name": "credits",
+      "title": "Credits",
+      "category": "Billing & commerce",
+      "description": "A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "usage"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "notifications",
+        "entitlements",
+        "ledger",
+        "state-machine"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "credit_account.low_balance_reached",
+        "credit_account.updated",
+        "credit_allowance.created",
+        "credit_allowance.deleted",
+        "credit_allowance.updated",
+        "credit_grant.created",
+        "credit_grant.expired",
+        "credit_grant.revoked",
+        "credit_grant.status_changed",
+        "credit_rate.created",
+        "credit_rate.deleted",
+        "credit_rate.updated",
+        "credit_transaction.consumed"
+      ],
+      "subpath": "better-supabase/blocks/credits",
+      "react": null,
+      "docs": "/docs/blocks/credits"
     },
     {
       "name": "custom-objects",
@@ -7785,6 +7839,43 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ]
     },
     {
+      "name": "vehicle-dealer",
+      "title": "Vehicle dealer",
+      "description": "SaaS plus vehicles in assets with a trading lifecycle from purchase to delivery, showroom, lot and storage locations, storage rentals billed every month, quotes to invoices, buyers and sellers as parties, and photos and papers as attachments.",
+      "group": "verticals",
+      "groupTitle": "Verticals",
+      "blocks": [
+        "updated-at",
+        "audit",
+        "memberships",
+        "invitations",
+        "entitlements",
+        "permissions",
+        "organizations",
+        "profiles",
+        "outbox",
+        "notifications",
+        "api-keys",
+        "settings",
+        "billing",
+        "attachments",
+        "onboarding",
+        "teams",
+        "state-machine",
+        "subjects",
+        "relations",
+        "contacts",
+        "quotes",
+        "invoices",
+        "ledger",
+        "assets",
+        "enrollments",
+        "seeds",
+        "rentals",
+        "document-links"
+      ]
+    },
+    {
       "name": "pos",
       "title": "Restaurants and POS",
       "description": "SaaS plus a menu in the catalog, orders with a kitchen board, inventory, table bookings, promotions, loyalty points on the ledger, and till sessions with cash counts.",
@@ -8730,6 +8821,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "duplicates",
         "connections",
         "payments",
+        "credits",
         "custom-objects"
       ]
     }

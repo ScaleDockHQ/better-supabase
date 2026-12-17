@@ -235,7 +235,8 @@ ${serviceGrant(`${name}(${idType}, text, text)`)}
 /**
  * The function that applies every installed module's defaults for an
  * organization, in the order given. `variants` maps a module name to the
- * variant it should seed.
+ * variant it should seed; `after` holds statements that run once the defaults
+ * are in.
  */
 export function renderSeedUmbrella(
   schema: string,
@@ -245,6 +246,7 @@ export function renderSeedUmbrella(
     readonly variants?: Readonly<Record<string, string>>;
     readonly locale?: string;
   } = {},
+  after: readonly string[] = [],
 ): string {
   const variants = JSON.stringify(defaults.variants ?? {});
   const locale = defaults.locale ?? "en";
@@ -256,6 +258,8 @@ export function renderSeedUmbrella(
     )
     .join("\n");
 
+  const body = [calls, ...after].filter((line) => line !== "").join("\n");
+
   return `
 -- Applies the defaults of every installed module to an organization. Call it
 -- from the organization's create hook or with \`better-supabase db seed --defaults\`.
@@ -266,7 +270,7 @@ security definer
 set search_path = ''
 as $$
 begin
-${calls === "" ? "  null;" : calls}
+${body === "" ? "  null;" : body}
 end;
 $$;
 ${serviceGrant(`${schema}.seed_tenant_defaults(${idType}, jsonb, text)`)}

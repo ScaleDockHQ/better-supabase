@@ -25,6 +25,7 @@ import type {
   WorkflowNodeKindDefinition,
   WorkflowNodeKindRow,
 } from "./node-kinds.ts";
+import type { StarterWorkflow, WorkflowStarters } from "./starters.ts";
 
 export type WorkflowVersionStatus = "draft" | "published" | "archived";
 
@@ -312,6 +313,16 @@ export interface BuilderOptions<
   /** The app's own node kinds `nodeKinds.sync()` writes to the registry. */
   readonly nodes?: readonly WorkflowNodeKindDefinition[];
   /**
+   * The app's starter workflows, which `starters.list()` returns after the
+   * defaults; one with a default's `key` replaces it.
+   */
+  readonly starters?: readonly StarterWorkflow[];
+  /**
+   * Whether `starters.list()` includes `DEFAULT_STARTER_WORKFLOWS`. Default
+   * `true`.
+   */
+  readonly defaultStarters?: boolean;
+  /**
    * Runs on publish and fails it when it throws; the result is stored through
    * `service`. `better-supabase/workflow-sdk/builder` exports `compileGraph`.
    */
@@ -498,6 +509,7 @@ export type WorkflowBuilderHooks<F extends object = Record<never, never>> =
     readonly nodeKinds?: BlockHooks<WorkflowEditor<F>["nodeKinds"]>;
     readonly nodeRuns?: BlockHooks<WorkflowEditor<F>["nodeRuns"]>;
     readonly alerts?: BlockHooks<WorkflowEditor<F>["alerts"]>;
+    readonly starters?: BlockHooks<WorkflowEditor<F>["starters"]>;
   };
 
 /** What `definitions.page`, `facets` and `count` take and return. */
@@ -718,4 +730,9 @@ export interface WorkflowEditor<F extends object = Record<never, never>> {
      */
     check(options?: { readonly batch?: number }): AsyncResult<number>;
   };
+  /**
+   * Ready-made workflows a member starts from: the defaults and the app's
+   * `starters`. `create` writes a draft and disabled triggers.
+   */
+  readonly starters: WorkflowStarters<F>;
 }

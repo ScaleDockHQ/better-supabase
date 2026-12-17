@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/max-lines -- the pipeline field scope adds five lines past the limit. 1 finding. */
+/* oxlint-disable eslint/max-lines -- the pipeline field scope and the lead form options push it past the limit. 1 finding. */
 import { driveSubject } from "better-supabase/blocks/drive";
 import { defineConfig } from "better-supabase/config";
 import { factories } from "better-supabase/generators/factories";
@@ -1057,6 +1057,7 @@ export default defineConfig({
     // Plans billed every period to the organization's own customers.
     "subscriptions",
     "stored-value",
+    "credits",
     // Letterheads and print formats, submit, cancel and amend, and copy-to links.
     "print-formats",
     "document-lifecycle",
@@ -1239,7 +1240,32 @@ export default defineConfig({
     // Pages and posts with locales and scheduled publish, read by anon.
     "content",
     "jsonb-schemas",
-    { block: "forms", names: { form: { url: "/forms/{id}" } } },
+    // A submission to the form with key `contact` becomes a lead: a person in
+    // contacts, its company, a deal in the sales pipeline, an owner from the
+    // assignment queues and a note on the timeline.
+    {
+      block: "forms",
+      names: { form: { url: "/forms/{id}" } },
+      options: {
+        leads: {
+          contact: {
+            fields: {
+              name: "name",
+              email: "email",
+              phone: "phone",
+              company: "company",
+              notes: "message",
+            },
+            region: "NL",
+            deal: {
+              pipeline: "sales",
+              stage: "qualified",
+              name: "{company}: website lead",
+            },
+          },
+        },
+      },
+    },
     // An import target the pgTAP tests drive; real apps point one at each
     // table their source system fills.
     {

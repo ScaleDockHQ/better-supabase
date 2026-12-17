@@ -230,31 +230,19 @@ export const createFromTemplate = bsb.action(
       return err(dbError("not_found", "No such template"));
     }
 
-    const builder = builderFor(supabase);
-
-    const saved = await builder.definitions.upsert({
+    const created = await builderFor(supabase).starters.create({
+      starter: chosen.id,
       tenant,
       slug: `${slugOf(chosen.name)}-${crypto.randomUUID().slice(0, 4)}`,
-      name: chosen.name,
-      description: chosen.description,
     });
 
-    if (!saved.ok) {
-      return saved;
-    }
-
-    const draft = await builder.versions.upsert({
-      definition: saved.data.id,
-      graph: chosen.graph,
-    });
-
-    if (!draft.ok) {
-      return draft;
+    if (!created.ok) {
+      return created;
     }
 
     refresh();
 
-    return ok(saved.data.id);
+    return ok(created.data.definition.id);
   },
 );
 

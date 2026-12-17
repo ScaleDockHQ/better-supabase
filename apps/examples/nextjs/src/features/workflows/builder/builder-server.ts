@@ -18,6 +18,7 @@ import { graphSteps, requestGraphApproval } from "./graph-steps";
 import { allNodeSteps, graphExecutor } from "./graph-workflow";
 import { nodeKinds } from "./node-kinds";
 import { stepLibrary } from "./step-library";
+import { workflowStarters } from "./workflow-templates";
 
 /** The API schema `gen` wrote for the workflow-editor block. */
 const API_SCHEMA = blockConfig["workflow-editor"].api;
@@ -45,6 +46,10 @@ export function builderFor(supabase: RpcClient) {
     schema: API_SCHEMA,
     steps: stepLibrary,
     nodes: nodeKinds,
+    // The gallery's templates use this app's steps, so the default starters
+    // (which name `email.send` and `record.status`) stay out.
+    starters: workflowStarters,
+    defaultStarters: false,
     compile: (graph) => compileGraph(graph, { nodes: nodeKinds }),
     start,
     credentials: vaultCredentials({ transport: service, schema: API_SCHEMA }),

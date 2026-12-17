@@ -170,7 +170,7 @@ describe("createCampaigns", () => {
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "launch_campaign",
-      { campaign: "c1", at: null },
+      { campaign: "c1", at: null, confirmed_count: null },
     );
     await campaigns
       .launch({ campaignId: "c1", at: Temporal.Instant.from(AT) })
@@ -178,7 +178,7 @@ describe("createCampaigns", () => {
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "launch_campaign",
-      { campaign: "c1", at: AT },
+      { campaign: "c1", at: AT, confirmed_count: null },
     );
     expect((await campaigns.cancel("c1").orThrow()).status).toBe("cancelled");
     expect(await campaigns.stats("c1").orThrow()).toEqual({
@@ -214,6 +214,198 @@ describe("createCampaigns", () => {
       "better_supabase",
       "list_campaign_recipients",
       { campaign: "c1", status: null, max_count: null, after: null },
+    );
+  });
+
+  it("previews the audience, launches with a confirmed count and asks for approval", async () => {
+    const { transport, call } = fakeTransport({
+      ...answers,
+      preview_campaign_audience: {
+        campaignId: "c1",
+        segmentId: "s1",
+        subjectType: "contact",
+        channel: "email",
+        total: 3,
+        reachable: 1,
+        heldBack: { no_address: 1, no_consent: 1 },
+        sample: [
+          {
+            subjectType: "contact",
+            subjectId: "p1",
+            address: "a@example.com",
+            reason: null,
+          },
+          {
+            subjectType: "contact",
+            subjectId: "p2",
+            address: null,
+            reason: "no_address",
+          },
+        ],
+      },
+      request_campaign_launch_approval: {
+        id: "q1",
+        status: "pending",
+        action: "launch",
+      },
+    });
+
+    const campaigns = createCampaigns({ transport });
+
+    const preview = await campaigns
+      .previewAudience({ campaignId: "c1", sample: 2, refresh: true })
+      .orThrow();
+
+    expect(preview).toEqual({
+      campaignId: "c1",
+      segmentId: "s1",
+      subjectType: "contact",
+      channel: "email",
+      total: 3,
+      reachable: 1,
+      heldBack: { no_address: 1, no_consent: 1 },
+      sample: [
+        {
+          subjectType: "contact",
+          subjectId: "p1",
+          address: "a@example.com",
+          reason: undefined,
+        },
+        {
+          subjectType: "contact",
+          subjectId: "p2",
+          address: undefined,
+          reason: "no_address",
+        },
+      ],
+    });
+    expect(call).toHaveBeenLastCalledWith(
+      "better_supabase",
+      "preview_campaign_audience",
+      { campaign: "c1", sample_size: 2, refresh: true },
+    );
+    await campaigns.previewAudience({ campaignId: "c1" }).orThrow();
+    expect(call).toHaveBeenLastCalledWith(
+      "better_supabase",
+      "preview_campaign_audience",
+      { campaign: "c1", sample_size: null, refresh: false },
+    );
+
+    await campaigns
+      .launch({ campaignId: "c1", confirmedCount: preview.reachable })
+      .orThrow();
+    expect(call).toHaveBeenLastCalledWith(
+      "better_supabase",
+      "launch_campaign",
+      { campaign: "c1", at: null, confirmed_count: 1 },
+    );
+
+    expect(
+      await campaigns
+        .requestLaunchApproval({
+          campaignId: "c1",
+          confirmedCount: 1,
+          reason: "Spring sale",
+        })
+        .orThrow(),
+    ).toEqual({ id: "q1", status: "pending" });
+    expect(call).toHaveBeenLastCalledWith(
+      "better_supabase",
+      "request_campaign_launch_approval",
+      { campaign: "c1", confirmed_count: 1, reason: "Spring sale" },
+    );
+  });
+
+  it("sends a test marked as one, without an unsubscribe token", async () => {
+    const testRow = {
+      campaignId: "c1",
+      campaignKey: "spring",
+      organizationId: "org",
+      channel: "email",
+      subjectLine: "Hi {{firstName}}",
+      bodyText: "Hello {{firstName}} {{unsubscribeUrl}}",
+      bodyHtml: null,
+      addresses: ["me@example.com", "boom@example.com"],
+    };
+
+    const { transport, call } = fakeTransport({
+      ...answers,
+      claim_campaign_test_send: testRow,
+    });
+
+    const sent: CampaignMessage[] = [];
+
+    const sender: CampaignSender = {
+      send: (message) => {
+        sent.push(message);
+
+        return message.to === "boom@example.com"
+          ? Promise.reject(new Error("bounced"))
+          : Promise.resolve({ provider: "resend", messageId: "t1" });
+      },
+    };
+
+    const campaigns = createCampaigns({
+      transport,
+      sender,
+      unsubscribe: {
+        url: "https://app.example.com/unsubscribe",
+        secret: SECRET,
+      },
+    });
+
+    const report = await campaigns
+      .testSend({
+        campaignId: "c1",
+        to: ["me@example.com", "boom@example.com"],
+        variables: { firstName: "Ada" },
+      })
+      .orThrow();
+
+    expect(report).toEqual({
+      sent: 1,
+      failed: 1,
+      results: [
+        {
+          to: "me@example.com",
+          delivery: { provider: "resend", messageId: "t1" },
+        },
+        { to: "boom@example.com", error: "bounced" },
+      ],
+    });
+    expect(call).toHaveBeenLastCalledWith(
+      "better_supabase",
+      "claim_campaign_test_send",
+      { campaign: "c1", addresses: ["me@example.com", "boom@example.com"] },
+    );
+    expect(sent[0]).toMatchObject({
+      recipientId: "",
+      to: "me@example.com",
+      subject: "[Test] Hi Ada",
+      text: "Hello Ada https://app.example.com/unsubscribe",
+      headers: {},
+      test: true,
+    });
+    expect(call).not.toHaveBeenCalledWith(
+      "better_supabase",
+      "record_campaign_delivery",
+      expect.anything(),
+    );
+
+    await campaigns.testSend({ campaignId: "c1" }).orThrow();
+    expect(call).toHaveBeenLastCalledWith(
+      "better_supabase",
+      "claim_campaign_test_send",
+      { campaign: "c1", addresses: null },
+    );
+
+    const unsent = await createCampaigns({ transport }).testSend({
+      campaignId: "c1",
+    });
+
+    expect(unsent.ok).toBe(false);
+    expect(unsent.ok ? undefined : unsent.error.hint).toBe(
+      "CAMPAIGN_NO_SENDER",
     );
   });
 
