@@ -877,6 +877,24 @@ export interface BlockNameRegistry {
     };
     readonly primary: "field_definition";
   };
+  readonly "custom-objects": {
+    readonly tables: {
+      readonly "objects": "id" | "tenant" | "key" | "singularLabel" | "pluralLabel" | "icon" | "titleField" | "version" | "archivedAt" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "fields": "id" | "tenant" | "object" | "key" | "label" | "type" | "settings" | "target" | "required" | "unique" | "indexed" | "position" | "archivedAt" | "createdAt" | "updatedAt";
+      readonly "records": "id" | "tenant" | "object" | "objectKey" | "data" | "title" | "createdBy" | "updatedBy" | "createdAt" | "updatedAt" | "archivedAt";
+      readonly "uniqueValues": "tenant" | "field" | "value" | "record";
+      readonly "indexValues": "tenant" | "field" | "record" | "valueText" | "valueNumber" | "valueAt";
+    };
+    readonly functions: "archive_custom_object" | "archive_custom_object_field" | "create_custom_object" | "create_custom_object_field" | "create_custom_object_record" | "custom_object_add_field" | "custom_object_check_data" | "custom_object_check_field" | "custom_object_index_value" | "custom_object_record_check" | "custom_object_record_sync" | "custom_object_refill_field" | "custom_object_relation_exists" | "custom_object_unique_key" | "custom_object_value_error" | "delete_custom_object_record" | "get_custom_object" | "get_custom_object_record" | "list_custom_object_records" | "list_custom_objects" | "restore_custom_object" | "restore_custom_object_field" | "update_custom_object" | "update_custom_object_field" | "update_custom_object_record";
+    readonly actions: "read" | "write" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "custom_object": "id" | "tenant_id" | "key" | "singular_label" | "plural_label" | "icon" | "title_field" | "version" | "archived_at" | "created_by" | "created_at" | "updated_at";
+      readonly "custom_object_field": "id" | "tenant_id" | "object_id" | "key" | "label" | "type" | "settings" | "target" | "required" | "is_unique" | "indexed" | "position" | "archived_at" | "created_at" | "updated_at";
+      readonly "custom_object_record": "id" | "tenant_id" | "object_id" | "object_key" | "data" | "title" | "created_by" | "updated_by" | "created_at" | "updated_at" | "archived_at";
+    };
+    readonly primary: "custom_object";
+  };
   readonly "dam": {
     readonly tables: {
       readonly "rights": "id" | "tenant" | "node" | "licensee" | "territory" | "channel" | "startsOn" | "expiresOn" | "note" | "revokedAt" | "remindedFor" | "createdBy" | "createdAt";

@@ -66,6 +66,7 @@ import { COURSES } from "./modules/courses.ts";
 import { ACTOR } from "./modules/created-by.ts";
 import { CREDENTIALS } from "./modules/credentials.ts";
 import { CUSTOM_FIELDS } from "./modules/custom-fields.ts";
+import { CUSTOM_OBJECTS } from "./modules/custom-objects.ts";
 import { DAM } from "./modules/dam.ts";
 import { DATA_LIFECYCLE } from "./modules/data-lifecycle.ts";
 import { DEADLINES } from "./modules/deadlines.ts";
@@ -564,6 +565,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(DUPLICATES),
       built(CONNECTIONS),
       built(PAYMENTS),
+      built(CUSTOM_OBJECTS),
     ].map((module) => [module.name, module]),
   );
 

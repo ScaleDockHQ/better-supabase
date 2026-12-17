@@ -181,6 +181,7 @@ export const BLOCK_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   "time-rules": { planned: "Time rule profiles with a dry run and payroll totals under /people/time-rules." },
   "project-budgets": { planned: "A budget and actuals tab on the project page under /work/projects/[id]." },
   duplicates: { planned: "A duplicate review queue with side-by-side merge under /crm/duplicates." },
+  "custom-objects": { planned: "Object definitions under /settings/objects and a record list and form per object under /objects/[key]." },
   expenses: at("/finance/expenses"),
   donations: at("/shop/donations"),
   dispatch: declared("dispatch"),

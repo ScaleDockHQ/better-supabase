@@ -492,6 +492,13 @@ export const connectionsConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `custom-objects` instance's config slice. */
+export const customObjectsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `subscriptions` instance's config slice. */
 export const subscriptionsConfig = {
   schema: "better_supabase",

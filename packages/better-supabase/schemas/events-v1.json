@@ -934,6 +934,27 @@
     "credential.updated.v1": {
       "$ref": "#/$defs/CredentialEventData"
     },
+    "custom_object.archived.v1": {
+      "$ref": "#/$defs/CustomObjectEventData"
+    },
+    "custom_object.created.v1": {
+      "$ref": "#/$defs/CustomObjectEventData"
+    },
+    "custom_object.restored.v1": {
+      "$ref": "#/$defs/CustomObjectEventData"
+    },
+    "custom_object.updated.v1": {
+      "$ref": "#/$defs/CustomObjectEventData"
+    },
+    "custom_object_record.created.v1": {
+      "$ref": "#/$defs/CustomObjectRecordEventData"
+    },
+    "custom_object_record.deleted.v1": {
+      "$ref": "#/$defs/CustomObjectRecordEventData"
+    },
+    "custom_object_record.updated.v1": {
+      "$ref": "#/$defs/CustomObjectRecordEventData"
+    },
     "dam_rendition.recorded.v1": {
       "$ref": "#/$defs/DamRenditionEventData"
     },
@@ -8772,6 +8793,54 @@
       "required": [
         "provider",
         "name"
+      ]
+    },
+    "CustomObjectEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "The object's key, such as `horse`."
+        },
+        "version": {
+          "type": "number",
+          "description": "The definition version, raised by every change to the object or a field."
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "key",
+        "version"
+      ]
+    },
+    "CustomObjectRecordEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "objectId": {
+          "type": "string"
+        },
+        "objectKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "objectId",
+        "objectKey"
       ]
     },
     "DamRenditionEventData": {
