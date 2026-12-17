@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlString } from "../../core/template.ts";
 import { documentType } from "../document-type.ts";
 import { flowLink, flowStore } from "../links.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import { purchaseOrderWrites } from "./inventory-purchase-lines.ts";
 import { rfqsSql } from "./rfqs-sql.ts";
@@ -81,11 +82,12 @@ begin
   if v_row.${q("status")} <> 'open' then
     ${sql.status("quotes can only be recorded on an open request")}
   end if;
-  select * into v_invitation from ${suppliers} y
-  where y.${s("id")} = record_rfq_quote.invitation_id and y.${s("rfq")} = v_row.${q("id")} for update;
-  if not found then
-    ${sql.invitationMissing}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_invitation from ${suppliers} y
+  where y.${s("id")} = record_rfq_quote.invitation_id and y.${s("rfq")} = v_row.${q("id")} for update;`,
+    sql.invitationMissing,
+    "parent record",
+  )}
   if v_invitation.${s("status")} = 'declined' then
     ${sql.status("this supplier declined to quote")}
   end if;
@@ -278,10 +280,7 @@ begin
   if v_row.${q("status")} not in ('open', 'closed') then
     ${sql.status("only an open or closed request can be awarded")}
   end if;
-  select * into v_quote from ${quotes} y where y.${k("id")} = award_rfq.quote_id and y.${k("rfq")} = v_row.${q("id")} for update;
-  if not found then
-    ${sql.quoteMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_quote from ${quotes} y where y.${k("id")} = award_rfq.quote_id and y.${k("rfq")} = v_row.${q("id")} for update;`, sql.quoteMissing, "parent record")}
   if v_quote.${k("status")} <> 'submitted' then
     ${sql.status("only a submitted quote can be awarded")}
   end if;

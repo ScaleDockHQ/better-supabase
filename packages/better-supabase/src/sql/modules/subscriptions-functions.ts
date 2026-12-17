@@ -8,6 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   conflict,
   extraFieldsArg,
@@ -304,10 +305,7 @@ begin
     returning * into v_row;
     v_created := true;
   else
-    select * into v_row from ${plans} x where x.${p("id")} = v_id and x.${p("tenant")} = save_subscription_plan.tenant for update;
-    if not found then
-      ${fail("SUBSCRIPTION_PLAN_NOT_FOUND", "no such subscription plan", "P0002")}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${plans} x where x.${p("id")} = v_id and x.${p("tenant")} = save_subscription_plan.tenant for update;`, fail("SUBSCRIPTION_PLAN_NOT_FOUND", "no such subscription plan", "P0002"), "organization argument", 4)}
     -- expectedVersion is the updatedAt the caller read.
     if v_item ? 'expectedVersion' and v_row.${p("updatedAt")} is distinct from (v_item ->> 'expectedVersion')::timestamptz then
       ${fail(STALE_WRITE, "the subscription plan changed since it was read", STALE_WRITE_SQLSTATE)}
@@ -423,11 +421,15 @@ begin
   if not ${can("create_subscription.tenant", manage)} then
     ${k.forbidden("not allowed to manage subscriptions")}
   end if;
-  select * into v_plan from ${plans} x
-    where x.${p("id")} = create_subscription.plan_id and x.${p("tenant")} = create_subscription.tenant and x.${p("active")};
-  if not found then
-    ${k.invalid("SUBSCRIPTION_PLAN_INVALID", "the plan is unknown, inactive or not in this organization")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_plan from ${plans} x
+    where x.${p("id")} = create_subscription.plan_id and x.${p("tenant")} = create_subscription.tenant and x.${p("active")};`,
+    k.invalid(
+      "SUBSCRIPTION_PLAN_INVALID",
+      "the plan is unknown, inactive or not in this organization",
+    ),
+    "organization argument",
+  )}
   if create_subscription.party_type is null or create_subscription.party_id is null
     or not ${subjectInTenant(ctx, "create_subscription.party_type", "create_subscription.party_id", "create_subscription.tenant")} then
     ${k.invalid("SUBSCRIPTION_PARTY_INVALID", "the customer is unknown or not in this organization")}

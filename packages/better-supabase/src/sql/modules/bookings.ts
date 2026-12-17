@@ -11,6 +11,11 @@ import { sqlIdent } from "../../core/template.ts";
 import { guestOr } from "../guest-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
+import {
   conflict,
   fail,
   lockTable,
@@ -426,11 +431,12 @@ function setup(p: Parts): string {
     values (v_tenant, ${fields.map(([key, column, value]) => `case when v_item ? '${key}' then ${value} else ${defaultOf(column)} end`).join(", ")})
     returning ${id} into v_id;
   else
-    update ${table} set ${fields.map(([key, column, value]) => `${column} = case when v_item ? '${key}' then ${value} else ${column} end`).join(", ")}
-    where ${id} = v_id and ${tenantCol} = v_tenant;
-    if not found then
-      ${fail("BOOKING_NOT_FOUND", "not found", "P0002")}
-    end if;
+    ${requireTouched(
+      `update ${table} set ${fields.map(([key, column, value]) => `${column} = case when v_item ? '${key}' then ${value} else ${column} end`).join(", ")}
+    where ${id} = v_id and ${tenantCol} = v_tenant;`,
+      fail("BOOKING_NOT_FOUND", "not found", "P0002"),
+      4,
+    )}
   end if;`;
 
   return `
@@ -471,11 +477,7 @@ declare
   v_tenant ${ctx.idType};
   v_count integer;
 begin
-  select ${r("tenant")} into v_tenant from ${p.resources} where ${r("id")} = set_booking_availability.resource;
-  if not found then
-    ${resourceMissing}
-  end if;
-  ${seen(p, "v_tenant", resourceMissing)}
+  ${loadRecord(`select ${r("tenant")} into v_tenant from ${p.resources} where ${r("id")} = set_booking_availability.resource;`, resourceMissing, seen(p, "v_tenant", resourceMissing))}
   if not ${allowed(p.scope, "v_tenant", p.manage)} then
     ${fail("BOOKING_FORBIDDEN", "not allowed to manage bookings")}
   end if;
@@ -502,11 +504,7 @@ declare
   v_tenant ${ctx.idType};
   v_id uuid;
 begin
-  select ${r("tenant")} into v_tenant from ${p.resources} where ${r("id")} = create_booking_exception.resource;
-  if not found then
-    ${resourceMissing}
-  end if;
-  ${seen(p, "v_tenant", resourceMissing)}
+  ${loadRecord(`select ${r("tenant")} into v_tenant from ${p.resources} where ${r("id")} = create_booking_exception.resource;`, resourceMissing, seen(p, "v_tenant", resourceMissing))}
   if not ${allowed(p.scope, "v_tenant", p.manage)} then
     ${fail("BOOKING_FORBIDDEN", "not allowed to manage bookings")}
   end if;
@@ -531,11 +529,7 @@ as $$
 declare
   v_tenant ${ctx.idType};
 begin
-  select ${x("tenant")} into v_tenant from ${p.exceptions} where ${x("id")} = delete_booking_exception.exception_id;
-  if not found then
-    return false;
-  end if;
-  ${seen(p, "v_tenant", "return false;", true)}
+  ${loadRecord(`select ${x("tenant")} into v_tenant from ${p.exceptions} where ${x("id")} = delete_booking_exception.exception_id;`, "return false;", seen(p, "v_tenant", "return false;", true))}
   if not ${allowed(p.scope, "v_tenant", p.manage)} then
     ${fail("BOOKING_FORBIDDEN", "not allowed to manage bookings")}
   end if;
@@ -672,15 +666,13 @@ declare
   v_booking ${p.bookings}%rowtype;
   ${declareMirror}
 begin
-  select * into v_service from ${p.services} sv where sv.${s("id")} = place_booking.service and sv.${s("active")};
-  if not found then
-    ${fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002")}
-  end if;
-  select rs.${r("capacity")} into v_capacity from ${p.resources} rs
-    where rs.${r("id")} = place_booking.resource and rs.${r("tenant")} = v_service.${s("tenant")} and rs.${r("active")};
-  if not found then
-    ${fail("BOOKING_RESOURCE_NOT_FOUND", "resource not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_service from ${p.services} sv where sv.${s("id")} = place_booking.service and sv.${s("active")};`, fail("BOOKING_SERVICE_NOT_FOUND", "service not found", "P0002"), "service caller")}
+  ${loadRecordUnguarded(
+    `select rs.${r("capacity")} into v_capacity from ${p.resources} rs
+    where rs.${r("id")} = place_booking.resource and rs.${r("tenant")} = v_service.${s("tenant")} and rs.${r("active")};`,
+    fail("BOOKING_RESOURCE_NOT_FOUND", "resource not found", "P0002"),
+    "service caller",
+  )}
   if v_party < 1 or v_party > v_service.${s("maxParty")} then
     ${fail("BOOKING_PARTY_INVALID", "the party is larger than the service allows", "22023")}
   end if;
@@ -694,12 +686,13 @@ begin
     ["jsonb", "v_customer"],
   ])}
   perform ${fn("expire_booking_holds_in")}(place_booking.resource, v_blocked);
-  select t.combined into v_combined
+  ${loadRecordUnguarded(
+    `select t.combined into v_combined
   from ${fn("booking_slots")}(place_booking.service, place_booking.starts_at, upper(v_during), null, place_booking.resource, v_party) t
-  where t.starts_at = place_booking.starts_at;
-  if not found then
-    ${fail("BOOKING_SLOT_UNAVAILABLE", "that time is not an open slot", "23P01")}
-  end if;
+  where t.starts_at = place_booking.starts_at;`,
+    fail("BOOKING_SLOT_UNAVAILABLE", "that time is not an open slot", "23P01"),
+    "service caller",
+  )}
   select * into v_policy from ${p.policies} x where x.${po("service")} = place_booking.service;
   if place_booking.hold_until is not null then
     v_status := 'hold';
@@ -803,11 +796,7 @@ declare
   v_customer jsonb := coalesce(hold_booking.customer, '{}'::jsonb);
   v_user uuid := auth.uid();
 begin
-  select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = hold_booking.service;
-  if not found then
-    ${serviceMissing}
-  end if;
-  ${seen(p, "v_tenant", serviceMissing)}
+  ${loadRecord(`select ${s("tenant")} into v_tenant from ${p.services} where ${s("id")} = hold_booking.service;`, serviceMissing, seen(p, "v_tenant", serviceMissing))}
   if ${allowed(p.scope, "v_tenant", p.manage)} then
     v_user := coalesce(nullif(v_customer ->> 'userId', '')::uuid, v_user);
   elsif not ${allowed(p.scope, "v_tenant", p.create)} then
@@ -843,17 +832,17 @@ declare
   v_late boolean := false;
   ${declareMirror}
 begin
-  select * into v_booking from ${p.bookings} bk where bk.${b("id")} = v_id for update;
-  if not found then
-    ${fail("BOOKING_NOT_FOUND", "booking not found", "P0002")}
-  end if;
-  if not (
+  ${loadRecord(
+    `select * into v_booking from ${p.bookings} bk where bk.${b("id")} = v_id for update;`,
+    fail("BOOKING_NOT_FOUND", "booking not found", "P0002"),
+    `if not (
     ${allowed(p.scope, `v_booking.${b("tenant")}`, p.manage)}
     or (change_booking.access_token is not null and v_booking.${b("accessHash")} = ${sha256HexSql("convert_to(change_booking.access_token, 'utf8')")})
     or (change_booking.access_token is null and coalesce(v_booking.${b("customerUser")} = auth.uid(), false) and ${allowed(p.scope, `v_booking.${b("tenant")}`, p.create)})
   ) then
     ${fail("BOOKING_FORBIDDEN", "not allowed to change this booking")}
-  end if;
+  end if;`,
+  )}
   v_manager := coalesce(${allowed(p.scope, `v_booking.${b("tenant")}`, p.manage)}, false);
   if change_booking.to_status = 'confirmed' then
     if v_booking.${b("status")} = 'confirmed' then

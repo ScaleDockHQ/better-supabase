@@ -113,7 +113,6 @@ const GOLDEN_TESTS = [
 const PRACTICES_TESTS = [
   "tests/sql/practices.test.ts",
   "tests/sql/static-ddl.test.ts",
-  "tests/sql/record-leaks-ratchet.test.ts",
 ];
 
 /**

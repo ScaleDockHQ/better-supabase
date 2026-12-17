@@ -3,6 +3,7 @@ import type { ImportTargetContribution } from "../contributions.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   ensureCheck,
   fail,
@@ -423,11 +424,17 @@ ${
 ${
   metadata
     ? `  if new.${c("documentType")} is not null and (tg_op = 'INSERT' or new.${c("documentType")} is distinct from old.${c("documentType")} or new.${c("metadata")} is distinct from old.${c("metadata")}) then
-    select y.${ctx.col("documentTypes", "fields")} into v_fields from ${types} y
-    where y.${ctx.col("documentTypes", "id")} = new.${c("documentType")} and y.${ctx.col("documentTypes", "tenant")} = new.${c("tenant")};
-    if not found then
-      ${fail("ATTACHMENT_DOCUMENT_TYPE_UNKNOWN", "the document type doesn't exist in this organization", "22023")}
-    end if;
+    ${loadRecordUnguarded(
+      `select y.${ctx.col("documentTypes", "fields")} into v_fields from ${types} y
+    where y.${ctx.col("documentTypes", "id")} = new.${c("documentType")} and y.${ctx.col("documentTypes", "tenant")} = new.${c("tenant")};`,
+      fail(
+        "ATTACHMENT_DOCUMENT_TYPE_UNKNOWN",
+        "the document type doesn't exist in this organization",
+        "22023",
+      ),
+      "row being written",
+      4,
+    )}
     v_error := ${ctx.fn("attachment_fields_error")}(v_fields, new.${c("metadata")});
     if v_error is not null then
       ${raise("%", "22023", "ATTACHMENT_FIELD_INVALID", "v_error")}
@@ -597,24 +604,36 @@ begin
     if jsonb_typeof(v_reference) is distinct from 'object' then
       ${fail("IMPORT_ITEM_INVALID", "subject is { entity, key }", "22023")}
     end if;
-    select x.${x("subjectType")}, x.${x("subjectId")} into v_type, v_subject
+    ${loadRecordUnguarded(
+      `select x.${x("subjectType")}, x.${x("subjectId")} into v_type, v_subject
     from ${records} x
     where x.${x("tenant")} = v_tenant and x.${x("source")} = v_source and x.${x("scope")} = v_scope
       and x.${x("entity")} = v_reference ->> 'entity' and x.${x("externalKey")} = v_reference ->> 'key'
-      and x.${x("role")} = 'primary';
-    if not found then
-      ${fail("IMPORT_ITEM_INVALID", "the record isn't in the import record map; import it first", "22023")}
-    end if;
+      and x.${x("role")} = 'primary';`,
+      fail(
+        "IMPORT_ITEM_INVALID",
+        "the record isn't in the import record map; import it first",
+        "22023",
+      ),
+      "service caller",
+      4,
+    )}
   end if;
   if (v_type is null) <> (v_subject is null) then
     ${fail("IMPORT_ITEM_INVALID", "an attachment names a subject with both subjectType and subjectId, or none", "22023")}
   end if;
   if v_data ->> 'documentType' is not null then
-    select y.${ctx.col("documentTypes", "id")} into v_document from ${types} y
-    where y.${ctx.col("documentTypes", "tenant")} = v_tenant and y.${ctx.col("documentTypes", "key")} = v_data ->> 'documentType';
-    if not found then
-      ${fail("ATTACHMENT_DOCUMENT_TYPE_UNKNOWN", "the document type doesn't exist in this organization", "22022")}
-    end if;
+    ${loadRecordUnguarded(
+      `select y.${ctx.col("documentTypes", "id")} into v_document from ${types} y
+    where y.${ctx.col("documentTypes", "tenant")} = v_tenant and y.${ctx.col("documentTypes", "key")} = v_data ->> 'documentType';`,
+      fail(
+        "ATTACHMENT_DOCUMENT_TYPE_UNKNOWN",
+        "the document type doesn't exist in this organization",
+        "22022",
+      ),
+      "service caller",
+      4,
+    )}
   end if;
 
   select a.${c("id")} into v_id from ${t} a

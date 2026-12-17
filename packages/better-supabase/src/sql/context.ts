@@ -145,6 +145,19 @@ export interface BlockSqlTableSpec {
    */
   readonly mappable?: readonly string[];
   readonly yieldsToExtra?: readonly string[];
+  /**
+   * The table holds one row per user of a parent record, such as the team of an
+   * inspection, and `check` is the module's function that returns a value when
+   * the signed-in user has one. An offline pack states a select policy's
+   * `check(id) is not null` by it: the parent ids of the user's rows.
+   */
+  readonly membership?: {
+    readonly check: string;
+    /** The logical column that holds the parent record's id. */
+    readonly parent: string;
+    /** The logical column that holds the user's id. */
+    readonly user: string;
+  };
 }
 
 export interface BlockSqlTableErase {
@@ -537,10 +550,12 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
    */
   instanceNamings(): readonly EntityNames[];
   /**
-   * The event types the other installed blocks record, under their configured
-   * names, without the ones they leave to a state machine.
+   * The event types the other installed blocks record about an entity's table,
+   * each with that table as `schema.name`, under their configured names.
+   * Without the ones they leave to a state machine, and without a table that
+   * has no tenant column, whose events no block records.
    */
-  recordedEvents(): ReadonlySet<string>;
+  recordedEvents(): ReadonlyMap<string, string>;
   /**
    * What the installed instances whose `uses` names this instance add to it
    * through `contributes`, in block order. Custom-mode instances add nothing.
@@ -1001,7 +1016,7 @@ function omitTables(
   const byUnset = Object.entries(names.tables).filter(
     ([table, spec]) =>
       spec.omitUnlessSet !== undefined &&
-      config.options[spec.omitUnlessSet] === undefined &&
+      (config.options[spec.omitUnlessSet] ?? false) === false &&
       !byOption.some(([each]) => each === table),
   );
 
@@ -1745,15 +1760,25 @@ export function createModuleContext(
         }),
       ),
     recordedEvents: () =>
-      new Set(
+      new Map(
         [...installed]
           .filter((name) => name !== instance)
-          .flatMap((name) => {
+          .flatMap((name): readonly (readonly [string, string])[] => {
             const other = source.instances?.[name];
             const block = other?.block ?? name;
             const known = namesOf(block);
 
             if (known?.events === undefined) {
+              return [];
+            }
+
+            const own = createModuleContext(
+              block,
+              namesOf,
+              other === undefined ? shared : { ...shared, instance: name },
+            );
+
+            if (own.mode === "custom") {
               return [];
             }
 
@@ -1765,9 +1790,26 @@ export function createModuleContext(
                 : { ...modules, [block]: other.config },
             ).eventNaming;
 
-            return Object.entries(known.events).flatMap(([type, spec]) =>
-              spec?.byMachine === true ? [] : [naming.rename(type)],
-            );
+            return Object.entries(known.events).flatMap(([type, spec]) => {
+              const entity = type.slice(0, type.lastIndexOf("."));
+              const table = known.entities?.[entity]?.table;
+
+              if (
+                spec?.byMachine === true ||
+                table === undefined ||
+                known.tables[table]?.columns["tenant"] === undefined ||
+                !own.hasTable(table) ||
+                !own.has(table, "tenant")
+              ) {
+                return [];
+              }
+
+              const parts = own.tableName(table);
+
+              return [
+                [naming.rename(type), `${parts.schema}.${parts.name}`] as const,
+              ];
+            });
           }),
       ),
     contributions: (block) =>

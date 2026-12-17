@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { raise, schemaPreamble, serviceGrant, lockTable } from "../shared.ts";
 
 const ENTRIES = {
@@ -127,10 +128,7 @@ as $$
 declare
   v_row ${entries}%rowtype;
 begin
-  ${lookup}
-  if not found then
-    return null;
-  end if;
+  ${loadRecordUnguarded(lookup, `return null;`, "service caller")}
   return ${entryJson("v_row")};
 end;
 $$;

@@ -8,6 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   SERVICE_CALLER,
   conflict,
@@ -717,13 +718,13 @@ begin
   if not ${can("reopen_document.tenant", close)} then
     ${forbidden("not allowed to reopen documents")}
   end if;
-  update ${closures} x set ${c("reopenedAt")} = now(), ${c("reopenedBy")} = auth.uid()
+  ${requireTouched(
+    `update ${closures} x set ${c("reopenedAt")} = now(), ${c("reopenedBy")} = auth.uid()
     where x.${c("tenant")} = reopen_document.tenant and x.${c("documentType")} = reopen_document.doc_type
       and x.${c("documentId")} = reopen_document.doc_id and x.${c("reopenedAt")} is null
-    returning * into v_closure;
-  if not found then
-    ${conflict("DOCUMENT_LINKS_NOT_CLOSED", "this document is not closed")}
-  end if;
+    returning * into v_closure;`,
+    conflict("DOCUMENT_LINKS_NOT_CLOSED", "this document is not closed"),
+  )}
   ${recordClosure("reopened", "reopened")}
   return ${closureJson("v_closure")};
 end;
@@ -744,13 +745,14 @@ begin
   if not ${can("get_document_closure.tenant", read)} then
     ${notFound}
   end if;
-  select * into v_closure from ${closures} x
-    where x.${c("tenant")} = get_document_closure.tenant and x.${c("documentType")} = get_document_closure.doc_type and x.${c("documentId")} = get_document_closure.doc_id;
-  if not found then
-    return jsonb_build_object('id', null, 'organizationId', get_document_closure.tenant, 'documentType', get_document_closure.doc_type,
+  ${loadRecordUnguarded(
+    `select * into v_closure from ${closures} x
+    where x.${c("tenant")} = get_document_closure.tenant and x.${c("documentType")} = get_document_closure.doc_type and x.${c("documentId")} = get_document_closure.doc_id;`,
+    `return jsonb_build_object('id', null, 'organizationId', get_document_closure.tenant, 'documentType', get_document_closure.doc_type,
       'documentId', get_document_closure.doc_id, 'closed', false, 'closedAt', null, 'closedBy', null, 'closeReason', null,
-      'reopenedAt', null, 'reopenedBy', null);
-  end if;
+      'reopenedAt', null, 'reopenedBy', null);`,
+    "organization argument",
+  )}
   return ${closureJson("v_closure")};
 end;
 $$;

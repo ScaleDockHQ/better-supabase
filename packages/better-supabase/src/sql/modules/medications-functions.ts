@@ -1,7 +1,11 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { loadRecord } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   fail,
   SERVICE_CALLER,
@@ -431,13 +435,14 @@ begin
     values (upsert_medication.tenant, v_name, v_system, v_code${insertVal("medications", "form", "v_form")}${insertVal("medications", "strength", "v_strength")}, v_med_unit, v_high_risk)
     returning * into v_medication;
   else
-    update ${medications} x set
+    ${requireTouched(
+      `update ${medications} x set
     ${medicationSets}
     where x.${m("id")} = upsert_medication.medication_id and x.${m("tenant")} = upsert_medication.tenant
-    returning x.* into v_medication;
-    if not found then
-      ${medicationNotFound}
-    end if;
+    returning x.* into v_medication;`,
+      medicationNotFound,
+      4,
+    )}
   end if;${writeExtraColumns(medications, medicationExtras, "upsert_medication.fields", `x.${m("id")} = v_medication.${m("id")}`, "v_medication")}
   return ${medicationJson(ctx, "v_medication")};
 end;
@@ -554,11 +559,12 @@ begin
     ${forbidden("not allowed to prescribe medication")}
   end if;
   ${subjectCheck("prescribe_medication")}
-  select * into v_medication from ${medications} x
-  where x.${m("id")} = prescribe_medication.medication_id and x.${m("tenant")} = prescribe_medication.tenant and x.${m("archivedAt")} is null;
-  if not found then
-    ${medicationNotFound}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_medication from ${medications} x
+  where x.${m("id")} = prescribe_medication.medication_id and x.${m("tenant")} = prescribe_medication.tenant and x.${m("archivedAt")} is null;`,
+    medicationNotFound,
+    "organization argument",
+  )}
   if jsonb_typeof(v_attrs) <> 'object' then
     ${orderInvalid("attrs is an object")}
   end if;
@@ -627,11 +633,13 @@ begin
     if jsonb_typeof(v_item -> 'medication') = 'object' then
       ${storeItem("import_medication_orders.tenant", "(v_item -> 'medication')")}
     else
-      select * into v_medication from ${medications} x
-      where x.${m("id")} = (v_item ->> 'medicationId')::uuid and x.${m("tenant")} = import_medication_orders.tenant;
-      if not found then
-        ${medicationNotFound}
-      end if;
+      ${loadRecordUnguarded(
+        `select * into v_medication from ${medications} x
+      where x.${m("id")} = (v_item ->> 'medicationId')::uuid and x.${m("tenant")} = import_medication_orders.tenant;`,
+        medicationNotFound,
+        "service caller",
+        6,
+      )}
     end if;
     ${newFields("v_item", `v_medication.${m("unit")}`)}
     ${checkOrderFields(ctx)}

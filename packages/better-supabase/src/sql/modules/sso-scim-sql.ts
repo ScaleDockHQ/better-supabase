@@ -1,6 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { createdOrUpdated } from "../event-verbs.ts";
+import { requireTouched } from "../record-guard.ts";
 import { fail, lockTable, raise, serviceGrant } from "../shared.ts";
 
 /**
@@ -350,10 +351,7 @@ begin
   select coalesce(array_agg(sm.${cm("member")}), '{}') into v_members
   from ${gm} sm join ${g} x on x.${cg("id")} = sm.${cm("group")}
   where x.${cg("tenant")} = scim_delete_group.tenant and x.${cg("id")} = scim_delete_group.id;
-  delete from ${g} x where x.${cg("tenant")} = scim_delete_group.tenant and x.${cg("id")} = scim_delete_group.id;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(`delete from ${g} x where x.${cg("tenant")} = scim_delete_group.tenant and x.${cg("id")} = scim_delete_group.id;`, "return false;")}
   foreach v_member in array v_members loop
     perform ${fn("scim_sync_member")}(v_member);
   end loop;

@@ -1,8 +1,8 @@
 -- The import issue and diff lists (ADR 0670) on the scale fixture: 60,000 issues and a 60,000 entry
--- diff in one run. A first page, a deep offset page and a deep keyset page, as SCALE_MS diag lines.
+-- diff in one run. A first page and a deep keyset page, as SCALE_MS diag lines.
 -- Set bsb.scale_rows to resize (default 60,000).
 begin;
-select plan(8);
+select plan(7);
 
 select set_config('bsb.n', coalesce(nullif(current_setting('bsb.scale_rows', true), ''), '60000'), true);
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -36,12 +36,8 @@ begin
 end;
 $$;
 
-select pg_temp.timed('issues_first_page', format('select better_supabase.list_import_issues(%L::uuid, null, 50, 0)', :'run'));
-select pg_temp.timed('issues_deep_offset', format('select better_supabase.list_import_issues(%L::uuid, null, 50, 59900)', :'run'));
-select pg_temp.timed('issues_entity_deep_offset', format('select better_supabase.list_import_issues(%L::uuid, %L, 50, 29900)', :'run', 'customer'));
-select pg_temp.timed('diff_first_page', format('select better_supabase.list_import_diff(%L::uuid, null, 50, 0)', :'run'));
-select pg_temp.timed('diff_deep_offset', format('select better_supabase.list_import_diff(%L::uuid, null, 50, 59900)', :'run'));
-select pg_temp.timed('diff_entity_deep_offset', format('select better_supabase.list_import_diff(%L::uuid, %L, 50, 29900)', :'run', 'customer'));
+select pg_temp.timed('issues_first_page', format('select better_supabase.list_import_issues(%L::uuid, null, 50)', :'run'));
+select pg_temp.timed('diff_first_page', format('select better_supabase.list_import_diff(%L::uuid, null, 50)', :'run'));
 
 -- Walk to the last page by cursor, then time the deep keyset page.
 create temp table walk (issues text, diff text);
@@ -56,7 +52,7 @@ declare
   v_pages int := 0;
 begin
   loop
-    v_page := better_supabase.list_import_issues(v_run, null, 200, 0, v_cursor);
+    v_page := better_supabase.list_import_issues(v_run, null, 200, v_cursor);
     v_cursor := v_page ->> 'next_cursor';
     exit when v_cursor is null;
     v_pages := v_pages + 1;
@@ -67,33 +63,32 @@ begin
 end;
 $$;
 
-select pg_temp.timed('issues_deep_keyset', format('select better_supabase.list_import_issues(%L::uuid, null, 50, 0, %L)', :'run', (select issues from walk)));
+select pg_temp.timed('issues_deep_keyset', format('select better_supabase.list_import_issues(%L::uuid, null, 50, %L)', :'run', (select issues from walk)));
 
 select diag('SCALE_MS ' || string_agg(name || '=' || ms, ' ' order by name)) from marks;
 
-select is((better_supabase.list_import_issues(:'run'::uuid, null, 3, 0) -> 'total')::int, 10000, 'the offset path caps the total');
-select is(jsonb_array_length(better_supabase.list_import_issues(:'run'::uuid, null, 3, 0) -> 'rows'), 3, 'the offset path returns a page');
+select is((better_supabase.list_import_issues(:'run'::uuid, null, 3) -> 'total')::int, 10000, 'the first page caps the total');
+select is(jsonb_array_length(better_supabase.list_import_issues(:'run'::uuid, null, 3) -> 'rows'), 3, 'the first page is full');
 
-select set_config('bsb.page1', better_supabase.list_import_issues(:'run'::uuid, null, 3, 0)::text, true);
+select set_config('bsb.page1', better_supabase.list_import_issues(:'run'::uuid, null, 3)::text, true);
 select is(
-  (select jsonb_agg(r ->> 'key') from jsonb_array_elements(better_supabase.list_import_issues(:'run'::uuid, null, 3, 0, current_setting('bsb.page1')::jsonb ->> 'next_cursor') -> 'rows') r),
-  (select jsonb_agg(r ->> 'key') from jsonb_array_elements(better_supabase.list_import_issues(:'run'::uuid, null, 3, 3) -> 'rows') r),
-  'a keyset page matches the same offset page'
+  (select jsonb_agg(r ->> 'key') from jsonb_array_elements(better_supabase.list_import_issues(:'run'::uuid, null, 3, current_setting('bsb.page1')::jsonb ->> 'next_cursor') -> 'rows') r),
+  (select jsonb_agg(r ->> 'key' order by n) from jsonb_array_elements(better_supabase.list_import_issues(:'run'::uuid, null, 6) -> 'rows') with ordinality t(r, n) where n > 3),
+  'a keyset page continues where the first page ends'
 );
-select is(better_supabase.list_import_issues(:'run'::uuid, null, 3, 0, current_setting('bsb.page1')::jsonb ->> 'next_cursor') -> 'total', 'null'::jsonb, 'a keyset page has no total');
+select is(better_supabase.list_import_issues(:'run'::uuid, null, 3, current_setting('bsb.page1')::jsonb ->> 'next_cursor') -> 'total', 'null'::jsonb, 'a keyset page has no total');
 select is(
-  (select jsonb_agg(r ->> 'key') from jsonb_array_elements(better_supabase.list_import_diff(:'run'::uuid, 'customer', 3, 0, (better_supabase.list_import_diff(:'run'::uuid, 'customer', 3, 0)) ->> 'next_cursor') -> 'rows') r),
-  (select jsonb_agg(r ->> 'key') from jsonb_array_elements(better_supabase.list_import_diff(:'run'::uuid, 'customer', 3, 3) -> 'rows') r),
-  'a diff keyset page matches the same offset page'
+  (select jsonb_agg(r ->> 'key') from jsonb_array_elements(better_supabase.list_import_diff(:'run'::uuid, 'customer', 3, (better_supabase.list_import_diff(:'run'::uuid, 'customer', 3)) ->> 'next_cursor') -> 'rows') r),
+  (select jsonb_agg(r ->> 'key' order by n) from jsonb_array_elements(better_supabase.list_import_diff(:'run'::uuid, 'customer', 6) -> 'rows') with ordinality t(r, n) where n > 3),
+  'a diff keyset page continues where the first page ends'
 );
 select throws_ok(
-  format('select better_supabase.list_import_issues(%L::uuid, null, 3, 0, %L)', :'run', 'not a cursor'),
+  format('select better_supabase.list_import_issues(%L::uuid, null, 3, %L)', :'run', 'not a cursor'),
   '22023', null, 'a malformed cursor is refused'
 );
 select throws_ok(
-  format('select better_supabase.list_import_diff(%L::uuid, null, 3, 0, %L)', :'run', 'x1'),
+  format('select better_supabase.list_import_diff(%L::uuid, null, 3, %L)', :'run', 'x1'),
   '22023', null, 'a malformed diff cursor is refused'
 );
-select is(jsonb_array_length(better_supabase.list_import_diff(:'run'::uuid, null, 200, 59900) -> 'rows'), 100, 'the diff offset path returns the tail');
 
 select * from finish();

@@ -20,6 +20,7 @@ import type { ImportBatchReply, ImportItem } from "./define-import.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
+import { isRecord } from "../../core/guards.ts";
 import { jobResultOf } from "../../core/jobs.ts";
 import { AsyncResult, ok } from "../../core/result.ts";
 import {
@@ -101,6 +102,27 @@ export interface ImportRun {
    * (a done chunk drops its items).
    */
   readonly chunks: ImportChunkProgress & { readonly bytes: number };
+  /** Set while the run can be reverted, or was (`options.revert`). */
+  readonly revert?: ImportRevert;
+}
+
+/** How far the revert of a run is (`options.revert`). */
+export interface ImportRevert {
+  /** `reverting` when a revert stopped halfway; `revert` goes on from there. */
+  readonly status: "available" | "reverting" | "reverted";
+  /** Rows the run created, deleted again. */
+  readonly removed: number;
+  /** Rows the run created, archived because their record type can be. */
+  readonly archived: number;
+  /** Rows the run updated, with their old values back. */
+  readonly restored: number;
+  /** Changes with nothing left to undo. */
+  readonly unchanged: number;
+  /** Changes left as they are; `runs.conflicts` lists why. */
+  readonly conflicted: number;
+  readonly revertedBy: string | null;
+  readonly startedAt: Temporal.Instant | null;
+  readonly finishedAt: Temporal.Instant | null;
 }
 
 /** One conflict of a run, as `runs.conflicts` pages them. */
@@ -350,6 +372,18 @@ export interface Imports {
     /** Cancels a pending or running run; `false` when it already ended. */
     cancel(id: string): AsyncResult<boolean>;
     /**
+     * Undoes a finished run, newest write first (`options.revert`; needs
+     * `imports.manage`): rows it created are archived or deleted, rows it
+     * updated get their old values back. A row that changed since the import
+     * stays as it is and counts as `conflicted`. It calls the database once per
+     * `batchSize` changes (default 500) and goes on where an earlier call
+     * stopped; on a reverted run it changes nothing.
+     */
+    revert(input: {
+      readonly id: string;
+      readonly batchSize?: number;
+    }): AsyncResult<ImportRevert>;
+    /**
      * Every conflict of a run, oldest first, where a batch's `conflictKeys`
      * stops at 100. Pass `nextCursor` as `after` for the next page; `limit` is
      * at most 1,000 (default 100).
@@ -449,6 +483,25 @@ const STATUSES: readonly ImportRunStatus[] = [
   "canceled",
 ];
 
+function revertOf(value: unknown, fn: string): ImportRevert {
+  const row = recordOf(value, fn);
+  const counts = recordOrEmpty(row["counts"]);
+  const { status } = row;
+
+  return {
+    status:
+      status === "reverting" || status === "reverted" ? status : "available",
+    removed: toCount(counts["removed"]),
+    archived: toCount(counts["archived"]),
+    restored: toCount(counts["restored"]),
+    unchanged: toCount(counts["unchanged"]),
+    conflicted: toCount(counts["conflicted"]),
+    revertedBy: nullableText(row["revertedBy"]),
+    startedAt: nullableInstant(row["startedAt"]),
+    finishedAt: nullableInstant(row["finishedAt"]),
+  };
+}
+
 function runOf(value: unknown, fn: string): ImportRun {
   const row = recordOf(value, fn);
   const status = textOf(row["status"]);
@@ -493,6 +546,7 @@ function runOf(value: unknown, fn: string): ImportRun {
     startedAt: nullableInstant(row["startedAt"]),
     finishedAt: nullableInstant(row["finishedAt"]),
     chunks: chunkCountsOf(row["chunks"]),
+    ...(isRecord(row["revert"]) ? { revert: revertOf(row["revert"], fn) } : {}),
   };
 }
 
@@ -839,6 +893,16 @@ export function createImports(options: ImportsOptions): Imports {
       count: runEntries.count,
       cancel: (id) =>
         call("cancel_import_run", { id }, (value) => value === true),
+      revert: ({ id, batchSize = 500 }) => {
+        const next = (): AsyncResult<ImportRevert> =>
+          call("revert_import_run", { id, batch_size: batchSize }, (value) =>
+            revertOf(value, "revert_import_run"),
+          ).andThen(async (state) =>
+            state.status === "reverting" ? next() : ok(state),
+          );
+
+        return next();
+      },
       conflicts: ({ runId, entity, after, limit }) =>
         call(
           "list_import_conflicts",

@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant, conflict } from "../shared.ts";
 import { entryLive } from "./time-entries-owner.ts";
 
@@ -97,15 +98,16 @@ declare
   v_at timestamptz := clock_timestamp();
   v_row ${entries}%rowtype;${employeeMode ? `\n  v_owner uuid := ${myEmployee("stop_timer.tenant")};` : ""}
 begin
-  select * into v_row from ${entries} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${entries} x
     where x.${e("tenant")} = stop_timer.tenant and x.${eOwner} = ${ownerVar} and ${running("x")}
       and (stop_timer.entry is null or x.${e("id")} = stop_timer.entry)
     order by x.${e("startedAt")} desc
     limit 1
-    for update;
-  if not found then
-    ${fail("TIME_NO_TIMER", "no timer is running", "P0002")}
-  end if;
+    for update;`,
+    fail("TIME_NO_TIMER", "no timer is running", "P0002"),
+    "organization argument",
+  )}
   update ${entries} x set ${stop("x", "v_at")}, ${e("updatedAt")} = v_at
     where x.${e("id")} = v_row.${e("id")}
     returning * into v_row;

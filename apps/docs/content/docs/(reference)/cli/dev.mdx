@@ -109,9 +109,8 @@ loads it after `.env.development.local` and before `.env.development` and
 
 The Supabase CLI's native stack (`enabled = true` under `[experimental.stack]`
 in `supabase/config.toml`, or `SUPABASE_EXPERIMENTAL_STACK_ENABLED=1`) runs
-without a Docker daemon. Before CLI 3.6.0 the names are `[experimental] stack =
-true` and `SUPABASE_EXPERIMENTAL_STACK=1`, which 3.6.0 still reads with a
-deprecation warning. The native stack rejects `supabase status -o json`, so
+without a Docker daemon. [Doctor BS717](/docs/cli/doctor#bs717) reports the
+names from before CLI 3.6.0. The native stack rejects `supabase status -o json`, so
 `dev env` reads `supabase status --env` instead. That output has no `JWT_SECRET`, so
 `SUPABASE_JWT_SECRET` is left out, and HS256 test tokens use the CLI's default
 secret.
@@ -180,7 +179,7 @@ Side effects: Writes files.
 
 ## stack
 
-The Supabase CLI's stack engine (`[experimental] stack = true`) starts one
+The Supabase CLI's stack engine (`[experimental.stack] enabled = true`) starts one
 local stack per checkout and branch. Stacks outlive the worktrees and branches
 they were started for, and every running Postgres holds one System V shared
 memory segment. macOS allows 32 segments by default (`kern.sysv.shmmni`), so a

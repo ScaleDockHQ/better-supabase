@@ -3,6 +3,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -579,11 +580,17 @@ begin
   if v_row.${f.status} <> 'pending' then
     return ${fileJson("v_row")};
   end if;
-  select (o.metadata ->> 'size')::bigint into v_size
-  from storage.objects o where o.bucket_id = v_row.${f.bucket} and o.name = v_row.${f.path};
-  if not found then
-    ${raise("file % has no uploaded object yet", "P0001", "AI_FILE_NOT_UPLOADED", "file_id")}
-  end if;
+  ${loadRecordUnguarded(
+    `select (o.metadata ->> 'size')::bigint into v_size
+  from storage.objects o where o.bucket_id = v_row.${f.bucket} and o.name = v_row.${f.path};`,
+    raise(
+      "file % has no uploaded object yet",
+      "P0001",
+      "AI_FILE_NOT_UPLOADED",
+      "file_id",
+    ),
+    "parent record",
+  )}
   update ${files} x set
     ${sets("files", confirmSets, ",\n    ")}
   where x.${f.id} = v_row.${f.id}
@@ -692,13 +699,13 @@ as $$
 declare
   v_row ${files}%rowtype;
 begin
-  update ${files} x set
+  ${requireTouched(
+    `update ${files} x set
     ${sets("files", provenanceSets, ",\n    ") || `${f.id} = x.${f.id}`}
   where x.${f.id} = set_ai_file_provenance.file_id
-  returning * into v_row;
-  if not found then
-    return null;
-  end if;
+  returning * into v_row;`,
+    `return null;`,
+  )}
   return ${fileJson("v_row")};
 end;
 $$;
@@ -875,11 +882,18 @@ begin
   if not found or not ${ownDocument("v_row")} then
     ${docNotFound}
   end if;
-  select x.${v("content")}, x.${v("storagePath")} into v_content, v_storage_path
-  from ${versions} x where ${ofDocument("x", `v_row.${d.id}`)} and x.${v("number")} = rollback_ai_document.version;
-  if not found then
-    ${raise("document % has no version %", "P0002", "AI_DOCUMENT_VERSION_NOT_FOUND", "document_id", "rollback_ai_document.version")}
-  end if;
+  ${loadRecordUnguarded(
+    `select x.${v("content")}, x.${v("storagePath")} into v_content, v_storage_path
+  from ${versions} x where ${ofDocument("x", `v_row.${d.id}`)} and x.${v("number")} = rollback_ai_document.version;`,
+    raise(
+      "document % has no version %",
+      "P0002",
+      "AI_DOCUMENT_VERSION_NOT_FOUND",
+      "document_id",
+      "rollback_ai_document.version",
+    ),
+    "parent record",
+  )}
   v_version := ${writeVersion("v_row", "v_content ->> 'text'", "v_storage_path", "null::text", "auth.uid()", "'restore'")};
   update ${documents} x set ${sets(
     "documents",

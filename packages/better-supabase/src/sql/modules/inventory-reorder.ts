@@ -1,6 +1,7 @@
 import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import { ensureCheck, fail, lockTable } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
@@ -238,11 +239,11 @@ export function reorderUpsert(
 
   const c = columns(ctx, table);
 
-  return `update ${ctx.table(table)} x set ${set.map(([column, value]) => `${c(column)} = ${value}`).join(", ")}, ${c("updatedAt")} = now()
-  where ${where};
-  if not found then
-    ${upsert.trim()}
-  end if;`;
+  return requireTouched(
+    `update ${ctx.table(table)} x set ${set.map(([column, value]) => `${c(column)} = ${value}`).join(", ")}, ${c("updatedAt")} = now()
+  where ${where};`,
+    upsert.trim(),
+  );
 }
 
 /**

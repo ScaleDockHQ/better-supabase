@@ -1,6 +1,6 @@
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:1a25287b362b54fa293921369543f8e9579cee3011035a883a3fa0b73c5aa132
+-- @bsb-hash sha256:efefdf9a1e9f8d3da35d0ff03e8210021109fc4d382ff4383ae4bb911864af33
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2070,7 +2070,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."care_plan_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_care_plans_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" = 'completed')
+  for each row when (old."status" <> 'completed' and new."status" = 'completed')
   execute function "better_supabase"."care_plan_signature_settled"();
 
 -- Reports each active plan whose review date has come, once per date, and

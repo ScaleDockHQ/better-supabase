@@ -298,7 +298,14 @@ export interface ImportTargetContribution {
   /** The subject type of the primary row the write creates. */
   readonly subjectType: string;
   /**
-   * The qualified function \`(run uuid, item jsonb, subject_id text) returns
+   * The table the subject's rows live in, or the tables when a row is in one of
+   * several, for a subject type that is no record type. The key is `id` unless
+   * a record type on the table says otherwise. `options.revert` can undo a
+   * subject with a table only.
+   */
+  readonly table?: string | readonly string[];
+  /**
+   * The qualified function `(run uuid, item jsonb, subject_id text) returns
    * jsonb\`. \`item\` is \`{ key, scope, data, refs, tenant }\`; \`subject_id\`
    * is the primary subject of an earlier import, or \`null\` for an insert. It
    * writes one row (or several) and returns \`{ subjectId, role?, subjectType?,
@@ -471,6 +478,11 @@ export interface StateMachineContribution {
    * `state-machine` block only reads its history.
    */
   readonly declared?: true;
+  /**
+   * The block's functions record the event of a declared machine, with fields
+   * of their own, instead of its trigger.
+   */
+  readonly inFunctions?: true;
   /** The name of each move, by `from>to`, for the event's `transition`. */
   readonly moves?: Readonly<Record<string, string>>;
 }

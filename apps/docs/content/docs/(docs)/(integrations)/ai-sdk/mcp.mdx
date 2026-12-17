@@ -160,7 +160,10 @@ const { tools, close } = await connectTools({
 
 `supabaseMcp` is read-only unless you pass `readOnly: false`: the URL sets
 `read_only=true`, so SQL runs read-only, and the schemas leave out the tools
-that write, such as `apply_migration`.
+that write, such as `apply_migration`. Keep it that way: the server's
+confirmation for destructive SQL does not recognize `MERGE ... DELETE`
+([supabase/mcp#532](https://github.com/supabase/mcp/issues/532)), and a client
+that can't show a form gets no confirmation at all.
 `connectTools` returns only the tools the schemas name, and the fingerprint
 an admin approves still covers every tool the server lists. Pass
 `url: "http://localhost:54321/mcp"` for the server of the local Supabase

@@ -123,6 +123,26 @@ export function packSource(input: PackStreamsInput): PackSource {
 
       return roles === undefined ? undefined : packReaders(input, roles);
     },
+    members: (instance, block, check) => {
+      const ctx = moduleContext(block, layout, installed, instance);
+      const tables = Object.entries(SQL_MODULES[block]?.names?.tables ?? {});
+
+      for (const [table, { membership }] of tables) {
+        if (
+          membership === undefined ||
+          !ctx.hasTable(table) ||
+          ctx.fnName(membership.check) !== check
+        ) {
+          continue;
+        }
+
+        const { schema, name } = ctx.tableName(table);
+
+        return `SELECT ${ident(ctx.colName(table, membership.parent))} FROM ${qualifiedIdent(`${schema}.${name}`)} WHERE ${ident(ctx.colName(table, membership.user))} = auth.user_id()`;
+      }
+
+      return;
+    },
   };
 }
 

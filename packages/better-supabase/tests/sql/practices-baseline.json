@@ -459,9 +459,9 @@
     "row-triggers": 12
   },
   "maintenance": {
-    "security-definer-functions": 93,
-    "row-triggers": 8,
-    "fractional-number-column": 5,
+    "security-definer-functions": 126,
+    "row-triggers": 9,
+    "fractional-number-column": 6,
     "table-without-created-at": 2
   },
   "manufacturing": {

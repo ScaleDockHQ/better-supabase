@@ -82,7 +82,7 @@ describe("installed versions", () => {
 
     const config = versions.find((peer) => peer.name === "@supabase/config");
 
-    expect(config?.installed).toMatch(/^1\./);
+    expect(config?.installed).toMatch(/^2\./);
     expect(config?.direct).toBeUndefined();
   });
 

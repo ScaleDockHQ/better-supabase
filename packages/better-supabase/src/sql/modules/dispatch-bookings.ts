@@ -2,6 +2,8 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { transitionName } from "../machines.ts";
+import { loadRecordUnguarded, whenUntouched } from "../record-guard.ts";
+import { rowScopeFilter } from "../row-scope-checks.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { DISPATCH_MACHINES } from "./dispatch-machines.ts";
 import { asText } from "./over-app.ts";
@@ -18,6 +20,7 @@ export function bookingFunctions(ctx: BlockSqlContext): string {
   }
 
   const orders = ctx.table("workOrders");
+  const scopes = rowScopeFilter(ctx, orders);
   const bookings = ctx.table("workOrderBookings");
   const journals = ctx.table("bookingJournals");
   const postings = ctx.table("postings");
@@ -330,7 +333,7 @@ begin
       where y.${b("workOrder")} = v_order.${w("id")} and y.${b("technician")} = auth.uid()
         and ${ctx.can("tenant", `y.${b("tenant")}`, work)}
     )
-  ) then
+  )${scopes.hidden("v_order")} then
     return '[]'::jsonb;
   end if;
   return (
@@ -362,7 +365,7 @@ declare
   v_seconds bigint;
 begin
   select * into v_order from ${orders} x where x.${w("id")} = get_work_order_progress.work_order_id;
-  if not found or not ${allowed(`v_order.${w("tenant")}`, read)} then
+  if not found or not ${allowed(`v_order.${w("tenant")}`, read)}${scopes.hidden("v_order")} then
     return null;
   end if;
   select
@@ -442,7 +445,7 @@ declare
   v_booking ${bookings}%rowtype;
 begin
   select * into v_booking from ${bookings} y where y.${b("id")} = list_booking_journals.booking_id;
-  if not found or not (${allowed(`v_booking.${b("tenant")}`, read)} or ${worker("v_booking")}) then
+  if not found or not (${allowed(`v_booking.${b("tenant")}`, read)} or ${worker("v_booking")})${scopes.hiddenId(`v_booking.${b("workOrder")}`)} then
     return '[]'::jsonb;
   end if;
   return (
@@ -465,10 +468,7 @@ declare
   v_row ${journals}%rowtype;
   v_booking ${bookings}%rowtype;
 begin
-  select * into v_row from ${journals} z where z.${j("id")} = delete_booking_journal.journal_id for update;
-  if not found then
-    return false;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${journals} z where z.${j("id")} = delete_booking_journal.journal_id for update;`, "return false;", "guard in function")}
   select * into v_booking from ${bookings} y where y.${b("id")} = v_row.${j("booking")};
   if not ${worker("v_booking")} then
     return false;
@@ -526,14 +526,14 @@ begin
     || coalesce((select jsonb_agg(jsonb_build_object('type', 'part', 'partId', y.${q("id")}, 'name', y.${q("name")}, 'quantity', y.${q("quantity")}::text, 'unit', ${ctx.has("parts", "unit") ? `y.${q("unit")}` : "null"}, 'variantId', y.${q("variant")}) order by y.${q("createdAt")}, y.${q("id")}) from ${parts} y where y.${q("workOrder")} = v_order.${w("id")}), '[]'::jsonb),
     coalesce((select sum(t.seconds) from time_lines t), 0)
   into v_lines, v_seconds;
-  insert into ${postings} (${p("tenant")}, ${p("workOrder")}, ${p("lines")}, ${p("billableSeconds")}, ${p("postedBy")})
+  ${whenUntouched(
+    `insert into ${postings} (${p("tenant")}, ${p("workOrder")}, ${p("lines")}, ${p("billableSeconds")}, ${p("postedBy")})
   values (v_order.${w("tenant")}, v_order.${w("id")}, v_lines, v_seconds, auth.uid())
   on conflict (${p("workOrder")}) do nothing
-  returning * into v_row;
-  if not found then
-    select * into v_row from ${postings} po where po.${p("workOrder")} = v_order.${w("id")};
-    return ${postingJson("v_row", "false")};
-  end if;
+  returning * into v_row;`,
+    `select * into v_row from ${postings} po where po.${p("workOrder")} = v_order.${w("id")};
+    return ${postingJson("v_row", "false")};`,
+  )}
   ${ctx.record({
     type: "work_order.posted",
     payload: `jsonb_build_object('organizationId', v_row.${p("tenant")}::text, 'id', v_row.${p("workOrder")}, 'postingId', v_row.${p("id")}, 'billableSeconds', v_row.${p("billableSeconds")}, 'lines', jsonb_array_length(v_row.${p("lines")}))`,
@@ -566,7 +566,7 @@ declare
   v_row ${postings}%rowtype;
 begin
   select * into v_row from ${postings} po where po.${p("workOrder")} = get_work_order_posting.work_order_id;
-  if not found or not ${allowed(`v_row.${p("tenant")}`, read)} then
+  if not found or not ${allowed(`v_row.${p("tenant")}`, read)}${scopes.hiddenId(`v_row.${p("workOrder")}`)} then
     return null;
   end if;
   return ${postingJson("v_row", "false")};

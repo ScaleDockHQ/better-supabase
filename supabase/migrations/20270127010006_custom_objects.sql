@@ -3269,7 +3269,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.manage'), false)) then
     raise exception 'not allowed to cancel this request' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_req."status" <> 'pending' then
+  if v_req."status" not in ('pending', 'awaiting_verification') then
     raise exception 'this request is no longer pending' using errcode = '22023', hint = 'SIGNATURE_REQUEST_CLOSED';
   end if;
   update "better_supabase"."signature_requests" x set "status" = 'cancelled', "completed_at" = now()

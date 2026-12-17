@@ -9,6 +9,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { asColumnType } from "../column-type.ts";
 import { customFieldValueCheck } from "../format-checks.ts";
 import { getIfAny } from "../read-if-any.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, lockTable, userGrant } from "../shared.ts";
 import {
   boundRowSubject,
@@ -637,12 +638,17 @@ declare
   v_type text;
   v_subject text;
 begin
-  select v.${c("tenant")}, ${removed.type}, ${removed.id} into v_tenant, v_type, v_subject
-  from ${values} v where v.${c("id")} = delete_field_value.value_id;
-  if not found then
-    ${fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002")}
-  end if;
-  ${hideValue(ctx, "v_tenant", seen, fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"))}
+  ${loadRecord(
+    `select v.${c("tenant")}, ${removed.type}, ${removed.id} into v_tenant, v_type, v_subject
+  from ${values} v where v.${c("id")} = delete_field_value.value_id;`,
+    fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"),
+    hideValue(
+      ctx,
+      "v_tenant",
+      seen,
+      fail("CUSTOM_FIELD_VALUE_NOT_FOUND", "field value not found", "P0002"),
+    ),
+  )}
   if not (auth.role() = 'service_role' or (${allowed("manage", "v_type", "v_tenant")} and ${check("v_type", "v_subject", "v_tenant")})) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to delete this field value")}
   end if;

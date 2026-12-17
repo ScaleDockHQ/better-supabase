@@ -2,13 +2,13 @@ import type { OperationTable } from "../../core/operations.ts";
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlOperations } from "./permissions-model.ts";
 
-import {
-  OPERATION_PREFIXES,
-  operationPermission,
-} from "../../core/operations.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { NOTHING } from "../context.ts";
-import { loadRecord } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   activeMembership,
   ensureCheck,
@@ -20,6 +20,12 @@ import {
 import { tenantRefGuard } from "./credentials.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { definitionHidden } from "./workflow-editor-hidden.ts";
+import {
+  nodeOperationsOf,
+  operationKeysOf,
+} from "./workflow-editor-operations.ts";
+
+const TRIGGER_MISSING = fail("WORKFLOW_NOT_FOUND", "No such trigger", "P0002");
 
 export type BuilderAction = keyof BlockSqlOperations<"workflow-editor">;
 
@@ -148,56 +154,6 @@ export interface BuilderSql {
   readonly fire: string;
   readonly failedTrigger: string;
   readonly broadcast: BlockSqlContext["broadcast"];
-}
-
-/**
- * The steps the provider's `workflow.node.<step>` operations name, with their
- * permission.
- */
-function nodeOperationsOf(
-  operations: OperationTable | undefined,
-): Readonly<Record<string, string>> {
-  const steps: Record<string, string> = {};
-
-  for (const name of Object.keys(operations ?? {})) {
-    if (!name.startsWith(OPERATION_PREFIXES.workflowNode)) {
-      continue;
-    }
-
-    const permission = operationPermission(operations, name);
-    const step = name.slice(OPERATION_PREFIXES.workflowNode.length);
-
-    if (permission !== undefined && step !== "") {
-      steps[step] = permission;
-    }
-  }
-
-  return steps;
-}
-
-/**
- * The permission of each operation the provider names outside the tool and node
- * prefixes.
- */
-function operationKeysOf(
-  operations: OperationTable | undefined,
-): Readonly<Record<string, string>> {
-  const prefixes = Object.values(OPERATION_PREFIXES);
-  const keys: Record<string, string> = {};
-
-  for (const name of Object.keys(operations ?? {})) {
-    if (prefixes.some((prefix) => name.startsWith(prefix))) {
-      continue;
-    }
-
-    const permission = operationPermission(operations, name);
-
-    if (permission !== undefined) {
-      keys[name] = permission;
-    }
-  }
-
-  return keys;
 }
 
 export function builderSql(
@@ -682,16 +638,17 @@ begin
     values (definition, ${triggerKind("kind")}, coalesce(config, '{}'::jsonb), coalesce(enabled, true))
     returning * into v_row;
   else
-    update ${t} x set
+    ${requireTouched(
+      `update ${t} x set
       ${ct("kind")} = ${triggerKind("kind")},
       ${ct("config")} = coalesce(config, '{}'::jsonb),
       ${ct("enabled")} = coalesce(enabled, true),
       ${ct("updatedAt")} = now()
     where x.${ct("id")} = trigger and x.${ct("definition")} = definition
-    returning * into v_row;
-    if not found then
-      ${fail("WORKFLOW_NOT_FOUND", "No such trigger", "P0002")}
-    end if;
+    returning * into v_row;`,
+      TRIGGER_MISSING,
+      4,
+    )}
     if kind <> 'webhook' then
       delete from ${w} x where x.${cw("trigger")} = trigger;
     end if;
@@ -745,13 +702,13 @@ declare
   v_kind text;
   v_token text := 'wfh_' || encode(extensions.gen_random_bytes(24), 'hex');
 begin
-  select y.${cd("tenant")}, y.${cd("id")}, x.${ct("kind")} into v_tenant, v_definition, v_kind
+  ${loadRecord(
+    `select y.${cd("tenant")}, y.${cd("id")}, x.${ct("kind")} into v_tenant, v_definition, v_kind
   from ${t} x join ${d} y on y.${cd("id")} = x.${ct("definition")}
-  where x.${ct("id")} = trigger;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such trigger", "P0002")}
-  end if;
-  ${hidden("v_definition", "v_tenant", fail("WORKFLOW_NOT_FOUND", "No such trigger", "P0002"))}
+  where x.${ct("id")} = trigger;`,
+    TRIGGER_MISSING,
+    hidden("v_definition", "v_tenant", TRIGGER_MISSING),
+  )}
   if not (${allowed("v_tenant", "write")} and ${granted("v_definition", "v_tenant", "edit")}) then
     ${forbidden("You may not edit this workflow")}
   end if;
@@ -877,12 +834,12 @@ as $$
 declare
   v_row ${c}%rowtype;
 begin
-  delete from ${c} x
+  ${requireTouched(
+    `delete from ${c} x
   where x.${cc("id")} = credential and ${allowed(`x.${cc("tenant")}`, "manage")}
-  returning * into v_row;
-  if not found then
-    return null;
-  end if;
+  returning * into v_row;`,
+    "return null;",
+  )}
   return ${credentialJson("v_row")};
 end;
 $$;
@@ -960,13 +917,14 @@ declare
   v_run uuid;
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
-  select x.${cr("id")} into v_run from ${r} x
+  ${loadRecordUnguarded(
+    `select x.${cr("id")} into v_run from ${r} x
   where x.${cr("id")} = better_supabase.try_column_type(run, (null::${r}).${cr("id")}) or x.${cr("externalId")} = run
   order by x.${cr("id")}::text = run desc
-  limit 1;
-  if not found then
-    return false;
-  end if;
+  limit 1;`,
+    "return false;",
+    "service caller",
+  )}
   insert into ${n} as x (${cn("run")}, ${cn("node")}, ${cn("status")}, ${cn("attempts")}, ${cn("input")}, ${cn("output")}, ${cn("error")}, ${cn("startedAt")}, ${cn("endedAt")})
   values (v_run, node, ${nodeRunStatus("status")}, coalesce(attempt, 0), input, output, left(error, 4000), now(), case when v_ended then now() end)
   on conflict (${cn("run")}, ${cn("node")}) do update set
@@ -1025,12 +983,13 @@ begin
     values (definition, ${alertEvent("on_event")}, threshold, coalesce(channel, '{}'::jsonb), (select auth.uid()))
     returning * into v_row;
   else
-    update ${a} x set ${ca("onEvent")} = ${alertEvent("on_event")}, ${ca("threshold")} = threshold, ${ca("channel")} = coalesce(channel, '{}'::jsonb)
+    ${requireTouched(
+      `update ${a} x set ${ca("onEvent")} = ${alertEvent("on_event")}, ${ca("threshold")} = threshold, ${ca("channel")} = coalesce(channel, '{}'::jsonb)
     where x.${ca("id")} = alert and x.${ca("definition")} = definition
-    returning * into v_row;
-    if not found then
-      ${fail("WORKFLOW_NOT_FOUND", "No such alert", "P0002")}
-    end if;
+    returning * into v_row;`,
+      fail("WORKFLOW_NOT_FOUND", "No such alert", "P0002"),
+      4,
+    )}
   end if;
   return ${alertJson("v_row")};
 end;

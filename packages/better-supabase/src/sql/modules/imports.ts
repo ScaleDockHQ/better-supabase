@@ -4,7 +4,12 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { importWaves } from "../../blocks/imports/waves.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { filterAny, listBody, listDeclare } from "../list-template.ts";
-import { AUTH_ROLE_SERVICE } from "../record-guard.ts";
+import {
+  AUTH_ROLE_SERVICE,
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   ensureCheck,
   fail,
@@ -50,7 +55,9 @@ import {
 import { importLifecycleSql, rebaseImportSql } from "./imports-lifecycle.ts";
 import { mappingSql } from "./imports-mappings.ts";
 import { IMPORT_NAMES } from "./imports-names.ts";
+import { auditModeOf, clientHashOf } from "./imports-options.ts";
 import { pullSql } from "./imports-pulls.ts";
+import { revertHooks, revertSql } from "./imports-revert.ts";
 import { importSourcesSql } from "./imports-sources.ts";
 import {
   assignCase,
@@ -62,30 +69,6 @@ import {
 import { OPERATIONS } from "./permissions-model.ts";
 
 const DRY_RUN_STATE = "BSDRY";
-
-function auditModeOf(ctx: BlockSqlContext): "rows" | "summary" {
-  const raw: unknown = ctx.option("audit") ?? "rows";
-
-  if (raw !== "rows" && raw !== "summary") {
-    throw new TypeError(
-      "blocks['imports'].options.audit must be rows or summary",
-    );
-  }
-
-  return raw;
-}
-
-function clientHashOf(ctx: BlockSqlContext): boolean {
-  const raw: unknown = ctx.option("clientHash") ?? false;
-
-  if (typeof raw !== "boolean") {
-    throw new TypeError(
-      "blocks['imports'].options.clientHash must be a boolean",
-    );
-  }
-
-  return raw;
-}
 
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
@@ -123,8 +106,10 @@ function build(ctx: BlockSqlContext): string {
   const recordsName = ctx.tableName("records").name;
   const unique = `(${x("tenant")}, ${x("source")}, ${x("scope")}, ${x("entity")}, ${x("externalKey")}, ${x("role")})`;
 
+  const revert = revertHooks(ctx);
+
   const runJson = (alias: string): string =>
-    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'source', ${alias}.${r("source")}, 'status', ${alias}.${r("status")}, 'outcome', ${alias}.${r("outcome")}, 'plan', ${alias}.${r("plan")}, 'mapping', ${alias}.${r("mapping")}, 'counts', ${alias}.${r("counts")}, 'errors', ${alias}.${r("errors")}, 'dryRun', ${alias}.${r("dryRun")}, 'full', ${alias}.${r("full")}, 'inputChecksum', ${alias}.${r("inputChecksum")}, 'correlationId', ${alias}.${r("correlationId")}, 'mapperVersion', ${alias}.${r("mapperVersion")}, 'scopeAliases', ${alias}.${r("scopeAliases")}, 'leaseUntil', ${alias}.${r("leaseUntil")}, 'heartbeatAt', ${alias}.${r("heartbeatAt")}, 'stagingClosedAt', ${alias}.${r("stagingClosedAt")}, 'createdBy', ${alias}.${r("createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'startedAt', ${alias}.${r("startedAt")}, 'finishedAt', ${alias}.${r("finishedAt")}, 'issues', ${importIssueCounts(ctx, `${alias}.${r("id")}`)}, 'chunks', ${chunkSummary(ctx, `${alias}.${r("id")}`)})`;
+    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'source', ${alias}.${r("source")}, 'status', ${alias}.${r("status")}, 'outcome', ${alias}.${r("outcome")}, 'plan', ${alias}.${r("plan")}, 'mapping', ${alias}.${r("mapping")}, 'counts', ${alias}.${r("counts")}, 'errors', ${alias}.${r("errors")}, 'dryRun', ${alias}.${r("dryRun")}, 'full', ${alias}.${r("full")}, 'inputChecksum', ${alias}.${r("inputChecksum")}, 'correlationId', ${alias}.${r("correlationId")}, 'mapperVersion', ${alias}.${r("mapperVersion")}, 'scopeAliases', ${alias}.${r("scopeAliases")}, 'leaseUntil', ${alias}.${r("leaseUntil")}, 'heartbeatAt', ${alias}.${r("heartbeatAt")}, 'stagingClosedAt', ${alias}.${r("stagingClosedAt")}, 'createdBy', ${alias}.${r("createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'startedAt', ${alias}.${r("startedAt")}, 'finishedAt', ${alias}.${r("finishedAt")}, 'issues', ${importIssueCounts(ctx, `${alias}.${r("id")}`)}, 'chunks', ${chunkSummary(ctx, `${alias}.${r("id")}`)}${revert.json(alias)})`;
 
   const list = {
     name: "list_import_runs",
@@ -234,14 +219,23 @@ ${importIssuesTable(ctx)}${dryRunKeysTable(ctx)}`
           ? ""
           : `        v_call := coalesce(${quotedTable(target.before)}(v_run_id, v_call, v_subject_id), v_call);\n`;
 
+      const written = `${quotedTable(target.write)}(v_run_id, v_call, v_subject_id)`;
+
+      // With revert on, the answer of `after` is read in the write's own query,
+      // because only that query still sees the rows as they were.
+      const answer =
+        target.after === undefined || !revert.on
+          ? written
+          : `(select coalesce(${quotedTable(target.after)}(v_run_id, w.o, v_subject_id), w.o) from (select ${written} as o offset 0) w)`;
+
       const after =
-        target.after === undefined
+        target.after === undefined || revert.on
           ? ""
           : `\n        v_out := coalesce(${quotedTable(target.after)}(v_run_id, v_out, v_subject_id), v_out);`;
 
       return `      when ${sqlString(target.entity)} then
         v_subject_type := ${sqlString(target.subjectType)};
-${before}        v_out := ${quotedTable(target.write)}(v_run_id, v_call, v_subject_id);${after}`;
+${before}        ${revert.call("v_out", answer, "v_subject_type")}${after}`;
     })
     .join("\n");
 
@@ -283,6 +277,7 @@ ${writeArms}
     unique,
     x,
     r,
+    revert,
   });
 
   const naturalLookup = naturalLookupOf(
@@ -366,7 +361,7 @@ begin
   exception when unique_violation then
     ${fail("IMPORT_RUN_ACTIVE", "an import of this source is already pending or running", "55P03")}
   end;
-  return jsonb_build_object('id', v_id);
+${revert.start}  return jsonb_build_object('id', v_id);
 end;
 $$;
 ${userGrant(`${ctx.fn("start_import_run")}(${ctx.idType}, text, jsonb)`)}
@@ -393,11 +388,7 @@ as $$
 declare
   v_run ${runs};
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = get_import_run.id;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
-  ${importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to read this import" })}
+  ${loadRecord(`select * into v_run from ${runs} r where r.${r("id")} = get_import_run.id;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to read this import" }))}
   return ${runJson("v_run")};
 end;
 $$;
@@ -436,11 +427,7 @@ as $$
 declare
   v_run ${runs};
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = cancel_import_run.id for update;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
-  ${importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to cancel this import" })}
+  ${loadRecord(`select * into v_run from ${runs} r where r.${r("id")} = cancel_import_run.id for update;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), importRunGuard(ctx, { tenant: `v_run.${r("tenant")}`, manage, service: AUTH_ROLE_SERVICE, forbidden: "not allowed to cancel this import" }))}
   if v_run.${r("status")} not in ('pending', 'running') then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "this import already finished")}
   end if;
@@ -462,11 +449,11 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  update ${runs} set ${r("status")} = 'running', ${r("startedAt")} = now()
-  where ${r("id")} = mark_import_running.id and ${r("status")} = 'pending';
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "no pending import with this id", "P0002")}
-  end if;
+  ${requireTouched(
+    `update ${runs} set ${r("status")} = 'running', ${r("startedAt")} = now()
+  where ${r("id")} = mark_import_running.id and ${r("status")} = 'pending';`,
+    fail("IMPORT_NOT_FOUND", "no pending import with this id", "P0002"),
+  )}
   return true;
 end;
 $$;
@@ -485,15 +472,15 @@ declare
   v_tenant ${ctx.idType};
   v_source text;
 begin
-  update ${runs} set ${r("status")} = ${ctx.cast("runs", "status", "finish_import.status")},
+  ${requireTouched(
+    `update ${runs} set ${r("status")} = ${ctx.cast("runs", "status", "finish_import.status")},
     ${r("finishedAt")} = now(),
     ${r("counts")} = case when finish_import.status = 'completed' then jsonb_build_object(${r("source")}, jsonb_build_object('inserted', finish_import.count, 'updated', 0, 'unchanged', 0, 'conflicted', 0, 'missing', 0)) else ${r("counts")} end,
     ${r("errors")} = case when finish_import.error is null then ${r("errors")} else ${r("errors")} || jsonb_build_array(jsonb_build_object('entity', ${r("source")}, 'key', null, 'code', 'IMPORT_ITEM_INVALID', 'message', finish_import.error)) end
   where ${r("id")} = finish_import.id
-  returning ${r("tenant")}, ${r("source")} into v_tenant, v_source;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  returning ${r("tenant")}, ${r("source")} into v_tenant, v_source;`,
+    fail("IMPORT_NOT_FOUND", "import not found", "P0002"),
+  )}
   if finish_import.status = 'failed' then
     ${ctx.record({
       type: "import.failed",
@@ -564,7 +551,7 @@ declare
   v_issue text;
   v_message text;
   v_hint text;
-${prefetch.declare}${batched.length === 0 ? "" : "  v_pending jsonb[] := '{}';\n  v_calls jsonb[] := '{}';\n  v_pending_keys text[] := '{}';\n  v_raw jsonb;\n  v_results jsonb[];\n  v_p jsonb;\n  v_i integer;\n"}begin
+${revert.declare}${prefetch.declare}${batched.length === 0 ? "" : "  v_pending jsonb[] := '{}';\n  v_calls jsonb[] := '{}';\n  v_pending_keys text[] := '{}';\n  v_raw jsonb;\n  v_results jsonb[];\n  v_p jsonb;\n  v_i integer;\n"}begin
   select * into v_run from ${runs} r where r.${r("id")} = v_run_id;
   if v_entity <> all (${known}) then
     ${fail("IMPORT_TARGET_UNKNOWN", "no import target for this entity", "22023")}
@@ -734,10 +721,7 @@ begin
   if not (${SERVICE_CALLER}) then
     ${fail("IMPORT_FORBIDDEN", "only the service role can begin an import session")}
   end if;
-  select r.${r("status")}::text into v_status from ${runs} r where r.${r("id")} = begin_import_session.run;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select r.${r("status")}::text into v_status from ${runs} r where r.${r("id")} = begin_import_session.run;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if v_status <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
   end if;
@@ -776,10 +760,7 @@ declare
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
-  select * into v_run from ${runs} r where r.${r("id")} = v_run_id;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = v_run_id;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   v_hold := v_hold and v_run.${r("dryRun")};
   if v_run.${r("status")} <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
@@ -839,10 +820,7 @@ as $$
 declare
   v_run ${runs};
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = import_resolve.run;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = import_resolve.run;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if jsonb_typeof(import_resolve.keys) <> 'array' then
     ${fail("IMPORT_ITEM_INVALID", "keys must be an array", "22023")}
   end if;
@@ -897,10 +875,7 @@ declare
   v_expected integer;
   v_applied integer;
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = v_run_id for update;
-  if not found then
-    ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_run from ${runs} r where r.${r("id")} = v_run_id for update;`, fail("IMPORT_NOT_FOUND", "import not found", "P0002"), "service caller")}
   if v_run.${r("status")} <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
   end if;
@@ -1029,7 +1004,7 @@ ${rebaseImportSql(
   ),
 )}
 
-${chunkEnqueue(ctx, runs)}${chunkFunctions(ctx, runs)}${dryRunProcess(ctx, runs, mergeCounts)}${pullSql(ctx, runs, manage)}${mappingSql(ctx, manage)}${chunkMaintenance(ctx, runs)}${hashFunctions(ctx, runs)}`;
+${chunkEnqueue(ctx, runs)}${chunkFunctions(ctx, runs)}${dryRunProcess(ctx, runs, mergeCounts)}${pullSql(ctx, runs, manage)}${mappingSql(ctx, manage)}${chunkMaintenance(ctx, runs)}${hashFunctions(ctx, runs)}${revertSql(ctx, targets, manage)}`;
 }
 
 export const IMPORTS: BlockSqlDefinition = {

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { BuilderSql } from "./workflow-editor-sql.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecord } from "../record-guard.ts";
 import { fail, notDistinct, serviceGrant } from "../shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { sqlList as list } from "./workflow-editor-starts.ts";
@@ -231,13 +232,13 @@ begin
   if purpose is null or purpose not in (${list(WORKFLOW_PURPOSES)}) then
     ${fail("WORKFLOW_PURPOSE_INVALID", "purpose is automation or lifecycle")}
   end if;
-  select * into v_row from ${d} x where x.${cd("id")} = definition for update;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "Workflow definition not found")}
-  end if;
-  if not ${allowed(`v_row.${cd("tenant")}`, "manage")} then
+  ${loadRecord(
+    `select * into v_row from ${d} x where x.${cd("id")} = definition for update;`,
+    fail("WORKFLOW_NOT_FOUND", "Workflow definition not found"),
+    `if not ${allowed(`v_row.${cd("tenant")}`, "manage")} then
     ${forbidden("Changing what a workflow is for needs workflow.admin")}
-  end if;
+  end if;`,
+  )}
   if coalesce(is_default, false) and purpose <> 'lifecycle' then
     ${fail("WORKFLOW_PURPOSE_INVALID", "Only a lifecycle workflow is a default")}
   end if;${

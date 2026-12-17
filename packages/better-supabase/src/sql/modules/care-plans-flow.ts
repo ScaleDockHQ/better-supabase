@@ -2,6 +2,11 @@ import type { BlockSqlContext } from "../context.ts";
 import type { CarePlansSql } from "./care-plans-sql.ts";
 
 import { sqlString } from "../../core/template.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import { fail, serviceGrant, triggerGrant, userGrant } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
@@ -32,10 +37,7 @@ const approvalRequired = (message: string): string =>
  * checking the caller holds `permission` and can read the client.
  */
 const getAction = (q: CarePlansSql, id: string, permission: string): string => `
-  select * into v_row from ${q.actions} w where w.${q.a("id")} = ${id} for update;
-  if not found then
-    ${q.actionMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${q.actions} w where w.${q.a("id")} = ${id} for update;`, q.actionMissing, "guard in function")}
   select * into v_plan from ${q.plans} x where x.${q.p("id")} = v_row.${q.a("plan")} for update;
   ${q.hidden(`v_plan.${q.p("tenant")}`, q.actionMissing, permission, "not allowed to change this care plan")}
   if not ${q.clientReadable("v_plan")} then
@@ -147,12 +149,12 @@ declare
   v_row ${actions};
   v_plan ${plans};${tasks === undefined ? "" : "\n  v_task jsonb;"}
 begin
-  update ${actions} w set ${a("status")} = 'active', ${a("startedAt")} = now(), ${a("updatedAt")} = now()
+  ${requireTouched(
+    `update ${actions} w set ${a("status")} = 'active', ${a("startedAt")} = now(), ${a("updatedAt")} = now()
   where w.${a("id")} = care_plan_action_start.action_id and w.${a("status")} = 'planned'
-  returning * into v_row;
-  if not found then
-    return;
-  end if;
+  returning * into v_row;`,
+    "return;",
+  )}
   select * into v_plan from ${plans} x where x.${p("id")} = v_row.${a("plan")};${task}
   ${q.recordChild("care_plan_action.started", "v_plan", actionPayload(q), "care plan action started")}
 end;
@@ -170,12 +172,12 @@ declare
   v_row ${actions};
   v_plan ${plans};
 begin
-  update ${actions} w set ${a("status")} = 'ended', ${a("endedAt")} = now(), ${a("endReason")} = care_plan_action_end.reason, ${a("updatedAt")} = now()
+  ${requireTouched(
+    `update ${actions} w set ${a("status")} = 'ended', ${a("endedAt")} = now(), ${a("endReason")} = care_plan_action_end.reason, ${a("updatedAt")} = now()
   where w.${a("id")} = care_plan_action_end.action_id and w.${a("status")} <> 'ended'
-  returning * into v_row;
-  if not found then
-    return;
-  end if;
+  returning * into v_row;`,
+    "return;",
+  )}
   select * into v_plan from ${plans} x where x.${p("id")} = v_row.${a("plan")};
   ${q.recordChild("care_plan_action.ended", "v_plan", actionPayload(q, `, 'reason', v_row.${a("endReason")}`), "care plan action ended")}
 end;
@@ -342,11 +344,7 @@ declare
   v_action ${actions};
   v_version uuid;
 begin
-  select * into v_row from ${plans} x where x.${p("id")} = publish_care_plan.plan_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to publish care plans")}
+  ${loadRecord(`select * into v_row from ${plans} x where x.${p("id")} = publish_care_plan.plan_id for update;`, q.missing, q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to publish care plans"))}
   if not ${q.clientReadable("v_row")} then
     ${q.forbidden("not allowed to read this client")}
   end if;
@@ -397,11 +395,7 @@ declare
   v_row ${plans};
   v_action ${actions};
 begin
-  select * into v_row from ${plans} x where x.${p("id")} = archive_care_plan.plan_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to archive care plans")}
+  ${loadRecord(`select * into v_row from ${plans} x where x.${p("id")} = archive_care_plan.plan_id for update;`, q.missing, q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to archive care plans"))}
   if not ${q.clientReadable("v_row")} then
     ${q.forbidden("not allowed to read this client")}
   end if;
@@ -430,11 +424,7 @@ as $$
 declare
   v_row ${plans};
 begin
-  select * into v_row from ${plans} x where x.${p("id")} = restore_care_plan.plan_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to restore care plans")}
+  ${loadRecord(`select * into v_row from ${plans} x where x.${p("id")} = restore_care_plan.plan_id for update;`, q.missing, q.hidden(`v_row.${p("tenant")}`, q.missing, q.publish, "not allowed to restore care plans"))}
   if not ${q.clientReadable("v_row")} then
     ${q.forbidden("not allowed to read this client")}
   end if;
@@ -472,10 +462,7 @@ declare
   v_row ${table};
   v_previous text;
 begin
-  select * into v_goal from ${goals} z where z.${g("id")} = record_care_plan_evaluation.goal_id for update;
-  if not found then
-    ${q.goalMissing}
-  end if;
+  ${loadRecordUnguarded(`select * into v_goal from ${goals} z where z.${g("id")} = record_care_plan_evaluation.goal_id for update;`, q.goalMissing, "guard in function")}
   select * into v_plan from ${plans} x where x.${p("id")} = v_goal.${g("plan")};
   ${q.hidden(`v_plan.${p("tenant")}`, q.goalMissing, q.evaluate, "not allowed to evaluate care plans")}
   if not ${q.clientReadable("v_plan")} then
@@ -580,11 +567,7 @@ declare
   v_plan ${plans};
   v_request uuid;
 begin
-  select * into v_plan from ${plans} x where x.${p("id")} = request_care_plan_agreement.plan_id for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_plan.${p("tenant")}`, q.missing, q.publish, "not allowed to ask for agreement to care plans")}
+  ${loadRecord(`select * into v_plan from ${plans} x where x.${p("id")} = request_care_plan_agreement.plan_id for update;`, q.missing, q.hidden(`v_plan.${p("tenant")}`, q.missing, q.publish, "not allowed to ask for agreement to care plans"))}
   if not ${q.clientReadable("v_plan")} then
     ${q.forbidden("not allowed to read this client")}
   end if;
@@ -628,7 +611,7 @@ $$;
 ${triggerGrant(`${fn("care_plan_signature_settled")}()`)}
 drop trigger if exists ${ctx.trigger("care_plans_signature_settled")} on ${requests};
 create trigger ${ctx.trigger("care_plans_signature_settled")} after update of ${s("status")} on ${requests}
-  for each row when (old.${s("status")} = 'pending' and new.${s("status")} = 'completed')
+  for each row when (old.${s("status")} <> 'completed' and new.${s("status")} = 'completed')
   execute function ${fn("care_plan_signature_settled")}();
 `;
 }

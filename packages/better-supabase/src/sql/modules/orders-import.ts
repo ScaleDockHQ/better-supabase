@@ -5,6 +5,7 @@ import type { OrdersNames } from "./orders-shared.ts";
 import { sqlString } from "../../core/template.ts";
 import { BILLING_PARTIES, COST_SOURCES } from "../line-items-sql.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant } from "../shared.ts";
 import { quantityScale, quantityValid } from "./orders-fields.ts";
 import { assignNumber, columns } from "./orders-shared.ts";
@@ -190,10 +191,7 @@ declare
   v_index integer := 0;
 begin
   if import_order.subject_id is not null then
-    select x.${o("updatedAt")} into v_updated from ${orders} x where x.${o("id")} = import_order.subject_id::uuid and x.${o("tenant")} = v_tenant;
-    if not found then
-      ${fail("IMPORT_ITEM_INVALID", "the order no longer exists", "22023")}
-    end if;
+    ${loadRecordUnguarded(`select x.${o("updatedAt")} into v_updated from ${orders} x where x.${o("id")} = import_order.subject_id::uuid and x.${o("tenant")} = v_tenant;`, fail("IMPORT_ITEM_INVALID", "the order no longer exists", "22023"), "service caller", 4)}
     if coalesce(v_data ->> 'update', 'keep') is distinct from 'apply' then
       return jsonb_build_object('subjectId', import_order.subject_id, 'updatedAt', v_updated, 'warnings', jsonb_build_array(jsonb_build_object('code', 'IMPORT_DOCUMENT_CHANGED', 'message', 'the source order changed after it was imported; an imported order is kept as imported')));
     end if;

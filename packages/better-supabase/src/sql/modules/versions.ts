@@ -17,7 +17,11 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecord } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   fail,
@@ -762,13 +766,14 @@ begin
   if v_link is null or v_link ->> 'versionId' is null then
     return null;
   end if;
-  select * into v_row from ${versions}
+  ${loadRecordUnguarded(
+    `select * into v_row from ${versions}
   where ${c("id")} = (v_link ->> 'versionId')::uuid
     and ${c("subjectType")} = v_link ->> 'subjectType'
-    and ${c("subjectId")} = v_link ->> 'subjectId';
-  if not found then
-    return null;
-  end if;
+    and ${c("subjectId")} = v_link ->> 'subjectId';`,
+    `return null;`,
+    "claimed or matched by secret",
+  )}
   return (${summary("v_row", false)} - 'createdBy') || jsonb_build_object('content', v_row.${c("content")});
 end;
 $$;
@@ -875,11 +880,11 @@ begin
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", "v_tenant", create)} and ${subjectReadable(ctx, subjects, { type: "v_subject_type", id: "v_subject_id", tenant: "v_tenant" })}${own("v_subject_type")})) then
     ${fail("VERSION_FORBIDDEN", "not allowed to label this version")}
   end if;
-  update ${versions} set ${c("label")} = nullif(trim(label_version.label), '')
-    where ${c("id")} = label_version.version_id and not ${c("frozen")};
-  if not found then
-    ${fail("VERSION_FROZEN", "a frozen version keeps its label", "55000")}
-  end if;
+  ${requireTouched(
+    `update ${versions} set ${c("label")} = nullif(trim(label_version.label), '')
+    where ${c("id")} = label_version.version_id and not ${c("frozen")};`,
+    fail("VERSION_FROZEN", "a frozen version keeps its label", "55000"),
+  )}
   return true;
 end;
 $$;

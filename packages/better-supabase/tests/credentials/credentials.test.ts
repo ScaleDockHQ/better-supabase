@@ -21,14 +21,17 @@ import {
 } from "../../src/credentials/index.ts";
 import { credentialProviderOf } from "../../src/credentials/provider.ts";
 import { testCredentialProvider } from "../../src/testing/index.ts";
+import { testCertificate } from "./client-certificate.ts";
 
 /** The `credentials` module's functions over a map. */
 function fakeVault(): {
   transport: BlockTransport;
   secrets: Map<string, string>;
+  details: Map<string, unknown>;
   calls: string[];
 } {
   const secrets = new Map<string, string>();
+  const details = new Map<string, unknown>();
   const calls: string[] = [];
 
   const key = (args: Readonly<Record<string, unknown>>): string =>
@@ -36,6 +39,7 @@ function fakeVault(): {
 
   return {
     secrets,
+    details,
     calls,
     transport: {
       async call(_schema, fn, args) {
@@ -50,6 +54,29 @@ function fakeVault(): {
             secrets.set(key(args), String(args["secret"]));
 
             return crypto.randomUUID();
+          }
+
+          case "credential_certificate_set": {
+            secrets.set(key(args), String(args["secret"]));
+            details.set(key(args), args["details"]);
+
+            return crypto.randomUUID();
+          }
+
+          case "credential_certificates": {
+            return [
+              {
+                secret: "bank",
+                tenant: args["tenant"],
+                subject: "CN=client",
+                issuer: "CN=ca",
+                serialNumber: "0A",
+                fingerprint: "FF",
+                validFrom: "2026-01-01T00:00:00Z",
+                validTo: args["expires_before"],
+                updatedAt: "2026-01-02T00:00:00Z",
+              },
+            ];
           }
 
           case "credential_delete": {
@@ -478,5 +505,85 @@ describe("revokeIfConfigured", () => {
     expect(
       await revokeIfConfigured(cannot, tokenRef, { subject: APP }).orThrow(),
     ).toBe(false);
+  });
+});
+
+describe("client certificates", () => {
+  const ref = tenantCredentialRef("org-1", {
+    provider: "vault",
+    secret: "bank",
+  });
+
+  it("keeps a certificate with its key, and returns the key only when asked", async () => {
+    const { transport, secrets, details } = fakeVault();
+    const vault = vaultCredentials({ transport });
+    const input = await testCertificate();
+
+    const stored = await vault.setClientCertificate(ref, input).orThrow();
+
+    expect(stored.validTo.toString()).toBe("2028-01-31T23:59:59Z");
+    expect(JSON.stringify(stored)).not.toContain("PRIVATE KEY");
+
+    const key = "bs:cred:vault:tenant/org-1/bank";
+
+    expect(secrets.has(key)).toBe(true);
+    expect(JSON.stringify(details.get(key))).not.toContain("PRIVATE KEY");
+
+    const read = await vault
+      .getClientCertificate(ref, { subject: APP })
+      .orThrow();
+
+    expect(read).toMatchObject(input);
+    expect(read.validTo.equals(stored.validTo)).toBe(true);
+  });
+
+  it("never sends a certificate as a token, or a token as a certificate", async () => {
+    const { transport } = fakeVault();
+    const vault = vaultCredentials({ transport });
+
+    await vault.setClientCertificate(ref, await testCertificate()).orThrow();
+    await vault.set(tokenRef, "xoxb").orThrow();
+
+    const results = [
+      await vault.getToken(ref, { subject: APP }),
+      await vault.verifyInbound(new Request("https://app.test"), {
+        ...ref,
+        inbound: "shared-secret",
+      }),
+      await vault.getClientCertificate(tokenRef, { subject: APP }),
+    ];
+
+    expect(
+      results.map((result) => (result.ok ? null : result.error.hint)),
+    ).toStrictEqual(
+      Array.from({ length: 3 }, () => "CREDENTIAL_KIND_MISMATCH"),
+    );
+  });
+
+  it("stores nothing when the key belongs to another certificate", async () => {
+    const { transport, calls } = fakeVault();
+    const vault = vaultCredentials({ transport });
+
+    const result = await vault.setClientCertificate(ref, {
+      certificate: (await testCertificate()).certificate,
+      privateKey: (await testCertificate()).privateKey,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(calls).toStrictEqual([]);
+  });
+
+  it("lists what expires", async () => {
+    const { transport } = fakeVault();
+
+    const list = await vaultCredentials({ transport })
+      .clientCertificates({
+        tenant: "org-1",
+        expiresBefore: Temporal.Instant.from("2026-02-01T00:00:00Z"),
+      })
+      .orThrow();
+
+    expect(list[0]).toMatchObject({ secret: "bank", tenant: "org-1" });
+    expect(list[0]?.validTo.toString()).toBe("2026-02-01T00:00:00Z");
   });
 });

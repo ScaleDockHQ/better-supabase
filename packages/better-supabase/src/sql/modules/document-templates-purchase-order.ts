@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { Parts } from "./document-templates-parts.ts";
 
 import { declared } from "../line-items-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { userGrant } from "../shared.ts";
 import {
   header,
@@ -81,11 +82,12 @@ declare
   v_lines jsonb;
   v_subtotal bigint;
 begin
-  select * into v_row from ${t} x
-    where x.${o("id")} = document_variables_purchase_order.document_id and x.${o("tenant")} = tenant;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${t} x
+    where x.${o("id")} = document_variables_purchase_order.document_id and x.${o("tenant")} = tenant;`,
+    notFound,
+    "row security",
+  )}
   select coalesce(jsonb_agg(jsonb_build_object(
       'position', n.n,
       'description', n.description,

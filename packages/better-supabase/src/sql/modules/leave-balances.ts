@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { LeaveLedgerParts } from "./leave-ledger.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { leaveTypeKey } from "./leave-feed.ts";
 import {
@@ -330,10 +331,7 @@ begin
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", "accrue_leave.tenant", manage)}) then
     ${forbidden("not allowed to accrue leave")}
   end if;
-  select * into v_type from ${types} t where t.${ty("id")} = accrue_leave.type_id and t.${ty("tenant")} = accrue_leave.tenant;
-  if not found then
-    ${fail("LEAVE_TYPE_NOT_FOUND", "leave type not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_type from ${types} t where t.${ty("id")} = accrue_leave.type_id and t.${ty("tenant")} = accrue_leave.tenant;`, fail("LEAVE_TYPE_NOT_FOUND", "leave type not found", "P0002"), "organization argument")}
   v_amount := ${ctx.has("types", "allowance") ? `coalesce(accrue_leave.amount, v_type.${ty("allowance")})` : "accrue_leave.amount"};
   if v_amount is null or v_amount <= 0 then
     ${invalid("name an amount, or give the type an allowance")}

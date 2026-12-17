@@ -1,5 +1,6 @@
 import type { BuilderSql } from "./workflow-editor-sql.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant } from "../shared.ts";
 
 /**
@@ -85,10 +86,7 @@ declare
   v_publisher uuid;
   v_missing text;
 begin
-  select * into v_row from ${v} x where x.${cv("id")} = version;
-  if not found then
-    ${fail("WORKFLOW_NOT_FOUND", "No such workflow version", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${v} x where x.${cv("id")} = version;`, fail("WORKFLOW_NOT_FOUND", "No such workflow version", "P0002"), "service caller")}
   if v_row.${cv("status")} = 'draft' then
     ${fail("WORKFLOW_NOT_PUBLISHED", "This workflow version was never published", "P0002")}
   end if;

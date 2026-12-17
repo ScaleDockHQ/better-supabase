@@ -18,16 +18,19 @@ export const QUOTE_MACHINES: readonly BlockMachine[] = [
     initial: ["draft"],
     final: ["accepted"],
     transitions: {
-      // With `resend` a closed quote goes out again as a new revision.
+      // With `resend` a closed quote goes out again as a new revision. With
+      // `workingCopy` one the customer opened gets its next version.
       send: {
         from: [
           "draft",
+          "viewed",
           "changes_requested",
           "rejected",
           "withdrawn",
           "expired",
         ],
         to: "sent",
+        flagged: { viewed: "workingCopy" },
         permission: "write",
       },
       view: { from: ["sent"], to: "viewed" },

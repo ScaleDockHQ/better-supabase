@@ -1,4 +1,5 @@
 import type { ImportTargetContribution } from "../contributions.ts";
+import type { RevertHooks } from "./imports-revert.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { fail, quotedTable } from "../shared.ts";
@@ -16,13 +17,14 @@ export function batchSql(input: {
   readonly unique: string;
   readonly x: (column: string) => string;
   readonly r: (column: string) => string;
+  readonly revert: RevertHooks;
 }): {
   readonly batched: readonly ImportTargetContribution[];
   readonly batchCondition: string;
   readonly writeBlock: string;
   readonly flushPending: string;
 } {
-  const { dispatch, records, unique, x, r } = input;
+  const { dispatch, records, unique, x, r, revert } = input;
 
   const batched = input.targets.filter((target) => target.batch !== undefined);
 
@@ -49,7 +51,7 @@ export function batchSql(input: {
     if jsonb_typeof(v_subject -> 'warnings') = 'array' then
       v_warnings := v_warnings || (select coalesce(jsonb_agg(w.value || jsonb_build_object('entity', v_entity, 'key', v_key)), '[]'::jsonb) from jsonb_array_elements(v_subject -> 'warnings') w);
     end if;
-    insert into ${records} (${x("tenant")}, ${x("source")}, ${x("scope")}, ${x("entity")}, ${x("externalKey")}, ${x("role")}, ${x("subjectType")}, ${x("subjectId")}, ${x("contentHash")}, ${x("firstRun")}, ${x("lastRun")}, ${x("subjectUpdatedAt")}, ${x("sourceUpdatedAt")}, ${x("missingSince")})
+${revert.note}    insert into ${records} (${x("tenant")}, ${x("source")}, ${x("scope")}, ${x("entity")}, ${x("externalKey")}, ${x("role")}, ${x("subjectType")}, ${x("subjectId")}, ${x("contentHash")}, ${x("firstRun")}, ${x("lastRun")}, ${x("subjectUpdatedAt")}, ${x("sourceUpdatedAt")}, ${x("missingSince")})
     values (
       v_run.${r("tenant")}, v_run.${r("source")}, v_scope, v_entity, v_key,
       coalesce(v_subject ->> 'role', 'primary'),
@@ -92,7 +94,7 @@ export function batchSql(input: {
     .map(
       (target) => `        when ${sqlString(target.entity)} then
             v_subject_type := ${sqlString(target.subjectType)};
-            v_raw := ${quotedTable(target.batch ?? "")}(v_run_id, to_jsonb(v_calls));`,
+            ${revert.call("v_raw", `${quotedTable(target.batch ?? "")}(v_run_id, to_jsonb(v_calls))`, "v_subject_type")}`,
     )
     .join("\n");
 

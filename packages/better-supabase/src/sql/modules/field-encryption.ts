@@ -9,6 +9,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import type { AppCipherTable, SealedSite } from "./field-encryption-sites.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   fail,
   schemaPreamble,
@@ -422,10 +423,7 @@ begin
   if not (${SERVICE_CALLER}) then
     ${fail("FIELD_KEY_FORBIDDEN", "only the service role drops field keys")}
   end if;
-  delete from vault.secrets s where s.name in (${secret("drop_field_key.owner")}, ${secret("drop_field_key.owner", FIELD_LOOKUP_KEY_PREFIX)});
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(`delete from vault.secrets s where s.name in (${secret("drop_field_key.owner")}, ${secret("drop_field_key.owner", FIELD_LOOKUP_KEY_PREFIX)});`, "return false;")}
   ${ctx.record({
     type: "field_key.dropped",
     payload: "jsonb_build_object('owner', drop_field_key.owner)",

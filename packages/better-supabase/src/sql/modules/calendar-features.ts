@@ -4,6 +4,7 @@ import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy, renderPolicy } from "../policy.ts";
 import { isResourceName, providerRowCheck } from "../provider-rows.ts";
+import { whenUntouched } from "../record-guard.ts";
 import { fail, lockTable, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -521,12 +522,12 @@ begin
   if not ${accessCall(ctx, "set_calendar_grant.calendar_id", "manage")} then
     ${fail("CALENDAR_FORBIDDEN", "not allowed to manage this calendar")}
   end if;
-  update ${grants} set ${g("role")} = ${ctx.cast("grants", "role", "set_calendar_grant.role")}
-  where ${g("calendar")} = set_calendar_grant.calendar_id and ${g("user")} = set_calendar_grant.user_id;
-  if not found then
-    insert into ${grants} (${g("tenant")}, ${g("calendar")}, ${g("user")}, ${g("role")})
-    values (v_tenant, set_calendar_grant.calendar_id, set_calendar_grant.user_id, ${ctx.cast("grants", "role", "set_calendar_grant.role")});
-  end if;
+  ${whenUntouched(
+    `update ${grants} set ${g("role")} = ${ctx.cast("grants", "role", "set_calendar_grant.role")}
+  where ${g("calendar")} = set_calendar_grant.calendar_id and ${g("user")} = set_calendar_grant.user_id;`,
+    `insert into ${grants} (${g("tenant")}, ${g("calendar")}, ${g("user")}, ${g("role")})
+    values (v_tenant, set_calendar_grant.calendar_id, set_calendar_grant.user_id, ${ctx.cast("grants", "role", "set_calendar_grant.role")});`,
+  )}
   return true;
 end;
 $$;

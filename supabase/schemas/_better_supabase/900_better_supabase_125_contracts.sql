@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:1edc915d1b65e8413daf38da03946e8a494cf8c805a815f71697806d1554dd3d
+-- @bsb-hash sha256:9f3e93d3586ff5077e13c91aaeb2af871925eeee30b8c4cc969df1f8230571ca
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -632,7 +632,9 @@ $$;
 revoke execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."send_contract_for_signature"(uuid, uuid[], text, text) to authenticated, service_role;
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function "better_supabase"."contract_signature_settled"()
 returns trigger
 language plpgsql
@@ -653,7 +655,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."contract_signature_settled"() from public, anon, authenticated;
 create trigger "bsb_contracts_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" = 'pending' and new."status" <> 'pending')
+  for each row when (old."status" in ('pending', 'awaiting_verification') and new."status" not in ('pending', 'awaiting_verification'))
   execute function "better_supabase"."contract_signature_settled"();
 
 create or replace function "better_supabase"."get_contract"(contract_id uuid)

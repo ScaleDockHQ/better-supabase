@@ -384,7 +384,7 @@ describe("generator documents", () => {
 
   it("rejects metadata that does not match the contract", async () => {
     await expect(validateGeneratorMetadata({ version: 1 })).rejects.toThrow(
-      /^Invalid GeneratorMetadata: columns must be an array \(was missing\)\n/,
+      /^Invalid GeneratorMetadata: schemas must be an array \(was missing\)\n/,
     );
   });
 

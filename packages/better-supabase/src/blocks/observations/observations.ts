@@ -20,6 +20,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { ObservationTelemetry } from "./telemetry.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -46,6 +47,7 @@ import {
   observationDefinitionListSurface,
   observationListSurface,
 } from "./lists.ts";
+import { observationTelemetry } from "./telemetry.ts";
 
 export interface ObservationsOptions<
   S extends StandardSchemaV1 | undefined = undefined,
@@ -409,6 +411,11 @@ export interface Observations<F extends object = Record<never, never>> {
    * through `meta.observation`; a submission is recorded only once.
    */
   fromSubmission(submissionId: string): AsyncResult<readonly Observation<F>[]>;
+  /**
+   * Raw points from devices, apart from any record (`options.telemetry`). Use
+   * `ingest` for a reading that belongs to a record.
+   */
+  readonly telemetry: ObservationTelemetry;
 }
 
 const VALUE_TYPES: readonly ObservationValueType[] = [
@@ -724,6 +731,7 @@ export function createObservations<
   });
 
   const client: Observations<F> = {
+    telemetry: observationTelemetry(call),
     page: (pageOptions) =>
       observationPages
         .page(pageOptions)

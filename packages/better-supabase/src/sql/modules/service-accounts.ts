@@ -15,6 +15,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   columnsObject,
   extraFieldsArg,
@@ -280,10 +281,7 @@ as $$
 declare
   v_row ${t};
 begin
-  select * into v_row from ${t} p where p.${c("id")} = set_service_principal_role.principal and p.${c("disabledAt")} is null for update;
-  if not found then
-    ${fail("SERVICE_PRINCIPAL_NOT_FOUND", "No such service principal", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${t} p where p.${c("id")} = set_service_principal_role.principal and p.${c("disabledAt")} is null for update;`, fail("SERVICE_PRINCIPAL_NOT_FOUND", "No such service principal", "P0002"), "service caller")}
   ${mayManage("set_service_principal_role", `v_row.${c("tenant")}`, "set_service_principal_role.role")}${notOwner("set_service_principal_role.role")}${checkRole(ctx, "set_service_principal_role.role", `v_row.${c("tenant")}`)}
   update ${t} set ${c("role")} = set_service_principal_role.role where ${c("id")} = v_row.${c("id")};${setMembership}
   ${ctx.record({
@@ -317,10 +315,7 @@ as $$
 declare
   v_row ${t};
 begin
-  select * into v_row from ${t} p where p.${c("id")} = disable_service_principal.principal and p.${c("disabledAt")} is null for update;
-  if not found then
-    return false;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${t} p where p.${c("id")} = disable_service_principal.principal and p.${c("disabledAt")} is null for update;`, "return false;", "service caller")}
   ${mayManage("disable_service_principal", `v_row.${c("tenant")}`, `v_row.${c("role")}`)}
   update ${t} set ${c("disabledAt")} = now(), ${c("isDefault")} = false where ${c("id")} = v_row.${c("id")};${dropMembership}
   ${ctx.record({

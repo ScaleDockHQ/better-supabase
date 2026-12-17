@@ -2,6 +2,7 @@ import type { ExtraColumn, BlockSqlContext } from "../context.ts";
 import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlScope } from "../scope.ts";
 
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { extraFieldsJson, fail } from "../shared.ts";
 import { liveShareLink, shareLinkRow } from "./share-links.ts";
 
@@ -244,11 +245,12 @@ grant execute on function ${signature} to anon, authenticated, service_role;`;
   if v_subject is null or v_subject !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     ${fail("BOOKING_LINK_INVALID", "unknown or expired booking link", "P0002")}
   end if;
-  select sv.${s("id")} into v_service from ${p.services} sv
-    where sv.${s("id")} = v_subject::uuid and sv.${s("tenant")}::text = v_link_tenant and sv.${s("active")};
-  if not found then
-    ${fail("BOOKING_LINK_INVALID", "unknown or expired booking link", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select sv.${s("id")} into v_service from ${p.services} sv
+    where sv.${s("id")} = v_subject::uuid and sv.${s("tenant")}::text = v_link_tenant and sv.${s("active")};`,
+    fail("BOOKING_LINK_INVALID", "unknown or expired booking link", "P0002"),
+    "guard in function",
+  )}
   ${rateLimit(p, "v_link")}`;
 
   const declares = `v_link uuid;

@@ -1,5 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { requireTouched } from "../record-guard.ts";
+
 /** The queue the projection jobs run on: one debounced job per eve session. */
 const EVE_SESSION_SYNC_QUEUE = "eve_session_sync";
 
@@ -316,10 +318,7 @@ begin
   if session_status not in (${EVE_SESSION_STATUSES.map((status) => `'${status}'`).join(", ")}) then
     raise exception 'eve_session_mark: unknown status %', session_status using errcode = '22023', hint = 'EVE_SESSION_STATUS';
   end if;
-  update workflow.eve_sessions set status = session_status, updated_at = now() where session_id = sid;
-  if not found then
-    return false;
-  end if;
+  ${requireTouched(`update workflow.eve_sessions set status = session_status, updated_at = now() where session_id = sid;`, "return false;")}
   perform ${wake}(sid, 0);
   return true;
 end;

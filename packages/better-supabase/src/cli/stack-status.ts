@@ -31,13 +31,12 @@ export function parseStackStatus(stdout: string): StackStatus | undefined {
 
 /**
  * The local stack's URLs and keys from `supabase status`. The stack engine
- * (`[experimental] stack`, or `[experimental.stack] enabled` from CLI 3.6.0)
- * prints them with `--env --output-format json`, which also skips the linked
- * project lookup that plain `status` makes since CLI 3.5.0 (a Management API
- * call on a branch-linked checkout). The legacy Docker engine only knows `-o
- * json`, so that form is the fallback. `stack` asks for a named stack
- * (`supabase status --stack <name>`). Workaround for supabase/cli#7899: drop
- * the `-o json` fallback once the legacy engine is gone (CLI v4).
+ * (`[experimental.stack] enabled`) prints them with `--env --output-format
+ * json`, which also skips the linked project lookup that plain `status` makes
+ * (a Management API call on a branch-linked checkout). The legacy Docker engine
+ * only knows `-o json`, so that form is the fallback. `stack` asks for a named
+ * stack (`supabase status --stack <name>`). Workaround for supabase/cli#7899:
+ * drop the `-o json` fallback once the legacy engine is gone (CLI v4).
  */
 export async function getStackStatus(
   root: string,

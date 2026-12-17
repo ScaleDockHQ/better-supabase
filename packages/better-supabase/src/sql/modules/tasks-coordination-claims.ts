@@ -3,6 +3,7 @@ import type { AgentKind } from "./tasks-coordination.ts";
 import type { TaskNames } from "./tasks-functions.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { fail, serviceGrant, triggerGrant, userGrant } from "../shared.ts";
 import {
   load,
@@ -174,7 +175,8 @@ begin
   if v_row.${w("closedAt")} is not null then
     ${fail("TASK_CLOSED", "a closed task can't be claimed", "55000")}
   end if;${agentGuard}${reservedGuard}${heldGuard}${needsGuard}
-  insert into ${t("claims")} as c (${k("task")}, ${k("tenant")}, ${k("holder")}, ${k("profile")}, ${k("expiresAt")})
+  ${requireTouched(
+    `insert into ${t("claims")} as c (${k("task")}, ${k("tenant")}, ${k("holder")}, ${k("profile")}, ${k("expiresAt")})
   values (v_row.${w("id")}, v_row.${w("tenant")}, auth.uid(), v_actor, now() + make_interval(secs => ${leaseOf("claim_task.lease")}))
   on conflict (${k("task")}) do update set
     ${k("token")} = case when ${live("c")} then c.${k("token")} else gen_random_uuid() end,
@@ -186,10 +188,13 @@ begin
     ${k("expiredAt")} = null
   where not ${live("c")}
     or (c.${k("holder")} is not distinct from excluded.${k("holder")} and c.${k("profile")} ->> 'name' is not distinct from excluded.${k("profile")} ->> 'name')
-  returning * into v_claim;
-  if not found then
-    ${fail("TASK_CLAIMED", "another holder has a live claim on the task", "55P03")}
-  end if;${takeover}${startStage}
+  returning * into v_claim;`,
+    fail(
+      "TASK_CLAIMED",
+      "another holder has a live claim on the task",
+      "55P03",
+    ),
+  )}${takeover}${startStage}
   ${taskRecord(ctx, n, "task.claimed", "v_row", claimEventExtra("v_claim"), "claim_task.profile")}
   return jsonb_build_object('task', (select ${h.row("x")} from ${t("items")} x where x.${w("id")} = v_row.${w("id")}), 'claim', ${claimJson("v_claim", true)});
 end;
@@ -250,13 +255,17 @@ as $$
 declare
   v_claim ${t("claims")};
 begin
-  update ${t("claims")} c set ${k("expiresAt")} = now() + make_interval(secs => ${leaseOf("renew_task_claim.lease")})
+  ${requireTouched(
+    `update ${t("claims")} c set ${k("expiresAt")} = now() + make_interval(secs => ${leaseOf("renew_task_claim.lease")})
   where c.${k("task")} = renew_task_claim.task and c.${k("token")} = renew_task_claim.token and ${live("c")}
     and (${n.service} or ${ctx.scope.can(`c.${k("tenant")}`, co.claim)})
-  returning * into v_claim;
-  if not found then
-    ${fail("TASK_CLAIM_LOST", "the claim ran out or another holder took over", "55000")}
-  end if;
+  returning * into v_claim;`,
+    fail(
+      "TASK_CLAIM_LOST",
+      "the claim ran out or another holder took over",
+      "55000",
+    ),
+  )}
   return ${claimJson("v_claim", true)};
 end;
 $$;
@@ -274,10 +283,7 @@ declare
   v_claim ${t("claims")};
   v_row ${t("items")};
 begin
-  select * into v_claim from ${t("claims")} c where c.${k("task")} = release_task_claim.task for update;
-  if not found then
-    ${fail("TASK_CLAIM_NOT_HELD", "nobody holds this task", "P0002")}
-  end if;
+  ${loadRecordUnguarded(`select * into v_claim from ${t("claims")} c where c.${k("task")} = release_task_claim.task for update;`, fail("TASK_CLAIM_NOT_HELD", "nobody holds this task", "P0002"), "claimed or matched by secret")}
   if v_claim.${k("token")} is distinct from release_task_claim.token or not (v_claim.${k("expiresAt")} > now()) then
     ${fail("TASK_CLAIM_LOST", "the claim ran out or another holder took over", "55000")}
   end if;

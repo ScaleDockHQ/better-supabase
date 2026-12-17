@@ -69,4 +69,5 @@ seconds and passed; four jobs took 23 to 30 seconds and deadlocked in two of
 three runs, because every file runs in `postgres`; `db test` with four shards
 took 44 seconds, copies included, and passed. The runner stays. CLI 3.6.0 also
 fixes the six-minute limit (supabase/cli#8001): a file silent for seven minutes
-passes, so the nightly scale files no longer need `pg_prove` called directly.
+passes. The nightly scale files run through `supabase test db` again since the
+floor moved to 3.6.0 (ADR 1291), and `db test` no longer warns about slow files.

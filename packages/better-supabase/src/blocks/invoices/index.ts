@@ -87,6 +87,7 @@ export type {
   InvoiceSource,
   InvoiceSources,
   ReadySource,
+  SkippedSource,
   SourceInvoice,
 } from "./sources.ts";
 

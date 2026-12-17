@@ -855,6 +855,7 @@ export interface BlockNameRegistry {
   readonly "credentials": {
     readonly tables: {
       readonly "secrets": "provider" | "name" | "tenant" | "scope" | "vaultId" | "secret" | "updatedAt";
+      readonly "certificates": "provider" | "name" | "tenant" | "subject" | "issuer" | "serialNumber" | "fingerprint" | "validFrom" | "validTo" | "updatedAt";
     };
     readonly functions: "credential_delete" | "credential_get" | "credential_set";
     readonly actions: never;
@@ -1390,6 +1391,8 @@ export interface BlockNameRegistry {
       readonly "chunks": "run" | "tenant" | "entity" | "chunk" | "items" | "status" | "result" | "claimedAt" | "doneAt" | "createdAt";
       readonly "pulls": "tenant" | "source" | "key" | "status" | "cursor" | "run" | "claim" | "leaseSeconds" | "leaseUntil" | "lastSuccessAt" | "lastError" | "lastErrorAt" | "failures" | "nextDueAt" | "createdAt" | "updatedAt";
       readonly "mappings": "tenant" | "source" | "mapping" | "version" | "updatedBy" | "createdAt" | "updatedAt";
+      readonly "reverts": "run" | "tenant" | "status" | "counts" | "revertedBy" | "startedAt" | "finishedAt";
+      readonly "changes": "id" | "run" | "tenant" | "entity" | "scope" | "externalKey" | "role" | "subjectType" | "subjectId" | "action" | "before" | "rowHash" | "childrenBefore" | "childrenHash" | "record" | "outcome";
       readonly "refs": "id" | "tenant" | "kind" | "key" | "payload" | "createdAt";
       readonly "issues": "id" | "run" | "tenant" | "source" | "entity" | "key" | "kind" | "code" | "message" | "createdAt" | "resolvedAt";
       readonly "dryRunKeys": "run" | "tenant" | "entity" | "scope" | "externalKey" | "action" | "subjectType" | "subjectId" | "createdAt";
@@ -1683,18 +1686,18 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "plans": "id" | "tenant" | "title" | "asset" | "kind" | "everyDays" | "meter" | "everyValue" | "priority" | "status" | "lastDoneAt" | "lastDoneValue" | "nextDueAt" | "workOrder" | "task" | "rrule" | "dtstart" | "tz" | "requiredQualifications" | "leadDays" | "archivedAt" | "createdBy" | "createdAt" | "updatedAt";
       readonly "parts": "id" | "tenant" | "plan" | "name" | "quantity" | "variant";
-      readonly "meters": "id" | "tenant" | "name" | "unit" | "asset" | "reading" | "readAt" | "createdAt";
-      readonly "readings": "id" | "tenant" | "meter" | "value" | "readAt" | "readBy";
+      readonly "meters": "id" | "tenant" | "name" | "unit" | "asset" | "assetUnit" | "reading" | "carried" | "readAt" | "createdAt";
+      readonly "readings": "id" | "tenant" | "meter" | "value" | "readAt" | "readBy" | "replaced" | "reason" | "assetReading" | "corrects" | "voidedAt" | "voidedBy" | "createdAt";
       readonly "calibrations": "id" | "tenant" | "asset" | "instrument" | "performedAt" | "dueAt" | "result" | "reference" | "performedBy" | "qualifications";
     };
-    readonly functions: "archive_maintenance_plan" | "create_maintenance_meter" | "create_maintenance_plan" | "generate_maintenance_work_orders" | "get_calibration" | "get_maintenance_meter" | "get_maintenance_plan" | "list_calibrations" | "list_maintenance_meters" | "list_maintenance_plans" | "maintenance_next_occurrence" | "page_maintenance_meters" | "purge_maintenance_plan" | "record_calibration" | "record_meter_reading" | "restore_maintenance_plan" | "update_maintenance_plan";
+    readonly functions: "archive_maintenance_plan" | "check_meter_reading" | "correct_meter_reading" | "create_maintenance_meter" | "create_maintenance_plan" | "generate_maintenance_work_orders" | "get_calibration" | "get_maintenance_meter" | "get_maintenance_plan" | "list_calibrations" | "list_maintenance_meters" | "list_maintenance_plans" | "list_meter_readings" | "maintenance_next_occurrence" | "page_maintenance_meters" | "purge_maintenance_plan" | "record_calibration" | "record_meter_reading" | "refresh_maintenance_meter" | "replace_maintenance_meter" | "restore_maintenance_plan" | "update_maintenance_plan";
     readonly actions: "read" | "record" | "manage" | "purge";
     readonly hooks: "before_maintenance_plan_create" | "after_maintenance_plan_create";
     readonly entities: {
       readonly "maintenance_plan": "id" | "tenant_id" | "title" | "asset_id" | "kind" | "every_days" | "meter_id" | "every_value" | "priority" | "status" | "last_done_at" | "last_done_value" | "next_due_at" | "work_order_id" | "task_id" | "rrule" | "dtstart" | "tz" | "required_qualifications" | "lead_days" | "archived_at" | "created_by" | "created_at" | "updated_at";
       readonly "maintenance_plan_part": "id" | "tenant_id" | "plan_id" | "name" | "quantity" | "variant_id";
-      readonly "maintenance_meter": "id" | "tenant_id" | "name" | "unit" | "asset_id" | "reading" | "read_at" | "created_at";
-      readonly "maintenance_meter_reading": "id" | "tenant_id" | "meter_id" | "value" | "read_at" | "read_by";
+      readonly "maintenance_meter": "id" | "tenant_id" | "name" | "unit" | "asset_id" | "asset_unit" | "reading" | "carried" | "read_at" | "created_at";
+      readonly "maintenance_meter_reading": "id" | "tenant_id" | "meter_id" | "value" | "read_at" | "read_by" | "replaced" | "reason" | "asset_reading_id" | "corrects_id" | "voided_at" | "voided_by" | "created_at";
       readonly "maintenance_calibration": "id" | "tenant_id" | "asset_id" | "instrument" | "performed_at" | "due_at" | "result" | "reference" | "performed_by" | "qualifications";
     };
     readonly primary: "maintenance_plan";
@@ -1891,6 +1894,9 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "definitions": "id" | "tenant" | "key" | "title" | "valueType" | "unit" | "codeSystem" | "code" | "components" | "decimals" | "validLow" | "validHigh" | "referenceLow" | "referenceHigh" | "criticalLow" | "criticalHigh" | "archivedAt" | "createdAt" | "updatedAt";
       readonly "observations": "id" | "tenant" | "definition" | "subjectType" | "subjectId" | "observedAt" | "valueNumber" | "valueText" | "valueCode" | "components" | "flag" | "status" | "replaces" | "reason" | "method" | "device" | "source" | "externalId" | "submission" | "performer" | "note" | "createdAt";
+      readonly "points": "tenant" | "device" | "metric" | "observedAt" | "value";
+      readonly "telemetryBatches": "tenant" | "key" | "hash" | "result" | "createdAt";
+      readonly "telemetryLatest": "tenant" | "device" | "metric" | "observedAt" | "value";
     };
     readonly functions: "amend_observation" | "archive_observation_definition" | "get_observation" | "get_observation_definition" | "ingest_observations" | "latest_observations" | "list_observation_definitions" | "list_observations" | "mark_observation_error" | "observation_definition_id" | "observation_flag" | "observation_insert" | "observation_series" | "page_observation_definitions" | "page_observations" | "record_observation" | "record_observations" | "restore_observation_definition" | "upsert_observation_definition";
     readonly actions: "read" | "record" | "manage";
@@ -2655,7 +2661,7 @@ export interface BlockNameRegistry {
   };
   readonly "signatures": {
     readonly tables: {
-      readonly "requests": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "contentHash" | "signers" | "order" | "status" | "approval" | "message" | "meaning" | "verification" | "verificationTtl" | "verifyBy" | "requestedBy" | "createdAt" | "completedAt";
+      readonly "requests": "id" | "tenant" | "subjectType" | "subjectId" | "version" | "contentHash" | "signers" | "order" | "status" | "approval" | "message" | "meaning" | "verification" | "verificationTtl" | "verifyBy" | "requiredQualifications" | "requestedBy" | "createdAt" | "completedAt";
       readonly "signatures": "id" | "request" | "tenant" | "signer" | "method" | "typedName" | "image" | "signedHash" | "ip" | "userAgent" | "signedAt" | "hashAlg" | "aal" | "amr" | "seal" | "timestampToken" | "sealedAt";
       readonly "proofs": "id" | "request" | "tenant" | "signer" | "kind" | "status" | "channel" | "destinationHash" | "codeHash" | "expiresAt" | "attempts" | "maxAttempts" | "result" | "path" | "ip" | "userAgent" | "verifiedAt" | "createdAt";
     };
@@ -2663,7 +2669,7 @@ export interface BlockNameRegistry {
     readonly actions: "read" | "request" | "manage";
     readonly hooks: "before_signature_request" | "after_signature_request" | "before_signature_sign" | "after_signature_sign";
     readonly entities: {
-      readonly "signature_request": "id" | "tenant_id" | "subject_type" | "subject_id" | "version_id" | "content_hash" | "signers" | "sign_order" | "status" | "approval_request_id" | "message" | "meaning" | "verification" | "verification_ttl" | "verify_until" | "requested_by" | "created_at" | "completed_at";
+      readonly "signature_request": "id" | "tenant_id" | "subject_type" | "subject_id" | "version_id" | "content_hash" | "signers" | "sign_order" | "status" | "approval_request_id" | "message" | "meaning" | "verification" | "verification_ttl" | "verify_until" | "required_qualifications" | "requested_by" | "created_at" | "completed_at";
     };
     readonly primary: "signature_request";
   };

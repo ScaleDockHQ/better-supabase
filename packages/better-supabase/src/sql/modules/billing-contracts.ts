@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { requireTouched } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -288,17 +289,17 @@ begin
   if activate_billing_contract.metered_mode not in ('mixed', 'separate', 'none') then
     ${fail("BILLING_CONTRACT_STATE", "metered_mode must be mixed, separate or none")}
   end if;
-  update ${contracts} c
+  ${requireTouched(
+    `update ${contracts} c
   set status = 'active',
       stripe_subscription_id = activate_billing_contract.subscription,
       stripe_schedule_id = activate_billing_contract.schedule,
       metered_mode = activate_billing_contract.metered_mode,
       starts_on = current_date,
       ends_on = (current_date + make_interval(years => c.term_years))::date
-  where c.id = activate_billing_contract.id and c.status = 'offered';
-  if not found then
-    ${fail("BILLING_CONTRACT_STATE", "Only an offered contract can be activated")}
-  end if;
+  where c.id = activate_billing_contract.id and c.status = 'offered';`,
+    fail("BILLING_CONTRACT_STATE", "Only an offered contract can be activated"),
+  )}
 end;
 $$;
 
@@ -311,12 +312,12 @@ security definer
 set search_path = ''
 as $$
 begin
-  update ${contracts} c set status = 'withdrawn'
+  ${requireTouched(
+    `update ${contracts} c set status = 'withdrawn'
   where c.id = withdraw_billing_contract.id and c.status = 'offered'
-    and (${SERVICE_CALLER} or ${isPlatform}(${offer}));
-  if not found then
-    ${fail("BILLING_CONTRACT_STATE", "Only an offered contract can be withdrawn")}
-  end if;
+    and (${SERVICE_CALLER} or ${isPlatform}(${offer}));`,
+    fail("BILLING_CONTRACT_STATE", "Only an offered contract can be withdrawn"),
+  )}
 end;
 $$;
 
@@ -329,12 +330,12 @@ security definer
 set search_path = ''
 as $$
 begin
-  update ${contracts} c set status = 'canceled'
+  ${requireTouched(
+    `update ${contracts} c set status = 'canceled'
   where c.id = cancel_billing_contract.id and c.status = 'active'
-    and (${SERVICE_CALLER} or ${isPlatform}(${offer}));
-  if not found then
-    ${fail("BILLING_CONTRACT_STATE", "Only an active contract can be canceled")}
-  end if;
+    and (${SERVICE_CALLER} or ${isPlatform}(${offer}));`,
+    fail("BILLING_CONTRACT_STATE", "Only an active contract can be canceled"),
+  )}
 end;
 $$;
 

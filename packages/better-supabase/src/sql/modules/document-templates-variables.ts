@@ -8,6 +8,7 @@ import {
   lineColumn,
   lineDiscount,
 } from "../line-items-sql.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { appDocumentTypes } from "./document-templates-app-types.ts";
 import {
@@ -450,11 +451,12 @@ declare
   v_row ${t}%rowtype;
   v_lines jsonb;
 begin
-  select * into v_row from ${t} x
-    where x.${q("id")} = document_variables_quote.document_id and x.${q("tenant")} = tenant;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${t} x
+    where x.${q("id")} = document_variables_quote.document_id and x.${q("tenant")} = tenant;`,
+    notFound,
+    "row security",
+  )}
   v_lines := ${salesLines(quotes, `v_row.${q("id")}`)};
   return ${payload({
     document: header({
@@ -536,11 +538,12 @@ declare
   v_row ${t}%rowtype;
   v_lines jsonb;
 begin
-  select * into v_row from ${t} x
-    where x.${o("id")} = document_variables_order.document_id and x.${o("tenant")} = tenant;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${t} x
+    where x.${o("id")} = document_variables_order.document_id and x.${o("tenant")} = tenant;`,
+    notFound,
+    "row security",
+  )}
   select coalesce(jsonb_agg(jsonb_build_object(
       'position', l.n,
       'description', l.${ol("title")},
@@ -661,11 +664,12 @@ declare
   v_buyer jsonb;
   v_email text;
 begin
-  select * into v_row from ${t} x
-    where x.${h("id")} = document_variables_delivery_note.document_id and x.${h("tenant")} = tenant;
-  if not found then
-    ${notFound}
-  end if;${customer}
+  ${loadRecordUnguarded(
+    `select * into v_row from ${t} x
+    where x.${h("id")} = document_variables_delivery_note.document_id and x.${h("tenant")} = tenant;`,
+    notFound,
+    "row security",
+  )}${customer}
   select coalesce(jsonb_agg(jsonb_build_object(
       'position', n.n,
       'description', n.description,
@@ -746,11 +750,12 @@ declare
   v_due date;
   v_currency text;
 begin
-  select * into v_item from ${inv.table("dunningRunItems")} x
-    where x.${it("id")} = document_variables_dunning_letter.document_id and x.${it("tenant")} = tenant;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_item from ${inv.table("dunningRunItems")} x
+    where x.${it("id")} = document_variables_dunning_letter.document_id and x.${it("tenant")} = tenant;`,
+    notFound,
+    "row security",
+  )}
   select x.${r("asOf")} into v_as_of from ${inv.table("dunningRuns")} x where x.${r("id")} = v_item.${it("run")};
   select coalesce(jsonb_agg(jsonb_build_object(
       'position', n.n,

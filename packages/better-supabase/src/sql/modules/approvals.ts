@@ -16,7 +16,12 @@ import {
   listDeclare,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -1309,10 +1314,7 @@ as $$
 declare
   v_req ${requests}%rowtype;
 begin
-  select * into v_req from ${requests} r where r.${c("id")} = approval_eligible.request_id;
-  if not found then
-    return false;
-  end if;
+  ${loadRecordUnguarded(`select * into v_req from ${requests} r where r.${c("id")} = approval_eligible.request_id;`, "return false;", "guard in function")}
   return ${fn("approval_eligible")}(v_req);
 end;
 $$;
@@ -1442,13 +1444,17 @@ begin
     ["text", "open_approval.subject_id"],
     ["text", "open_approval.action"],
   ])}${openRefusals}${allHolders}
-  insert into ${requests} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("action")}${also("requests", "policy")}, ${c("requestedBy")}${also("requests", "reason")}${also("requests", "payload")}${also("requests", "expiresAt")})
+  ${requireTouched(
+    `insert into ${requests} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("action")}${also("requests", "policy")}, ${c("requestedBy")}${also("requests", "reason")}${also("requests", "payload")}${also("requests", "expiresAt")})
   values (open_approval.tenant, open_approval.subject_type, open_approval.subject_id, open_approval.action${alsoValue("requests", "policy", "v_policy")}, v_requester${alsoValue("requests", "reason", "open_approval.reason")}${alsoValue("requests", "payload", "coalesce(open_approval.payload, '{}'::jsonb)")}${has("expiresAt") ? `,\n    case when open_approval.policy ->> 'expiresIn' is not null then now() + (open_approval.policy ->> 'expiresIn')::interval end` : ""})
   on conflict (${c("subjectType")}, ${c("subjectId")}, ${c("action")}) where ${c("status")} = 'pending' do nothing
-  returning * into v_req;
-  if not found then
-    ${fail("APPROVAL_PENDING", "this record already has a pending request for that action", "23505")}
-  end if;${filled}
+  returning * into v_req;`,
+    fail(
+      "APPROVAL_PENDING",
+      "this record already has a pending request for that action",
+      "23505",
+    ),
+  )}${filled}
   ${record("approval.requested", "v_req", true)}
   perform ${fn("approval_notify")}(v_req.${c("id")}, 'requested');
   ${ctx.hook("after_approval_request", [["uuid", `v_req.${c("id")}`]])}
@@ -1614,14 +1620,14 @@ as $$
 declare
   v_req ${requests}%rowtype;
 begin
-  select * into v_req from ${requests} r where r.${c("id")} = get_approval.request_id;
-  if not found then
-    ${notFound}
-  end if;
-  if not (${SERVICE_CALLER} or coalesce(v_req.${c("requestedBy")} = auth.uid(), false) or ${fn("approval_eligible")}(v_req.${c("id")})
+  ${loadRecord(
+    `select * into v_req from ${requests} r where r.${c("id")} = get_approval.request_id;`,
+    notFound,
+    `if not (${SERVICE_CALLER} or coalesce(v_req.${c("requestedBy")} = auth.uid(), false) or ${fn("approval_eligible")}(v_req.${c("id")})
     or (${ctx.can("tenant", `v_req.${c("tenant")}`, read)} and ${readable("v_req")})) then
     ${notFound}
-  end if;
+  end if;`,
+  )}
   return ${json("v_req")} || jsonb_build_object(
     'canDecide', ${fn("approval_eligible")}(v_req.${c("id")}),
     'decisions', coalesce((

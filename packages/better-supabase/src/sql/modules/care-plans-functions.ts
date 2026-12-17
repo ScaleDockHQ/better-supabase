@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { CarePlansSql } from "./care-plans-sql.ts";
 
 import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import { fail, serviceGrant, userGrant, writeExtraColumns } from "../shared.ts";
 import { carePlanPageFunction } from "./care-plans-pages.ts";
 import { carePlansSql } from "./care-plans-sql.ts";
@@ -34,11 +35,7 @@ const getPlan = (
   permission: string,
   missing = q.missing,
 ): string => `
-  select * into v_plan from ${q.plans} x where x.${q.p("id")} = ${id} for update;
-  if not found then
-    ${q.missing}
-  end if;
-  ${q.hidden(`v_plan.${q.p("tenant")}`, missing, permission, "not allowed to change this care plan")}
+  ${loadRecord(`select * into v_plan from ${q.plans} x where x.${q.p("id")} = ${id} for update;`, q.missing, q.hidden(`v_plan.${q.p("tenant")}`, missing, permission, "not allowed to change this care plan"))}
   if not ${q.clientReadable("v_plan")} then
     ${q.forbidden("not allowed to read this client")}
   end if;`;
@@ -130,12 +127,14 @@ begin
     ${q.forbidden("not allowed to read this client")}
   end if;${titleCheck(q, "v_title", "a care plan")}${dates("create_care_plan.input")}
   if create_care_plan.input ? 'copyFromPlanId' then
-    select * into v_source from ${plans} x
+    ${loadRecordUnguarded(
+      `select * into v_source from ${plans} x
     where x.${p("id")} = (create_care_plan.input ->> 'copyFromPlanId')::uuid
-      and x.${p("tenant")} = create_care_plan.tenant;
-    if not found then
-      ${q.missing}
-    end if;
+      and x.${p("tenant")} = create_care_plan.tenant;`,
+      q.missing,
+      "organization argument",
+      4,
+    )}
     if v_source.${p("subjectType")} <> v_type or v_source.${p("subjectId")} <> v_id then
       ${q.invalid("copyFromPlanId must be a plan of the same client")}
     end if;
@@ -290,10 +289,7 @@ declare
   v_title text;
   v_status text;
 begin
-  select * into v_row from ${problems} y where y.${pr("id")} = update_care_plan_problem.problem_id;
-  if not found then
-    ${q.problemMissing}
-  end if;${getPlan(q, `v_row.${pr("plan")}`, `case when (update_care_plan_problem.changes - 'status') = '{}'::jsonb then ${q.evaluate} else ${q.write} end`, q.problemMissing)}
+  ${loadRecordUnguarded(`select * into v_row from ${problems} y where y.${pr("id")} = update_care_plan_problem.problem_id;`, q.problemMissing, "guard in function")}${getPlan(q, `v_row.${pr("plan")}`, `case when (update_care_plan_problem.changes - 'status') = '{}'::jsonb then ${q.evaluate} else ${q.write} end`, q.problemMissing)}
   if jsonb_typeof(update_care_plan_problem.changes) is distinct from 'object' then
     ${q.invalid("changes must be an object")}
   end if;
@@ -355,10 +351,7 @@ declare
   v_title text := trim(create_care_plan_goal.input ->> 'title');
   v_last text;
 begin
-  select * into v_problem from ${problems} y where y.${pr("id")} = create_care_plan_goal.problem_id;
-  if not found then
-    ${q.problemMissing}
-  end if;${getPlan(q, `v_problem.${pr("plan")}`, q.write, q.problemMissing)}${draftOnly(q)}
+  ${loadRecordUnguarded(`select * into v_problem from ${problems} y where y.${pr("id")} = create_care_plan_goal.problem_id;`, q.problemMissing, "guard in function")}${getPlan(q, `v_problem.${pr("plan")}`, q.write, q.problemMissing)}${draftOnly(q)}
   if jsonb_typeof(create_care_plan_goal.input) is distinct from 'object' then
     ${q.invalid("input must be an object")}
   end if;${titleCheck(q, "v_title", "a goal")}${objectCheck(q, "create_care_plan_goal.input", "measure")}${rankCheck(q, "create_care_plan_goal.input")}
@@ -393,10 +386,7 @@ declare
   v_status text;
   v_previous text;
 begin
-  select * into v_row from ${goals} z where z.${g("id")} = update_care_plan_goal.goal_id;
-  if not found then
-    ${q.goalMissing}
-  end if;${getPlan(q, `v_row.${g("plan")}`, `case when (update_care_plan_goal.changes - 'status') = '{}'::jsonb then ${q.evaluate} else ${q.write} end`, q.goalMissing)}
+  ${loadRecordUnguarded(`select * into v_row from ${goals} z where z.${g("id")} = update_care_plan_goal.goal_id;`, q.goalMissing, "guard in function")}${getPlan(q, `v_row.${g("plan")}`, `case when (update_care_plan_goal.changes - 'status') = '{}'::jsonb then ${q.evaluate} else ${q.write} end`, q.goalMissing)}
   if jsonb_typeof(update_care_plan_goal.changes) is distinct from 'object' then
     ${q.invalid("changes must be an object")}
   end if;
@@ -488,10 +478,7 @@ declare
   v_ends_on date := nullif(create_care_plan_action.input ->> 'endsOn', '')::date;
   v_last text;
 begin
-  select * into v_goal from ${goals} z where z.${g("id")} = create_care_plan_action.goal_id;
-  if not found then
-    ${q.goalMissing}
-  end if;${getPlan(q, `v_goal.${g("plan")}`, q.write, q.goalMissing)}${draftOnly(q)}
+  ${loadRecordUnguarded(`select * into v_goal from ${goals} z where z.${g("id")} = create_care_plan_action.goal_id;`, q.goalMissing, "guard in function")}${getPlan(q, `v_goal.${g("plan")}`, q.write, q.goalMissing)}${draftOnly(q)}
   if jsonb_typeof(create_care_plan_action.input) is distinct from 'object' then
     ${q.invalid("input must be an object")}
   end if;${titleCheck(q, "v_title", "an action")}${checks("create_care_plan_action.input")}
@@ -537,10 +524,7 @@ declare
   v_starts_on date;
   v_ends_on date;
 begin
-  select * into v_row from ${actions} w where w.${a("id")} = update_care_plan_action.action_id;
-  if not found then
-    ${q.actionMissing}
-  end if;${getPlan(q, `v_row.${a("plan")}`, q.write, q.actionMissing)}
+  ${loadRecordUnguarded(`select * into v_row from ${actions} w where w.${a("id")} = update_care_plan_action.action_id;`, q.actionMissing, "guard in function")}${getPlan(q, `v_row.${a("plan")}`, q.write, q.actionMissing)}
   if jsonb_typeof(update_care_plan_action.changes) is distinct from 'object' then
     ${q.invalid("changes must be an object")}
   end if;

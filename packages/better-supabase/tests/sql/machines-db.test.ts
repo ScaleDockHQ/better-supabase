@@ -145,6 +145,7 @@ const LAYOUT: BlockSqlLayout = {
     "time-entries": { options: { overlap: "allow" } },
     invoices: { options: { creditedStatus: true } },
     inventory: { options: { closedStatus: true } },
+    quotes: { options: { workingCopy: true } },
   },
 };
 
@@ -251,6 +252,8 @@ alter table better_supabase.order_payments disable trigger all;
 alter table better_supabase.order_payments drop constraint bsb_order_payments_status_check;
 alter table better_supabase.order_payments add constraint bsb_order_payments_status_check
   check (status in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'canceled'));
+-- A check of the app that names the old value and sorts before the block's.
+alter table better_supabase.order_payments add constraint a_reference check (status <> 'canceled' or reference is not null);
 insert into better_supabase.order_payments (tenant_id, order_id, provider, reference, status, currency, amount)
 select '${TENANT}', gen_random_uuid(), 'stripe', s, s, 'EUR', 100
 from unnest(array['succeeded', 'canceled', 'failed']) s;

@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IntrospectionSource } from "../../../src/cli/introspect/source.ts";
 import type { Snapshot } from "../../../src/cli/introspect/types.ts";
@@ -28,6 +28,17 @@ import {
 import { TYPEGEN_VERSION } from "../../../src/cli/introspect/typegen-version.ts";
 import { VERSION } from "../../../src/cli/version.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+
+/** The installed release, which an app can raise without a new better-supabase. */
+let installed: string | undefined = TYPEGEN_VERSION;
+
+vi.mock(
+  import("../../../src/cli/introspect/typegen-version.ts"),
+  async (original) => ({
+    ...(await original()),
+    typegenVersion: () => Promise.resolve(installed),
+  }),
+);
 
 const snapshot = (name: string) =>
   ({ version: 2, schemas: [name] }) as unknown as Snapshot;
@@ -69,6 +80,7 @@ let root: string;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "bsb-cache-"));
+  installed = TYPEGEN_VERSION;
 });
 
 afterEach(async () => {
@@ -154,6 +166,15 @@ describe("cachedIntrospect", () => {
     expect(entry.key).toBe(key(TYPEGEN_VERSION));
     expect(entry.key).not.toBe(key("0.0.0"));
   });
+
+  it("reads again when another typegen release is installed", async () => {
+    const db = source(() => "a");
+    const { read, calls } = reader("old", "new");
+    await cachedIntrospect(root, db, [], read);
+    installed = "0.12.0";
+    expect(await cachedIntrospect(root, db, [], read)).toEqual(snapshot("new"));
+    expect(calls()).toBe(2);
+  });
 });
 
 describe("cachedDatabaseTypes", () => {
@@ -172,6 +193,9 @@ describe("cachedDatabaseTypes", () => {
     await writeFile(join(root, CACHE_DIR, "database-types.json"), "{");
     expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 3");
     expect(calls).toBe(3);
+
+    installed = "0.12.0";
+    expect(await cachedDatabaseTypes(root, ["b"], produce)).toBe("types 4");
   });
 });
 
@@ -188,39 +212,48 @@ describe("cachedTypesModule", () => {
       "/app",
     );
 
-  it("keys on the config, its file and the snapshot", () => {
-    const base = typesModuleKey(
+  it("keys on the config, its file, the snapshot and typegen", async () => {
+    const base = await typesModuleKey(
       config(() => [{ path: "a", contents: "" }]),
       "x",
       snapshot("public"),
     );
 
     expect(
-      typesModuleKey(
+      await typesModuleKey(
         config(() => [{ path: "a", contents: "" }]),
         "x",
         snapshot("public"),
       ),
     ).toBe(base);
     expect(
-      typesModuleKey(
+      await typesModuleKey(
         config(() => [{ path: "b", contents: "" }]),
         "x",
         snapshot("public"),
       ),
     ).not.toBe(base);
     expect(
-      typesModuleKey(
+      await typesModuleKey(
         config(() => [{ path: "a", contents: "" }]),
         "y",
         snapshot("public"),
       ),
     ).not.toBe(base);
     expect(
-      typesModuleKey(
+      await typesModuleKey(
         config(() => [{ path: "a", contents: "" }]),
         "x",
         snapshot("app"),
+      ),
+    ).not.toBe(base);
+
+    installed = "0.12.0";
+    expect(
+      await typesModuleKey(
+        config(() => [{ path: "a", contents: "" }]),
+        "x",
+        snapshot("public"),
       ),
     ).not.toBe(base);
   });

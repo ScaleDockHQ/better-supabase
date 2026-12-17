@@ -10,7 +10,11 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { recordGuard } from "../record-guard.ts";
+import {
+  loadRecordUnguarded,
+  recordGuard,
+  whenUntouched,
+} from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -456,10 +460,7 @@ ${userGrant(`${fn("decide_expense_report")}(uuid, boolean, text, uuid)`)}
   );
 
   const getReport = (id: string, lock = false): string => `
-  select * into v_row from ${reports} x where x.${r("id")} = ${id}${lock ? " for update" : ""};
-  if not found then
-    ${reportMissing}
-  end if;${loadApproval}`;
+  ${loadRecordUnguarded(`select * into v_row from ${reports} x where x.${r("id")} = ${id}${lock ? " for update" : ""};`, reportMissing, "parent record")}${loadApproval}`;
 
   // A caller who can't read the report, as its select policy decides, gets
   // `missing`.
@@ -523,21 +524,25 @@ ${userGrant(`${fn("decide_expense_report")}(uuid, boolean, text, uuid)`)}
   on conflict (${k("tenant")}, ${k("key")}) do update set
     ${categorySets}
   returning * into v_row;`
-    : `  update ${categories} x set ${categorySets}
+    : `  ${whenUntouched(
+        `update ${categories} x set ${categorySets}
     where x.${k("tenant")} = upsert_expense_category.tenant and x.${k("id")}::text = upsert_expense_category.key
-    returning * into v_row;
-  if not found then
-    insert into ${categories} (${insertColumns})
+    returning * into v_row;`,
+        `insert into ${categories} (${insertColumns})
     values (${insertValues})
-    returning * into v_row;
-  end if;`;
+    returning * into v_row;`,
+      )}`;
 
   const categoryCheck = (category: string, tenant: string): string => `
-  select * into v_category from ${categories} c
-    where c.${k("id")} = ${category} and c.${k("tenant")} = ${tenant} and c.${k("archivedAt")} is null;
-  if not found then
-    ${invalid("EXPENSE_CATEGORY_INVALID", "the category is unknown, archived or not in this organization")}
-  end if;${
+  ${loadRecordUnguarded(
+    `select * into v_category from ${categories} c
+    where c.${k("id")} = ${category} and c.${k("tenant")} = ${tenant} and c.${k("archivedAt")} is null;`,
+    invalid(
+      "EXPENSE_CATEGORY_INVALID",
+      "the category is unknown, archived or not in this organization",
+    ),
+    "parent record",
+  )}${
     ctx.has("categories", "currency")
       ? `
   if v_category.${k("currency")} is not null and v_category.${k("currency")} <> v_row.${r("currency")} then
@@ -800,10 +805,7 @@ declare
   v_category ${categories}%rowtype;
   v_line ${lines}%rowtype;
 begin
-  select * into v_line from ${lines} l where l.${x("id")} = update_expense_line.line_id;
-  if not found then
-    ${lineMissing}
-  end if;${getReport(`v_line.${x("report")}`, true)}${ownerOnly(lineMissing)}${editable}
+  ${loadRecordUnguarded(`select * into v_line from ${lines} l where l.${x("id")} = update_expense_line.line_id;`, lineMissing, "guard in function")}${getReport(`v_line.${x("report")}`, true)}${ownerOnly(lineMissing)}${editable}
   if update_expense_line.category_id is not null then${categoryCheck("update_expense_line.category_id", `v_row.${r("tenant")}`)}
   end if;
   if update_expense_line.currency is not null and update_expense_line.currency <> v_row.${r("currency")} then
@@ -836,10 +838,7 @@ declare
   v_row ${reports}%rowtype;${approvalVar}
   v_line ${lines}%rowtype;
 begin
-  select * into v_line from ${lines} l where l.${x("id")} = delete_expense_line.line_id;
-  if not found then
-    ${lineMissing}
-  end if;${getReport(`v_line.${x("report")}`, true)}${ownerOnly(lineMissing)}${editable}
+  ${loadRecordUnguarded(`select * into v_line from ${lines} l where l.${x("id")} = delete_expense_line.line_id;`, lineMissing, "guard in function")}${getReport(`v_line.${x("report")}`, true)}${ownerOnly(lineMissing)}${editable}
   delete from ${lines} l where l.${x("id")} = v_line.${x("id")};
   update ${reports} x set ${r("updatedAt")} = now() where x.${r("id")} = v_row.${r("id")}
     returning * into v_row;
@@ -918,12 +917,13 @@ declare
   v_lines jsonb;
   v_tx uuid;
 begin
-  select * into v_row from ${reports} x
+  ${loadRecordUnguarded(
+    `select * into v_row from ${reports} x
     where x.${r("id")} = approve_expense_report.report_id and x.${r("approvedAt")} is null and x.${r("cancelledAt")} is null
-    for update;
-  if not found then
-    return;
-  end if;
+    for update;`,
+    "return;",
+    "internal function",
+  )}
   select jsonb_agg(jsonb_build_object('account', ${categoryAccount("v_row", "c")}, 'amount', q.total) order by ${categoryKey("c")})
     into v_lines
   from (

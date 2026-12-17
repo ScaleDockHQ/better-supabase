@@ -10,7 +10,12 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { transitionName } from "../machines.ts";
-import { loadRecord, recordGuard } from "../record-guard.ts";
+import {
+  loadRecord,
+  loadRecordUnguarded,
+  recordGuard,
+  requireTouched,
+} from "../record-guard.ts";
 import {
   actorApprovalForbidden,
   extraFieldsArg,
@@ -29,6 +34,7 @@ import { CONTRACT_RESERVED, keepsContract } from "./contracts-shared.ts";
 import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { OPEN_REQUEST } from "./signatures-proof.ts";
 
 /**
  * `options.reminderDays`: how many days before the notice deadline the owner
@@ -402,10 +408,7 @@ as $$
 declare
   v_row ${contracts}%rowtype;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = contract_schedule_renewal.contract_id;
-  if not found then
-    return;
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${contracts} x where x.${c("id")} = contract_schedule_renewal.contract_id;`, "return;", "service caller")}
   if v_row.${c("status")} <> 'active' or v_row.${c("endsOn")} is null then
     delete from ${rem} x where x.${re("tenant")} = v_row.${c("tenant")} and x.${re("subjectType")} = ${subjectType} and x.${re("subjectId")} = v_row.${c("id")}::text;
     delete from ${rules} x where x.${ru("tenant")} = v_row.${c("tenant")} and x.${ru("subjectType")} = ${subjectType} and x.${ru("subjectId")} = v_row.${c("id")}::text;
@@ -440,10 +443,7 @@ declare
   v_row ${contracts}%rowtype;
   v_from text;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = contract_apply_status.contract_id for update;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${contracts} x where x.${c("id")} = contract_apply_status.contract_id for update;`, notFound, "service caller")}
   v_from := ${contractStatus("v_row")};
   if v_from = contract_apply_status.status then
     return ${contractJson("v_row")};
@@ -692,7 +692,9 @@ end;
 $$;
 ${userGrant(`${fn("send_contract_for_signature")}(uuid, uuid[], text, text)`)}
 
--- A settled signature request settles the contract waiting on it.
+-- A settled signature request settles the contract waiting on it. A request that
+-- waits for proofs of consent isn't settled, so the contract stays out for
+-- signature until they are in.
 create or replace function ${fn("contract_signature_settled")}()
 returns trigger
 language plpgsql
@@ -714,7 +716,7 @@ $$;
 ${triggerGrant(`${fn("contract_signature_settled")}()`)}
 drop trigger if exists ${ctx.trigger("contracts_signature_settled")} on ${sr};
 create trigger ${ctx.trigger("contracts_signature_settled")} after update of ${s("status")} on ${sr}
-  for each row when (old.${s("status")} = 'pending' and new.${s("status")} <> 'pending')
+  for each row when (old.${s("status")} in ${OPEN_REQUEST} and new.${s("status")} not in ${OPEN_REQUEST})
   execute function ${fn("contract_signature_settled")}();
 
 create or replace function ${fn("get_contract")}(contract_id uuid)
@@ -727,10 +729,7 @@ as $$
 declare
   v_row ${contracts}%rowtype;
 begin
-  select * into v_row from ${contracts} x where x.${c("id")} = get_contract.contract_id;
-  if not found then
-    ${notFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${contracts} x where x.${c("id")} = get_contract.contract_id;`, notFound, "row security")}
   return ${contractJson("v_row")};
 end;
 $$;
@@ -876,26 +875,27 @@ ${
     values (${savedObligation.map(([, value]) => value).join(", ")})
     returning * into v_row;
   else
-    update ${obligations} x set ${
-      obligationKeeps("description") && obligationKeeps("updatedAt")
-        ? `${o("title")} = trim(upsert_contract_obligation.title), ${o("description")} = nullif(trim(upsert_contract_obligation.description), ''),
+    ${requireTouched(
+      `update ${obligations} x set ${
+        obligationKeeps("description") && obligationKeeps("updatedAt")
+          ? `${o("title")} = trim(upsert_contract_obligation.title), ${o("description")} = nullif(trim(upsert_contract_obligation.description), ''),
       ${o("dueOn")} = upsert_contract_obligation.due_on, ${o("owner")} = upsert_contract_obligation.owner_id, ${o("updatedAt")} = now()`
-        : [
-            ...savedObligation.filter(
-              ([column]) => column !== "tenant" && column !== "contract",
-            ),
-            ...(obligationKeeps("updatedAt")
-              ? [["updatedAt", "now()"] as const]
-              : []),
-          ]
-            .map(([column, value]) => `${o(column)} = ${value}`)
-            .join(", ")
-    }
+          : [
+              ...savedObligation.filter(
+                ([column]) => column !== "tenant" && column !== "contract",
+              ),
+              ...(obligationKeeps("updatedAt")
+                ? [["updatedAt", "now()"] as const]
+                : []),
+            ]
+              .map(([column, value]) => `${o(column)} = ${value}`)
+              .join(", ")
+      }
       where x.${o("id")} = upsert_contract_obligation.obligation_id and x.${o("contract")} = v_contract.${c("id")}
-      returning * into v_row;
-    if not found then
-      ${fail("CONTRACT_OBLIGATION_NOT_FOUND", "obligation not found", "P0002")}
-    end if;
+      returning * into v_row;`,
+      fail("CONTRACT_OBLIGATION_NOT_FOUND", "obligation not found", "P0002"),
+      4,
+    )}
   end if;
   ${createdOrUpdated("upsert_contract_obligation.obligation_id is null", (verb) => obligationRecord(`contract_obligation.${verb}`, "v_row", `${verb} obligation`))}
   return ${obligationJson("v_row")};

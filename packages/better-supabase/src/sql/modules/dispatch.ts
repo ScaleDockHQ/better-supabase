@@ -12,6 +12,8 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { transitionName } from "../machines.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
+import { rowScopeFilter } from "../row-scope-checks.ts";
 import {
   extraFieldsArg,
   fail,
@@ -23,11 +25,10 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
-import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
-import { registeredSubjects } from "../subject-registry.ts";
 import { bookingTables } from "./dispatch-bookings-tables.ts";
 import { bookingFunctions } from "./dispatch-bookings.ts";
 import { DISPATCH_MACHINES } from "./dispatch-machines.ts";
+import { workOrderMerges } from "./dispatch-merges.ts";
 import { DISPATCH_NAMES, dispatchContract } from "./dispatch-names.ts";
 import { planningFunctions, planningTables } from "./dispatch-planning.ts";
 import { proposalSql } from "./dispatch-proposals.ts";
@@ -94,6 +95,7 @@ function functions(
   const worker = (row: string): string =>
     `(${allowed(`${row}.${w("tenant")}`, manage)} or (coalesce(${row}.${w("technician")} = auth.uid(), false) and ${ctx.can("tenant", `${row}.${w("tenant")}`, work)}))`;
 
+  const scopes = rowScopeFilter(ctx, orders);
   const busy = list(BUSY);
 
   const orderJson = (row: string): string =>
@@ -122,7 +124,7 @@ function functions(
       filterAny("subjectId", `x.${w("subjectId")}`),
       `(v_from is null or x.${w("endsAt")} > v_from)`,
       `(v_until is null or x.${w("startsAt")} < v_until)`,
-      `(v_search is null or x.${w("title")} ilike v_search)`,
+      `(v_search is null or x.${w("title")} ilike v_search)${scopes.visible("x")}`,
     ],
     keys: createdKeys,
     sorts: {
@@ -227,11 +229,17 @@ function functions(
         : bookings === undefined
           ? missing("bookings", "DISPATCH_BOOKINGS_MISSING", booking)
           : `  if ${booking} is not null then
-    select bk.${bookings.col("bookings", "during")} into v_during from ${bookings.table("bookings")} bk
-      where bk.${bookings.col("bookings", "id")} = ${booking} and bk.${bookings.col("bookings", "tenant")} = ${tenant};
-    if not found then
-      ${fail("DISPATCH_BOOKING_NOT_FOUND", "the booking does not exist in this organization", "P0002")}
-    end if;
+    ${loadRecordUnguarded(
+      `select bk.${bookings.col("bookings", "during")} into v_during from ${bookings.table("bookings")} bk
+      where bk.${bookings.col("bookings", "id")} = ${booking} and bk.${bookings.col("bookings", "tenant")} = ${tenant};`,
+      fail(
+        "DISPATCH_BOOKING_NOT_FOUND",
+        "the booking does not exist in this organization",
+        "P0002",
+      ),
+      "organization argument",
+      4,
+    )}
   end if;`,
     ]
       .filter((sql) => sql !== "")
@@ -581,7 +589,7 @@ declare
   v_row ${orders}%rowtype;
 begin
   select * into v_row from ${orders} x where x.${w("id")} = get_work_order.work_order_id;
-  if not found or not (${allowed(`v_row.${w("tenant")}`, read)} or ${worker("v_row")}) then
+  if not found or not (${allowed(`v_row.${w("tenant")}`, read)} or ${worker("v_row")})${scopes.hidden("v_row")} then
     return null;
   end if;
   return ${orderJson("v_row")};
@@ -616,7 +624,7 @@ begin
         and (list_work_orders.subject_type is null or (x.${w("subjectType")} = list_work_orders.subject_type and x.${w("subjectId")} = list_work_orders.subject_id))
         and (list_work_orders.from_at is null or x.${w("endsAt")} > list_work_orders.from_at)
         and (list_work_orders.until_at is null or x.${w("startsAt")} < list_work_orders.until_at)
-        and ${keysetBefore(`x.${w("createdAt")}`, `x.${w("id")}`, "list_work_orders.before", "list_work_orders.before_id")}
+        and ${keysetBefore(`x.${w("createdAt")}`, `x.${w("id")}`, "list_work_orders.before", "list_work_orders.before_id")}${scopes.visible("x")}
       order by x.${w("createdAt")} desc, x.${w("id")} desc
       limit ${pageSize("list_work_orders.page_size", 50, 500)}
     ) z
@@ -697,7 +705,7 @@ begin
     where x.${w("tenant")} = dispatch_board.tenant
       and x.${w("startsAt")} < v_until and x.${w("endsAt")} > v_from
       and x.${w("status")} <> 'cancelled'
-      and (dispatch_board.technicians is null or x.${w("technician")} = any (dispatch_board.technicians));
+      and (dispatch_board.technicians is null or x.${w("technician")} = any (dispatch_board.technicians))${scopes.visible("x")};
   return jsonb_build_object(
     'from', dispatch_board.from_date,
     'to', dispatch_board.to_date,
@@ -713,7 +721,7 @@ begin
         select ${orderJson("b")} as item, array_position(array[${list(WORK_ORDER_PRIORITIES)}], ${asText(ctx, "workOrders", `b.${w("priority")}`)}) as rank,
           b.${w("createdAt")} as created, b.${w("id")} as id
         from ${orders} b
-        where b.${w("tenant")} = dispatch_board.tenant and b.${w("status")} = 'unscheduled'
+        where b.${w("tenant")} = dispatch_board.tenant and b.${w("status")} = 'unscheduled'${scopes.visible("b")}
         order by array_position(array[${list(WORK_ORDER_PRIORITIES)}], ${asText(ctx, "workOrders", `b.${w("priority")}`)}) desc, b.${w("createdAt")}, b.${w("id")}
         limit 200
       ) z
@@ -766,7 +774,7 @@ begin
               x.${w("technician")} = v_technician and x.${w("status")} <> 'cancelled'
               and x.${w("startsAt")} >= ${dayStart("technician_day.day")}
               and x.${w("startsAt")} < ${dayStart("(technician_day.day + 1)")}
-            ))
+            ))${scopes.visible("x")}
         ) y
       ) z
     )
@@ -962,7 +970,7 @@ declare
   v_order ${orders}%rowtype;
 begin
   select * into v_order from ${orders} x where x.${w("id")} = list_work_order_parts.work_order_id;
-  if not found or not (${allowed(`v_order.${w("tenant")}`, read)} or ${worker("v_order")}) then
+  if not found or not (${allowed(`v_order.${w("tenant")}`, read)} or ${worker("v_order")})${scopes.hidden("v_order")} then
     return '[]'::jsonb;
   end if;
   return (
@@ -1000,33 +1008,6 @@ ${userGrant(`${fn("delete_work_order_part")}(uuid)`)}
 `;
 }
 
-/**
- * Moves the work orders on a merged registered subject to the record it merged
- * into.
- */
-function workOrderMerges(ctx: BlockSqlContext): string {
-  const subjects = registeredSubjects(ctx.subjects, ctx.naming).map(
-    (subject) =>
-      [
-        subject.type,
-        { table: `${subject.schema}.${subject.table}`, extra: {} },
-      ] as const,
-  );
-
-  return subjectMergeHandler(
-    ctx,
-    subjects,
-    moveSubjectRows(
-      {
-        table: ctx.table("workOrders"),
-        type: ctx.col("workOrders", "subjectType"),
-        id: ctx.col("workOrders", "subjectId"),
-      },
-      "v_type",
-    ),
-  );
-}
-
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -1057,6 +1038,7 @@ export const DISPATCH: BlockSqlDefinition = {
     "catalog",
     "inventory",
     "contracts",
+    "row-scopes",
   ],
   target: "schema",
   modes: ["managed", "custom"],

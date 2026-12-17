@@ -172,6 +172,61 @@ describe("imports client", () => {
     expect(await imports.runs.cancel("run-1").orThrow()).toBe(true);
   });
 
+  it("reverts a run batch by batch until it is done", async () => {
+    const answers = [
+      { status: "reverting", counts: { removed: 1 }, startedAt: null },
+      {
+        status: "reverted",
+        counts: { removed: 1, restored: 2, conflicted: 1 },
+        revertedBy: "user-1",
+        startedAt: "2026-10-30T10:00:00Z",
+        finishedAt: "2026-10-30T10:01:00Z",
+      },
+    ];
+
+    const calls: unknown[] = [];
+
+    const imports = createImports({
+      transport: {
+        call(_schema, fn, args) {
+          calls.push([fn, args]);
+
+          return Promise.resolve(answers.shift());
+        },
+      },
+    });
+
+    const revert = await imports.runs.revert({ id: "run-1" }).orThrow();
+
+    expect(calls).toStrictEqual([
+      ["revert_import_run", { id: "run-1", batch_size: 500 }],
+      ["revert_import_run", { id: "run-1", batch_size: 500 }],
+    ]);
+    expect(revert).toMatchObject({
+      status: "reverted",
+      removed: 1,
+      archived: 0,
+      restored: 2,
+      conflicted: 1,
+      revertedBy: "user-1",
+    });
+  });
+
+  it("shows on a run whether it can be reverted", async () => {
+    const imports = createImports({
+      transport: transport({
+        get_import_run: {
+          ...runRow,
+          revert: { status: "available", counts: {} },
+        },
+      }),
+    });
+
+    const run = await imports.runs.get("run-1").orThrow();
+
+    expect(run.revert?.status).toBe("available");
+  });
+
   it("sends a batch of items and decodes the outcome", async () => {
     const t = transport({
       import_upsert_batch: {

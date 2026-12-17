@@ -770,8 +770,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1410](1410-start-once-on-start-hooks.md) | `startOnce` without a `registry` claims its key with an atomic start hook on Worlds that have them | accepted | 2026-12-15 |
 | [1411](1411-unchecked-purchase-order-functions.md) | `purchaseOrderFunctions: "unchecked"` renders the purchase order writes under `_unchecked` names for the service role only, and the options that fit them to an app's own tables | accepted | 2026-12-15 |
 | [1412](1412-webhook-authority-follows-who-points-the-endpoint.md) | Pointing an endpoint makes the caller its owner, and a delivery's payload needs the permission its event was published with | accepted | 2026-12-15 |
-| [1413](1413-store-runtime-custom-objects-as-checked-jsonb-rows.md) | The custom-objects block keeps tenant-defined entity types and their records in shared tables, checks every write in Postgres and never runs DDL at runtime | accepted | 2026-12-16 |
-| [1414](1414-state-vat-inclusive-invoices-net-and-bill-later-charges-as-debit-notes.md) | `toUbl` converts gross lines to net per line, puts a per-group rounding cent on a line instead of BT-114, and `toUblDebitNote` bills charges added after issue as a `383` debit note | accepted | 2026-12-15 |
+| [1413](1413-an-import-revert-restores-recorded-rows.md) | With options.revert on, the block records each row an import writes as it was, and a revert undoes only rows that are still as the import left them | accepted | 2026-12-16 |
+| [1414](1414-raw-telemetry-is-a-narrow-table-in-observations.md) | options.telemetry adds partitioned points, the latest value and batch keys to the observations block, without definitions, events or audit rows | accepted | 2026-12-16 |
+| [1415](1415-maintenance-meters-follow-the-readings-of-their-asset.md) | A meter on an asset reads and writes the asset's own readings, a wrong reading is voided instead of changed, and plans count in a meter's lifetime total | accepted | 2026-12-16 |
 | [1420](1420-catalog-every-event-with-a-schema-and-a-version.md) | Event schemas are generated from the blocks' TypeScript event maps, and each outbox row carries its version and cause | accepted | 2026-12-15 |
 | [1421](1421-name-status-events-after-the-record.md) | A state machine records `<record>.status_changed` instead of `status.changed` | accepted | 2026-12-15 |
 | [1422](1422-record-every-conversion-in-document-links.md) | document-links is the one store of where a document came from; old lineage is copied into it | accepted | 2026-12-16 |
@@ -787,6 +788,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1432](1432-describe-exports-from-the-database-catalog.md) | The exporter reads the types and keys of an export from Postgres and writes DCAT, CSVW and JSON Schema files next to the data, without database comments | accepted | 2026-12-15 |
 | [1433](1433-say-when-the-budget-picks-a-cheaper-model.md) | A budget tier returns the cheaper model with a downgrade record, tags the call and drops the old fallbacks, so no answer changes model in silence | accepted | 2026-12-15 |
 | [1434](1434-declare-the-status-machines-of-a-block.md) | Declare the status machines of a block | accepted | 2026-12-16 |
+| [1435](1435-store-runtime-custom-objects-as-checked-jsonb-rows.md) | The custom-objects block keeps tenant-defined entity types and their records in shared tables, checks every write in Postgres and never runs DDL at runtime | accepted | 2026-12-16 |
+| [1436](1436-state-vat-inclusive-invoices-net-and-bill-later-charges-as-debit-notes.md) | `toUbl` converts gross lines to net per line, puts a per-group rounding cent on a line instead of BT-114, and `toUblDebitNote` bills charges added after issue as a `383` debit note | accepted | 2026-12-15 |
 
 ## Archive
 

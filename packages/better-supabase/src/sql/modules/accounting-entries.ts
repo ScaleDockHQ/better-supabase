@@ -7,6 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -167,10 +168,7 @@ declare
   v_count integer;
   v_sequence integer;
 begin
-  select * into v_row from ${entries} y where y.${e("id")} = accounting_post.entry_id for update;
-  if not found then
-    ${entryNotFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${entries} y where y.${e("id")} = accounting_post.entry_id for update;`, entryNotFound, "internal function")}
   if v_row.${e("status")} <> 'draft' then
     ${posted}
   end if;
@@ -201,11 +199,16 @@ begin
   ) then
     ${fail("ACCOUNTING_DIMENSION_INVALID", "a line names a dimension or value that doesn't exist or is archived", "22023")}
   end if;
-  select * into v_period from ${periods} y
-  where y.${p("tenant")} = v_row.${e("tenant")} and v_row.${e("entryDate")} >= y.${p("startsOn")} and v_row.${e("entryDate")} <= y.${p("endsOn")};
-  if not found then
-    ${fail("ACCOUNTING_PERIOD_NOT_FOUND", "no period covers the entry date; open its fiscal year first", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_period from ${periods} y
+  where y.${p("tenant")} = v_row.${e("tenant")} and v_row.${e("entryDate")} >= y.${p("startsOn")} and v_row.${e("entryDate")} <= y.${p("endsOn")};`,
+    fail(
+      "ACCOUNTING_PERIOD_NOT_FOUND",
+      "no period covers the entry date; open its fiscal year first",
+      "P0002",
+    ),
+    "internal function",
+  )}
   if v_period.${p("status")} = 'locked' then
     ${fail("ACCOUNTING_PERIOD_LOCKED", "the entry date is in a locked period", "55000")}
   end if;
@@ -275,11 +278,7 @@ declare
   v_party uuid;
   v_dimensions jsonb;
 begin
-  select * into v_journal from ${journals} y where y.${j("id")} = upsert_accounting_entry.journal_id;
-  if not found then
-    ${sql.notFound("ACCOUNTING_JOURNAL", "journal not found")}
-  end if;
-  ${sql.hidden(`v_journal.${j("tenant")}`, sql.notFound("ACCOUNTING_JOURNAL", "journal not found"), "ACCOUNTING_ENTRY", sql.write, "not allowed to write accounting entries")}
+  ${loadRecord(`select * into v_journal from ${journals} y where y.${j("id")} = upsert_accounting_entry.journal_id;`, sql.notFound("ACCOUNTING_JOURNAL", "journal not found"), sql.hidden(`v_journal.${j("tenant")}`, sql.notFound("ACCOUNTING_JOURNAL", "journal not found"), "ACCOUNTING_ENTRY", sql.write, "not allowed to write accounting entries"))}
   ${requireSettings(ctx, `v_journal.${j("tenant")}`)}
   if upsert_accounting_entry.entry_date is null then
     ${invalid("an entry needs a date")}
@@ -306,10 +305,7 @@ begin
       (select y.${p("id")} from ${periods} y where y.${p("tenant")} = v_journal.${j("tenant")} and upsert_accounting_entry.entry_date >= y.${p("startsOn")} and upsert_accounting_entry.entry_date <= y.${p("endsOn")}))
     returning * into v_row;
   else
-    select * into v_row from ${entries} y where y.${e("id")} = upsert_accounting_entry.entry_id and y.${e("tenant")} = v_journal.${j("tenant")} for update;
-    if not found then
-      ${entryNotFound}
-    end if;
+    ${loadRecordUnguarded(`select * into v_row from ${entries} y where y.${e("id")} = upsert_accounting_entry.entry_id and y.${e("tenant")} = v_journal.${j("tenant")} for update;`, entryNotFound, "parent record", 4)}
     if v_row.${e("status")} <> 'draft' then
       ${posted}
     end if;
@@ -422,11 +418,7 @@ as $$
 declare
   v_row ${entries}%rowtype;
 begin
-  select * into v_row from ${entries} y where y.${e("id")} = post_accounting_entry.entry_id;
-  if not found then
-    ${entryNotFound}
-  end if;
-  ${sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.post, "not allowed to post accounting entries")}
+  ${loadRecord(`select * into v_row from ${entries} y where y.${e("id")} = post_accounting_entry.entry_id;`, entryNotFound, sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.post, "not allowed to post accounting entries"))}
   v_row := ${fn("accounting_post")}(v_row.${e("id")});
   return ${entryJson(ctx, "v_row", true)};
 end;
@@ -447,10 +439,7 @@ declare
   v_row ${entries}%rowtype;
   v_reversal ${entries}%rowtype;
 begin
-  select * into v_row from ${entries} y where y.${e("id")} = accounting_reverse.entry_id for update;
-  if not found then
-    ${entryNotFound}
-  end if;
+  ${loadRecordUnguarded(`select * into v_row from ${entries} y where y.${e("id")} = accounting_reverse.entry_id for update;`, entryNotFound, "internal function")}
   if v_row.${e("status")} = 'reversed' then
     ${conflict("ACCOUNTING_ENTRY_REVERSED", "the entry is already reversed")}
   end if;
@@ -488,11 +477,7 @@ as $$
 declare
   v_row ${entries}%rowtype;
 begin
-  select * into v_row from ${entries} y where y.${e("id")} = reverse_accounting_entry.entry_id;
-  if not found then
-    ${entryNotFound}
-  end if;
-  ${sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.post, "not allowed to post accounting entries")}
+  ${loadRecord(`select * into v_row from ${entries} y where y.${e("id")} = reverse_accounting_entry.entry_id;`, entryNotFound, sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.post, "not allowed to post accounting entries"))}
   v_row := ${fn("accounting_reverse")}(v_row.${e("id")}, reverse_accounting_entry.entry_date);
   return ${entryJson(ctx, "v_row", true)};
 end;
@@ -510,11 +495,7 @@ declare
   v_row ${entries}%rowtype;
   v_json jsonb;
 begin
-  select * into v_row from ${entries} y where y.${e("id")} = delete_accounting_entry.entry_id for update;
-  if not found then
-    ${entryNotFound}
-  end if;
-  ${sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.write, "not allowed to write accounting entries")}
+  ${loadRecord(`select * into v_row from ${entries} y where y.${e("id")} = delete_accounting_entry.entry_id for update;`, entryNotFound, sql.hidden(`v_row.${e("tenant")}`, entryNotFound, "ACCOUNTING_ENTRY", sql.write, "not allowed to write accounting entries"))}
   if v_row.${e("status")} <> 'draft' then
     ${posted}
   end if;

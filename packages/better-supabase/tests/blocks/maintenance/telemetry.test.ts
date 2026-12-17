@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { Result } from "../../../src/core/result.ts";
+
 import {
   createTelemetryHandler,
   ingestTelemetry,
@@ -118,7 +120,7 @@ describe("parseOtlpMetrics", () => {
 describe("ingestTelemetry", () => {
   const at = new Date("2026-10-01T10:00:00Z");
 
-  it("writes the highest reading per meter once", async () => {
+  it("writes one reading per meter, the highest of the same time", async () => {
     const { recordReading, client } = maintenance();
 
     const summary = await ingestTelemetry({ maintenance: client, meterFor }, [
@@ -136,6 +138,18 @@ describe("ingestTelemetry", () => {
     });
     expect(recordReading).toHaveBeenCalledOnce();
     expect(recordReading.mock.calls[0]?.[0].value).toBe("12.25");
+  });
+
+  it("writes the latest point, so an earlier spike is ignored", async () => {
+    const { recordReading, client } = maintenance();
+    const later = new Date("2026-10-01T10:01:00Z");
+
+    await ingestTelemetry({ maintenance: client, meterFor }, [
+      { device: "pump-1", metric: "run_hours", value: 13, at: later },
+      { device: "pump-1", metric: "run_hours", value: 999_999, at },
+    ]);
+
+    expect(recordReading.mock.calls[0]?.[0].value).toBe("13");
   });
 
   it("ignores negative values and reports failing meters without stopping", async () => {
@@ -188,6 +202,43 @@ describe("createTelemetryHandler", () => {
     expect(
       (await handle(request({ points: "x" }, { "x-key": "k" }))).status,
     ).toBe(400);
+  });
+
+  it("stores the batch under its key first, and fails when that fails", async () => {
+    const { client, recordReading } = maintenance();
+    const batches: unknown[] = [];
+
+    const handlerWith = (stored: () => Result<unknown>) =>
+      createTelemetryHandler({
+        maintenance: client,
+        meterFor,
+        authorize: async () => true,
+        store: async (points, batch) => {
+          batches.push([points.length, batch]);
+
+          return stored();
+        },
+      });
+
+    const body = {
+      points: [{ device: "x", metric: "temperature", value: 3, time: 1 }],
+    };
+
+    const kept = await handlerWith(() => ok(null))(
+      request(body, { "idempotency-key": "b-1" }),
+    );
+
+    const failed = await handlerWith(() => err(dbError("timeout", "down")))(
+      request(body),
+    );
+
+    expect(kept.status).toBe(202);
+    expect(failed.status).toBe(504);
+    expect(batches).toStrictEqual([
+      [1, { batchKey: "b-1" }],
+      [1, {}],
+    ]);
+    expect(recordReading).not.toHaveBeenCalled();
   });
 
   it("accepts a batch and reports the summary", async () => {

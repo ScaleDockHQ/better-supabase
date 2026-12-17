@@ -3,8 +3,10 @@ import type { BlockSqlScope } from "../scope.ts";
 
 import {
   AUTH_ROLE_SERVICE,
+  loadRecord,
   permissionGuard,
   recordGuard,
+  requireTouched,
 } from "../record-guard.ts";
 import {
   fail,
@@ -323,13 +325,14 @@ begin
       values (upsert_location.tenant, upsert_location.code, upsert_location.name, coalesce(upsert_location.kind, 'warehouse'))
       returning ${l("id")}, ${loc.active()} into v_id, v_active;
     else
-      update ${locations} x set ${l("code")} = upsert_location.code, ${l("name")} = upsert_location.name,
+      ${requireTouched(
+        `update ${locations} x set ${l("code")} = upsert_location.code, ${l("name")} = upsert_location.name,
         ${l("kind")} = coalesce(upsert_location.kind, x.${l("kind")}), ${l("updatedAt")} = now()
       where x.${l("id")} = upsert_location.location and x.${l("tenant")} = upsert_location.tenant
-      returning ${loc.active("x")} into v_active;
-      if not found then
-        ${fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002")}
-      end if;
+      returning ${loc.active("x")} into v_active;`,
+        fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"),
+        6,
+      )}
     end if;
   exception when unique_violation then
     ${fail("INVENTORY_LOCATION_CODE_TAKEN", "another location has this code", "23505")}
@@ -817,14 +820,19 @@ declare
   v_row record;
   v_movement uuid;
 begin
-  select x.${r("tenant")} as tenant, x.${r("variant")} as variant, x.${r("location")} as location,
+  ${loadRecord(
+    `select x.${r("tenant")} as tenant, x.${r("variant")} as variant, x.${r("location")} as location,
     x.${r("quantity")} as quantity, ${ctx.label("reservations", "status", `x.${r("status")}`)} as status, x.${r("expiresAt")} as expires_at,
     x.${r("referenceType")} as reference_type, x.${r("referenceId")} as reference_id
-  into v_row from ${reservations} x where x.${r("id")} = commit_reservation.reservation for update;
-  if not found then
-    ${fail("INVENTORY_RESERVATION_NOT_FOUND", "reservation not found", "P0002")}
-  end if;
-  ${recordAccess(names, names.reserve, "v_row.tenant", fail("INVENTORY_RESERVATION_NOT_FOUND", "reservation not found", "P0002"))}
+  into v_row from ${reservations} x where x.${r("id")} = commit_reservation.reservation for update;`,
+    fail("INVENTORY_RESERVATION_NOT_FOUND", "reservation not found", "P0002"),
+    recordAccess(
+      names,
+      names.reserve,
+      "v_row.tenant",
+      fail("INVENTORY_RESERVATION_NOT_FOUND", "reservation not found", "P0002"),
+    ),
+  )}
   if v_row.status <> 'active' then
     ${fail("INVENTORY_RESERVATION_CLOSED", "the reservation is no longer active", "55000")}
   end if;
@@ -857,13 +865,13 @@ as $$
 declare
   v_row record;
 begin
-  select x.${r("id")} as id, x.${r("tenant")} as tenant, x.${r("variant")} as variant, x.${r("location")} as location,
+  ${loadRecord(
+    `select x.${r("id")} as id, x.${r("tenant")} as tenant, x.${r("variant")} as variant, x.${r("location")} as location,
     x.${r("quantity")} as quantity, ${ctx.label("reservations", "status", `x.${r("status")}`)} as status
-  into v_row from ${reservations} x where x.${r("id")} = release_reservation.reservation for update;
-  if not found then
-    return false;
-  end if;
-  ${recordAccess(names, names.reserve, "v_row.tenant", "return false;")}
+  into v_row from ${reservations} x where x.${r("id")} = release_reservation.reservation for update;`,
+    "return false;",
+    recordAccess(names, names.reserve, "v_row.tenant", "return false;"),
+  )}
   if v_row.status <> 'active' then
     return false;
   end if;

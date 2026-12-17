@@ -3,10 +3,10 @@ import type { BlockSqlContext } from "./context.ts";
 import type { StateMachineContribution } from "./contributions.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "./module-types.ts";
 
-import { isRecord } from "../core/guards.ts";
 import { sqlString } from "../core/template.ts";
 import { defaultOperationKey } from "./modules/permissions-model.ts";
 import { historyInsert, REASON } from "./modules/state-machine-history.ts";
+import { appMachineName } from "./modules/state-machine-options.ts";
 import { actorApprovalForbidden, fail, raise, triggerGrant } from "./shared.ts";
 
 /**
@@ -16,6 +16,8 @@ import { actorApprovalForbidden, fail, raise, triggerGrant } from "./shared.ts";
 export interface MachineTransition {
   readonly from: readonly string[];
   readonly to: string;
+  /** States of `from` the move leaves only with an option, by option name. */
+  readonly flagged?: Readonly<Record<string, string>>;
   /**
    * The operation of the block a client role needs to update the column itself.
    * Block functions check their callers on their own. Without one, a client
@@ -108,12 +110,24 @@ function statesOf(
   ctx: BlockSqlContext,
   machine: BlockMachine,
 ): readonly string[] {
-  return machine.states.filter((state) => {
-    const option = machine.flagged?.[state];
-
-    return option === undefined || ctx.flag(option, false);
-  });
+  return machine.states.filter(flaggedOn(machine.flagged, enabled(ctx)));
 }
+
+type OptionOn = (option: string) => boolean;
+
+const enabled =
+  (ctx: BlockSqlContext): OptionOn =>
+  (option) =>
+    ctx.flag(option, false);
+
+/** Whether a state needs no option, or one that is on. */
+const flaggedOn =
+  (flagged: Readonly<Record<string, string>> | undefined, on: OptionOn) =>
+  (state: string): boolean => {
+    const option = flagged?.[state];
+
+    return option === undefined || on(option);
+  };
 
 interface Edge {
   readonly name: string;
@@ -122,17 +136,32 @@ interface Edge {
   readonly transition: MachineTransition;
 }
 
-/** Every `(from, to)` pair of the machine under the block's options. */
+/**
+ * Every `(from, to)` pair of the machine with the block's options that are on,
+ * by default all of them.
+ */
 export function machineEdges(
   machine: BlockMachine,
-  states: readonly string[] = machine.states,
+  on: OptionOn = () => true,
 ): readonly Edge[] {
+  const exists = flaggedOn(machine.flagged, on);
+
   return Object.entries(machine.transitions).flatMap(([name, transition]) =>
     transition.from
-      .filter((from) => states.includes(from) && states.includes(transition.to))
+      .filter(
+        (from) =>
+          exists(from) &&
+          exists(transition.to) &&
+          flaggedOn(transition.flagged, on)(from),
+      )
       .map((from) => ({ name, from, to: transition.to, transition })),
   );
 }
+
+const edgesOf = (
+  ctx: BlockSqlContext,
+  machine: BlockMachine,
+): readonly Edge[] => machineEdges(machine, enabled(ctx));
 
 /** Throws when the declaration contradicts itself. */
 export function checkMachine(block: string, machine: BlockMachine): void {
@@ -180,6 +209,16 @@ export function checkMachine(block: string, machine: BlockMachine): void {
       throw new TypeError(
         `${where}: "${edge.from}" is final, but ${edge.name} leaves it`,
       );
+    }
+  }
+
+  for (const [name, transition] of Object.entries(machine.transitions)) {
+    for (const state of Object.keys(transition.flagged ?? {})) {
+      if (!transition.from.includes(state)) {
+        throw new TypeError(
+          `${where}.transitions.${name}.flagged: "${state}" is not in from`,
+        );
+      }
     }
   }
 
@@ -238,7 +277,7 @@ function nameOf(
   from: string,
   to: string,
 ): string {
-  const arms = machineEdges(machine, statesOf(ctx, machine)).map(
+  const arms = edgesOf(ctx, machine).map(
     (edge) =>
       `when ${sqlString(`${edge.from}>${edge.to}`)} then ${sqlString(edge.name)}`,
   );
@@ -264,29 +303,23 @@ function decidedStates(
 }
 
 /**
- * Whether the app's own `state-machine` machine is on the column. Its edges
- * count then, and it writes the history; the human-only moves still hold.
+ * The app's own `state-machine` machine on the column, by name. Its edges count
+ * then, and it writes the history; the human-only moves still hold.
  */
-function appMachine(ctx: BlockSqlContext, machine: BlockMachine): boolean {
+function appMachine(
+  ctx: BlockSqlContext,
+  machine: BlockMachine,
+): string | undefined {
   if (!ctx.installed("state-machine")) {
-    return false;
-  }
-
-  const raw = ctx.of("state-machine").option("machines");
-
-  if (!isRecord(raw)) {
-    return false;
+    return undefined;
   }
 
   const { schema, name } = ctx.tableName(machine.table);
-  const column = ctx.colName(machine.table, columnOf(machine));
 
-  return Object.values(raw).some(
-    (entry) =>
-      isRecord(entry) &&
-      (entry["table"] === `${schema}.${name}` ||
-        (schema === "public" && entry["table"] === name)) &&
-      (entry["column"] ?? "status") === column,
+  return appMachineName(
+    ctx,
+    `${schema}.${name}`,
+    ctx.colName(machine.table, columnOf(machine)),
   );
 }
 
@@ -297,7 +330,7 @@ export function appGoverns(
   table: string,
   column = "status",
 ): boolean {
-  return appMachine(ctx, machineOn(machines, table, column));
+  return appMachine(ctx, machineOn(machines, table, column)) !== undefined;
 }
 
 /** Whether this layout has the machine's column. */
@@ -354,9 +387,8 @@ function guardSql(
 ): string {
   const column = columnOf(machine);
   const { table } = machine;
-  const states = statesOf(ctx, machine);
-  const edges = machineEdges(machine, states);
-  const owned = ctx.owns(table) && !appMachine(ctx, machine);
+  const edges = edgesOf(ctx, machine);
+  const owned = ctx.owns(table) && appMachine(ctx, machine) === undefined;
   const decided = decidedStates(machine, edges);
 
   const human = [
@@ -514,8 +546,11 @@ function recordSql(ctx: BlockSqlContext, machine: BlockMachine): string {
     )
     .join("");
 
+  const app = appMachine(ctx, machine);
+
+  // A machine of the app under another name records the change as its own.
   const event =
-    machine.event === "block"
+    machine.event === "block" || (app !== undefined && app !== type)
       ? ""
       : ctx.record({
           type: `${machine.entity}.status_changed`,
@@ -526,7 +561,7 @@ function recordSql(ctx: BlockSqlContext, machine: BlockMachine): string {
         });
 
   const history =
-    ctx.installed("state-machine") && !appMachine(ctx, machine)
+    ctx.installed("state-machine") && app === undefined
       ? historyInsert(ctx.of("state-machine"), {
           name: type,
           tenant,
@@ -602,7 +637,7 @@ export function contributedMachines(
   return machines
     .filter((machine) => machine.event === "state-machine")
     .map((machine) => {
-      const edges = machineEdges(machine, statesOf(ctx, machine));
+      const edges = edgesOf(ctx, machine);
       const { entry, name } = machineEntry(ctx, machine);
 
       return {
@@ -663,5 +698,9 @@ export function declaredMachines(
         present(ctx, machine) &&
         ctx.has(machine.table, "tenant"),
     )
-    .map((machine) => ({ ...machineEntry(ctx, machine), declared: true }));
+    .map((machine) => ({
+      ...machineEntry(ctx, machine),
+      declared: true,
+      ...(machine.event === "block" ? { inFunctions: true } : {}),
+    }));
 }

@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { requireTouched } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { calendarFeatures } from "./calendar-features.ts";
 import { RESPONSES, ROLES } from "./calendar-rows.ts";
@@ -235,13 +236,17 @@ begin
   if respond_calendar_event.response not in ${RESPONSES} then
     ${fail("CALENDAR_RESPONSE_INVALID", "response must be needs-action, accepted, declined or tentative", "22023")}
   end if;
-  update ${attendees} set ${a("response")} = ${ctx.cast("attendees", "response", "respond_calendar_event.response")},
+  ${requireTouched(
+    `update ${attendees} set ${a("response")} = ${ctx.cast("attendees", "response", "respond_calendar_event.response")},
     ${a("user")} = coalesce(${a("user")}, auth.uid())
   where ${a("event")} = respond_calendar_event.event_id
-    and ${mine};
-  if not found then
-    ${fail("CALENDAR_ATTENDEE_NOT_FOUND", "you are not invited to this event", "P0002")}
-  end if;
+    and ${mine};`,
+    fail(
+      "CALENDAR_ATTENDEE_NOT_FOUND",
+      "you are not invited to this event",
+      "P0002",
+    ),
+  )}
   return true;
 end;
 $$;
@@ -339,13 +344,17 @@ begin
   if respond_calendar_event.response not in ${RESPONSES} then
     ${fail("CALENDAR_RESPONSE_INVALID", "response must be needs-action, accepted, declined or tentative", "22023")}
   end if;
-  update ${attendees} set ${a("response")} = ${ctx.cast("attendees", "response", "respond_calendar_event.response")},
+  ${requireTouched(
+    `update ${attendees} set ${a("response")} = ${ctx.cast("attendees", "response", "respond_calendar_event.response")},
     ${a("user")} = coalesce(${a("user")}, auth.uid())
   where ${a("event")} = respond_calendar_event.event_id
-    and (${a("user")} = auth.uid() or (${a("user")} is null and ${a("email")} = lower(auth.email())));
-  if not found then
-    ${fail("CALENDAR_ATTENDEE_NOT_FOUND", "you are not invited to this event", "P0002")}
-  end if;
+    and (${a("user")} = auth.uid() or (${a("user")} is null and ${a("email")} = lower(auth.email())));`,
+    fail(
+      "CALENDAR_ATTENDEE_NOT_FOUND",
+      "you are not invited to this event",
+      "P0002",
+    ),
+  )}
   return true;
 end;
 $$;

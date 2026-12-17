@@ -3,6 +3,7 @@ import type { CommissionSql } from "./commissions-sql.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { loadRecordUnguarded, requireTouched } from "../record-guard.ts";
 import { fail, lockTable, serviceGrant, userGrant } from "../shared.ts";
 
 /** The clawback states: reversed in place, netted on a later statement, applied. */
@@ -303,13 +304,14 @@ begin
     values (upsert_commission_payout_plan.tenant, trim(upsert_commission_payout_plan.name), upsert_commission_payout_plan.hold_days, case when upsert_commission_payout_plan.archived then now() end)
     returning * into v_row;
   else
-    update ${ctx.table("payoutPlans")} x set ${o("name")} = trim(upsert_commission_payout_plan.name), ${o("holdDays")} = upsert_commission_payout_plan.hold_days,
+    ${requireTouched(
+      `update ${ctx.table("payoutPlans")} x set ${o("name")} = trim(upsert_commission_payout_plan.name), ${o("holdDays")} = upsert_commission_payout_plan.hold_days,
       ${o("archivedAt")} = case when upsert_commission_payout_plan.archived then coalesce(x.${o("archivedAt")}, now()) end, ${o("updatedAt")} = now()
     where x.${o("id")} = upsert_commission_payout_plan.plan_id and x.${o("tenant")} = upsert_commission_payout_plan.tenant
-    returning * into v_row;
-    if not found then
-      ${fail("COMMISSION_PLAN_NOT_FOUND", "no such payout plan", "P0002")}
-    end if;
+    returning * into v_row;`,
+      fail("COMMISSION_PLAN_NOT_FOUND", "no such payout plan", "P0002"),
+      4,
+    )}
   end if;
   return ${payoutJson("v_row")};
 end;
@@ -402,11 +404,13 @@ begin
     order by x.${c("createdAt")}, x.${c("id")}
     for update
   loop
-    select coalesce(y.${v("clawbackDays")}, null) into v_days from ${ctx.table("planVersions")} y
-      where y.${v("plan")} = v_entry.${c("plan")} and y.${v("version")} = coalesce(v_entry.${c("planVersion")}, 1);
-    if not found then
-      select x.${p("clawbackDays")} into v_days from ${plans} x where x.${p("id")} = v_entry.${c("plan")};
-    end if;
+    ${loadRecordUnguarded(
+      `select coalesce(y.${v("clawbackDays")}, null) into v_days from ${ctx.table("planVersions")} y
+      where y.${v("plan")} = v_entry.${c("plan")} and y.${v("version")} = coalesce(v_entry.${c("planVersion")}, 1);`,
+      `select x.${p("clawbackDays")} into v_days from ${plans} x where x.${p("id")} = v_entry.${c("plan")};`,
+      "parent record",
+      4,
+    )}
     continue when v_days is null or v_on > v_entry.${c("occurredOn")} + v_days;
     v_status := null;
     if v_entry.${c("statement")} is not null then

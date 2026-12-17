@@ -37,12 +37,27 @@ export interface SourceInvoice {
   readonly total: Money;
 }
 
+/** Why `invoiceFromSources` left a source, or units of it, off the invoices. */
+export interface SkippedSource {
+  readonly type: string;
+  readonly id: string;
+  /**
+   * `invoiced`: nothing is left of it to invoice. `overlap`: the order's
+   * fulfillments and its shipments may name the same units and no stock
+   * allocation tells them apart, so only the lower number is billed.
+   * `not_ordered`: more was shipped than the order has.
+   */
+  readonly reason: "invoiced" | "overlap" | "not_ordered";
+  /** The units left out, for `overlap` and `not_ordered`. */
+  readonly quantity?: string;
+}
+
 /** What one `invoiceFromSources` call wrote. */
 export interface InvoicedSources {
   /** One draft invoice per billing party and currency. */
   readonly invoices: readonly SourceInvoice[];
-  /** Orders and shipments that were already fully invoiced. */
-  readonly skipped: readonly { readonly type: string; readonly id: string }[];
+  /** The orders and shipments that are not, or not in full, on an invoice. */
+  readonly skipped: readonly SkippedSource[];
 }
 
 /** A source with something left to invoice. */
@@ -64,7 +79,8 @@ export interface InvoiceSources {
    * Bills delivered orders, delivered shipments and unbilled time for one
    * party. The sources split into one draft invoice per billing party and
    * currency. A source is invoiced once: a repeat call returns it in `skipped`
-   * and writes nothing. Not available in import mode.
+   * and writes nothing. Units that may be on another source already are not
+   * billed and come back in `skipped` too. Not available in import mode.
    */
   invoiceFromSources(
     input: {
@@ -97,6 +113,17 @@ function sourceType(value: unknown): ReadySource["type"] {
   throw new TypeError(`unknown source type ${text}`);
 }
 
+/** A function from before the reasons only skipped what was invoiced. */
+function skipReason(value: unknown): SkippedSource["reason"] {
+  const text = optionalText(value) ?? "invoiced";
+
+  if (text === "invoiced" || text === "overlap" || text === "not_ordered") {
+    return text;
+  }
+
+  throw new TypeError(`unknown skip reason ${text}`);
+}
+
 /** What `invoice_from_sources` and `invoice_from_order` return. */
 export function invoicedSourcesOf(value: unknown, fn: string): InvoicedSources {
   const row = recordOf(value, fn);
@@ -111,10 +138,16 @@ export function invoicedSourcesOf(value: unknown, fn: string): InvoicedSources {
         total: moneyOf(each["total"], currency, "invoice total"),
       };
     }),
-    skipped: recordsOf(row["skipped"], "skipped sources").map((each) => ({
-      type: textOf(each["type"]),
-      id: textOf(each["id"]),
-    })),
+    skipped: recordsOf(row["skipped"], "skipped sources").map((each) => {
+      const quantity = optionalText(each["quantity"]);
+
+      return {
+        type: textOf(each["type"]),
+        id: textOf(each["id"]),
+        reason: skipReason(each["reason"]),
+        ...(quantity === undefined ? {} : { quantity }),
+      };
+    }),
   };
 }
 

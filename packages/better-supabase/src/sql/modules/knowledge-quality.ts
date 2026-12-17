@@ -2,7 +2,7 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { recordGuard } from "../record-guard.ts";
+import { recordGuard, whenAbsent } from "../record-guard.ts";
 import { fail, revokeTable, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -293,13 +293,13 @@ begin
     ${fail("KNOWLEDGE_FORBIDDEN", "only a signed-in user can rate a document")}
   end if;
 
-  select x.${d("tenant")} into v_tenant
+  ${whenAbsent(
+    `select x.${d("tenant")} into v_tenant
   from ${documents} x
   where x.${d("id")} = rate_knowledge_document.document_id;
-
-  if not found then
-    ${notFound}
-  end if;
+`,
+    notFound,
+  )}
 
   if not rate_knowledge_document.helpful and rate_knowledge_document.reason is null then
     ${invalid("a not helpful vote needs a reason")}

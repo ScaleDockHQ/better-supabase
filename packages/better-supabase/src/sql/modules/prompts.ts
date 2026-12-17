@@ -14,6 +14,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { loadRecordUnguarded } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -269,7 +270,8 @@ as $$
 declare
   v_row ${versions}%rowtype;
 begin
-  select x.* into v_row from ${versions} x
+  ${loadRecordUnguarded(
+    `select x.* into v_row from ${versions} x
   where x.${v("name")} = get_prompt.name
     and (x.${v("tenant")} is null or x.${v("tenant")} = get_prompt.tenant)
     and (
@@ -283,10 +285,10 @@ begin
       ))
     )
   order by (x.${v("tenant")} is null), x.${v("version")} desc
-  limit 1;
-  if not found then
-    return null;
-  end if;
+  limit 1;`,
+    "return null;",
+    "service caller",
+  )}
   return ${versionJson("v_row")};
 end;
 $$;
@@ -308,13 +310,19 @@ declare
   v_previous integer;
   v_label_version integer;
 begin
-  select x.* into v_row from ${versions} x
+  ${loadRecordUnguarded(
+    `select x.* into v_row from ${versions} x
   where x.${v("name")} = set_prompt_label.name
     and x.${v("version")} = set_prompt_label.version
-    and ${key("x", v("tenant"))} = coalesce(set_prompt_label.tenant::text, '');
-  if not found then
-    ${raise("No version % of prompt %", "P0002", "PROMPT_NOT_FOUND", "set_prompt_label.version, set_prompt_label.name")}
-  end if;
+    and ${key("x", v("tenant"))} = coalesce(set_prompt_label.tenant::text, '');`,
+    raise(
+      "No version % of prompt %",
+      "P0002",
+      "PROMPT_NOT_FOUND",
+      "set_prompt_label.version, set_prompt_label.name",
+    ),
+    "service caller",
+  )}
   ${moveLabel("set_prompt_label", "set_prompt_label.version")}
   return ${versionJson("v_row")};
 end;

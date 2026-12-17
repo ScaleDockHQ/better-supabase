@@ -204,7 +204,7 @@ export function targetsOf(
 
       if (typeof hookValue !== "string" || !FUNCTION_NAME.test(hookValue)) {
         throw new TypeError(
-          `${where}.${entity}.${field} must be a "schema.function" name in lowercase`,
+          `${where}.${entity}.${field} must be a "schema.${field === "table" ? "table" : "function"}" name in lowercase`,
         );
       }
 
@@ -261,6 +261,10 @@ export function targetsOf(
       throw new TypeError(`${where}.${entity}.replaces must be true`);
     }
 
+    const table = [entry.get("table") ?? []]
+      .flat()
+      .flatMap((name: unknown) => hook("table", name) ?? []);
+
     const beforeName = hook("before", before);
     const afterName = hook("after", after);
 
@@ -268,6 +272,7 @@ export function targetsOf(
       entity,
       subjectType,
       write,
+      ...(table.length === 0 ? {} : { table }),
       ...(batch === undefined ? {} : { batch }),
       ...(updatedAt === undefined ? {} : { updatedAt }),
       ...(ownedHash === undefined ? {} : { ownedHash }),

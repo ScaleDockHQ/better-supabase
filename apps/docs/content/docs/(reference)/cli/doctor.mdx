@@ -206,13 +206,11 @@ Where the findings come from depends on what doctor reads:
 - **Hosted projects** (`--project-ref` or `database.source.projectRef`): the Management
   API's `GET /v1/projects/{ref}/advisors/security`, the same data the dashboard
   shows.
-- **A database on this machine** (the local stack or a loopback URL): `supabase db advisors`
-  when the Supabase CLI is 2.81.3 or later. Doctor passes the URL without its
-  password with `--remote=<url>` (`--db-url` before CLI 3.0) and the password in
-  `PGPASSWORD`, so it never shows in the process list, then `--type` and
-  `--level info`, and reads the JSON output (a list, an
-  object with `lints`, or one lint per line). A missing or older CLI, a remote
-  database, a failed run or an output shape it doesn't know falls back to
+- **A database on this machine** (the local stack or a loopback URL): `supabase
+issues`. Doctor passes the URL without its password with `--remote=<url>` and
+  the password in `PGPASSWORD`, so it never shows in the process list, and reads
+  the JSON output for each `--type`. A missing CLI, one older than 3.6.0, a
+  remote database, a failed run or an output shape it doesn't know falls back to
   splinter.
 - **Any other database, or the fallback** (`$DATABASE_URL`, `$SUPABASE_DB_URL` or `--db-url-stdin`): [splinter](https://github.com/supabase/splinter),
   the SQL behind the advisors. Doctor downloads `splinter.sql` at the commit
@@ -489,19 +487,27 @@ with `set search_path = ''` and call it as `(select fn())`.
 
 ### BS124
 
-**Info: storage policy calls `storage.foldername`.** `(storage.foldername(name))[1]`
-in a policy on `storage.objects` runs a PL/pgSQL function for every object
-Postgres checks: 102 ms per 100,000 rows, against 10 ms for
-`split_part(name, '/', 1)` or `path_tokens[1]`. Write `split_part`, and put
-`bucket_id = '<bucket>'` first. Buckets from `defineBucket` already do both.
-Compare the segment as text: for an object at the bucket root `split_part`
-returns the file name where `foldername` returns null, so a bare cast to `uuid`
-fails. Guard a cast with
-`case when position('/' in name) > 0 then split_part(name, '/', 1) end`. The
-rule goes away once
-[supabase/storage#1803](https://github.com/supabase/storage/pull/1803), which
-makes `foldername` an inlinable SQL function, ships in the Storage release the
-CLI pins.
+**Retired in 0.115.** The code stays reserved and doctor no longer reports it.
+It warned about `storage.foldername` in a storage policy, which was a PL/pgSQL
+function Postgres ran for every object it checked. Storage 1.106.5, the release
+Supabase CLI 3.6.0 starts, ships it as a SQL function that Postgres inlines
+([supabase/storage#1803](https://github.com/supabase/storage/pull/1803)).
+
+A project can still run the older function: a local stack whose
+`supabase/supabase.lock` pins an older Storage (`supabase stack update` moves
+it), or a hosted project that has not been upgraded. This query answers
+`plpgsql` for the old one and `sql` for the new one:
+
+```sql
+select l.lanname
+from pg_proc p
+join pg_language l on l.oid = p.prolang
+where p.pronamespace = 'storage'::regnamespace and p.proname = 'foldername';
+```
+
+Buckets from `defineBucket` keep `split_part(name, '/', 1)`, which is faster
+than both: 6 ms per 100,000 rows, against 30 ms for the inlined function and
+about 500 ms for the PL/pgSQL one.
 
 ### BS125
 
@@ -1709,10 +1715,9 @@ against a database.
 creates an event trigger (`bsb_audit_forget_dropped` for `audit`,
 `bsb_ensure_rls` for `rls-guard`) that the live database lacks, or, without
 a database, that no migration in `supabase/migrations` creates. Event
-triggers belong to no schema. Before Supabase CLI 3.6.0, a schema diff limited
-to some schemas (`supabase db schema declarative sync -s ...`) leaves them out
-of the migration. From 3.6.0 it keeps an event trigger whose function is in a
-listed schema, and prints a notice that names the others. Without the trigger,
+triggers belong to no schema. A schema diff limited to some schemas (`supabase
+db schema declarative sync -s ...`) keeps an event trigger whose function is in
+a listed schema, and prints a notice that names the others. Without the trigger,
 dropped tables keep their audit registrations or new tables
 get no RLS. Run `better-supabase upgrade`, then `better-supabase add --adopt`:
 the module's data file repeats its event triggers, so the data migration
@@ -3942,14 +3947,13 @@ pnpm remove @supabase/pg-delta @supabase/pg-topo
 
 ### BS710
 
-**Warning: Supabase CLI older than 3.3.0.** The CLI the project runs
+**Warning: Supabase CLI older than 3.6.0.** The CLI the project runs
 (`$SUPABASE_BIN`, `node_modules/.bin/supabase`, then the `PATH`) is older than
-3.3.0, the release this version of better-supabase is built on. It reads
-`config.json` and `config.jsonc`, runs `config validate` and `stack prune`,
-selects stacks with `--stack <id>` (3.3.0 removed `--stack-id`), and expects
-the multi-file migrations 3.3.0 writes. Commands that need it fail with
-[`supabase_cli_too_old`](/docs/cli/errors#supabase_cli_too_old). Update it to
-3.6.0, the release the repository tests:
+3.6.0, the release this version of better-supabase is built on. `db diff` passes
+`--exit-code` to the declarative sync, doctor reads `supabase issues`, and the
+stack engine is chosen with `[experimental.stack] enabled`. Commands that need
+it fail with [`supabase_cli_too_old`](/docs/cli/errors#supabase_cli_too_old).
+Update it:
 
 ```bash
 pnpm add -D supabase@3.6.0
@@ -3961,7 +3965,7 @@ pnpm add -D supabase@3.6.0
 `config.toml`, `config.json` or `config.jsonc`: a value of the wrong type, an
 unknown key, or a removed key. Each problem is one finding with the file and
 line the CLI reports, and a removed key names its replacement (for example
-`rename [inbucket] to [local_smtp]`). The check needs CLI 3.2.0; BS710 covers
+`rename [inbucket] to [local_smtp]`). The check needs CLI 3.6.0; BS710 covers
 an older one. `db.major_version` is BS712.
 
 ### BS712
@@ -4028,6 +4032,24 @@ and no shared memory segment, so `--fail-on warning` passes on a CI runner
 whose job destroyed its own stack. `dev stack prune` removes them, and the
 scratch stacks of `baseline` remove their own folder after the destroy.
 
+### BS717
+
+**Warning: the stack engine is chosen with its old name.** `stack = true` (or
+`false`) under `[experimental]`, or `$SUPABASE_EXPERIMENTAL_STACK`, is the form
+from before Supabase CLI 3.6.0. The CLI still reads it and prints a deprecation
+warning until version 4, so the project keeps its stack engine until then.
+better-supabase itself reads only the new form. Write the table:
+
+```toml title="supabase/config.toml"
+[experimental.stack]
+enabled = true
+```
+
+In `config.jsonc` that is `"stack": { "enabled": true }` under `"experimental"`.
+Rename the variable to `SUPABASE_EXPERIMENTAL_STACK_ENABLED`. Update the CLI
+first when BS710 reports it too, because an older CLI rejects the table. The
+stack and its data stay as they are.
+
 ### BS720
 
 **Error: a schema file does not parse.** pg-topo, the analysis behind BS720 to
@@ -4058,7 +4080,11 @@ read.
 
 **Warning: two schema statements create the same object.** A policy or function
 copied between files. pg-delta keeps the last one it loads, so the result
-depends on file order. Keep one definition.
+depends on file order. Keep one definition. pg-delta prints a warning of its own
+when it plans, which needs a database; this check runs on the files alone and
+names the line. The same `create schema if not exists` or `create extension if
+not exists` in several files is one object and is not reported; two that differ
+are.
 
 ### BS723
 

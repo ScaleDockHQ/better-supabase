@@ -79,7 +79,7 @@ describe.skipIf(!live)("maintenance plans that open tasks", () => {
       ).resolves.toStrictEqual([]);
 
       await s.sql.queryRaw(
-        "update better_supabase.tasks set state = 'completed', closed_at = now() where id = $1",
+        "update better_supabase.tasks set state = 'completed' where id = $1",
         [taskId],
       );
 
