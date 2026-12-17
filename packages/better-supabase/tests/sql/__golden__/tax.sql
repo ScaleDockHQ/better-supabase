@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_145_tax.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:2dc825e29690623ccc470c08b0606de574aa64cea850367c5dacd12e98203cb9
@@ -1124,7 +1124,7 @@ create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -1138,7 +1138,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_145_tax.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:383d512f1f159a119c69e35133214fa0d61f160a1a8b606976cb5d189247a4a9
@@ -2368,7 +2368,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_rate","event_prefix":"tax_rate"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_returns deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_return","event_prefix":"tax_return"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -2382,7 +2382,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_tax.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:00462cc64afe5099e29f35b35a163655544cfc1fd5c109689760067124b845d8
@@ -3513,7 +3513,7 @@ create trigger bsb_updated_at before update on "app_private"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -3527,7 +3527,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_145_tax.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:a77a444b847d7becd4b6149527afe8e06614db9c61b9bf3a88d1dc769ca66ad5
@@ -4819,7 +4819,7 @@ as $$ select "better_supabase"."seed_tax_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_tax_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_tax_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -4833,7 +4833,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_tax.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:3446173ee414451eb6baba7ad45c66427437645d8370bdac0b90c614693463c5
@@ -5945,7 +5945,7 @@ create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -5959,7 +5959,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_tax.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:25c43953c3a61bd5276762c10552ec3bf5a0ea9b33c0fdd0761c74a2e54540f9
@@ -7085,7 +7085,7 @@ create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2

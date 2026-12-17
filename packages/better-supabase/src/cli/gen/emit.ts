@@ -177,6 +177,7 @@ function functionsType(model: Model): string[] {
           first.raises !== undefined && first.raises.length > 0
             ? [`Errors: ${first.raises.map((code) => q(code)).join(" | ")};`]
             : [];
+
         return block(prop(key), [
           ...block("Args", argEntries(first), "Record<never, never>"),
           `Returns: ${first.returns};`,
@@ -194,6 +195,7 @@ function functionsType(model: Model): string[] {
               fn.raises !== undefined && fn.raises.length > 0
                 ? [`Errors: ${fn.raises.map((code) => q(code)).join(" | ")};`]
                 : [];
+
             const lines = [
               ...block("Args", argEntries(fn), "Record<PropertyKey, never>"),
               `Returns: ${fn.returns};`,

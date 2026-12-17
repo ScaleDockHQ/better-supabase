@@ -1,4 +1,5 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { IdempotencyClaims } from "../../src/core/idempotent-write.ts";
@@ -85,12 +86,7 @@ function makeMemoryClaims(): IdempotencyClaims {
 
       return new AsyncResult(
         Promise.resolve(
-          ok({
-            state: "started" as const,
-            status: null,
-            body: null,
-            holder,
-          }),
+          ok({ state: "started" as const, status: null, body: null, holder }),
         ),
       );
     },
@@ -98,7 +94,7 @@ function makeMemoryClaims(): IdempotencyClaims {
       const k = `${scope}:${key}`;
       const existing = store.get(k);
 
-      if (existing && existing.holder === holder) {
+      if (existing?.holder === holder) {
         existing.body = body;
         existing.done = true;
       }
@@ -109,7 +105,7 @@ function makeMemoryClaims(): IdempotencyClaims {
       const k = `${scope}:${key}`;
       const existing = store.get(k);
 
-      if (existing && existing.holder === holder) {
+      if (existing?.holder === holder) {
         store.delete(k);
       }
 
@@ -130,7 +126,7 @@ const receiveSchema: StandardSchemaV1<
         typeof value === "object" &&
         value !== null &&
         "id" in value &&
-        typeof (value as { id: unknown }).id === "string" &&
+        typeof value.id === "string" &&
         "qty" in value &&
         typeof (value as { qty: unknown }).qty === "number"
       ) {
@@ -139,9 +135,7 @@ const receiveSchema: StandardSchemaV1<
         };
       }
 
-      return {
-        issues: [{ message: "Expected { id: string, qty: number }" }],
-      };
+      return { issues: [{ message: "Expected { id: string, qty: number }" }] };
     },
   },
 };
@@ -158,7 +152,9 @@ describe("defineOperation and projections (O1, O7)", () => {
       handler: () => ok({ received: true }),
     });
 
-    expect(op.operationKey).toBe(`${OPERATION_PREFIXES.operation}inventory.receive`);
+    expect(op.operationKey).toBe(
+      `${OPERATION_PREFIXES.operation}inventory.receive`,
+    );
     expect(operationAuthorization(op)).toEqual({
       permission: "inventory.manage",
       meta: { risk: "medium", effects: ["write"], title: "Receive stock" },
@@ -168,8 +164,10 @@ describe("defineOperation and projections (O1, O7)", () => {
 
   it("shares one idempotency scope across REST and MCP so a replay executes once", async () => {
     const claims = makeMemoryClaims();
-    const handler = vi.fn((input: { readonly id: string; readonly qty: number }) =>
-      ok({ orderId: input.id, qty: input.qty, cost: 500 }),
+
+    const handler = vi.fn(
+      (input: { readonly id: string; readonly qty: number }) =>
+        ok({ orderId: input.id, qty: input.qty, cost: 500 }),
     );
 
     const op = defineOperation({
@@ -210,13 +208,10 @@ describe("defineOperation and projections (O1, O7)", () => {
       data: { orderId: "po-1", qty: 5 },
       hidden: ["cost"],
     });
-    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledOnce();
 
     const tool = operationTool(op, {
-      context: () => ({
-        claims,
-        callerId: "user-1",
-      }),
+      context: () => ({ claims, callerId: "user-1" }),
     });
 
     const mcpRes = (await tool.run(
@@ -225,7 +220,7 @@ describe("defineOperation and projections (O1, O7)", () => {
     )) as { readonly isError?: boolean };
 
     expect(mcpRes.isError).toBeUndefined();
-    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledOnce();
   });
 
   it("projects to REST ResourceAction, automation ActionSpec, and grouped AI SDK tools with byte report", async () => {
@@ -238,12 +233,15 @@ describe("defineOperation and projections (O1, O7)", () => {
       meta: { risk: "medium", effects: ["write"] },
       handler: () => ok({ ok: true }),
     });
+
     const opB = defineOperation({
       name: "inventory.fail",
       title: "Fail stock",
       description: "Returns an error.",
       handler: () =>
-        err(dbError("conflict", "Closed period", { hint: "STOCK_PERIOD_CLOSED" })),
+        err(
+          dbError("conflict", "Closed period", { hint: "STOCK_PERIOD_CLOSED" }),
+        ),
     });
 
     const action = operationAction(opA);
@@ -265,14 +263,15 @@ describe("defineOperation and projections (O1, O7)", () => {
       action: "inventory.fail",
     });
 
-    expect(failRes.ok).toBe(false);
-    if (!failRes.ok) {
-      expect(failRes.error.code).toBe("STOCK_PERIOD_CLOSED");
-    }
+    expect(failRes).toMatchObject({
+      ok: false,
+      error: { code: "STOCK_PERIOD_CLOSED" },
+    });
 
     const opErr = toOperationError(
       dbError("conflict", "Closed period", { hint: "STOCK_PERIOD_CLOSED" }),
     );
+
     expect(opErr.status).toBe(409);
   });
 
@@ -302,6 +301,7 @@ describe("defineOperation and projections (O1, O7)", () => {
     const installed = blockOperations({
       blocks: { inventory: {}, assets: {} },
     });
+
     expect(installed.map((o) => o.name)).toContain("inventory.receive");
     expect(installed.map((o) => o.name)).toContain("assets.hold");
     expect(installed.map((o) => o.name)).not.toContain("leases.activate");
@@ -317,9 +317,9 @@ describe("defineOperation and projections (O1, O7)", () => {
     });
 
     const res = await runOperation(op, { bad: true });
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.error.kind).toBe("validation");
-    }
+    expect(res).toMatchObject({
+      ok: false,
+      error: { kind: "validation" },
+    });
   });
 });

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
 -- @bsb-hash sha256:30f086e8e46668b9d962ca55abd42c2c34c81ccc2320362a9715ae14a282a694
@@ -1022,7 +1022,7 @@ create trigger bsb_updated_at before update on "better_supabase"."project_billin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -1036,7 +1036,7 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
 -- @bsb-hash sha256:564569d280166134c622a97002270c5adbad44eb8c2a559bff8679cead80dfce
@@ -2133,7 +2133,7 @@ create trigger bsb_updated_at before update on "better_supabase"."project_billin
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.project_budgets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"project_budget","event_prefix":"project_budget"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -2147,7 +2147,7 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
 -- @bsb-hash sha256:ef9cedfd2087bdd968fd0e7e0cf1820ea70205af32cf6a4b046a279f82d017b9
@@ -3176,7 +3176,7 @@ create trigger bsb_updated_at before update on "app_private"."project_billing_me
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -3190,7 +3190,7 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
 -- @bsb-hash sha256:84e82183f1c61ceed3d405d7b58c407f4160d6e8cecc92283e9fab3ea11007f9
@@ -4352,7 +4352,7 @@ as $$ select "better_supabase"."list_change_orders"($1, $2) $$;
 revoke execute on function "api"."list_change_orders"(uuid, text) from public, anon;
 grant execute on function "api"."list_change_orders"(uuid, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -4366,7 +4366,7 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
 -- @bsb-hash sha256:2175b5ea303e1061364d18fdef7dc0b0c7530c20adbb632f282060bfbc3c5339
@@ -5375,7 +5375,7 @@ create trigger bsb_updated_at before update on "better_supabase"."project_billin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f
@@ -5389,7 +5389,7 @@ values ('project-budgets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
 -- @bsb-hash sha256:817a546c1aeac3daf28b53fcc3e2c61d287a0769c7028f78f6d9107640cd5c3c
@@ -6413,7 +6413,7 @@ create trigger bsb_updated_at before update on "better_supabase"."project_billin
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_206_project_budgets.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_207_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block-data project-budgets
 -- @bsb-hash sha256:9c5009c40951f3cf59a207824900c5b6570a4b022f838101bbd57a94859a555f

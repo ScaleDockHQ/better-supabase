@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:4375947ac78a99e05fb7a737ec8ab6a6f95d14321b2dda7f6d7b5c1da807913f
@@ -1163,7 +1163,7 @@ create trigger bsb_updated_at before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -1177,7 +1177,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:f82c77cb8d8a6205f5ebaf324cf32f3dd4dabffcda64ada49deaf82f32fd442e
@@ -2492,7 +2492,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.till_counts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"till_count","event_prefix":"till_count"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.till_deposits deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"till_deposit","event_prefix":"till_deposit"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -2506,7 +2506,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:8bfea777ca15dad80346408da2dae92f2c3b2909c8a5c68649e3aae9a6357dea
@@ -3676,7 +3676,7 @@ create trigger bsb_updated_at before update on "app_private"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -3690,7 +3690,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:d2649498f34b62bf8927688ae24387a54bc1c3fa6686f920db0abdcaf786a4f0
@@ -4962,7 +4962,7 @@ as $$ select "better_supabase"."reconcile_till_deposit"($1, $2) $$;
 revoke execute on function "api"."reconcile_till_deposit"(uuid, uuid) from public, anon;
 grant execute on function "api"."reconcile_till_deposit"(uuid, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -4976,7 +4976,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:83021114b7bda4db408656bbede06984b603a7852eb59d31349cd63e2014c3d6
@@ -6133,7 +6133,7 @@ create trigger bsb_updated_at before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -6147,7 +6147,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:0e4cc743e21646dde9547df0c87322c0bf6d431d7bd9ebf53305816076654975
@@ -7312,7 +7312,7 @@ create trigger bsb_updated_at before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc

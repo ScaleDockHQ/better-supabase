@@ -30,11 +30,13 @@ export function emitFunctionWrappers(
 
     seen.add(fn.key);
     const raises = fn.raises ?? [];
+
     const errorType =
       raises.length > 0
         ? `DbError & { readonly hint?: ${raises.map((c) => JSON.stringify(c)).join(" | ")} | (string & {}) }`
         : "DbError";
-    const fnName = fn.key.replace(/[^A-Za-z0-9_$]/gu, "_");
+
+    const fnName = fn.key.replaceAll(/[^A-Za-z0-9_$]/gu, "_");
 
     lines.push(
       `export async function ${fnName}(`,

@@ -124,6 +124,7 @@ export const blockEvents: Events<BlockEvents> = {
     "booking.rescheduled",
     "booking.reserved",
     "booking.restored",
+    "booking.start_reminded",
     "booking_loan_car.reserved",
     "booking_loan_car.returned",
     "booking_pencil.confirmed",

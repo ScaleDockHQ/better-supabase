@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:4a9b8ef07b8ea159792d78ad58b1501e778af31f26df67cde54da5446d0a2579
+-- @bsb-hash sha256:7731efe02a564ebd79afd0bc070e694265240c5ab810b1c3f7380d4d46baf6be
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -477,6 +477,38 @@ create index work_item_claims_tenant_idx on "better_supabase"."work_item_claims"
 alter table "better_supabase"."work_item_claims" enable row level security;
 revoke all on "better_supabase"."work_item_claims" from public, anon, authenticated;
 grant all on "better_supabase"."work_item_claims" to service_role;
+create table "better_supabase".task_blockers (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  task_id uuid not null,
+  kind text not null,
+  subject_type text not null,
+  subject_id text not null,
+  note text,
+  created_at timestamptz not null default now(),
+  released_at timestamptz
+);
+create unique index bsb_task_blockers_one_open
+  on "better_supabase".task_blockers (task_id, kind, subject_type, subject_id)
+  where released_at is null;
+create index bsb_task_blockers_subject_idx
+  on "better_supabase".task_blockers (subject_type, subject_id)
+  where released_at is null;
+
+create table "better_supabase".task_holds (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  task_id uuid not null,
+  kind text not null,
+  reason text,
+  held_by uuid,
+  held_at timestamptz not null default now(),
+  released_at timestamptz
+);
+create unique index bsb_task_holds_one_open_per_kind
+  on "better_supabase".task_holds (task_id, kind)
+  where released_at is null;
+
 create or replace function better_supabase.bsb_work_item_guard()
 returns trigger
 language plpgsql
@@ -3899,6 +3931,122 @@ $$;
 revoke execute on function "better_supabase"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text) to authenticated, service_role;
 
+-- Adds an external blocker on a task; one open row per (task, kind, subject),
+-- so a repeat returns the same blocker id (B6).
+create or replace function "better_supabase"."add_work_item_blocker"(
+  task uuid,
+  kind text,
+  subject_type text,
+  subject_id text,
+  note text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_title text;
+  v_id uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."work_items" x where x."id" = add_work_item_blocker.task for update;
+  if not found then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)) then
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select id into v_id
+    from "better_supabase".task_blockers
+    where task_id = add_work_item_blocker.task
+      and kind = add_work_item_blocker.kind
+      and subject_type = add_work_item_blocker.subject_type
+      and subject_id = add_work_item_blocker.subject_id
+      and released_at is null;
+  if found then
+    return v_id;
+  end if;
+  insert into "better_supabase".task_blockers (tenant_id, task_id, kind, subject_type, subject_id, note)
+  values (v_tenant, add_work_item_blocker.task, add_work_item_blocker.kind, add_work_item_blocker.subject_type, add_work_item_blocker.subject_id, add_work_item_blocker.note)
+  returning id into v_id;
+  update "better_supabase"."work_items" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_work_item_blocker.task;
+  perform "better_supabase".emit_event('work_item.blocker_added', jsonb_build_object('organizationId', v_tenant, 'workItemId', add_work_item_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_work_item_blocker.kind, 'subjectType', add_work_item_blocker.subject_type, 'subjectId', add_work_item_blocker.subject_id), 'work_items/' || add_work_item_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."add_work_item_blocker"(uuid, text, text, text, text) from public, anon;
+grant execute on function "better_supabase"."add_work_item_blocker"(uuid, text, text, text, text) to authenticated, service_role;
+
+-- Releases one external blocker and emits task.unblocked when the last clears (B6).
+create or replace function "better_supabase"."release_work_item_blocker"(blocker uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_title text;
+  v_remaining integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select id, tenant_id, task_id, kind, subject_type, subject_id
+    into v_row
+    from "better_supabase".task_blockers
+    where id = release_work_item_blocker.blocker and released_at is null
+    for update;
+  if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'tasks.write'), false)) then
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select x."title" into v_title from "better_supabase"."work_items" x where x."id" = v_row.task_id;
+  update "better_supabase".task_blockers set released_at = now() where id = v_row.id;
+  update "better_supabase"."work_items" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.task_id returning "waiting_on" into v_remaining;
+  perform "better_supabase".emit_event('work_item.blocker_released', jsonb_build_object('organizationId', v_row.tenant_id, 'workItemId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id), 'work_items/' || v_row.task_id::text, (v_row.tenant_id)::text, 'task.blocker_released:' || v_row.id::text, 'better-supabase/tasks');
+  if v_remaining = 0 then
+    perform "better_supabase".emit_event('work_item.unblocked', jsonb_build_object('organizationId', v_row.tenant_id, 'workItemId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0), 'work_items/' || v_row.task_id::text, (v_row.tenant_id)::text, 'task.unblocked:' || v_row.task_id::text || ':' || v_row.id::text, 'better-supabase/tasks');
+  end if;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."release_work_item_blocker"(uuid) from public, anon;
+grant execute on function "better_supabase"."release_work_item_blocker"(uuid) to authenticated, service_role;
+
+-- Releases every open external blocker referencing a subject (B6).
+create or replace function "better_supabase"."release_work_item_blockers"(subject_type text, subject_id text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  for v_id in
+    select id from "better_supabase".task_blockers
+    where subject_type = release_work_item_blockers.subject_type
+      and subject_id = release_work_item_blockers.subject_id
+      and released_at is null
+  loop
+    if "better_supabase"."release_work_item_blocker"(v_id) then
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."release_work_item_blockers"(text, text) from public, anon;
+grant execute on function "better_supabase"."release_work_item_blockers"(text, text) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4667,3 +4815,30 @@ set search_path = ''
 as $$ select "better_supabase"."create_work_item_with_sla"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text) from public, anon;
 grant execute on function "api"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text) to authenticated, service_role;
+
+create or replace function "api"."add_work_item_blocker"(task uuid, kind text, subject_type text, subject_id text, note text default null)
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."add_work_item_blocker"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."add_work_item_blocker"(uuid, text, text, text, text) from public, anon;
+grant execute on function "api"."add_work_item_blocker"(uuid, text, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."release_work_item_blocker"(blocker uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_work_item_blocker"($1) $$;
+revoke execute on function "api"."release_work_item_blocker"(uuid) from public, anon;
+grant execute on function "api"."release_work_item_blocker"(uuid) to authenticated, service_role;
+
+create or replace function "api"."release_work_item_blockers"(subject_type text, subject_id text)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_work_item_blockers"($1, $2) $$;
+revoke execute on function "api"."release_work_item_blockers"(text, text) from public, anon;
+grant execute on function "api"."release_work_item_blockers"(text, text) to authenticated, service_role;

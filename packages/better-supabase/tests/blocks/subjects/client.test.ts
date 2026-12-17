@@ -19,6 +19,7 @@ import {
 } from "../../fixtures/ports.ts";
 
 const summary = () => resolved(undefined);
+
 const overview = (() =>
   resolved({
     type: "t",
@@ -30,6 +31,7 @@ const overview = (() =>
     counts: {},
     hidden: [],
   })) as Subjects["overview"];
+
 const myWork = () => resolved([]);
 
 // SAFETY: batchSubjects passes members and reads through without calling them.

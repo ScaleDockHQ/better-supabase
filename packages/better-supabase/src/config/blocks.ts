@@ -17,7 +17,10 @@ export type EventPayloadColumns = Readonly<
 /** Per-block event customization (`blocks.<name>.events`). */
 export interface BlockEventsOption {
   readonly payload?: EventPayloadColumns;
-  /** Naming style for event types emitted by this block (`"kebab"` writes `purchase-order.status-changed`). */
+  /**
+   * Naming style for event types emitted by this block (`"kebab"` writes
+   * `purchase-order.status-changed`).
+   */
   readonly style?: "snake" | "kebab";
   /** Explicit rename map from block event type to application event type. */
   readonly rename?: Readonly<Record<string, string>>;

@@ -1,6 +1,6 @@
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:6e73b6e4ab1cc69edaccae04bab422d44819d5eedb535893852f0bbaf9387f0a
+-- @bsb-hash sha256:357e0f4067a17bdf698b8f599299eacf0936f8938ec89ddd2267e60aa3cdab1a
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -921,6 +921,14 @@ begin
   if v_row."status" <> 'reserved' then
     raise exception 'only a reserved rental can be checked out' using errcode = 'PT409', hint = 'RENTAL_STATUS_INVALID';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_rental_check_out"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using v_row."id", v_handover;
+    end if;
+  end;
   begin
     v_at := coalesce((v_handover ->> 'at')::timestamptz, now());
     update "better_supabase"."rentals" x set "status" = 'checked_out', "checked_out_at" = v_at,
@@ -959,6 +967,14 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency")
   );
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_rental_check_out"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_row."id";
+    end if;
+  end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id", 'kind', v_row."kind",
       'partyType', v_row."party_type", 'partyId', v_row."party_id", 'title', v_row."title", 'status', v_row."status",
       'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'turnoverMinutes', v_row."turnover_minutes", 'blockedUntil', v_row."blocked_until",
@@ -1013,6 +1029,14 @@ begin
   if v_row."status" <> 'checked_out' then
     raise exception 'only a rental on the road can be checked in' using errcode = 'PT409', hint = 'RENTAL_STATUS_INVALID';
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_rental_check_in"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using v_row."id", v_handover;
+    end if;
+  end;
   begin
     v_at := coalesce((v_handover ->> 'at')::timestamptz, now());
     if v_at < v_row."checked_out_at" then
@@ -1074,6 +1098,14 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency")
   );
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_rental_check_in"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_row."id";
+    end if;
+  end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id", 'kind', v_row."kind",
       'partyType', v_row."party_type", 'partyId', v_row."party_id", 'title', v_row."title", 'status', v_row."status",
       'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'turnoverMinutes', v_row."turnover_minutes", 'blockedUntil', v_row."blocked_until",
@@ -2135,6 +2167,102 @@ $$;
 revoke execute on function "better_supabase"."bill_due_rentals"() from public, anon, authenticated;
 grant execute on function "better_supabase"."bill_due_rentals"() to service_role;
 
+-- Catalog extras attachable to a rental with per_rental, per_unit or per_person_per_unit rules (R2).
+create table "better_supabase".rental_extras (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  variant_id uuid not null,
+  rule text not null default 'per_rental' constraint bsb_rental_extras_rule_check check (rule in ('per_rental', 'per_unit', 'per_person_per_unit')),
+  unit_price bigint not null default 0,
+  currency text not null default 'EUR',
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- Structured handover records (out or in) serving as attachment subjects for photos (R4).
+create table "better_supabase".rental_handovers (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  rental_id uuid not null,
+  direction text not null constraint bsb_rental_handovers_direction_check check (direction in ('out', 'in')),
+  meter numeric,
+  fuel smallint,
+  notes text,
+  recorded_at timestamptz not null default now()
+);
+create index bsb_rental_handovers_rental_idx on "better_supabase".rental_handovers (rental_id, recorded_at);
+
+-- Due event stamp columns so each reminder fires once (R8).
+alter table "better_supabase"."rentals" add column pickup_reminded_at timestamptz;
+alter table "better_supabase"."rentals" add column return_reminded_at timestamptz;
+alter table "better_supabase"."rentals" add column overdue_emitted_at timestamptz;
+
+-- Public availability read: returns availability and base rate, never the holder (R7).
+create or replace function "better_supabase"."public_rental_availability"(
+  tenant uuid,
+  asset_id uuid default null,
+  starts_at timestamptz default null,
+  ends_at timestamptz default null
+)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'available', not exists (
+      select 1 from "better_supabase"."rentals" x
+      where x."tenant_id" = public_rental_availability.tenant
+        and (public_rental_availability.asset_id is null or x."asset_id" = public_rental_availability.asset_id)
+        and x."status"::text in ('reserved', 'checked_out', 'option')
+        and public_rental_availability.starts_at is not null
+        and public_rental_availability.ends_at is not null
+        and tstzrange(x."starts_at", x."ends_at", '[)') && tstzrange(public_rental_availability.starts_at, public_rental_availability.ends_at, '[)')
+    )
+  );
+$$;
+grant execute on function "better_supabase"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz) to anon, authenticated, service_role;
+
+-- Emits pickup reminder, return reminder and overdue events once per rental (R8).
+create or replace function "better_supabase"."run_rental_due_events"(tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_count integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if run_rental_due_events.tenant is null then
+    if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+      raise exception 'running rental due events across tenants requires service_role' using errcode = '42501', hint = 'FORBIDDEN';
+    end if;
+  elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_rental_due_events.tenant, 'rentals.manage'), false)) then
+    raise exception 'not allowed to run rental due events' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  for v_row in
+    update "better_supabase"."rentals" x
+      set overdue_emitted_at = now()
+      where x."status"::text = 'checked_out'
+        and x."ends_at" < now()
+        and x.overdue_emitted_at is null
+        and (run_rental_due_events.tenant is null or x."tenant_id" = run_rental_due_events.tenant)
+      returning x."id" as id, x."tenant_id" as tenant
+  loop
+    v_count := v_count + 1;
+    perform "better_supabase".emit_event('rental.became_overdue', jsonb_build_object('organizationId', v_row.tenant, 'id', v_row.id), 'rentals/' || v_row.id::text, (v_row.tenant)::text, 'rental.became_overdue:' || v_row.id::text, 'better-supabase/rentals');
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."run_rental_due_events"(uuid) from public, anon;
+grant execute on function "better_supabase"."run_rental_due_events"(uuid) to authenticated, service_role;
+
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
 create or replace function "better_supabase"."rentals_subject_merge"(subject_table text, keep text, drop text)
@@ -2432,3 +2560,22 @@ set search_path = ''
 as $$ select "better_supabase"."bill_due_rentals"() $$;
 revoke execute on function "api"."bill_due_rentals"() from public, anon, authenticated;
 grant execute on function "api"."bill_due_rentals"() to service_role;
+
+create or replace function "api"."public_rental_availability"(tenant uuid, asset_id uuid default null, starts_at timestamptz default null, ends_at timestamptz default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."public_rental_availability"($1, $2, $3, $4) $$;
+revoke execute on function "api"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz) from public;
+grant execute on function "api"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz) to anon, authenticated, service_role;
+
+create or replace function "api"."run_rental_due_events"(tenant uuid default null)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."run_rental_due_events"($1) $$;
+revoke execute on function "api"."run_rental_due_events"(uuid) from public, anon;
+grant execute on function "api"."run_rental_due_events"(uuid) to authenticated, service_role;

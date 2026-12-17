@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_196_reports.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
 -- @bsb-hash sha256:0f92954d6667d4ddbb72dd4e778bd820caba3cff0786fed927472041d3766d1f
@@ -1122,7 +1122,7 @@ create trigger bsb_updated_at before update on "better_supabase"."report_dashboa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
 -- @bsb-hash sha256:313f8ff81c6572274c0ecb427137a61a7e8c2f0cd9f7bc4103d0517148bb4e7b
@@ -1136,7 +1136,7 @@ values ('reports', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_196_reports.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
 -- @bsb-hash sha256:939cc18c38a0e5df060ead1bab09f053b037757be7f15b0bd052465d65c31202
@@ -2266,7 +2266,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.report_panels deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_panel","event_prefix":"report_panel"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.report_exports deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_export","event_prefix":"report_export"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
 -- @bsb-hash sha256:313f8ff81c6572274c0ecb427137a61a7e8c2f0cd9f7bc4103d0517148bb4e7b
@@ -2280,7 +2280,7 @@ values ('reports', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_196_reports.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
 -- @bsb-hash sha256:8faa60bcc3c4b45429a0dd1c6d8437c642ec4a015ed5ffcc039a2601f7952319
@@ -3410,7 +3410,7 @@ create trigger bsb_updated_at before update on "app_private"."report_dashboards"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
 -- @bsb-hash sha256:313f8ff81c6572274c0ecb427137a61a7e8c2f0cd9f7bc4103d0517148bb4e7b
@@ -3424,7 +3424,7 @@ values ('reports', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_196_reports.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
 -- @bsb-hash sha256:b5904acf448a8f91b1722e12738386d9c4ea77d3148a5e6fc07bfadba9746f74
@@ -4751,7 +4751,7 @@ as $$ select "better_supabase"."report_entities"() $$;
 revoke execute on function "api"."report_entities"() from public, anon;
 grant execute on function "api"."report_entities"() to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
 -- @bsb-hash sha256:313f8ff81c6572274c0ecb427137a61a7e8c2f0cd9f7bc4103d0517148bb4e7b
@@ -4765,7 +4765,7 @@ values ('reports', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_196_reports.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
 -- @bsb-hash sha256:d2f4e4e89643a2b81c2d57b57df2d8c260e568c68ad93171c719b6d661cf5304
@@ -5884,7 +5884,7 @@ create trigger bsb_updated_at before update on "better_supabase"."report_dashboa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
 -- @bsb-hash sha256:313f8ff81c6572274c0ecb427137a61a7e8c2f0cd9f7bc4103d0517148bb4e7b
@@ -5898,7 +5898,7 @@ values ('reports', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_196_reports.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
 -- @bsb-hash sha256:a75e84e33ffca7ffad666852d53d053e23e2109930e4452aec79b070c42fcd83
@@ -7022,7 +7022,7 @@ create trigger bsb_updated_at before update on "better_supabase"."report_dashboa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_197_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
 -- @bsb-hash sha256:313f8ff81c6572274c0ecb427137a61a7e8c2f0cd9f7bc4103d0517148bb4e7b

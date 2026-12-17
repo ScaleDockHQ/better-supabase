@@ -4,6 +4,21 @@
 
 The Billing & commerce blocks of this version of better-supabase, from the block manifests. Install one with `npx better-supabase add <block>`; the docs page of each block has the method signatures. Entity names are the defaults; an app can rename them under `blocks.<name>.names`.
 
+## financing
+
+Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
+
+- Title: Financing
+- Docs: https://bettersupabase.com/docs/blocks/financing
+- Client: `financingBlock` from `better-supabase/blocks/financing`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `subjects`, `assets`, `ledger`
+- Works with: `outbox`, `audit`
+- Entities: `financing_agreement`
+- Tables: `financing_agreements`
+- Permission keys: `financing.read`, `financing.manage`
+- Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.ended`, `financing_agreement.paid`, `financing_agreement.settled`
+
 ## subscriptions
 
 Subscriptions for a tenant's own customers: plans billed every N weeks, months or years, one invoice per period through the invoices block, saved methods and mandates charged through the payments provider with retries, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception with dunning hooks, and MRR and retention.

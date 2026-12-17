@@ -12,23 +12,25 @@ export function listingsEnabled(ctx: BlockSqlContext): boolean {
 }
 
 /**
- * Tables, machine actions and public reads for B10 (`catalog_listings`).
- * Public reads use a fixed field allowlist and never return cost, supplier,
- * owner or internal notes.
+ * Tables, machine actions and public reads for B10 (`catalog_listings`). Public
+ * reads use a fixed field allowlist and never return cost, supplier, owner or
+ * internal notes.
  */
 export function catalogListingsSql(ctx: BlockSqlContext): string {
   if (!listingsEnabled(ctx)) {
     return "";
   }
+
   const fn = (name: string): string => ctx.fn(name);
   const table = `${ctx.schema}.catalog_listings`;
+  const tc = ctx.colName("products", "tenant");
   const manage = ctx.permission("manage", OPERATIONS["catalog.manage"]);
 
   return `
 -- Public catalog listings for variants or serialized assets (B10).
 create table if not exists ${table} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   variant_id uuid,
   asset_id uuid,
   offer text not null default 'sale' check (offer in ('sale', 'rent', 'both')),
@@ -47,7 +49,7 @@ create table if not exists ${table} (
   check (variant_id is not null or asset_id is not null)
 );
 create index if not exists bsb_catalog_listings_tenant_status_idx
-  on ${table} (tenant_id, status, published_at desc);
+  on ${table} (${tc}, status, published_at desc);
 
 -- Creates or updates a catalog listing (B10).
 create or replace function ${fn("upsert_listing")}(tenant ${ctx.idType}, listing_id uuid, attrs jsonb)
@@ -63,7 +65,7 @@ begin
     ${forbidden("not allowed to manage listings")}
   end if;
   if upsert_listing.listing_id is null then
-    insert into ${table} (tenant_id, variant_id, asset_id, offer, price_minor, currency, price_on_request, title, description, media)
+    insert into ${table} (${tc}, variant_id, asset_id, offer, price_minor, currency, price_on_request, title, description, media)
     values (
       upsert_listing.tenant,
       nullif(attrs ->> 'variantId', '')::uuid,
@@ -87,7 +89,7 @@ begin
           description = coalesce(attrs ->> 'description', description),
           media = coalesce(attrs -> 'media', media),
           updated_at = now()
-      where id = upsert_listing.listing_id and tenant_id = upsert_listing.tenant
+      where id = upsert_listing.listing_id and ${tc} = upsert_listing.tenant
       returning * into v_row;
     if not found then
       ${fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002")}
@@ -112,16 +114,16 @@ begin
   if not found then
     ${fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant_id", manage)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, manage)}) then
     ${forbidden("not allowed to publish listings")}
   end if;
   update ${table} set status = 'published', published_at = coalesce(published_at, now()), updated_at = now()
     where id = v_row.id returning * into v_row;
   ${ctx.record({
     type: "listing.published",
-    payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'id', v_row.id, 'offer', v_row.offer, 'title', v_row.title)`,
+    payload: `jsonb_build_object('organizationId', v_row.${tc}, 'id', v_row.id, 'offer', v_row.offer, 'title', v_row.title)`,
     subject: `'listings/' || v_row.id::text`,
-    tenant: "v_row.tenant_id",
+    tenant: `v_row.${tc}`,
     key: `'listing.published:' || v_row.id::text`,
     audit: false,
   })}
@@ -144,16 +146,16 @@ begin
   if not found then
     ${fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant_id", manage)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, manage)}) then
     ${forbidden("not allowed to reserve listings")}
   end if;
   update ${table} set status = 'reserved', reserved_at = now(), updated_at = now()
     where id = v_row.id returning * into v_row;
   ${ctx.record({
     type: "listing.reserved",
-    payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'id', v_row.id, 'offer', v_row.offer, 'title', v_row.title)`,
+    payload: `jsonb_build_object('organizationId', v_row.${tc}, 'id', v_row.id, 'offer', v_row.offer, 'title', v_row.title)`,
     subject: `'listings/' || v_row.id::text`,
-    tenant: "v_row.tenant_id",
+    tenant: `v_row.${tc}`,
     key: `'listing.reserved:' || v_row.id::text`,
     audit: false,
   })}
@@ -176,16 +178,16 @@ begin
   if not found then
     ${fail("CATALOG_LISTING_NOT_FOUND", "listing not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant_id", manage)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, manage)}) then
     ${forbidden("not allowed to sell listings")}
   end if;
   update ${table} set status = 'sold', sold_at = now(), updated_at = now()
     where id = v_row.id returning * into v_row;
   ${ctx.record({
     type: "listing.sold",
-    payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'id', v_row.id, 'offer', v_row.offer, 'title', v_row.title)`,
+    payload: `jsonb_build_object('organizationId', v_row.${tc}, 'id', v_row.id, 'offer', v_row.offer, 'title', v_row.title)`,
     subject: `'listings/' || v_row.id::text`,
-    tenant: "v_row.tenant_id",
+    tenant: `v_row.${tc}`,
     key: `'listing.sold:' || v_row.id::text`,
     audit: false,
   })}
@@ -218,7 +220,7 @@ as $$
   ) order by l.published_at desc), '[]'::jsonb)
   from (
     select * from ${table}
-    where tenant_id = public_listings.tenant
+    where ${tc} = public_listings.tenant
       and status = 'published'
       and (public_listings.offer is null or offer = public_listings.offer or offer = 'both')
     order by published_at desc
@@ -264,12 +266,25 @@ export function catalogListingsContract(
   if (!listingsEnabled(ctx)) {
     return [];
   }
+
   return [
-    { name: "upsert_listing", args: ["{id}", "uuid", "jsonb"], returns: "jsonb" },
+    {
+      name: "upsert_listing",
+      args: ["{id}", "uuid", "jsonb"],
+      returns: "jsonb",
+    },
     { name: "publish_listing", args: ["uuid"], returns: "jsonb" },
-    { name: "reserve_listing", args: ["uuid", "timestamptz"], returns: "jsonb" },
+    {
+      name: "reserve_listing",
+      args: ["uuid", "timestamptz"],
+      returns: "jsonb",
+    },
     { name: "sell_listing", args: ["uuid"], returns: "jsonb" },
-    { name: "public_listings", args: ["{id}", "text", "integer"], returns: "jsonb" },
+    {
+      name: "public_listings",
+      args: ["{id}", "text", "integer"],
+      returns: "jsonb",
+    },
     { name: "public_listing", args: ["uuid"], returns: "jsonb" },
   ];
 }

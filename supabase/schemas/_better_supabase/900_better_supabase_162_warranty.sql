@@ -1,6 +1,6 @@
 -- better-supabase module: warranty
 -- @bsb-block warranty@2 managed
--- @bsb-hash sha256:4692498591cf5c89060b393aed729c105c680de9ace7470eb043487077305a92
+-- @bsb-hash sha256:243d749ac07d7e383ea43b31ae49856a2b20ff9c04a58d233e6bd62af4a673a3
 -- Warranty claims, for an asset or for a part or purchase without one: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1158,6 +1158,47 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_warranty_claims"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."list_warranty_claims"(uuid, jsonb) to authenticated, service_role;
+
+
+-- B12: warranty claim lines approved amount, coverage decision link, invoice_warranty_claim
+alter table "better_supabase".warranty_claim_lines
+  add column approved_amount numeric,
+  add column coverage_decision_id uuid,
+  add column source_type text,
+  add column source_id uuid;
+
+alter table "better_supabase"."warranty_claims"
+  add column supplier_invoice_id uuid;
+
+create or replace function "better_supabase"."invoice_warranty_claim"(
+  claim uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."warranty_claims"%rowtype;
+  _approved numeric;
+begin
+  select * into _row from "better_supabase"."warranty_claims" where id = claim;
+  if not found then
+    raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row.tenant_id, 'warranty.write'), false)) then
+    raise exception 'not allowed to invoice warranty claims' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(sum(coalesce(approved_amount, amount, 0)), 0) into _approved
+  from "better_supabase".warranty_claim_lines
+  where claim_id = claim;
+  return jsonb_build_object(
+    'claimId', claim,
+    'approvedAmount', _approved,
+    'supplierInvoiceId', _row.supplier_invoice_id
+  );
+end;
+$$;
 create trigger bsb_transition_warranty_claim before insert or update of "status" on "better_supabase"."warranty_claims"
 for each row execute function better_supabase.bsb_transition_warranty_claim();
 create trigger bsb_insert_status_warranty_claim before insert on "better_supabase"."warranty_claims"

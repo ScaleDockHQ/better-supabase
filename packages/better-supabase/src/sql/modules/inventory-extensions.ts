@@ -1,277 +1,33 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import {
+  stockPeriodCheckSql,
+  stockRequestGuardSql,
+  stockRequestSaveSql,
+} from "./inventory-request-guards.ts";
 import { columns } from "./inventory-stock.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
-const sqlString = (value: string): string => `'${value.replaceAll("'", "''")}'`;
 const forbidden = (message: string): string =>
   fail("FORBIDDEN", message, "42501");
+
 const invalid = (hint: string, message: string): string =>
   fail(hint, message, "22023");
 
-const QUANTITY = "numeric(18, 6)";
-
-/**
- * Resolves `blocks.inventory.options.timeZone` to a SQL text expression for
- * the organization's IANA time zone (default `'UTC'`).
- */
-export function inventoryTimeZoneSql(
-  ctx: BlockSqlContext,
-  tenantExpr: string,
-): string {
-  const raw = ctx.option("timeZone");
-  if (typeof raw === "string" && raw.length > 0) {
-    return sqlString(raw);
-  }
-  if (
-    typeof raw === "object" &&
-    raw !== null &&
-    "function" in raw &&
-    typeof (raw as { function?: unknown }).function === "string"
-  ) {
-    const fnName = (raw as { function: string }).function;
-    return `coalesce(${fnName}(${tenantExpr}), 'UTC')`;
-  }
-  return "'UTC'";
-}
-
-/**
- * Period check for stock movements when `periods` is installed (B1).
- */
-export function stockPeriodCheckSql(
-  ctx: BlockSqlContext,
-  tenantExpr: string,
-  effectiveAtExpr: string,
-): string {
-  if (!ctx.installed("periods")) {
-    return "";
-  }
-  const periods = ctx.of("periods");
-  const tz = inventoryTimeZoneSql(ctx, tenantExpr);
-  return `
-  if not ${periods.fn("period_is_open")}(${tenantExpr}, 'inventory', (${effectiveAtExpr} at time zone ${tz})::date) then
-    ${fail("STOCK_PERIOD_CLOSED", "the inventory period for effective_at is closed", "55000")}
-  end if;`;
-}
-
-/**
- * Idempotency lookup guard backed by `stock_requests` (B1).
- * Takes a transaction-scoped advisory lock on `(tenant, key)` and returns
- * the stored result on exact repeat, or raises `STOCK_REQUEST_REUSED` when
- * the fingerprint differs.
- */
-export function stockRequestGuardSql(
-  ctx: BlockSqlContext,
-  options: {
-    readonly tenant: string;
-    readonly key: string;
-    readonly fnName: string;
-    readonly fingerprint: string;
-    readonly returnExpr: string;
-  },
-): string {
-  const requests = ctx.table("stockRequests");
-  return `
-  if ${options.key} is not null then
-    perform pg_advisory_xact_lock(hashtext('stock_req:' || ${options.tenant}::text || ':' || ${options.key}));
-    declare
-      v_req record;
-    begin
-      select fn_name, fingerprint, result into v_req
-        from ${requests}
-        where tenant_id = ${options.tenant} and request_key = ${options.key};
-      if found then
-        if v_req.fn_name <> ${sqlString(options.fnName)} or v_req.fingerprint <> ${options.fingerprint} then
-          ${fail("STOCK_REQUEST_REUSED", "idempotency key was already used with different arguments", "23505")}
-        end if;
-        return ${options.returnExpr};
-      end if;
-    end;
-  end if;`;
-}
-
-/**
- * Persists a stock operation's idempotent result into `stock_requests` (B1).
- */
-export function stockRequestSaveSql(
-  ctx: BlockSqlContext,
-  options: {
-    readonly tenant: string;
-    readonly key: string;
-    readonly fnName: string;
-    readonly fingerprint: string;
-    readonly resultJson: string;
-  },
-): string {
-  const requests = ctx.table("stockRequests");
-  return `
-  if ${options.key} is not null then
-    insert into ${requests} (tenant_id, request_key, fn_name, fingerprint, result)
-    values (${options.tenant}, ${options.key}, ${sqlString(options.fnName)}, ${options.fingerprint}, ${options.resultJson})
-    on conflict (tenant_id, request_key) do nothing;
-  end if;`;
-}
-
-/**
- * Tables and indexes added by B1, B2, B4, B8, B23 and B24.
- */
-export function inventoryExtensionTables(ctx: BlockSqlContext): string {
-  const requests = ctx.table("stockRequests");
-  const origins = ctx.table("purchaseOrderLineOrigins");
-  const returns = ctx.table("supplierReturns");
-  const rounds = ctx.table("countRounds");
-
-  const oneAllocIndex =
-    ctx.flag("oneAllocationPerLine", false) && ctx.hasTable("allocations")
-      ? (() => {
-          const al = columns(ctx, "allocations");
-          return `
-create unique index if not exists bsb_stock_allocations_one_open_per_line
-  on ${ctx.table("allocations")} (${al("tenant")}, ${al("documentType")}, ${al("documentId")}, ${al("line")})
-  where ${al("status")} = 'open' and ${al("line")} is not null;`;
-        })()
-      : "";
-
-  const serialAssetIndex =
-    ctx.flag("serialAssets", false) &&
-    ctx.hasTable("serials") &&
-    ctx.has("serials", "asset")
-      ? (() => {
-          const sr = columns(ctx, "serials");
-          return `
-create unique index if not exists bsb_stock_serials_one_per_asset
-  on ${ctx.table("serials")} (${sr("asset")})
-  where ${sr("asset")} is not null;`;
-        })()
-      : "";
-
-  const homeBinColumn =
-    ctx.hasTable("levels") && ctx.has("levels", "homeBin")
-      ? `\nalter table ${ctx.table("levels")} add column if not exists ${columns(ctx, "levels")("homeBin")} uuid;`
-      : "";
-
-  const serialExtraColumns = ctx.hasTable("serials")
-    ? [
-        ctx.has("serials", "asset")
-          ? `\nalter table ${ctx.table("serials")} add column if not exists ${columns(ctx, "serials")("asset")} uuid;`
-          : "",
-        ctx.has("serials", "unitCost")
-          ? `\nalter table ${ctx.table("serials")} add column if not exists ${columns(ctx, "serials")("unitCost")} bigint;`
-          : "",
-      ].join("")
-    : "";
-
-  const allocationExtraColumns = ctx.hasTable("allocations")
-    ? [
-        ctx.has("allocations", "dueAt")
-          ? `\nalter table ${ctx.table("allocations")} add column if not exists ${columns(ctx, "allocations")("dueAt")} timestamptz;`
-          : "",
-        ctx.has("allocations", "serials")
-          ? `\nalter table ${ctx.table("allocations")} add column if not exists ${columns(ctx, "allocations")("serials")} text[];`
-          : "",
-      ].join("")
-    : "";
-
-  const poLineExtraColumns = ctx.hasTable("purchaseOrderLines")
-    ? [
-        ctx.has("purchaseOrderLines", "expectedAt")
-          ? `\nalter table ${ctx.table("purchaseOrderLines")} add column if not exists ${columns(ctx, "purchaseOrderLines")("expectedAt")} timestamptz;`
-          : "",
-        ctx.has("purchaseOrderLines", "quantityReturned")
-          ? `\nalter table ${ctx.table("purchaseOrderLines")} add column if not exists ${columns(ctx, "purchaseOrderLines")("quantityReturned")} ${QUANTITY} not null default 0;`
-          : "",
-      ].join("")
-    : "";
-
-  const countLineExtraColumns = ctx.hasTable("countLines")
-    ? [
-        ctx.has("countLines", "countedAt")
-          ? `\nalter table ${ctx.table("countLines")} add column if not exists ${columns(ctx, "countLines")("countedAt")} timestamptz;`
-          : "",
-        ctx.has("countLines", "round")
-          ? `\nalter table ${ctx.table("countLines")} add column if not exists ${columns(ctx, "countLines")("round")} integer not null default 1;`
-          : "",
-        ctx.has("countLines", "serialState")
-          ? `\nalter table ${ctx.table("countLines")} add column if not exists ${columns(ctx, "countLines")("serialState")} text;`
-          : "",
-      ].join("")
-    : "";
-
-  const originsTable = ctx.hasTable("purchaseOrderLines")
-    ? `
-create table if not exists ${origins} (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
-  line_id uuid not null,
-  document_type text not null,
-  document_id text not null,
-  line_ref text,
-  quantity ${QUANTITY} not null check (quantity > 0),
-  received ${QUANTITY} not null default 0 check (received >= 0),
-  created_at timestamptz not null default now()
-);
-create index if not exists bsb_po_line_origins_line_idx on ${origins} (line_id);
-create index if not exists bsb_po_line_origins_demand_idx on ${origins} (tenant_id, document_type, document_id, line_ref);
-create unique index if not exists bsb_po_line_origins_one_open_per_demand
-  on ${origins} (tenant_id, document_type, document_id, coalesce(line_ref, ''))
-  where received < quantity;`
-    : "";
-
-  const returnsTable = ctx.hasTable("purchaseOrderLines")
-    ? `
-create table if not exists ${returns} (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
-  purchase_order_id uuid not null,
-  purchase_order_line_id uuid not null,
-  movement_id uuid,
-  quantity ${QUANTITY} not null check (quantity > 0),
-  bin_id uuid,
-  reason text,
-  credit_invoice_id uuid,
-  created_at timestamptz not null default now()
-);
-create index if not exists bsb_supplier_returns_line_idx on ${returns} (purchase_order_line_id);`
-    : "";
-
-  const roundsTable = ctx.hasTable("counts")
-    ? `
-create table if not exists ${rounds} (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
-  count_id uuid not null,
-  round_number integer not null check (round_number >= 1),
-  snapshot jsonb not null default '[]'::jsonb,
-  started_at timestamptz not null default now(),
-  unique (count_id, round_number)
-);`
-    : "";
-
-  return `
-create table if not exists ${requests} (
-  tenant_id ${ctx.idType} not null,
-  request_key text not null,
-  fn_name text not null,
-  fingerprint text not null,
-  result jsonb not null,
-  created_at timestamptz not null default now(),
-  primary key (tenant_id, request_key)
-);${homeBinColumn}${serialExtraColumns}${allocationExtraColumns}${poLineExtraColumns}${countLineExtraColumns}${oneAllocIndex}${serialAssetIndex}${originsTable}${returnsTable}${roundsTable}`;
-}
-
-/**
- * Functions for B2, B3, B4, B7, B8, B20, B23 and B24.
- */
+/** Functions for B2, B3, B4, B7, B8, B20, B23 and B24. */
 export function inventoryExtensionFunctions(ctx: BlockSqlContext): string {
+  const tc = ctx.colName("levels", "tenant");
   const fn = (name: string): string => ctx.fn(name);
   const read = ctx.permission("read", OPERATIONS["inventory.read"]);
   const adjust = ctx.permission("manage", OPERATIONS["inventory.manage"]);
   const countPerm = ctx.permission("manage", OPERATIONS["inventory.manage"]);
+
   const receivePerm = ctx.permission(
     "purchase",
     OPERATIONS["inventory.purchase"],
   );
+
   const lv = columns(ctx, "levels");
   const levels = ctx.table("levels");
 
@@ -306,9 +62,11 @@ ${userGrant(`${fn("set_home_bin")}(${ctx.idType}, uuid, uuid, uuid)`)}`
           const lines = ctx.table("purchaseOrderLines");
           const po = columns(ctx, "purchaseOrders");
           const pl = columns(ctx, "purchaseOrderLines");
+
           const canceled = ctx.has("purchaseOrderLines", "quantityCanceled")
             ? ` - l.${pl("quantityCanceled")}`
             : "";
+
           return `
 -- Recomputes stored incoming quantities on stock_levels from open purchase order lines (B7).
 create or replace function ${fn("reconcile_incoming")}(tenant ${ctx.idType}, variant uuid default null)
@@ -381,15 +139,19 @@ begin
           const lines = ctx.table("purchaseOrderLines");
           const po = columns(ctx, "purchaseOrders");
           const pl = columns(ctx, "purchaseOrderLines");
+
           const expectedDate = ctx.has("purchaseOrderLines", "expectedAt")
             ? `coalesce(l.${pl("expectedAt")}::date, o.${po("expectedAt")}::date, current_date)`
             : `coalesce(o.${po("expectedAt")}::date, current_date)`;
+
           const allocs = ctx.hasTable("allocations")
             ? (() => {
                 const al = columns(ctx, "allocations");
+
                 const dueExpr = ctx.has("allocations", "dueAt")
                   ? `coalesce(a.${al("dueAt")}::date, current_date)`
                   : "current_date";
+
                 return `
       union all
       select ${dueExpr} as bucket_date,
@@ -402,6 +164,7 @@ begin
         and (available_to_promise.location is null or a.${al("location")} = available_to_promise.location)`;
               })()
             : "";
+
           return `
   with raw_events as (
       select ${expectedDate} as bucket_date,
@@ -448,6 +211,7 @@ ${userGrant(`${fn("available_to_promise")}(${ctx.idType}, uuid, uuid, date)`)}`;
         const lines = ctx.table("purchaseOrderLines");
         const po = columns(ctx, "purchaseOrders");
         const pl = columns(ctx, "purchaseOrderLines");
+
         return `
 -- Sets the demand origins pegged to a purchase order line (B4).
 create or replace function ${fn("set_purchase_order_line_origins")}(line uuid, origins jsonb)
@@ -473,7 +237,7 @@ begin
   delete from ${origins} where line_id = set_purchase_order_line_origins.line;
   if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
     for v_item in select * from jsonb_array_elements(set_purchase_order_line_origins.origins) loop
-      insert into ${origins} (tenant_id, line_id, document_type, document_id, line_ref, quantity)
+      insert into ${origins} (${tc}, line_id, document_type, document_id, line_ref, quantity)
       values (
         v_tenant,
         set_purchase_order_line_origins.line,
@@ -525,7 +289,7 @@ begin
     from ${origins} g
     join ${lines} l on l.${pl("id")} = g.line_id
     join ${orders} o on o.${po("id")} = l.${pl("order")}
-    where g.tenant_id = trace_purchase_demand.tenant
+    where g.${tc} = trace_purchase_demand.tenant
       and g.document_type = trace_purchase_demand.document_type
       and g.document_id = trace_purchase_demand.document_id
       and (trace_purchase_demand.line_id is null or g.line_ref = trace_purchase_demand.line_id)
@@ -578,6 +342,7 @@ ${userGrant(`${fn("trace_purchase_order_line")}(uuid)`)}`;
         const serials = ctx.table("serials");
         const sr = columns(ctx, "serials");
         const costCol = ctx.has("serials", "unitCost") ? sr("unitCost") : null;
+
         return `
 -- Adds a specific cost adjustment to a serialized unit (B3).
 create or replace function ${fn("add_serial_cost")}(serial_id uuid, amount bigint, reason text, idempotency_key text default null, effective_at timestamptz default null)
@@ -666,6 +431,7 @@ ${userGrant(`${fn("add_landed_cost")}(uuid, bigint, text, text, timestamptz)`)}`
         const returns = ctx.table("supplierReturns");
         const po = columns(ctx, "purchaseOrders");
         const pl = columns(ctx, "purchaseOrderLines");
+
         return `
 -- Returns received stock on a purchase order line back to the supplier (B24).
 create or replace function ${fn("return_to_supplier")}(
@@ -733,7 +499,7 @@ begin
       ? `update ${lines} set ${pl("quantityReturned")} = ${pl("quantityReturned")} + return_to_supplier.quantity where ${pl("id")} = v_line.id;`
       : ""
   }
-  insert into ${returns} (tenant_id, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  insert into ${returns} (${tc}, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
   values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
   returning id into v_return_id;
   ${ctx.record({
@@ -777,6 +543,7 @@ ${userGrant(`${fn("return_to_supplier")}(uuid, numeric, uuid, text, uuid, text, 
         const rounds = ctx.table("countRounds");
         const cn = columns(ctx, "counts");
         const cl = columns(ctx, "countLines");
+
         return `
 -- Starts a new recount round on an open stock count, recording the prior round snapshot (B8).
 create or replace function ${fn("start_count_round")}(count uuid)
@@ -799,7 +566,7 @@ begin
   end if;
   select coalesce(max(round_number), 0) + 1 into v_next from ${rounds} where count_id = start_count_round.count;
   select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from ${countLines} l where l.${cl("count")} = start_count_round.count;
-  insert into ${rounds} (tenant_id, count_id, round_number, snapshot)
+  insert into ${rounds} (${tc}, count_id, round_number, snapshot)
   values (v_tenant, start_count_round.count, v_next, v_snapshot);
   ${
     ctx.has("countLines", "round")
@@ -814,12 +581,15 @@ ${userGrant(`${fn("start_count_round")}(uuid)`)}`;
     : "";
 
   const serialAssetFns =
-    ctx.flag("serialAssets", false) && ctx.installed("assets") && ctx.hasTable("serials")
+    ctx.flag("serialAssets", false) &&
+    ctx.installed("assets") &&
+    ctx.hasTable("serials")
       ? (() => {
           const assetsMod = ctx.of("assets");
           const serials = ctx.table("serials");
           const sr = columns(ctx, "serials");
           const assetCol = sr("asset");
+
           return `
 -- Refuses an in_stock serial whose asset is not held by the organization (B2).
 create or replace function ${fn("bsb_check_serial_asset_held")}()
@@ -1074,7 +844,10 @@ ${userGrant(`${fn("take_back_asset_unit")}(uuid, uuid, text, text, text, text, t
     .join("\n");
 }
 
-/** Contract entries for inventory extension functions (B2, B3, B4, B7, B8, B20, B23, B24). */
+/**
+ * Contract entries for inventory extension functions (B2, B3, B4, B7, B8, B20,
+ * B23, B24).
+ */
 export function inventoryExtensionContract(
   ctx: BlockSqlContext,
 ): readonly BlockSqlContractFunction[] {
@@ -1112,7 +885,15 @@ export function inventoryExtensionContract(
           },
           {
             name: "return_to_supplier",
-            args: ["uuid", "numeric", "uuid", "text", "uuid", "text", "timestamptz"],
+            args: [
+              "uuid",
+              "numeric",
+              "uuid",
+              "text",
+              "uuid",
+              "text",
+              "timestamptz",
+            ],
             returns: "jsonb",
           },
         ]
@@ -1137,13 +918,7 @@ export function inventoryExtensionContract(
         ]
       : []),
     ...(ctx.hasTable("counts")
-      ? [
-          {
-            name: "start_count_round",
-            args: ["uuid"],
-            returns: "jsonb",
-          },
-        ]
+      ? [{ name: "start_count_round", args: ["uuid"], returns: "jsonb" }]
       : []),
     ...(ctx.flag("serialAssets", false) &&
     ctx.installed("assets") &&
@@ -1167,12 +942,28 @@ export function inventoryExtensionContract(
           },
           {
             name: "hand_over_asset_unit",
-            args: ["uuid", "text", "text", "text", "text", "text", "timestamptz"],
+            args: [
+              "uuid",
+              "text",
+              "text",
+              "text",
+              "text",
+              "text",
+              "timestamptz",
+            ],
             returns: "jsonb",
           },
           {
             name: "take_back_asset_unit",
-            args: ["uuid", "uuid", "text", "text", "text", "text", "timestamptz"],
+            args: [
+              "uuid",
+              "uuid",
+              "text",
+              "text",
+              "text",
+              "text",
+              "timestamptz",
+            ],
             returns: "jsonb",
           },
         ]

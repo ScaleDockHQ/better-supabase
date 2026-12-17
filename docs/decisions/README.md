@@ -795,6 +795,13 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1447](1447-serve-the-assistant-over-ag-ui-and-open-responses.md) | Both endpoints start the chat assistant, so a protocol never gets its own run store, checks or history | accepted | 2026-12-16 |
 | [1448](1448-let-only-people-decide-tool-approvals.md) | The assistant refuses an approval decision from an API key, an OAuth client, an agent or the service role | accepted | 2026-12-16 |
 | [1449](1449-serve-block-views-as-mcp-apps.md) | `createMcp` serves static `ui://` pages that render a tool's structured result, and A2UI and json-render stay out | accepted | 2026-12-16 |
+| [1450](1450-define-application-operations-once.md) | Add `better-supabase/operations` with `defineOperation` and projections to Next.js Server Actions, HTTP Route Handlers, MCP tools and AI SDK tools. | accepted | 2026-12-17 |
+| [1451](1451-declare-record-actions-on-state-machines.md) | Extend state-machine declarations with `actions`, return `actions` from `status_state` and `status_states`, and execute them idempotently through `run_action`. | accepted | 2026-12-17 |
+| [1452](1452-configure-block-outbox-events.md) | Add `blocks.<name>.events` for payload style, renaming and muting, and generate deterministic event keys. | accepted | 2026-12-17 |
+| [1453](1453-guard-inventory-writes-with-idempotency-and-effective-dates.md) | Add `stock_requests` idempotency table, period checks via `options.timeZone`, and `effective_at` on inventory writes. | accepted | 2026-12-17 |
+| [1454](1454-isolate-failing-tenants-in-outbox.md) | Default `blocks.outbox.options.isolateTenants` to `true`, add dead-letter replay and `keyRetention`, and acknowledge succeeded events in `relay()`. | accepted | 2026-12-17 |
+| [1455](1455-shared-hold-calendar-per-asset.md) | Add `blocks.assets.options.holds` with `asset_holds`, a `btree_gist` exclusion constraint, availability queries and expiry. | accepted | 2026-12-17 |
+| [1456](1456-owner-statements-block.md) | Add the `owner-statements` block (`better-supabase/blocks/owner-statements`) for periodic asset owner payouts across leases and rentals. | accepted | 2026-12-17 |
 
 ## Archive
 

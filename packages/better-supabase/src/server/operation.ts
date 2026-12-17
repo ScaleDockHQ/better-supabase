@@ -1,20 +1,27 @@
-import type { OperationContext, OperationDefinition } from "../operations/types.ts";
+import type {
+  OperationContext,
+  OperationDefinition,
+} from "../operations/types.ts";
 import type { ActionMethod } from "../spec/resource.ts";
 import type { ResourceAction, ResourceContext } from "./resource-types.ts";
 
-import { extractIdempotencyKey, runOperation } from "../operations/operation.ts";
+import {
+  extractIdempotencyKey,
+  runOperation,
+} from "../operations/operation.ts";
 import { defineAction } from "./resource-execute.ts";
 
-/** Options for projecting an operation onto a REST resource action and OpenAPI entry. */
+/**
+ * Options for projecting an operation onto a REST resource action and OpenAPI
+ * entry.
+ */
 export interface OperationActionOptions<DbT = unknown> {
   readonly method?: ActionMethod;
   readonly path?: string;
   readonly status?: number;
   readonly context?: (
     ctx: ResourceContext<DbT>,
-  ) =>
-    | Partial<OperationContext<DbT>>
-    | Promise<Partial<OperationContext<DbT>>>;
+  ) => Partial<OperationContext<DbT>> | Promise<Partial<OperationContext<DbT>>>;
 }
 
 /**
@@ -27,10 +34,9 @@ export function operationAction<I, O, DbT = unknown>(
   options: OperationActionOptions<DbT> = {},
 ): ResourceAction<string, DbT> {
   const method = options.method ?? operation.method ?? "POST";
+
   const path =
-    options.path ??
-    operation.path ??
-    `/${operation.name.replaceAll(".", "/")}`;
+    options.path ?? operation.path ?? `/${operation.name.replaceAll(".", "/")}`;
 
   return defineAction<DbT, string, typeof operation.input>({
     method,
@@ -54,10 +60,13 @@ export function operationAction<I, O, DbT = unknown>(
     async handler(ctx, args) {
       const extra =
         options.context === undefined ? {} : await options.context(ctx);
+
       const idempotencyKey =
         extra.idempotencyKey ?? extractIdempotencyKey(ctx.request);
+
       const rawInput =
         args.data ?? (args.id === undefined ? args.query : { id: args.id });
+
       const tenantId = ctx.context["tenantId"];
       const userId = ctx.context["userId"];
 
@@ -76,10 +85,7 @@ export function operationAction<I, O, DbT = unknown>(
 
       return outcome.data.hidden === undefined
         ? outcome.data.data
-        : {
-            data: outcome.data.data,
-            hidden: outcome.data.hidden,
-          };
+        : { data: outcome.data.data, hidden: outcome.data.hidden };
     },
   });
 }

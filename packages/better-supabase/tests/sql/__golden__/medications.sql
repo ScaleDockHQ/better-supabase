@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_150_medications.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
 -- @bsb-hash sha256:e0bda41074754a6797a542f1dcbc506e4421abcd7c764c7840a8245b509e2340
@@ -1374,7 +1374,7 @@ create trigger bsb_updated_at before update on "better_supabase"."medication_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
 -- @bsb-hash sha256:5a31b4489eba3fccd92a203fd47e002c98354a7226595d3ed756da092d3c5994
@@ -1388,7 +1388,7 @@ values ('medications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_150_medications.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
 -- @bsb-hash sha256:074f57e97f079a8de56508cfc6da1168fae6370015f032fdbd9b66ba7a0a8e9d
@@ -2912,7 +2912,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.medication_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication_order","event_prefix":"medication_order"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.medication_administrations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication_administration","event_prefix":"medication_administration"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
 -- @bsb-hash sha256:5a31b4489eba3fccd92a203fd47e002c98354a7226595d3ed756da092d3c5994
@@ -2926,7 +2926,7 @@ values ('medications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_150_medications.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
 -- @bsb-hash sha256:281500313523839af5f823bbfc098ef204a4b55896cfc46b94fdcbb87041f8dc
@@ -4307,7 +4307,7 @@ create trigger bsb_updated_at before update on "app_private"."medication_orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
 -- @bsb-hash sha256:5a31b4489eba3fccd92a203fd47e002c98354a7226595d3ed756da092d3c5994
@@ -4321,7 +4321,7 @@ values ('medications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_150_medications.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
 -- @bsb-hash sha256:8cbc4ca574003aa7c267a4ee1a91b4948d2c9948ac8aa4acbf46680efeea81b1
@@ -5857,7 +5857,7 @@ as $$ select "better_supabase"."medication_chart"($1, $2, $3, $4) $$;
 revoke execute on function "api"."medication_chart"(text, text, timestamptz, timestamptz) from public, anon;
 grant execute on function "api"."medication_chart"(text, text, timestamptz, timestamptz) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
 -- @bsb-hash sha256:5a31b4489eba3fccd92a203fd47e002c98354a7226595d3ed756da092d3c5994
@@ -5871,7 +5871,7 @@ values ('medications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_150_medications.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
 -- @bsb-hash sha256:5193c0744f4045fd1eab6a04a63604a84b8060a9ff1f35934881748087a05668
@@ -7230,7 +7230,7 @@ create trigger bsb_updated_at before update on "better_supabase"."medication_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
 -- @bsb-hash sha256:5a31b4489eba3fccd92a203fd47e002c98354a7226595d3ed756da092d3c5994
@@ -7244,7 +7244,7 @@ values ('medications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_150_medications.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
 -- @bsb-hash sha256:08232a372d33abdd86c014cbf7b16eca776d860ff7ca76f885decaf49e8f8951
@@ -8620,7 +8620,7 @@ create trigger bsb_updated_at before update on "better_supabase"."medication_ord
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_151_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
 -- @bsb-hash sha256:5a31b4489eba3fccd92a203fd47e002c98354a7226595d3ed756da092d3c5994

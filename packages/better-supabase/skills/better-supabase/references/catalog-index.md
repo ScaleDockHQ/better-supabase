@@ -4,7 +4,7 @@
 
 ## Blocks by category
 
-Each file lists the blocks of one category with their client, entities, permission keys, events and ports.
+Each file lists the blocks of one category with their client, entities, permission keys, events and ports. For one line per block across all categories, see [blocks.md](blocks.md).
 
 | Category | Blocks |
 | --- | --- |
@@ -16,7 +16,7 @@ Each file lists the blocks of one category with their client, entities, permissi
 | [CRM & sales](catalog-crm-and-sales.md) | 14 |
 | [Work management](catalog-work-management.md) | 27 |
 | [People](catalog-people.md) | 17 |
-| [Billing & commerce](catalog-billing-and-commerce.md), [part 2](catalog-billing-and-commerce-2.md) | 37 |
+| [Billing & commerce](catalog-billing-and-commerce.md), [part 2](catalog-billing-and-commerce-2.md) | 38 |
 | [Scheduling](catalog-scheduling.md) | 5 |
 | [Content & files](catalog-content-and-files.md) | 9 |
 | [AI](catalog-ai.md) | 12 |

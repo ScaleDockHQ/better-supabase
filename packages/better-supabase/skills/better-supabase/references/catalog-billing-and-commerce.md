@@ -64,11 +64,11 @@ Stock per catalog variant and location in a unit with decimals: movements posted
 - Client: `inventoryBlock` from `better-supabase/blocks/inventory`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `catalog`, `ledger`
-- Works with: `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `state-machine`, `imports`
+- Works with: `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `periods`, `state-machine`, `imports`
 - Entities: `inventory_location`, `purchase_order`, `purchase_requisition`, `inventory_receipt`
 - Tables: `inventory_locations`, `purchase_orders`, `purchase_requisitions`, `inventory_receipts`
 - Permission keys: `inventory.manage`, `inventory.read`, `inventory.reserve`, `inventory.purchase`
-- Events (`InventoryEvents`): `allocation.created`, `allocation.filled`, `allocation.released`, `allocation.transferred`, `inventory_receipt.created`, `purchase_order.cancelled`, `purchase_order.created`, `purchase_order.line_cancelled`, `purchase_order.placed`, `purchase_order.received`, `purchase_order.status_changed`, `purchase_order.updated`, `purchase_requisition.approved`, `purchase_requisition.created`, `purchase_requisition.status_changed`, `reservation.committed`, `reservation.created`, `reservation.released`, `stock.adjusted`, `stock.reorder_point_reached`, `stock_count.status_changed`, `transfer.cancelled`, `transfer.received`, `transfer.shipped`, `transfer.status_changed`
+- Events (`InventoryEvents`): `allocation.created`, `allocation.filled`, `allocation.released`, `allocation.transferred`, `inventory_receipt.created`, `purchase_order.cancelled`, `purchase_order.created`, `purchase_order.line_cancelled`, `purchase_order.placed`, `purchase_order.received`, `purchase_order.returned`, `purchase_order.status_changed`, `purchase_order.updated`, `purchase_requisition.approved`, `purchase_requisition.created`, `purchase_requisition.status_changed`, `reservation.committed`, `reservation.created`, `reservation.released`, `stock.adjusted`, `stock.reorder_point_reached`, `stock_count.status_changed`, `transfer.cancelled`, `transfer.received`, `transfer.shipped`, `transfer.status_changed`
 
 ## orders
 
@@ -176,7 +176,22 @@ Leases of units (assets) to parties with rent in bigint minor units and a freque
 - Entities: `lease`
 - Tables: `leases`
 - Permission keys: `leases.read`, `leases.manage`, `leases.maintain`
-- Events (`LeasesEvents`): `lease.activated`, `lease.charged`, `lease.created`, `lease.paid`, `lease.renewed`, `lease.terminated`
+- Events (`LeasesEvents`): `lease.activated`, `lease.charged`, `lease.created`, `lease.end_reminded`, `lease.paid`, `lease.renewed`, `lease.terminated`
+
+## owner-statements
+
+Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
+
+- Title: Owner statements
+- Docs: https://bettersupabase.com/docs/blocks/owner-statements
+- Client: `ownerStatementsBlock` from `better-supabase/blocks/owner-statements`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `assets`
+- Works with: `leases`, `rentals`, `outbox`
+- Entities: `owner_statement`
+- Tables: `owner_statements`
+- Permission keys: `owner_statements.read`, `owner_statements.manage`
+- Events (`OwnerStatementsEvents`): `owner_statement.approved`, `owner_statement.created`, `owner_statement.paid`
 
 ## expenses
 
@@ -418,19 +433,4 @@ Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, nigh
 - Entities: `rental`, `rental_rate`
 - Tables: `rentals`, `rental_rates`
 - Permission keys: `rentals.read`, `rentals.manage`
-- Events (`RentalsEvents`): `rental.cancelled`, `rental.closed`, `rental.confirmed`, `rental.created`, `rental.extended`, `rental.line_added`, `rental.paid`, `rental.returned`, `rental.started`, `rental_rate.created`, `rental_rate.updated`
-
-## financing
-
-Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
-
-- Title: Financing
-- Docs: https://bettersupabase.com/docs/blocks/financing
-- Client: `financingBlock` from `better-supabase/blocks/financing`
-- Modes: `managed`, `custom`
-- Requires: `memberships`, `permissions`, `subjects`, `assets`, `ledger`
-- Works with: `outbox`, `audit`
-- Entities: `financing_agreement`
-- Tables: `financing_agreements`
-- Permission keys: `financing.read`, `financing.manage`
-- Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.ended`, `financing_agreement.paid`, `financing_agreement.settled`
+- Events (`RentalsEvents`): `rental.became_overdue`, `rental.cancelled`, `rental.closed`, `rental.confirmed`, `rental.created`, `rental.extended`, `rental.line_added`, `rental.paid`, `rental.returned`, `rental.started`, `rental_rate.created`, `rental_rate.updated`

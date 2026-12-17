@@ -18,16 +18,16 @@ import { fail, triggerGrant, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import {
+  assetsCustodyAndHoldsContract,
+  assetsCustodyAndHoldsSql,
+} from "./assets-custody-holds.ts";
+import {
   assetAccountingSources,
   DEPRECIATION_COLUMNS,
   depreciates,
   depreciationFunctions,
   depreciationTables,
 } from "./assets-depreciation.ts";
-import {
-  assetsCustodyAndHoldsContract,
-  assetsCustodyAndHoldsSql,
-} from "./assets-custody-holds.ts";
 import { dueCheckImportTargets, dueChecksSql } from "./assets-due-checks.ts";
 import {
   assetsFunctions,
@@ -155,23 +155,58 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
   },
   "asset.hold_placed": {
     subject: "assets",
-    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
   },
   "asset.hold_started": {
     subject: "assets",
-    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
   },
   "asset.hold_ended": {
     subject: "assets",
-    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
   },
   "asset.hold_expired": {
     subject: "assets",
-    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
   },
   "asset.hold_released": {
     subject: "assets",
-    payload: ["organizationId", "id", "holdId", "kind", "sourceType", "sourceId"],
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
   },
 };
 

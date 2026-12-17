@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_121_expenses.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:00f3bdc6fbe3fe846971cbb77a1889e03be15c1f8b18d2e3d203ea9253dad29b
@@ -1380,7 +1380,7 @@ create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -1394,7 +1394,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_121_expenses.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:3e1fbad4dc289c1ab400205e04527de0655fd6afa98135818fdaf41b1713859d
@@ -2899,7 +2899,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_line","event_prefix":"expense_line"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_categories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_category","event_prefix":"expense_category","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -2913,7 +2913,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_expenses.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:3a9e093d123349cb2ed77a2e50ccd1691689586cbb61f14aa1ad2129200288b5
@@ -4300,7 +4300,7 @@ create trigger bsb_updated_at before update on "app_private"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -4314,7 +4314,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_121_expenses.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:f34fc1584bd8da9815579fbd50ae945e0cf94ba32b87a0d89d6467d20647b6ff
@@ -5853,7 +5853,7 @@ as $$ select "better_supabase"."page_expense_reports"($1, $2) $$;
 revoke execute on function "api"."page_expense_reports"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_expense_reports"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -5867,7 +5867,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_expenses.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:1f59fa3730576f52b6616ab4e773aa320c8c46872229be84937cd3ac7d259ecf
@@ -7244,7 +7244,7 @@ create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -7258,7 +7258,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_expenses.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:bccbb61d0766aac1e4b57d25c6b8bfb65fad042048d0beb899474784f28e3c76
@@ -8640,7 +8640,7 @@ create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd

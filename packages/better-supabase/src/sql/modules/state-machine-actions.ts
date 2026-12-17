@@ -21,18 +21,22 @@ function actionEntrySql(
   action: MachineAction,
 ): string {
   const fromList = textArray(action.from);
+
   const toValue =
     typeof action.to === "string"
       ? sqlString(action.to)
       : `to_jsonb(${textArray(action.to.oneOf)})`;
+
   const permCheck =
     action.permission === undefined
       ? ""
       : ` when not (${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", sqlString(action.permission))}) then jsonb_build_object('code', 'STATE_TRANSITION_FORBIDDEN', 'message', 'permission required')`;
+
   const fnCheck =
     action.check === undefined
       ? ""
       : ` when not coalesce(${action.check}((select s from ${quotedTable(item.table)} s where ${idMatches(item, "s", "status_state.subject_id")})), false) then jsonb_build_object('code', 'STATE_GUARD_FAILED', 'message', 'guard check failed')`;
+
   const blockedExpr = `case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(${fromList})) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status')${permCheck}${fnCheck} else null end`;
   const availableExpr = `(${blockedExpr} is null)`;
 
@@ -48,9 +52,7 @@ export function actionsJsonFor(ctx: BlockSqlContext, item: Machine): string {
   }
 
   // Synthesize action entries from transitions when no named actions are declared.
-  const targets = [
-    ...new Set(Object.values(item.transitions).flat()),
-  ];
+  const targets = [...new Set(Object.values(item.transitions).flat())];
 
   if (targets.length === 0) {
     return "'[]'::jsonb";
@@ -60,12 +62,12 @@ export function actionsJsonFor(ctx: BlockSqlContext, item: Machine): string {
     const from = Object.entries(item.transitions)
       .filter(([, list]) => list.includes(to))
       .map(([status]) => status);
+
     const requiresApproval = from.some(
       (f) => item.requiresApproval[f]?.includes(to) === true,
     );
-    const guard = item.guards.find(
-      (g) => g.to === to && from.includes(g.from),
-    );
+
+    const guard = item.guards.find((g) => g.to === to && from.includes(g.from));
 
     return {
       name: to,
@@ -90,14 +92,17 @@ function actionBranchSql(
   const target = quotedTable(item.table);
   const col = sqlIdent(item.column);
   const fromList = textArray(action.from);
+
   const lockOn =
     item.lock === undefined
       ? ""
       : `\n        perform set_config(${sqlString(item.lock.setting)}, ${sqlString(item.lock.value)}, true);`;
+
   const lockOff =
     item.lock === undefined
       ? ""
       : `\n        perform set_config(${sqlString(item.lock.setting)}, '', true);`;
+
   const permGate =
     action.permission === undefined
       ? ""
@@ -105,23 +110,25 @@ function actionBranchSql(
 
   let body: string;
 
-  if (action.run !== undefined) {
+  if (action.run === undefined) {
+    const toStatus =
+      typeof action.to === "string" ? action.to : action.to.oneOf[0]!;
+
+    body = `
+        v_to := ${sqlString(toStatus)};
+        v_result := '{}'::jsonb;
+        update ${target} s set ${col} = ${asColumnType(target, item.column, "v_to")}
+        where ${idMatches(item, "s", "run_action.subject_id")};`;
+  } else {
     const allowedTargets =
       typeof action.to === "string" ? [action.to] : action.to.oneOf;
+
     body = `
         v_result := ${action.run}(v_tenant, run_action.subject_id, coalesce(run_action.input, '{}'::jsonb));
         v_to := coalesce(v_result ->> 'to', ${typeof action.to === "string" ? sqlString(action.to) : "null"});
         if v_to is null or not (v_to = any(${textArray(allowedTargets)})) then
           ${fail("STATE_TRANSITION_INVALID", "action function returned an invalid target status", "22023")}
         end if;
-        update ${target} s set ${col} = ${asColumnType(target, item.column, "v_to")}
-        where ${idMatches(item, "s", "run_action.subject_id")};`;
-  } else {
-    const toStatus =
-      typeof action.to === "string" ? action.to : action.to.oneOf[0]!;
-    body = `
-        v_to := ${sqlString(toStatus)};
-        v_result := '{}'::jsonb;
         update ${target} s set ${col} = ${asColumnType(target, item.column, "v_to")}
         where ${idMatches(item, "s", "run_action.subject_id")};`;
   }
@@ -132,17 +139,23 @@ function actionBranchSql(
         end if;${permGate}${lockOn}${body}${lockOff}`;
 }
 
-/** Renders `status_action_requests` and `run_action(...)` for machines with named actions. */
+/**
+ * Renders `status_action_requests` and `run_action(...)` for machines with
+ * named actions.
+ */
 export function runActionSql(
   ctx: BlockSqlContext,
   list: readonly Machine[],
 ): string {
   const reqTable = `${ctx.schema}.status_action_requests`;
+  const tc = ctx.colName("history", "tenant");
+
   const machineBranches = list
     .map((item) => {
       const target = quotedTable(item.table);
       const col = sqlIdent(item.column);
       const actions = item.actions ?? [];
+
       const cases =
         actions.length === 0
           ? ""
@@ -165,7 +178,7 @@ export function runActionSql(
         perform pg_advisory_xact_lock(hashtextextended('state_machine.action:' || v_tenant || ':' || run_action.idempotency_key, 0));
         select r.result into v_cached
         from ${reqTable} r
-        where r.tenant_id = v_tenant and r.idempotency_key = run_action.idempotency_key;
+        where r.${tc} = v_tenant and r.idempotency_key = run_action.idempotency_key;
         if found then
           return v_cached;
         end if;
@@ -187,9 +200,9 @@ ${cases}
         'result', coalesce(v_result, '{}'::jsonb)
       );
       if run_action.idempotency_key is not null then
-        insert into ${reqTable} (tenant_id, subject_type, subject_id, action, idempotency_key, result)
+        insert into ${reqTable} (${tc}, subject_type, subject_id, action, idempotency_key, result)
         values (v_tenant, run_action.subject_type, run_action.subject_id, run_action.action, run_action.idempotency_key, v_out)
-        on conflict (tenant_id, idempotency_key) do nothing;
+        on conflict (${tc}, idempotency_key) do nothing;
       end if;
       return v_out;`;
     })
@@ -197,14 +210,14 @@ ${cases}
 
   return `
 create table if not exists ${reqTable} (
-  tenant_id text not null,
+  ${tc} text not null,
   subject_type text not null,
   subject_id text not null,
   action text not null,
   idempotency_key text not null,
   result jsonb not null,
   created_at timestamptz not null default now(),
-  primary key (tenant_id, idempotency_key)
+  primary key (${tc}, idempotency_key)
 );
 
 -- Runs one named machine action with idempotency, expected status and lock handling.

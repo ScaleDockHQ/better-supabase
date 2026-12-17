@@ -6,17 +6,16 @@ import { OPERATIONS } from "./permissions-model.ts";
 const forbidden = (message: string): string =>
   fail("FORBIDDEN", message, "42501");
 
-/**
- * Tables for B6: external `task_blockers` and multi-hold `task_holds`.
- */
+/** Tables for B6: external `task_blockers` and multi-hold `task_holds`. */
 export function taskBlockersTablesSql(ctx: BlockSqlContext): string {
+  const tc = ctx.colName("items", "tenant");
   const blockers = `${ctx.schema}.task_blockers`;
   const holds = `${ctx.schema}.task_holds`;
 
   return `
 create table if not exists ${blockers} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   task_id uuid not null,
   kind text not null,
   subject_type text not null,
@@ -34,7 +33,7 @@ create index if not exists bsb_task_blockers_subject_idx
 
 create table if not exists ${holds} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   task_id uuid not null,
   kind text not null,
   reason text,
@@ -54,6 +53,7 @@ create unique index if not exists bsb_task_holds_one_open_per_kind
  */
 export function taskBlockersFunctionsSql(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
+  const tc = ctx.colName("items", "tenant");
   const blockers = `${ctx.schema}.task_blockers`;
   const items = ctx.table("items");
   const c = (name: string): string => ctx.col("items", name);
@@ -97,7 +97,7 @@ begin
   if found then
     return v_id;
   end if;
-  insert into ${blockers} (tenant_id, task_id, kind, subject_type, subject_id, note)
+  insert into ${blockers} (${tc}, task_id, kind, subject_type, subject_id, note)
   values (v_tenant, add_task_blocker.task, add_task_blocker.kind, add_task_blocker.subject_type, add_task_blocker.subject_id, add_task_blocker.note)
   returning id into v_id;
   ${
@@ -130,7 +130,7 @@ declare
   v_title text;
   v_remaining integer := 0;
 begin
-  select id, tenant_id, task_id, kind, subject_type, subject_id
+  select id, ${tc}, task_id, kind, subject_type, subject_id
     into v_row
     from ${blockers}
     where id = release_task_blocker.blocker and released_at is null
@@ -138,7 +138,7 @@ begin
   if not found then
     return false;
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant_id", write)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, write)}) then
     ${forbidden("not allowed to release task blockers")}
   end if;
   select x.${c("title")} into v_title from ${items} x where x.${c("id")} = v_row.task_id;
@@ -150,18 +150,18 @@ begin
   }
   ${ctx.record({
     type: "task.blocker_released",
-    payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id)`,
+    payload: `jsonb_build_object('organizationId', v_row.${tc}, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id)`,
     subject: `'tasks/' || v_row.task_id::text`,
-    tenant: "v_row.tenant_id",
+    tenant: `v_row.${tc}`,
     key: `'task.blocker_released:' || v_row.id::text`,
     audit: false,
   })}
   if v_remaining = 0 then
     ${ctx.record({
       type: "task.unblocked",
-      payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0)`,
+      payload: `jsonb_build_object('organizationId', v_row.${tc}, 'taskId', v_row.task_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0)`,
       subject: `'tasks/' || v_row.task_id::text`,
-      tenant: "v_row.tenant_id",
+      tenant: `v_row.${tc}`,
       key: `'task.unblocked:' || v_row.task_id::text || ':' || v_row.id::text`,
       audit: false,
     })}
@@ -206,14 +206,6 @@ export const TASK_BLOCKERS_CONTRACT: readonly BlockSqlContractFunction[] = [
     args: ["uuid", "text", "text", "text", "text"],
     returns: "uuid",
   },
-  {
-    name: "release_task_blocker",
-    args: ["uuid"],
-    returns: "boolean",
-  },
-  {
-    name: "release_task_blockers",
-    args: ["text", "text"],
-    returns: "integer",
-  },
+  { name: "release_task_blocker", args: ["uuid"], returns: "boolean" },
+  { name: "release_task_blockers", args: ["text", "text"], returns: "integer" },
 ];

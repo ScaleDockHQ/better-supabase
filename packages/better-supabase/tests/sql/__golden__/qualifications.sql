@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_143_qualifications.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
 -- @bsb-hash sha256:f3dce7a36c2d579c72912e5ce100c89996886b1c1bfec61e048c943852a466af
@@ -1019,7 +1019,7 @@ create trigger bsb_updated_at before update on "better_supabase"."qualifications
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
 -- @bsb-hash sha256:1f1ceefd448a88336e3ab139e2cfc3cbc37f1aa636a3352e739a57f2a75c507c
@@ -1033,7 +1033,7 @@ values ('qualifications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_143_qualifications.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
 -- @bsb-hash sha256:e381eb47cd2dec0621a668c829326566eb04fc54c8a7005040cccff44c551800
@@ -2220,7 +2220,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.qualification_types deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification_type","event_prefix":"qualification_type","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.qualification_requirements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification_requirement","event_prefix":"qualification_requirement"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
 -- @bsb-hash sha256:1f1ceefd448a88336e3ab139e2cfc3cbc37f1aa636a3352e739a57f2a75c507c
@@ -2234,7 +2234,7 @@ values ('qualifications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_143_qualifications.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
 -- @bsb-hash sha256:7bf831c22afd61d19060c612bbb09e077b45934f7e0c00985ef44c446b4f2d21
@@ -3260,7 +3260,7 @@ create trigger bsb_updated_at before update on "app_private"."qualifications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
 -- @bsb-hash sha256:1f1ceefd448a88336e3ab139e2cfc3cbc37f1aa636a3352e739a57f2a75c507c
@@ -3274,7 +3274,7 @@ values ('qualifications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_143_qualifications.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
 -- @bsb-hash sha256:f3ddf2792b3bf4eeaf4b17641b501159b475163adcc30d2a6e9f4c7ad2a90d2e
@@ -4441,7 +4441,7 @@ as $$ select "better_supabase"."notify_expiring_qualifications"() $$;
 revoke execute on function "api"."notify_expiring_qualifications"() from public, anon, authenticated;
 grant execute on function "api"."notify_expiring_qualifications"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
 -- @bsb-hash sha256:1f1ceefd448a88336e3ab139e2cfc3cbc37f1aa636a3352e739a57f2a75c507c
@@ -4455,7 +4455,7 @@ values ('qualifications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_143_qualifications.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
 -- @bsb-hash sha256:296cdfc62ee700449aa0f7b3c49689fcf918cf2d4cb575df8b8d9f4ae9042640
@@ -5463,7 +5463,7 @@ create trigger bsb_updated_at before update on "better_supabase"."qualifications
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
 -- @bsb-hash sha256:1f1ceefd448a88336e3ab139e2cfc3cbc37f1aa636a3352e739a57f2a75c507c
@@ -5477,7 +5477,7 @@ values ('qualifications', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_143_qualifications.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
 -- @bsb-hash sha256:2dd7aa36578a65e0a4ef2bab1508fe3449330d78bd40a5cf807c277c70ecafea
@@ -6498,7 +6498,7 @@ create trigger bsb_updated_at before update on "better_supabase"."qualifications
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_144_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block-data qualifications
 -- @bsb-hash sha256:1f1ceefd448a88336e3ab139e2cfc3cbc37f1aa636a3352e739a57f2a75c507c

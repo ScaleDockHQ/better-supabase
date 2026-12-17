@@ -30,6 +30,7 @@
     "billable-time",
     "shipments",
     "leases",
+    "owner-statements",
     "rentals",
     "financing",
     "subscriptions",

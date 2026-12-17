@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:a50c09196bb221d0f2513c7cd14e920750e143002625b8fa5358e0e299a30310
@@ -1384,7 +1384,7 @@ create trigger bsb_updated_at before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -1398,7 +1398,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:2fb61154cd63a2d68a5d7e1d5718558b8057e915d30d68d101e56b6f9ceb1d93
@@ -2907,7 +2907,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.donation_funds deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"donation_fund","event_prefix":"donation_fund","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.donation_receipts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"donation_receipt","event_prefix":"donation_receipt"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -2921,7 +2921,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:190a4fa18d9961f992da65f551b17e82c2f46247fb5e6a5ac7cd7792f12f7676
@@ -4312,7 +4312,7 @@ create trigger bsb_updated_at before update on "app_private"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -4326,7 +4326,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:679dc442566d1b971190013559b20d55742512b7697d5ed82a0b8a57e2acd310
@@ -5885,7 +5885,7 @@ as $$ select "better_supabase"."yearly_giving_summary"($1, $2, $3, $4) $$;
 revoke execute on function "api"."yearly_giving_summary"(uuid, text, text, integer) from public, anon;
 grant execute on function "api"."yearly_giving_summary"(uuid, text, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -5899,7 +5899,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:0d03c207db5298b1569ca9e55ab7b3cf7dce3c02341c9c6eaffae4d895e08856
@@ -7274,7 +7274,7 @@ create trigger bsb_updated_at before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -7288,7 +7288,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:474dd94892d717687181bc4edc6d0467181bb230ef6d2abf2ecfcf7e9482da47
@@ -8674,7 +8674,7 @@ create trigger bsb_updated_at before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75

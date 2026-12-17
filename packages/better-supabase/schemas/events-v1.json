@@ -301,11 +301,29 @@
     "asset.created.v1": {
       "$ref": "#/$defs/AssetEventData"
     },
+    "asset.custody_changed.v1": {
+      "$ref": "#/$defs/AssetCustodyChangedEventData"
+    },
     "asset.depreciated.v1": {
       "$ref": "#/$defs/AssetDepreciatedEventData"
     },
     "asset.disposed.v1": {
       "$ref": "#/$defs/AssetDisposedEventData"
+    },
+    "asset.hold_ended.v1": {
+      "$ref": "#/$defs/AssetHoldEventData"
+    },
+    "asset.hold_expired.v1": {
+      "$ref": "#/$defs/AssetHoldEventData"
+    },
+    "asset.hold_placed.v1": {
+      "$ref": "#/$defs/AssetHoldEventData"
+    },
+    "asset.hold_released.v1": {
+      "$ref": "#/$defs/AssetHoldEventData"
+    },
+    "asset.hold_started.v1": {
+      "$ref": "#/$defs/AssetHoldEventData"
     },
     "asset.merged.v1": {
       "$ref": "#/$defs/AssetMergedEventData"
@@ -452,6 +470,9 @@
       "$ref": "#/$defs/SchedulingEventData"
     },
     "booking.restored.v1": {
+      "$ref": "#/$defs/SchedulingEventData"
+    },
+    "booking.start_reminded.v1": {
       "$ref": "#/$defs/SchedulingEventData"
     },
     "booking_loan_car.reserved.v1": {
@@ -1825,6 +1846,9 @@
     "lease.created.v1": {
       "$ref": "#/$defs/LeaseEventData"
     },
+    "lease.end_reminded.v1": {
+      "$ref": "#/$defs/LeaseDueEventData"
+    },
     "lease.paid.v1": {
       "$ref": "#/$defs/LeasePaidEventData"
     },
@@ -1938,6 +1962,15 @@
     },
     "lims_sample.released.v1": {
       "$ref": "#/$defs/LimsSampleEventData"
+    },
+    "listing.published.v1": {
+      "$ref": "#/$defs/CommerceEventData"
+    },
+    "listing.reserved.v1": {
+      "$ref": "#/$defs/CommerceEventData"
+    },
+    "listing.sold.v1": {
+      "$ref": "#/$defs/CommerceEventData"
     },
     "mail_account.connected.v1": {
       "$ref": "#/$defs/MailAccountEventData"
@@ -2280,6 +2313,15 @@
     },
     "organization_setting.updated.v1": {
       "$ref": "#/$defs/SettingEventData"
+    },
+    "owner_statement.approved.v1": {
+      "$ref": "#/$defs/OwnerStatementEventData"
+    },
+    "owner_statement.created.v1": {
+      "$ref": "#/$defs/OwnerStatementEventData"
+    },
+    "owner_statement.paid.v1": {
+      "$ref": "#/$defs/OwnerStatementEventData"
     },
     "partner.assigned.v1": {
       "$ref": "#/$defs/PartnerEventData"
@@ -2674,6 +2716,9 @@
     "purchase_order.received.v1": {
       "$ref": "#/$defs/CommerceEventData"
     },
+    "purchase_order.returned.v1": {
+      "$ref": "#/$defs/CommerceEventData"
+    },
     "purchase_order.status_changed.v1": {
       "$ref": "#/$defs/StatusChangedEventData"
     },
@@ -2782,6 +2827,9 @@
     "reminder.sent.v1": {
       "$ref": "#/$defs/SaasSubjectEventData"
     },
+    "rental.became_overdue.v1": {
+      "$ref": "#/$defs/RentalDueEventData"
+    },
     "rental.cancelled.v1": {
       "$ref": "#/$defs/RentalEventData"
     },
@@ -2805,6 +2853,12 @@
     },
     "rental.paid.v1": {
       "$ref": "#/$defs/RentalPaidEventData"
+    },
+    "rental.pickup_reminded.v1": {
+      "$ref": "#/$defs/RentalDueEventData"
+    },
+    "rental.return_reminded.v1": {
+      "$ref": "#/$defs/RentalDueEventData"
     },
     "rental.returned.v1": {
       "$ref": "#/$defs/RentalEventData"
@@ -3259,6 +3313,12 @@
     "subject_member.ended.v1": {
       "$ref": "#/$defs/SubjectMemberEventData"
     },
+    "subscription.access_granted.v1": {
+      "$ref": "#/$defs/SubscriptionEventData"
+    },
+    "subscription.access_revoked.v1": {
+      "$ref": "#/$defs/SubscriptionEventData"
+    },
     "subscription.activated.v1": {
       "$ref": "#/$defs/SubscriptionEventData"
     },
@@ -3344,6 +3404,12 @@
       "$ref": "#/$defs/TaskEventData"
     },
     "task.assigned.v1": {
+      "$ref": "#/$defs/TaskEventData"
+    },
+    "task.blocker_added.v1": {
+      "$ref": "#/$defs/TaskEventData"
+    },
+    "task.blocker_released.v1": {
       "$ref": "#/$defs/TaskEventData"
     },
     "task.claim_expired.v1": {
@@ -5002,6 +5068,41 @@
         "assigneeId"
       ]
     },
+    "AssetCustodyChangedEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "custodyId": {
+          "type": "string"
+        },
+        "holderType": {
+          "type": "string"
+        },
+        "holderId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "custodyId",
+        "holderType",
+        "holderId",
+        "kind",
+        "startedAt"
+      ]
+    },
     "AssetDepreciatedEventData": {
       "type": "object",
       "properties": {
@@ -5138,6 +5239,37 @@
         "locationId",
         "assigneeType",
         "assigneeId"
+      ]
+    },
+    "AssetHoldEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "holdId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "sourceType": {
+          "type": "string"
+        },
+        "sourceId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "holdId",
+        "kind",
+        "sourceType",
+        "sourceId"
       ]
     },
     "AssetLocationEventData": {
@@ -12757,6 +12889,21 @@
         "transactionId"
       ]
     },
+    "LeaseDueEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "id"
+      ]
+    },
     "LeaseEventData": {
       "type": "object",
       "properties": {
@@ -15004,6 +15151,45 @@
       },
       "required": [
         "organizationId"
+      ]
+    },
+    "OwnerStatementEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "ownerType": {
+          "type": "string"
+        },
+        "ownerId": {
+          "type": "string"
+        },
+        "periodStart": {
+          "type": "string"
+        },
+        "periodEnd": {
+          "type": "string"
+        },
+        "netAmount": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "ownerType",
+        "ownerId",
+        "periodStart",
+        "periodEnd",
+        "netAmount",
+        "currency"
       ]
     },
     "PartnerEventData": {
@@ -17328,6 +17514,21 @@
         "referredUserId",
         "referredOrganizationId",
         "status"
+      ]
+    },
+    "RentalDueEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organizationId",
+        "id"
       ]
     },
     "RentalEventData": {

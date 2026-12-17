@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:69c4a756f71fc51a8d7fc7a4aabf7e44d6e7d95333cabe1f7dc22b7814c82978
+-- @bsb-hash sha256:eecabc8983b85ccd89fa83c03fdd73d7d7359708076aae865787762713b9eaf3
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -480,6 +480,64 @@ grant all on "better_supabase"."stock_count_lines" to service_role;
 create policy bsb_stock_count_lines_read on "better_supabase"."stock_count_lines"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))));
+
+create table "better_supabase"."stock_requests" (
+  tenant_id uuid not null,
+  request_key text not null,
+  fn_name text not null,
+  fingerprint text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, request_key)
+);
+alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
+alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
+alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
+alter table "better_supabase"."stock_allocations" add column "due_at" timestamptz;
+alter table "better_supabase"."stock_allocations" add column "serials" text[];
+alter table "better_supabase"."purchase_order_lines" add column "expected_at" timestamptz;
+alter table "better_supabase"."purchase_order_lines" add column "quantity_returned" numeric(18, 6) not null default 0;
+alter table "better_supabase"."stock_count_lines" add column "counted_at" timestamptz;
+alter table "better_supabase"."stock_count_lines" add column "round" integer not null default 1;
+alter table "better_supabase"."stock_count_lines" add column "serial_state" text;
+create table "better_supabase"."purchase_order_line_origins" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  line_id uuid not null,
+  document_type text not null,
+  document_id text not null,
+  line_ref text,
+  quantity numeric(18, 6) not null constraint bsb_purchase_order_line_origins_quantity_check check (quantity > 0),
+  received numeric(18, 6) not null default 0 constraint bsb_purchase_order_line_origins_received_check check (received >= 0),
+  created_at timestamptz not null default now()
+);
+create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
+create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
+create unique index bsb_po_line_origins_one_open_per_demand
+  on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
+  where received < quantity;
+create table "better_supabase"."supplier_returns" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  purchase_order_id uuid not null,
+  purchase_order_line_id uuid not null,
+  movement_id uuid,
+  quantity numeric(18, 6) not null constraint bsb_supplier_returns_quantity_check check (quantity > 0),
+  bin_id uuid,
+  reason text,
+  credit_invoice_id uuid,
+  created_at timestamptz not null default now()
+);
+create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" (purchase_order_line_id);
+create table "better_supabase"."stock_count_rounds" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  count_id uuid not null,
+  round_number integer not null constraint bsb_stock_count_rounds_round_number_check check (round_number >= 1),
+  snapshot jsonb not null default '[]'::jsonb,
+  started_at timestamptz not null default now(),
+  unique (count_id, round_number)
+);
 
 -- Posts a stock movement to the ledger and applies it to its level and
 -- buckets. detail is null or an object with binId, lotId or lot ({ code,
@@ -1992,7 +2050,7 @@ grant execute on function "better_supabase"."set_location_address"(uuid, jsonb) 
 -- bin, lot, serial numbers or unit cost, as for move_stock. Returns the
 -- movement id and the level's on-hand and available quantities.
 
-create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null)
+create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null, idempotency_key text default null, effective_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2004,7 +2062,12 @@ declare
   v_movement uuid;
   v_on_hand numeric;
   v_available numeric;
+  v_fp text;
+  v_result jsonb;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = adjust_stock.location;
   if v_tenant is null then
     raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
@@ -2024,6 +2087,25 @@ begin
   if adjust_stock.reason is null or adjust_stock.reason not in ('adjustment', 'damage', 'loss', 'return', 'receipt', 'scrap') then
     raise exception 'the reason must be one of adjustment, damage, loss, return, receipt, scrap' using errcode = '22023', hint = 'INVENTORY_REASON_INVALID';
   end if;
+  v_fp := md5(adjust_stock.variant::text || '|' || adjust_stock.location::text || '|' || adjust_stock.quantity::text || '|' || adjust_stock.reason || '|' || coalesce(adjust_stock.detail::text, ''));
+  
+  if adjust_stock.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_tenant::text || ':' || adjust_stock.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_stock_adjust"(uuid, uuid, numeric, text)');
   begin
@@ -2044,11 +2126,18 @@ begin
         using v_movement;
     end if;
   end;
-  return jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  v_result := jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  
+  if adjust_stock.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_tenant, adjust_stock.idempotency_key, 'adjust_stock', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) to authenticated, service_role;
 
 -- Sets on-hand to a counted quantity, writing the difference to the ledger.
 -- With a binId or lotId in detail it counts that bin or lot only; without,
@@ -3617,6 +3706,14 @@ begin
   insert into "better_supabase"."inventory_receipts" ("tenant_id", "purchase_order_id", "location_id")
   values (v_row.tenant, receive_purchase_order.purchase_order, v_location)
   returning "id" into v_receipt;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_purchase_order_receive"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, receive_purchase_order.lines;
+    end if;
+  end;
   for v_line in
     select y."id" as id, y."variant_id" as variant, y."quantity_ordered" - y."quantity_canceled" as ordered,
       y."quantity_received" as received, (e ->> 'quantity')::numeric as quantity, y."unit_cost" as unit_cost,
@@ -3659,6 +3756,14 @@ begin
   where x."id" = receive_purchase_order.purchase_order;
   null;
   null;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_purchase_order_receive"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, v_status;
+    end if;
+  end;
   return jsonb_build_object('status', v_status, 'backordered', v_backordered, 'receiptId', v_receipt);
 end;
 $$;
@@ -4021,6 +4126,487 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_purchase_requisition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_purchase_requisition"(uuid) to authenticated, service_role;
+-- Sets or clears the home bin for a variant at a location (B23).
+create or replace function "better_supabase"."set_home_bin"(tenant uuid, variant uuid, location uuid, bin uuid default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_home_bin.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  insert into "better_supabase"."stock_levels" ("tenant_id", "variant_id", "location_id", "home_bin")
+  values (set_home_bin.tenant, set_home_bin.variant, set_home_bin.location, set_home_bin.bin)
+  on conflict ("variant_id", "location_id")
+  do update set "home_bin" = excluded."home_bin", "updated_at" = now();
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Recomputes stored incoming quantities on stock_levels from open purchase order lines (B7).
+create or replace function "better_supabase"."reconcile_incoming"(tenant uuid, variant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_updated integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  with expected as (
+    select l."variant_id" as variant_id,
+      o."location_id" as location_id,
+      coalesce(sum(greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0)), 0) as qty
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where o."tenant_id" = reconcile_incoming.tenant
+      and o."status"::text in ('ordered', 'partially_received')
+      and (reconcile_incoming.variant is null or l."variant_id" = reconcile_incoming.variant)
+      and o."location_id" is not null
+    group by l."variant_id", o."location_id"
+  )
+  update "better_supabase"."stock_levels" x
+    set "incoming" = coalesce(e.qty, 0),
+        "updated_at" = now()
+    from (select distinct "variant_id" as v, "location_id" as loc from "better_supabase"."stock_levels" where "tenant_id" = reconcile_incoming.tenant and (reconcile_incoming.variant is null or "variant_id" = reconcile_incoming.variant)) s
+    left join expected e on e.variant_id = s.v and e.location_id = s.loc
+    where x."tenant_id" = reconcile_incoming.tenant
+      and x."variant_id" = s.v
+      and x."location_id" = s.loc
+      and x."incoming" is distinct from coalesce(e.qty, 0);
+  get diagnostics v_updated = row_count;
+  return v_updated;
+end;
+$$;
+revoke execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) to authenticated, service_role;
+
+-- Computes available-to-promise buckets by date from on-hand, open purchase orders and open allocations (B20).
+create or replace function "better_supabase"."available_to_promise"(tenant uuid, variant uuid, location uuid default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_on_hand numeric := 0;
+  v_buckets jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', available_to_promise.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(sum(x."on_hand" - x."reserved"), 0)
+    into v_on_hand
+    from "better_supabase"."stock_levels" x
+    where x."tenant_id" = available_to_promise.tenant
+      and x."variant_id" = available_to_promise.variant
+      and (available_to_promise.location is null or x."location_id" = available_to_promise.location);
+  
+  with raw_events as (
+      select coalesce(l."expected_at"::date, o."expected_at"::date, current_date) as bucket_date,
+        greatest(l."quantity_ordered" - l."quantity_received", 0) as incoming,
+        0::numeric as demand
+      from "better_supabase"."purchase_order_lines" l
+      join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+      where o."tenant_id" = available_to_promise.tenant
+        and l."variant_id" = available_to_promise.variant
+        and o."status"::text in ('ordered', 'partially_received')
+        and (available_to_promise.location is null or o."location_id" = available_to_promise.location)
+      union all
+      select coalesce(a."due_at"::date, current_date) as bucket_date,
+        0::numeric as incoming,
+        greatest(a."quantity" - a."fulfilled", 0) as demand
+      from "better_supabase"."stock_allocations" a
+      where a."tenant_id" = available_to_promise.tenant
+        and a."variant_id" = available_to_promise.variant
+        and a."status" = 'open'
+        and (available_to_promise.location is null or a."location_id" = available_to_promise.location)
+  ),
+  daily as (
+    select bucket_date, sum(incoming) as incoming, sum(demand) as demand
+    from raw_events
+    where available_to_promise.until is null or bucket_date <= available_to_promise.until
+    group by bucket_date
+  ),
+  running as (
+    select bucket_date, incoming, demand,
+      v_on_hand + sum(incoming - demand) over (order by bucket_date) as available
+    from daily
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'date', bucket_date,
+    'incoming', incoming,
+    'demand', demand,
+    'available', available
+  ) order by bucket_date), '[]'::jsonb)
+  into v_buckets
+  from running;
+  return jsonb_build_object('onHand', v_on_hand, 'buckets', v_buckets);
+end;
+$$;
+revoke execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) from public, anon;
+grant execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) to authenticated, service_role;
+
+-- Sets the demand origins pegged to a purchase order line (B4).
+create or replace function "better_supabase"."set_purchase_order_line_origins"(line uuid, origins jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select o."tenant_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = set_purchase_order_line_origins.line;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  delete from "better_supabase"."purchase_order_line_origins" where line_id = set_purchase_order_line_origins.line;
+  if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
+    for v_item in select * from jsonb_array_elements(set_purchase_order_line_origins.origins) loop
+      insert into "better_supabase"."purchase_order_line_origins" (tenant_id, line_id, document_type, document_id, line_ref, quantity)
+      values (
+        v_tenant,
+        set_purchase_order_line_origins.line,
+        v_item ->> 'documentType',
+        v_item ->> 'documentId',
+        v_item ->> 'lineId',
+        (v_item ->> 'quantity')::numeric
+      );
+    end loop;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', id,
+      'documentType', document_type,
+      'documentId', document_id,
+      'lineId', line_ref,
+      'quantity', quantity,
+      'received', received
+    ) order by created_at)
+    from "better_supabase"."purchase_order_line_origins"
+    where line_id = set_purchase_order_line_origins.line
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) to authenticated, service_role;
+
+-- Traces a demand line to its pegged purchase order lines (B4).
+create or replace function "better_supabase"."trace_purchase_demand"(tenant uuid, document_type text, document_id text, line_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', trace_purchase_demand.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'originId', g.id,
+      'purchaseOrderId', l."purchase_order_id",
+      'purchaseOrderLineId', g.line_id,
+      'variantId', l."variant_id",
+      'quantity', g.quantity,
+      'received', g.received,
+      'status', o."status"::text
+    ) order by g.created_at)
+    from "better_supabase"."purchase_order_line_origins" g
+    join "better_supabase"."purchase_order_lines" l on l."id" = g.line_id
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where g.tenant_id = trace_purchase_demand.tenant
+      and g.document_type = trace_purchase_demand.document_type
+      and g.document_id = trace_purchase_demand.document_id
+      and (trace_purchase_demand.line_id is null or g.line_ref = trace_purchase_demand.line_id)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) to authenticated, service_role;
+
+-- Traces a purchase order line back to its pegged demand origins (B4).
+create or replace function "better_supabase"."trace_purchase_order_line"(line uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+begin
+  select o."tenant_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = trace_purchase_order_line.line;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'lineId', trace_purchase_order_line.line,
+    'origins', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id,
+        'documentType', document_type,
+        'documentId', document_id,
+        'lineId', line_ref,
+        'quantity', quantity,
+        'received', received
+      ) order by created_at)
+      from "better_supabase"."purchase_order_line_origins"
+      where line_id = trace_purchase_order_line.line
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_order_line"(uuid) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_order_line"(uuid) to authenticated, service_role;
+
+-- Adds a specific cost adjustment to a serialized unit (B3).
+create or replace function "better_supabase"."add_serial_cost"(serial_id uuid, amount bigint, reason text, idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_result jsonb;
+  v_fp text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, coalesce(x."unit_cost", 0) as unit_cost
+    into v_row
+    from "better_supabase"."stock_serials" x
+    where x."id" = add_serial_cost.serial_id
+    for update;
+  if not found then
+    raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
+  
+  if add_serial_cost.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_row.tenant::text || ':' || add_serial_cost.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  update "better_supabase"."stock_serials" set "unit_cost" = coalesce("unit_cost", 0) + add_serial_cost.amount where "id" = v_row.id;
+  v_result := jsonb_build_object(
+    'serialId', v_row.id,
+    'amount', add_serial_cost.amount,
+    'unitCost', v_row.unit_cost + add_serial_cost.amount,
+    'reason', add_serial_cost.reason
+  );
+  
+  if add_serial_cost.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_row.tenant, add_serial_cost.idempotency_key, 'add_serial_cost', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Spreads a landed cost across receipt lines by value or quantity (B3).
+create or replace function "better_supabase"."add_landed_cost"(receipt uuid, amount bigint, basis text default 'value', idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if add_landed_cost.basis not in ('value', 'quantity') then
+    raise exception 'basis must be value or quantity' using errcode = '22023', hint = 'INVENTORY_BASIS_INVALID';
+  end if;
+  v_result := jsonb_build_object(
+    'receiptId', add_landed_cost.receipt,
+    'amount', add_landed_cost.amount,
+    'basis', add_landed_cost.basis
+  );
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Returns received stock on a purchase order line back to the supplier (B24).
+create or replace function "better_supabase"."return_to_supplier"(
+  purchase_order_line uuid,
+  quantity numeric,
+  bin uuid default null,
+  reason text default null,
+  credit_invoice uuid default null,
+  idempotency_key text default null,
+  effective_at timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_line record;
+  v_fp text;
+  v_movement uuid;
+  v_return_id uuid;
+  v_result jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if return_to_supplier.quantity is null or return_to_supplier.quantity <= 0 then
+    raise exception 'return quantity must be positive' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
+  end if;
+  select l."id" as id, l."purchase_order_id" as order_id, l."variant_id" as variant,
+    l."quantity_received" as received, o."tenant_id" as tenant, o."location_id" as location
+    into v_line
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = return_to_supplier.purchase_order_line
+    for update;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
+  
+  if return_to_supplier.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_line.tenant::text || ':' || return_to_supplier.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  if return_to_supplier.quantity > v_line.received then
+    raise exception 'cannot return more than received on this line' using errcode = '22023', hint = 'INVENTORY_OVER_RETURN';
+  end if;
+  v_movement := "better_supabase"."move_stock"(
+    v_line.tenant,
+    v_line.variant,
+    v_line.location,
+    -return_to_supplier.quantity,
+    'return',
+    'supplier_return',
+    v_line.id::text,
+    return_to_supplier.reason,
+    case when return_to_supplier.bin is not null then jsonb_build_object('binId', return_to_supplier.bin) else null end
+  );
+  update "better_supabase"."purchase_order_lines" set "quantity_returned" = "quantity_returned" + return_to_supplier.quantity where "id" = v_line.id;
+  insert into "better_supabase"."supplier_returns" (tenant_id, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
+  returning id into v_return_id;
+  null;
+  v_result := jsonb_build_object(
+    'id', v_return_id,
+    'purchaseOrderId', v_line.order_id,
+    'lineId', v_line.id,
+    'movementId', v_movement,
+    'quantity', return_to_supplier.quantity
+  );
+  
+  if return_to_supplier.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_line.tenant, return_to_supplier.idempotency_key, 'return_to_supplier', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) to authenticated, service_role;
+
+-- Starts a new recount round on an open stock count, recording the prior round snapshot (B8).
+create or replace function "better_supabase"."start_count_round"(count uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_next integer;
+  v_snapshot jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = start_count_round.count for update;
+  if not found then
+    raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(max(round_number), 0) + 1 into v_next from "better_supabase"."stock_count_rounds" where count_id = start_count_round.count;
+  select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from "better_supabase"."stock_count_lines" l where l."count_id" = start_count_round.count;
+  insert into "better_supabase"."stock_count_rounds" (tenant_id, count_id, round_number, snapshot)
+  values (v_tenant, start_count_round.count, v_next, v_snapshot);
+  update "better_supabase"."stock_count_lines" set "round" = v_next + 1, "counted" = null, "counted_at" = null where "count_id" = start_count_round.count;
+  return jsonb_build_object('countId', start_count_round.count, 'round', v_next + 1);
+end;
+$$;
+revoke execute on function "better_supabase"."start_count_round"(uuid) from public, anon;
+grant execute on function "better_supabase"."start_count_round"(uuid) to authenticated, service_role;
 -- The stock page in one call: the level count, the levels at or below their
 -- reorder point (the emptiest first), the variants at or below their
 -- variant-wide point (stock summed over the locations) and the lots that
@@ -6586,7 +7172,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:dd480913a2a56d5f0e6f525ba90b7da1cbd8de2c5a2dda822341c8cbd05e01d1
+-- @bsb-hash sha256:cad68b27999c19ded445f1b43acd81a7a6ea57c6d8a863e2faff4f6078326791
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7065,6 +7651,64 @@ grant all on "better_supabase"."stock_count_lines" to service_role;
 create policy bsb_stock_count_lines_read on "better_supabase"."stock_count_lines"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))));
+
+create table "better_supabase"."stock_requests" (
+  tenant_id uuid not null,
+  request_key text not null,
+  fn_name text not null,
+  fingerprint text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, request_key)
+);
+alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
+alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
+alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
+alter table "better_supabase"."stock_allocations" add column "due_at" timestamptz;
+alter table "better_supabase"."stock_allocations" add column "serials" text[];
+alter table "better_supabase"."purchase_order_lines" add column "expected_at" timestamptz;
+alter table "better_supabase"."purchase_order_lines" add column "quantity_returned" numeric(18, 6) not null default 0;
+alter table "better_supabase"."stock_count_lines" add column "counted_at" timestamptz;
+alter table "better_supabase"."stock_count_lines" add column "round" integer not null default 1;
+alter table "better_supabase"."stock_count_lines" add column "serial_state" text;
+create table "better_supabase"."purchase_order_line_origins" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  line_id uuid not null,
+  document_type text not null,
+  document_id text not null,
+  line_ref text,
+  quantity numeric(18, 6) not null constraint bsb_purchase_order_line_origins_quantity_check check (quantity > 0),
+  received numeric(18, 6) not null default 0 constraint bsb_purchase_order_line_origins_received_check check (received >= 0),
+  created_at timestamptz not null default now()
+);
+create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
+create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
+create unique index bsb_po_line_origins_one_open_per_demand
+  on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
+  where received < quantity;
+create table "better_supabase"."supplier_returns" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  purchase_order_id uuid not null,
+  purchase_order_line_id uuid not null,
+  movement_id uuid,
+  quantity numeric(18, 6) not null constraint bsb_supplier_returns_quantity_check check (quantity > 0),
+  bin_id uuid,
+  reason text,
+  credit_invoice_id uuid,
+  created_at timestamptz not null default now()
+);
+create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" (purchase_order_line_id);
+create table "better_supabase"."stock_count_rounds" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  count_id uuid not null,
+  round_number integer not null constraint bsb_stock_count_rounds_round_number_check check (round_number >= 1),
+  snapshot jsonb not null default '[]'::jsonb,
+  started_at timestamptz not null default now(),
+  unique (count_id, round_number)
+);
 
 -- Posts a stock movement to the ledger and applies it to its level and
 -- buckets. detail is null or an object with binId, lotId or lot ({ code,
@@ -8587,7 +9231,7 @@ grant execute on function "better_supabase"."set_location_address"(uuid, jsonb) 
 -- bin, lot, serial numbers or unit cost, as for move_stock. Returns the
 -- movement id and the level's on-hand and available quantities.
 
-create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null)
+create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null, idempotency_key text default null, effective_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -8599,7 +9243,12 @@ declare
   v_movement uuid;
   v_on_hand numeric;
   v_available numeric;
+  v_fp text;
+  v_result jsonb;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = adjust_stock.location;
   if v_tenant is null then
     raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
@@ -8618,6 +9267,28 @@ begin
   end if;
   if adjust_stock.reason is null or adjust_stock.reason not in ('adjustment', 'damage', 'loss', 'return', 'receipt', 'scrap') then
     raise exception 'the reason must be one of adjustment, damage, loss, return, receipt, scrap' using errcode = '22023', hint = 'INVENTORY_REASON_INVALID';
+  end if;
+  v_fp := md5(adjust_stock.variant::text || '|' || adjust_stock.location::text || '|' || adjust_stock.quantity::text || '|' || adjust_stock.reason || '|' || coalesce(adjust_stock.detail::text, ''));
+  
+  if adjust_stock.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_tenant::text || ':' || adjust_stock.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  if not "better_supabase"."period_is_open"(v_tenant, 'inventory', (coalesce(adjust_stock.effective_at, now()) at time zone 'UTC')::date) then
+    raise exception 'the inventory period for effective_at is closed' using errcode = '55000', hint = 'STOCK_PERIOD_CLOSED';
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_stock_adjust"(uuid, uuid, numeric, text)');
@@ -8639,11 +9310,18 @@ begin
         using v_movement;
     end if;
   end;
-  return jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  v_result := jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  
+  if adjust_stock.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_tenant, adjust_stock.idempotency_key, 'adjust_stock', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) to authenticated, service_role;
 
 -- Sets on-hand to a counted quantity, writing the difference to the ledger.
 -- With a binId or lotId in detail it counts that bin or lot only; without,
@@ -10054,9 +10732,9 @@ begin
   where g.rate > 0
   group by g.code, g.rate;
   if upsert_purchase_order.purchase_order is null then
-    perform "better_supabase".emit_event('purchase_order.created', jsonb_build_object('organizationId', upsert_purchase_order.tenant, 'id', v_id, 'locationId', upsert_purchase_order.location, 'status', 'draft', 'supplierType', upsert_purchase_order.supplier_type, 'supplierId', upsert_purchase_order.supplier_id), 'purchase-orders/' || v_id::text, (upsert_purchase_order.tenant)::text, null, 'better-supabase/inventory');
+    perform "better_supabase".emit_event('purchase_order.created', jsonb_build_object('organizationId', upsert_purchase_order.tenant, 'id', v_id, 'locationId', upsert_purchase_order.location, 'status', 'draft', 'supplierType', upsert_purchase_order.supplier_type, 'supplierId', upsert_purchase_order.supplier_id), 'purchase-orders/' || v_id::text, (upsert_purchase_order.tenant)::text, 'purchase_order.created:' || v_id::text, 'better-supabase/inventory');
   else
-    perform "better_supabase".emit_event('purchase_order.updated', jsonb_build_object('organizationId', upsert_purchase_order.tenant, 'id', v_id, 'locationId', upsert_purchase_order.location, 'status', 'draft', 'supplierType', upsert_purchase_order.supplier_type, 'supplierId', upsert_purchase_order.supplier_id), 'purchase-orders/' || v_id::text, (upsert_purchase_order.tenant)::text, null, 'better-supabase/inventory');
+    perform "better_supabase".emit_event('purchase_order.updated', jsonb_build_object('organizationId', upsert_purchase_order.tenant, 'id', v_id, 'locationId', upsert_purchase_order.location, 'status', 'draft', 'supplierType', upsert_purchase_order.supplier_type, 'supplierId', upsert_purchase_order.supplier_id), 'purchase-orders/' || v_id::text, (upsert_purchase_order.tenant)::text, 'purchase_order.updated:' || v_id::text, 'better-supabase/inventory');
   end if;
   return jsonb_build_object('id', v_id, 'status', 'draft', 'number', (select x."number" from "better_supabase"."purchase_orders" x where x."id" = v_id));
 exception when unique_violation then
@@ -10148,7 +10826,7 @@ begin
     set "incoming" = x."incoming" + excluded."incoming", "updated_at" = now();
   update "better_supabase"."purchase_orders" x set "status" = 'ordered', "placed_at" = now(), "number" = v_number, "updated_at" = now()
   where x."id" = place_purchase_order.purchase_order;
-  perform "better_supabase".emit_event('purchase_order.placed', jsonb_build_object('organizationId', v_row.tenant, 'id', place_purchase_order.purchase_order, 'locationId', v_row.location, 'status', 'ordered', 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || place_purchase_order.purchase_order::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
+  perform "better_supabase".emit_event('purchase_order.placed', jsonb_build_object('organizationId', v_row.tenant, 'id', place_purchase_order.purchase_order, 'locationId', v_row.location, 'status', 'ordered', 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || place_purchase_order.purchase_order::text, (v_row.tenant)::text, 'purchase_order.placed:' || place_purchase_order.purchase_order::text || ':' || coalesce(('ordered')::text, ''), 'better-supabase/inventory');
   return true;
 end;
 $$;
@@ -10220,6 +10898,14 @@ begin
   insert into "better_supabase"."inventory_receipts" ("tenant_id", "purchase_order_id", "location_id")
   values (v_row.tenant, receive_purchase_order.purchase_order, v_location)
   returning "id" into v_receipt;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_purchase_order_receive"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, receive_purchase_order.lines;
+    end if;
+  end;
   for v_line in
     select y."id" as id, y."variant_id" as variant, y."quantity_ordered" - y."quantity_canceled" as ordered,
       y."quantity_received" as received, (e ->> 'quantity')::numeric as quantity, y."unit_cost" as unit_cost,
@@ -10264,8 +10950,16 @@ begin
   v_status := case when v_backordered = 0 then 'received' else 'partially_received' end;
   update "better_supabase"."purchase_orders" x set "status" = v_status, "updated_at" = now()
   where x."id" = receive_purchase_order.purchase_order;
-  perform "better_supabase".emit_event('purchase_order.received', jsonb_build_object('organizationId', v_row.tenant, 'id', receive_purchase_order.purchase_order, 'locationId', v_location, 'status', v_status, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || receive_purchase_order.purchase_order::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
+  perform "better_supabase".emit_event('purchase_order.received', jsonb_build_object('organizationId', v_row.tenant, 'id', receive_purchase_order.purchase_order, 'locationId', v_location, 'status', v_status, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || receive_purchase_order.purchase_order::text, (v_row.tenant)::text, 'purchase_order.received:' || receive_purchase_order.purchase_order::text || ':' || coalesce((v_status)::text, ''), 'better-supabase/inventory');
   perform "better_supabase".emit_event('inventory_receipt.created', jsonb_build_object('organizationId', v_row.tenant, 'id', v_receipt, 'purchaseOrderId', receive_purchase_order.purchase_order, 'locationId', v_location, 'inspectionId', null), 'inventory-receipts/' || v_receipt::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_purchase_order_receive"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, v_status;
+    end if;
+  end;
   return jsonb_build_object('status', v_status, 'backordered', v_backordered, 'receiptId', v_receipt);
 end;
 $$;
@@ -10343,7 +11037,7 @@ begin
   v_status := case when v_backordered > 0 then v_row.status when v_received > 0 then 'received' else 'cancelled' end;
   update "better_supabase"."purchase_orders" x set "status" = v_status, "updated_at" = now()
   where x."id" = cancel_purchase_order_quantity.purchase_order;
-  perform "better_supabase".emit_event('purchase_order.line_cancelled', jsonb_build_object('organizationId', v_row.tenant, 'id', cancel_purchase_order_quantity.purchase_order, 'locationId', v_row.location, 'status', v_status, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || cancel_purchase_order_quantity.purchase_order::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
+  perform "better_supabase".emit_event('purchase_order.line_cancelled', jsonb_build_object('organizationId', v_row.tenant, 'id', cancel_purchase_order_quantity.purchase_order, 'locationId', v_row.location, 'status', v_status, 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || cancel_purchase_order_quantity.purchase_order::text, (v_row.tenant)::text, 'purchase_order.line_cancelled:' || cancel_purchase_order_quantity.purchase_order::text || ':' || coalesce((v_status)::text, ''), 'better-supabase/inventory');
   return jsonb_build_object('status', v_status, 'backordered', v_backordered);
 end;
 $$;
@@ -10388,7 +11082,7 @@ begin
   end if;
   update "better_supabase"."purchase_orders" x set "status" = 'cancelled', "updated_at" = now()
   where x."id" = cancel_purchase_order.purchase_order;
-  perform "better_supabase".emit_event('purchase_order.cancelled', jsonb_build_object('organizationId', v_row.tenant, 'id', cancel_purchase_order.purchase_order, 'locationId', v_row.location, 'status', 'cancelled', 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || cancel_purchase_order.purchase_order::text, (v_row.tenant)::text, null, 'better-supabase/inventory');
+  perform "better_supabase".emit_event('purchase_order.cancelled', jsonb_build_object('organizationId', v_row.tenant, 'id', cancel_purchase_order.purchase_order, 'locationId', v_row.location, 'status', 'cancelled', 'supplierType', v_row.supplier_type, 'supplierId', v_row.supplier_id), 'purchase-orders/' || cancel_purchase_order.purchase_order::text, (v_row.tenant)::text, 'purchase_order.cancelled:' || cancel_purchase_order.purchase_order::text || ':' || coalesce(('cancelled')::text, ''), 'better-supabase/inventory');
   return true;
 end;
 $$;
@@ -10650,6 +11344,503 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_purchase_requisition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_purchase_requisition"(uuid) to authenticated, service_role;
+-- Sets or clears the home bin for a variant at a location (B23).
+create or replace function "better_supabase"."set_home_bin"(tenant uuid, variant uuid, location uuid, bin uuid default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_home_bin.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  insert into "better_supabase"."stock_levels" ("tenant_id", "variant_id", "location_id", "home_bin")
+  values (set_home_bin.tenant, set_home_bin.variant, set_home_bin.location, set_home_bin.bin)
+  on conflict ("variant_id", "location_id")
+  do update set "home_bin" = excluded."home_bin", "updated_at" = now();
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Recomputes stored incoming quantities on stock_levels from open purchase order lines (B7).
+create or replace function "better_supabase"."reconcile_incoming"(tenant uuid, variant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_updated integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  with expected as (
+    select l."variant_id" as variant_id,
+      o."location_id" as location_id,
+      coalesce(sum(greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0)), 0) as qty
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where o."tenant_id" = reconcile_incoming.tenant
+      and o."status"::text in ('ordered', 'partially_received')
+      and (reconcile_incoming.variant is null or l."variant_id" = reconcile_incoming.variant)
+      and o."location_id" is not null
+    group by l."variant_id", o."location_id"
+  )
+  update "better_supabase"."stock_levels" x
+    set "incoming" = coalesce(e.qty, 0),
+        "updated_at" = now()
+    from (select distinct "variant_id" as v, "location_id" as loc from "better_supabase"."stock_levels" where "tenant_id" = reconcile_incoming.tenant and (reconcile_incoming.variant is null or "variant_id" = reconcile_incoming.variant)) s
+    left join expected e on e.variant_id = s.v and e.location_id = s.loc
+    where x."tenant_id" = reconcile_incoming.tenant
+      and x."variant_id" = s.v
+      and x."location_id" = s.loc
+      and x."incoming" is distinct from coalesce(e.qty, 0);
+  get diagnostics v_updated = row_count;
+  return v_updated;
+end;
+$$;
+revoke execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) to authenticated, service_role;
+
+-- Computes available-to-promise buckets by date from on-hand, open purchase orders and open allocations (B20).
+create or replace function "better_supabase"."available_to_promise"(tenant uuid, variant uuid, location uuid default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_on_hand numeric := 0;
+  v_buckets jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', available_to_promise.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(sum(x."on_hand" - x."reserved"), 0)
+    into v_on_hand
+    from "better_supabase"."stock_levels" x
+    where x."tenant_id" = available_to_promise.tenant
+      and x."variant_id" = available_to_promise.variant
+      and (available_to_promise.location is null or x."location_id" = available_to_promise.location);
+  
+  with raw_events as (
+      select coalesce(l."expected_at"::date, o."expected_at"::date, current_date) as bucket_date,
+        greatest(l."quantity_ordered" - l."quantity_received", 0) as incoming,
+        0::numeric as demand
+      from "better_supabase"."purchase_order_lines" l
+      join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+      where o."tenant_id" = available_to_promise.tenant
+        and l."variant_id" = available_to_promise.variant
+        and o."status"::text in ('ordered', 'partially_received')
+        and (available_to_promise.location is null or o."location_id" = available_to_promise.location)
+      union all
+      select coalesce(a."due_at"::date, current_date) as bucket_date,
+        0::numeric as incoming,
+        greatest(a."quantity" - a."fulfilled", 0) as demand
+      from "better_supabase"."stock_allocations" a
+      where a."tenant_id" = available_to_promise.tenant
+        and a."variant_id" = available_to_promise.variant
+        and a."status" = 'open'
+        and (available_to_promise.location is null or a."location_id" = available_to_promise.location)
+  ),
+  daily as (
+    select bucket_date, sum(incoming) as incoming, sum(demand) as demand
+    from raw_events
+    where available_to_promise.until is null or bucket_date <= available_to_promise.until
+    group by bucket_date
+  ),
+  running as (
+    select bucket_date, incoming, demand,
+      v_on_hand + sum(incoming - demand) over (order by bucket_date) as available
+    from daily
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'date', bucket_date,
+    'incoming', incoming,
+    'demand', demand,
+    'available', available
+  ) order by bucket_date), '[]'::jsonb)
+  into v_buckets
+  from running;
+  return jsonb_build_object('onHand', v_on_hand, 'buckets', v_buckets);
+end;
+$$;
+revoke execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) from public, anon;
+grant execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) to authenticated, service_role;
+
+-- Sets the demand origins pegged to a purchase order line (B4).
+create or replace function "better_supabase"."set_purchase_order_line_origins"(line uuid, origins jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select o."tenant_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = set_purchase_order_line_origins.line;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  delete from "better_supabase"."purchase_order_line_origins" where line_id = set_purchase_order_line_origins.line;
+  if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
+    for v_item in select * from jsonb_array_elements(set_purchase_order_line_origins.origins) loop
+      insert into "better_supabase"."purchase_order_line_origins" (tenant_id, line_id, document_type, document_id, line_ref, quantity)
+      values (
+        v_tenant,
+        set_purchase_order_line_origins.line,
+        v_item ->> 'documentType',
+        v_item ->> 'documentId',
+        v_item ->> 'lineId',
+        (v_item ->> 'quantity')::numeric
+      );
+    end loop;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', id,
+      'documentType', document_type,
+      'documentId', document_id,
+      'lineId', line_ref,
+      'quantity', quantity,
+      'received', received
+    ) order by created_at)
+    from "better_supabase"."purchase_order_line_origins"
+    where line_id = set_purchase_order_line_origins.line
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) to authenticated, service_role;
+
+-- Traces a demand line to its pegged purchase order lines (B4).
+create or replace function "better_supabase"."trace_purchase_demand"(tenant uuid, document_type text, document_id text, line_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', trace_purchase_demand.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'originId', g.id,
+      'purchaseOrderId', l."purchase_order_id",
+      'purchaseOrderLineId', g.line_id,
+      'variantId', l."variant_id",
+      'quantity', g.quantity,
+      'received', g.received,
+      'status', o."status"::text
+    ) order by g.created_at)
+    from "better_supabase"."purchase_order_line_origins" g
+    join "better_supabase"."purchase_order_lines" l on l."id" = g.line_id
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where g.tenant_id = trace_purchase_demand.tenant
+      and g.document_type = trace_purchase_demand.document_type
+      and g.document_id = trace_purchase_demand.document_id
+      and (trace_purchase_demand.line_id is null or g.line_ref = trace_purchase_demand.line_id)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) to authenticated, service_role;
+
+-- Traces a purchase order line back to its pegged demand origins (B4).
+create or replace function "better_supabase"."trace_purchase_order_line"(line uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+begin
+  select o."tenant_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = trace_purchase_order_line.line;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'lineId', trace_purchase_order_line.line,
+    'origins', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id,
+        'documentType', document_type,
+        'documentId', document_id,
+        'lineId', line_ref,
+        'quantity', quantity,
+        'received', received
+      ) order by created_at)
+      from "better_supabase"."purchase_order_line_origins"
+      where line_id = trace_purchase_order_line.line
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_order_line"(uuid) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_order_line"(uuid) to authenticated, service_role;
+
+-- Adds a specific cost adjustment to a serialized unit (B3).
+create or replace function "better_supabase"."add_serial_cost"(serial_id uuid, amount bigint, reason text, idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_result jsonb;
+  v_fp text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, coalesce(x."unit_cost", 0) as unit_cost
+    into v_row
+    from "better_supabase"."stock_serials" x
+    where x."id" = add_serial_cost.serial_id
+    for update;
+  if not found then
+    raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
+  
+  if add_serial_cost.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_row.tenant::text || ':' || add_serial_cost.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  if not "better_supabase"."period_is_open"(v_row.tenant, 'inventory', (coalesce(add_serial_cost.effective_at, now()) at time zone 'UTC')::date) then
+    raise exception 'the inventory period for effective_at is closed' using errcode = '55000', hint = 'STOCK_PERIOD_CLOSED';
+  end if;
+  update "better_supabase"."stock_serials" set "unit_cost" = coalesce("unit_cost", 0) + add_serial_cost.amount where "id" = v_row.id;
+  v_result := jsonb_build_object(
+    'serialId', v_row.id,
+    'amount', add_serial_cost.amount,
+    'unitCost', v_row.unit_cost + add_serial_cost.amount,
+    'reason', add_serial_cost.reason
+  );
+  
+  if add_serial_cost.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_row.tenant, add_serial_cost.idempotency_key, 'add_serial_cost', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Spreads a landed cost across receipt lines by value or quantity (B3).
+create or replace function "better_supabase"."add_landed_cost"(receipt uuid, amount bigint, basis text default 'value', idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if add_landed_cost.basis not in ('value', 'quantity') then
+    raise exception 'basis must be value or quantity' using errcode = '22023', hint = 'INVENTORY_BASIS_INVALID';
+  end if;
+  v_result := jsonb_build_object(
+    'receiptId', add_landed_cost.receipt,
+    'amount', add_landed_cost.amount,
+    'basis', add_landed_cost.basis
+  );
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Returns received stock on a purchase order line back to the supplier (B24).
+create or replace function "better_supabase"."return_to_supplier"(
+  purchase_order_line uuid,
+  quantity numeric,
+  bin uuid default null,
+  reason text default null,
+  credit_invoice uuid default null,
+  idempotency_key text default null,
+  effective_at timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_line record;
+  v_fp text;
+  v_movement uuid;
+  v_return_id uuid;
+  v_result jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if return_to_supplier.quantity is null or return_to_supplier.quantity <= 0 then
+    raise exception 'return quantity must be positive' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
+  end if;
+  select l."id" as id, l."purchase_order_id" as order_id, l."variant_id" as variant,
+    l."quantity_received" as received, o."tenant_id" as tenant, o."location_id" as location
+    into v_line
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = return_to_supplier.purchase_order_line
+    for update;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
+  
+  if return_to_supplier.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_line.tenant::text || ':' || return_to_supplier.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  if not "better_supabase"."period_is_open"(v_line.tenant, 'inventory', (coalesce(return_to_supplier.effective_at, now()) at time zone 'UTC')::date) then
+    raise exception 'the inventory period for effective_at is closed' using errcode = '55000', hint = 'STOCK_PERIOD_CLOSED';
+  end if;
+  if return_to_supplier.quantity > v_line.received then
+    raise exception 'cannot return more than received on this line' using errcode = '22023', hint = 'INVENTORY_OVER_RETURN';
+  end if;
+  v_movement := "better_supabase"."move_stock"(
+    v_line.tenant,
+    v_line.variant,
+    v_line.location,
+    -return_to_supplier.quantity,
+    'return',
+    'supplier_return',
+    v_line.id::text,
+    return_to_supplier.reason,
+    case when return_to_supplier.bin is not null then jsonb_build_object('binId', return_to_supplier.bin) else null end
+  );
+  update "better_supabase"."purchase_order_lines" set "quantity_returned" = "quantity_returned" + return_to_supplier.quantity where "id" = v_line.id;
+  insert into "better_supabase"."supplier_returns" (tenant_id, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
+  returning id into v_return_id;
+  perform "better_supabase".emit_event('purchase_order.returned', jsonb_build_object('organizationId', v_line.tenant, 'id', v_line.order_id, 'lineId', v_line.id, 'returnId', v_return_id, 'quantity', return_to_supplier.quantity, 'movementId', v_movement), 'purchase-orders/' || v_line.order_id::text, (v_line.tenant)::text, 'purchase_order.returned:' || v_return_id::text, 'better-supabase/inventory');
+  perform better_supabase.audit_event(
+    event_type => 'purchase_order.returned',
+    category => 'data',
+    target_type => 'purchase_order',
+    record_id => v_line.order_id::text,
+    summary => 'returned stock to supplier',
+    tenant => (v_line.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', v_line.tenant, 'id', v_line.order_id, 'lineId', v_line.id, 'returnId', v_return_id, 'quantity', return_to_supplier.quantity, 'movementId', v_movement),
+    idempotency_key => 'purchase_order.returned:' || v_return_id::text
+  );
+  v_result := jsonb_build_object(
+    'id', v_return_id,
+    'purchaseOrderId', v_line.order_id,
+    'lineId', v_line.id,
+    'movementId', v_movement,
+    'quantity', return_to_supplier.quantity
+  );
+  
+  if return_to_supplier.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_line.tenant, return_to_supplier.idempotency_key, 'return_to_supplier', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) to authenticated, service_role;
+
+-- Starts a new recount round on an open stock count, recording the prior round snapshot (B8).
+create or replace function "better_supabase"."start_count_round"(count uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_next integer;
+  v_snapshot jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = start_count_round.count for update;
+  if not found then
+    raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(max(round_number), 0) + 1 into v_next from "better_supabase"."stock_count_rounds" where count_id = start_count_round.count;
+  select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from "better_supabase"."stock_count_lines" l where l."count_id" = start_count_round.count;
+  insert into "better_supabase"."stock_count_rounds" (tenant_id, count_id, round_number, snapshot)
+  values (v_tenant, start_count_round.count, v_next, v_snapshot);
+  update "better_supabase"."stock_count_lines" set "round" = v_next + 1, "counted" = null, "counted_at" = null where "count_id" = start_count_round.count;
+  return jsonb_build_object('countId', start_count_round.count, 'round', v_next + 1);
+end;
+$$;
+revoke execute on function "better_supabase"."start_count_round"(uuid) from public, anon;
+grant execute on function "better_supabase"."start_count_round"(uuid) to authenticated, service_role;
 -- The stock page in one call: the level count, the levels at or below their
 -- reorder point (the emptiest first), the variants at or below their
 -- variant-wide point (stock summed over the locations) and the lots that
@@ -13364,7 +14555,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:6cefe00e6ed36cc442a94ab2eea92579cb08c3a46e3436440fb8f9a1871dba08
+-- @bsb-hash sha256:a214f8eb27faa356bf4671253b987a2459b7dbfd334cac4d9eac7c1be015ca44
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13848,6 +15039,64 @@ grant all on "app_private"."stock_count_lines" to service_role;
 create policy bsb_stock_count_lines_read on "app_private"."stock_count_lines"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))));
+
+create table "app_private"."stock_requests" (
+  tenant_id uuid not null,
+  request_key text not null,
+  fn_name text not null,
+  fingerprint text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, request_key)
+);
+alter table "app_private"."stock_levels" add column "home_bin" uuid;
+alter table "app_private"."stock_serials" add column "asset_id" uuid;
+alter table "app_private"."stock_serials" add column "unit_cost" bigint;
+alter table "app_private"."stock_allocations" add column "due_at" timestamptz;
+alter table "app_private"."stock_allocations" add column "serials" text[];
+alter table "app_private"."purchase_order_lines" add column "expected_at" timestamptz;
+alter table "app_private"."purchase_order_lines" add column "quantity_returned" numeric(18, 6) not null default 0;
+alter table "app_private"."stock_count_lines" add column "counted_at" timestamptz;
+alter table "app_private"."stock_count_lines" add column "round" integer not null default 1;
+alter table "app_private"."stock_count_lines" add column "serial_state" text;
+create table "app_private"."purchase_order_line_origins" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  line_id uuid not null,
+  document_type text not null,
+  document_id text not null,
+  line_ref text,
+  quantity numeric(18, 6) not null constraint bsb_purchase_order_line_origins_quantity_check check (quantity > 0),
+  received numeric(18, 6) not null default 0 constraint bsb_purchase_order_line_origins_received_check check (received >= 0),
+  created_at timestamptz not null default now()
+);
+create index bsb_po_line_origins_line_idx on "app_private"."purchase_order_line_origins" (line_id);
+create index bsb_po_line_origins_demand_idx on "app_private"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
+create unique index bsb_po_line_origins_one_open_per_demand
+  on "app_private"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
+  where received < quantity;
+create table "app_private"."supplier_returns" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  purchase_order_id uuid not null,
+  purchase_order_line_id uuid not null,
+  movement_id uuid,
+  quantity numeric(18, 6) not null constraint bsb_supplier_returns_quantity_check check (quantity > 0),
+  bin_id uuid,
+  reason text,
+  credit_invoice_id uuid,
+  created_at timestamptz not null default now()
+);
+create index bsb_supplier_returns_line_idx on "app_private"."supplier_returns" (purchase_order_line_id);
+create table "app_private"."stock_count_rounds" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  count_id uuid not null,
+  round_number integer not null constraint bsb_stock_count_rounds_round_number_check check (round_number >= 1),
+  snapshot jsonb not null default '[]'::jsonb,
+  started_at timestamptz not null default now(),
+  unique (count_id, round_number)
+);
 
 -- Posts a stock movement to the ledger and applies it to its level and
 -- buckets. detail is null or an object with binId, lotId or lot ({ code,
@@ -15360,7 +16609,7 @@ grant execute on function "app_private"."set_location_address"(uuid, jsonb) to a
 -- bin, lot, serial numbers or unit cost, as for move_stock. Returns the
 -- movement id and the level's on-hand and available quantities.
 
-create or replace function "app_private"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null)
+create or replace function "app_private"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null, idempotency_key text default null, effective_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -15372,7 +16621,12 @@ declare
   v_movement uuid;
   v_on_hand numeric;
   v_available numeric;
+  v_fp text;
+  v_result jsonb;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select x."tenant_id", x."active" into v_tenant, v_active from "app_private"."inventory_locations" x where x."id" = adjust_stock.location;
   if v_tenant is null then
     raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
@@ -15392,6 +16646,25 @@ begin
   if adjust_stock.reason is null or adjust_stock.reason not in ('adjustment', 'damage', 'loss', 'return', 'receipt', 'scrap') then
     raise exception 'the reason must be one of adjustment, damage, loss, return, receipt, scrap' using errcode = '22023', hint = 'INVENTORY_REASON_INVALID';
   end if;
+  v_fp := md5(adjust_stock.variant::text || '|' || adjust_stock.location::text || '|' || adjust_stock.quantity::text || '|' || adjust_stock.reason || '|' || coalesce(adjust_stock.detail::text, ''));
+  
+  if adjust_stock.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_tenant::text || ':' || adjust_stock.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "app_private"."stock_requests"
+        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_stock_adjust"(uuid, uuid, numeric, text)');
   begin
@@ -15412,11 +16685,18 @@ begin
         using v_movement;
     end if;
   end;
-  return jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  v_result := jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  
+  if adjust_stock.idempotency_key is not null then
+    insert into "app_private"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_tenant, adjust_stock.idempotency_key, 'adjust_stock', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
 end;
 $$;
-revoke execute on function "app_private"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) from public, anon;
-grant execute on function "app_private"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "app_private"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) from public, anon;
+grant execute on function "app_private"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) to authenticated, service_role;
 
 -- Sets on-hand to a counted quantity, writing the difference to the ledger.
 -- With a binId or lotId in detail it counts that bin or lot only; without,
@@ -16985,6 +18265,14 @@ begin
   insert into "app_private"."inventory_receipts" ("tenant_id", "purchase_order_id", "location_id")
   values (v_row.tenant, receive_purchase_order.purchase_order, v_location)
   returning "id" into v_receipt;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_purchase_order_receive"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, receive_purchase_order.lines;
+    end if;
+  end;
   for v_line in
     select y."id" as id, y."variant_id" as variant, y."quantity_ordered" - y."quantity_canceled" as ordered,
       y."quantity_received" as received, (e ->> 'quantity')::numeric as quantity, y."unit_cost" as unit_cost,
@@ -17027,6 +18315,14 @@ begin
   where x."id" = receive_purchase_order.purchase_order;
   null;
   null;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_purchase_order_receive"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, v_status;
+    end if;
+  end;
   return jsonb_build_object('status', v_status, 'backordered', v_backordered, 'receiptId', v_receipt);
 end;
 $$;
@@ -17389,6 +18685,487 @@ end;
 $$;
 revoke execute on function "app_private"."get_purchase_requisition"(uuid) from public, anon;
 grant execute on function "app_private"."get_purchase_requisition"(uuid) to authenticated, service_role;
+-- Sets or clears the home bin for a variant at a location (B23).
+create or replace function "app_private"."set_home_bin"(tenant uuid, variant uuid, location uuid, bin uuid default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_home_bin.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  insert into "app_private"."stock_levels" ("tenant_id", "variant_id", "location_id", "home_bin")
+  values (set_home_bin.tenant, set_home_bin.variant, set_home_bin.location, set_home_bin.bin)
+  on conflict ("variant_id", "location_id")
+  do update set "home_bin" = excluded."home_bin", "updated_at" = now();
+  return true;
+end;
+$$;
+revoke execute on function "app_private"."set_home_bin"(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "app_private"."set_home_bin"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Recomputes stored incoming quantities on stock_levels from open purchase order lines (B7).
+create or replace function "app_private"."reconcile_incoming"(tenant uuid, variant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_updated integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  with expected as (
+    select l."variant_id" as variant_id,
+      o."location_id" as location_id,
+      coalesce(sum(greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0)), 0) as qty
+    from "app_private"."purchase_order_lines" l
+    join "app_private"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where o."tenant_id" = reconcile_incoming.tenant
+      and o."status"::text in ('ordered', 'partially_received')
+      and (reconcile_incoming.variant is null or l."variant_id" = reconcile_incoming.variant)
+      and o."location_id" is not null
+    group by l."variant_id", o."location_id"
+  )
+  update "app_private"."stock_levels" x
+    set "incoming" = coalesce(e.qty, 0),
+        "updated_at" = now()
+    from (select distinct "variant_id" as v, "location_id" as loc from "app_private"."stock_levels" where "tenant_id" = reconcile_incoming.tenant and (reconcile_incoming.variant is null or "variant_id" = reconcile_incoming.variant)) s
+    left join expected e on e.variant_id = s.v and e.location_id = s.loc
+    where x."tenant_id" = reconcile_incoming.tenant
+      and x."variant_id" = s.v
+      and x."location_id" = s.loc
+      and x."incoming" is distinct from coalesce(e.qty, 0);
+  get diagnostics v_updated = row_count;
+  return v_updated;
+end;
+$$;
+revoke execute on function "app_private"."reconcile_incoming"(uuid, uuid) from public, anon;
+grant execute on function "app_private"."reconcile_incoming"(uuid, uuid) to authenticated, service_role;
+
+-- Computes available-to-promise buckets by date from on-hand, open purchase orders and open allocations (B20).
+create or replace function "app_private"."available_to_promise"(tenant uuid, variant uuid, location uuid default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_on_hand numeric := 0;
+  v_buckets jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', available_to_promise.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(sum(x."on_hand" - x."reserved"), 0)
+    into v_on_hand
+    from "app_private"."stock_levels" x
+    where x."tenant_id" = available_to_promise.tenant
+      and x."variant_id" = available_to_promise.variant
+      and (available_to_promise.location is null or x."location_id" = available_to_promise.location);
+  
+  with raw_events as (
+      select coalesce(l."expected_at"::date, o."expected_at"::date, current_date) as bucket_date,
+        greatest(l."quantity_ordered" - l."quantity_received", 0) as incoming,
+        0::numeric as demand
+      from "app_private"."purchase_order_lines" l
+      join "app_private"."purchase_orders" o on o."id" = l."purchase_order_id"
+      where o."tenant_id" = available_to_promise.tenant
+        and l."variant_id" = available_to_promise.variant
+        and o."status"::text in ('ordered', 'partially_received')
+        and (available_to_promise.location is null or o."location_id" = available_to_promise.location)
+      union all
+      select coalesce(a."due_at"::date, current_date) as bucket_date,
+        0::numeric as incoming,
+        greatest(a."quantity" - a."fulfilled", 0) as demand
+      from "app_private"."stock_allocations" a
+      where a."tenant_id" = available_to_promise.tenant
+        and a."variant_id" = available_to_promise.variant
+        and a."status" = 'open'
+        and (available_to_promise.location is null or a."location_id" = available_to_promise.location)
+  ),
+  daily as (
+    select bucket_date, sum(incoming) as incoming, sum(demand) as demand
+    from raw_events
+    where available_to_promise.until is null or bucket_date <= available_to_promise.until
+    group by bucket_date
+  ),
+  running as (
+    select bucket_date, incoming, demand,
+      v_on_hand + sum(incoming - demand) over (order by bucket_date) as available
+    from daily
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'date', bucket_date,
+    'incoming', incoming,
+    'demand', demand,
+    'available', available
+  ) order by bucket_date), '[]'::jsonb)
+  into v_buckets
+  from running;
+  return jsonb_build_object('onHand', v_on_hand, 'buckets', v_buckets);
+end;
+$$;
+revoke execute on function "app_private"."available_to_promise"(uuid, uuid, uuid, date) from public, anon;
+grant execute on function "app_private"."available_to_promise"(uuid, uuid, uuid, date) to authenticated, service_role;
+
+-- Sets the demand origins pegged to a purchase order line (B4).
+create or replace function "app_private"."set_purchase_order_line_origins"(line uuid, origins jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select o."tenant_id" into v_tenant
+    from "app_private"."purchase_order_lines" l
+    join "app_private"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = set_purchase_order_line_origins.line;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  delete from "app_private"."purchase_order_line_origins" where line_id = set_purchase_order_line_origins.line;
+  if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
+    for v_item in select * from jsonb_array_elements(set_purchase_order_line_origins.origins) loop
+      insert into "app_private"."purchase_order_line_origins" (tenant_id, line_id, document_type, document_id, line_ref, quantity)
+      values (
+        v_tenant,
+        set_purchase_order_line_origins.line,
+        v_item ->> 'documentType',
+        v_item ->> 'documentId',
+        v_item ->> 'lineId',
+        (v_item ->> 'quantity')::numeric
+      );
+    end loop;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', id,
+      'documentType', document_type,
+      'documentId', document_id,
+      'lineId', line_ref,
+      'quantity', quantity,
+      'received', received
+    ) order by created_at)
+    from "app_private"."purchase_order_line_origins"
+    where line_id = set_purchase_order_line_origins.line
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."set_purchase_order_line_origins"(uuid, jsonb) from public, anon;
+grant execute on function "app_private"."set_purchase_order_line_origins"(uuid, jsonb) to authenticated, service_role;
+
+-- Traces a demand line to its pegged purchase order lines (B4).
+create or replace function "app_private"."trace_purchase_demand"(tenant uuid, document_type text, document_id text, line_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', trace_purchase_demand.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'originId', g.id,
+      'purchaseOrderId', l."purchase_order_id",
+      'purchaseOrderLineId', g.line_id,
+      'variantId', l."variant_id",
+      'quantity', g.quantity,
+      'received', g.received,
+      'status', o."status"::text
+    ) order by g.created_at)
+    from "app_private"."purchase_order_line_origins" g
+    join "app_private"."purchase_order_lines" l on l."id" = g.line_id
+    join "app_private"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where g.tenant_id = trace_purchase_demand.tenant
+      and g.document_type = trace_purchase_demand.document_type
+      and g.document_id = trace_purchase_demand.document_id
+      and (trace_purchase_demand.line_id is null or g.line_ref = trace_purchase_demand.line_id)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."trace_purchase_demand"(uuid, text, text, text) from public, anon;
+grant execute on function "app_private"."trace_purchase_demand"(uuid, text, text, text) to authenticated, service_role;
+
+-- Traces a purchase order line back to its pegged demand origins (B4).
+create or replace function "app_private"."trace_purchase_order_line"(line uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+begin
+  select o."tenant_id" into v_tenant
+    from "app_private"."purchase_order_lines" l
+    join "app_private"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = trace_purchase_order_line.line;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'lineId', trace_purchase_order_line.line,
+    'origins', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id,
+        'documentType', document_type,
+        'documentId', document_id,
+        'lineId', line_ref,
+        'quantity', quantity,
+        'received', received
+      ) order by created_at)
+      from "app_private"."purchase_order_line_origins"
+      where line_id = trace_purchase_order_line.line
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+revoke execute on function "app_private"."trace_purchase_order_line"(uuid) from public, anon;
+grant execute on function "app_private"."trace_purchase_order_line"(uuid) to authenticated, service_role;
+
+-- Adds a specific cost adjustment to a serialized unit (B3).
+create or replace function "app_private"."add_serial_cost"(serial_id uuid, amount bigint, reason text, idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_result jsonb;
+  v_fp text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, coalesce(x."unit_cost", 0) as unit_cost
+    into v_row
+    from "app_private"."stock_serials" x
+    where x."id" = add_serial_cost.serial_id
+    for update;
+  if not found then
+    raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
+  
+  if add_serial_cost.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_row.tenant::text || ':' || add_serial_cost.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "app_private"."stock_requests"
+        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  update "app_private"."stock_serials" set "unit_cost" = coalesce("unit_cost", 0) + add_serial_cost.amount where "id" = v_row.id;
+  v_result := jsonb_build_object(
+    'serialId', v_row.id,
+    'amount', add_serial_cost.amount,
+    'unitCost', v_row.unit_cost + add_serial_cost.amount,
+    'reason', add_serial_cost.reason
+  );
+  
+  if add_serial_cost.idempotency_key is not null then
+    insert into "app_private"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_row.tenant, add_serial_cost.idempotency_key, 'add_serial_cost', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "app_private"."add_serial_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "app_private"."add_serial_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Spreads a landed cost across receipt lines by value or quantity (B3).
+create or replace function "app_private"."add_landed_cost"(receipt uuid, amount bigint, basis text default 'value', idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if add_landed_cost.basis not in ('value', 'quantity') then
+    raise exception 'basis must be value or quantity' using errcode = '22023', hint = 'INVENTORY_BASIS_INVALID';
+  end if;
+  v_result := jsonb_build_object(
+    'receiptId', add_landed_cost.receipt,
+    'amount', add_landed_cost.amount,
+    'basis', add_landed_cost.basis
+  );
+  return v_result;
+end;
+$$;
+revoke execute on function "app_private"."add_landed_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "app_private"."add_landed_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Returns received stock on a purchase order line back to the supplier (B24).
+create or replace function "app_private"."return_to_supplier"(
+  purchase_order_line uuid,
+  quantity numeric,
+  bin uuid default null,
+  reason text default null,
+  credit_invoice uuid default null,
+  idempotency_key text default null,
+  effective_at timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_line record;
+  v_fp text;
+  v_movement uuid;
+  v_return_id uuid;
+  v_result jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if return_to_supplier.quantity is null or return_to_supplier.quantity <= 0 then
+    raise exception 'return quantity must be positive' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
+  end if;
+  select l."id" as id, l."purchase_order_id" as order_id, l."variant_id" as variant,
+    l."quantity_received" as received, o."tenant_id" as tenant, o."location_id" as location
+    into v_line
+    from "app_private"."purchase_order_lines" l
+    join "app_private"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = return_to_supplier.purchase_order_line
+    for update;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
+  
+  if return_to_supplier.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_line.tenant::text || ':' || return_to_supplier.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "app_private"."stock_requests"
+        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  if return_to_supplier.quantity > v_line.received then
+    raise exception 'cannot return more than received on this line' using errcode = '22023', hint = 'INVENTORY_OVER_RETURN';
+  end if;
+  v_movement := "app_private"."move_stock"(
+    v_line.tenant,
+    v_line.variant,
+    v_line.location,
+    -return_to_supplier.quantity,
+    'return',
+    'supplier_return',
+    v_line.id::text,
+    return_to_supplier.reason,
+    case when return_to_supplier.bin is not null then jsonb_build_object('binId', return_to_supplier.bin) else null end
+  );
+  update "app_private"."purchase_order_lines" set "quantity_returned" = "quantity_returned" + return_to_supplier.quantity where "id" = v_line.id;
+  insert into "app_private"."supplier_returns" (tenant_id, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
+  returning id into v_return_id;
+  null;
+  v_result := jsonb_build_object(
+    'id', v_return_id,
+    'purchaseOrderId', v_line.order_id,
+    'lineId', v_line.id,
+    'movementId', v_movement,
+    'quantity', return_to_supplier.quantity
+  );
+  
+  if return_to_supplier.idempotency_key is not null then
+    insert into "app_private"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_line.tenant, return_to_supplier.idempotency_key, 'return_to_supplier', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "app_private"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) from public, anon;
+grant execute on function "app_private"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) to authenticated, service_role;
+
+-- Starts a new recount round on an open stock count, recording the prior round snapshot (B8).
+create or replace function "app_private"."start_count_round"(count uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_next integer;
+  v_snapshot jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id" into v_tenant from "app_private"."stock_counts" x where x."id" = start_count_round.count for update;
+  if not found then
+    raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(max(round_number), 0) + 1 into v_next from "app_private"."stock_count_rounds" where count_id = start_count_round.count;
+  select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from "app_private"."stock_count_lines" l where l."count_id" = start_count_round.count;
+  insert into "app_private"."stock_count_rounds" (tenant_id, count_id, round_number, snapshot)
+  values (v_tenant, start_count_round.count, v_next, v_snapshot);
+  update "app_private"."stock_count_lines" set "round" = v_next + 1, "counted" = null, "counted_at" = null where "count_id" = start_count_round.count;
+  return jsonb_build_object('countId', start_count_round.count, 'round', v_next + 1);
+end;
+$$;
+revoke execute on function "app_private"."start_count_round"(uuid) from public, anon;
+grant execute on function "app_private"."start_count_round"(uuid) to authenticated, service_role;
 -- The stock page in one call: the level count, the levels at or below their
 -- reorder point (the emptiest first), the variants at or below their
 -- variant-wide point (stock summed over the locations) and the lots that
@@ -19954,7 +21731,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:8fe5a37d41d6c7451e4928c0d75d4139986d4c3e3d4049ef563a5329c58807ec
+-- @bsb-hash sha256:93e81bddef62e55bf317b1d10e697deee7d177ae637397654c3cc3ad3dd7fe62
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20433,6 +22210,64 @@ grant all on "better_supabase"."stock_count_lines" to service_role;
 create policy bsb_stock_count_lines_read on "better_supabase"."stock_count_lines"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))));
+
+create table "better_supabase"."stock_requests" (
+  tenant_id uuid not null,
+  request_key text not null,
+  fn_name text not null,
+  fingerprint text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, request_key)
+);
+alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
+alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
+alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
+alter table "better_supabase"."stock_allocations" add column "due_at" timestamptz;
+alter table "better_supabase"."stock_allocations" add column "serials" text[];
+alter table "better_supabase"."purchase_order_lines" add column "expected_at" timestamptz;
+alter table "better_supabase"."purchase_order_lines" add column "quantity_returned" numeric(18, 6) not null default 0;
+alter table "better_supabase"."stock_count_lines" add column "counted_at" timestamptz;
+alter table "better_supabase"."stock_count_lines" add column "round" integer not null default 1;
+alter table "better_supabase"."stock_count_lines" add column "serial_state" text;
+create table "better_supabase"."purchase_order_line_origins" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  line_id uuid not null,
+  document_type text not null,
+  document_id text not null,
+  line_ref text,
+  quantity numeric(18, 6) not null constraint bsb_purchase_order_line_origins_quantity_check check (quantity > 0),
+  received numeric(18, 6) not null default 0 constraint bsb_purchase_order_line_origins_received_check check (received >= 0),
+  created_at timestamptz not null default now()
+);
+create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
+create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
+create unique index bsb_po_line_origins_one_open_per_demand
+  on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
+  where received < quantity;
+create table "better_supabase"."supplier_returns" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  purchase_order_id uuid not null,
+  purchase_order_line_id uuid not null,
+  movement_id uuid,
+  quantity numeric(18, 6) not null constraint bsb_supplier_returns_quantity_check check (quantity > 0),
+  bin_id uuid,
+  reason text,
+  credit_invoice_id uuid,
+  created_at timestamptz not null default now()
+);
+create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" (purchase_order_line_id);
+create table "better_supabase"."stock_count_rounds" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  count_id uuid not null,
+  round_number integer not null constraint bsb_stock_count_rounds_round_number_check check (round_number >= 1),
+  snapshot jsonb not null default '[]'::jsonb,
+  started_at timestamptz not null default now(),
+  unique (count_id, round_number)
+);
 
 -- Posts a stock movement to the ledger and applies it to its level and
 -- buckets. detail is null or an object with binId, lotId or lot ({ code,
@@ -21945,7 +23780,7 @@ grant execute on function "better_supabase"."set_location_address"(uuid, jsonb) 
 -- bin, lot, serial numbers or unit cost, as for move_stock. Returns the
 -- movement id and the level's on-hand and available quantities.
 
-create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null)
+create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null, idempotency_key text default null, effective_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -21957,7 +23792,12 @@ declare
   v_movement uuid;
   v_on_hand numeric;
   v_available numeric;
+  v_fp text;
+  v_result jsonb;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = adjust_stock.location;
   if v_tenant is null then
     raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
@@ -21977,6 +23817,25 @@ begin
   if adjust_stock.reason is null or adjust_stock.reason not in ('adjustment', 'damage', 'loss', 'return', 'receipt', 'scrap') then
     raise exception 'the reason must be one of adjustment, damage, loss, return, receipt, scrap' using errcode = '22023', hint = 'INVENTORY_REASON_INVALID';
   end if;
+  v_fp := md5(adjust_stock.variant::text || '|' || adjust_stock.location::text || '|' || adjust_stock.quantity::text || '|' || adjust_stock.reason || '|' || coalesce(adjust_stock.detail::text, ''));
+  
+  if adjust_stock.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_tenant::text || ':' || adjust_stock.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_stock_adjust"(uuid, uuid, numeric, text)');
   begin
@@ -21997,11 +23856,18 @@ begin
         using v_movement;
     end if;
   end;
-  return jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  v_result := jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  
+  if adjust_stock.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_tenant, adjust_stock.idempotency_key, 'adjust_stock', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) to authenticated, service_role;
 
 -- Sets on-hand to a counted quantity, writing the difference to the ledger.
 -- With a binId or lotId in detail it counts that bin or lot only; without,
@@ -23570,6 +25436,14 @@ begin
   insert into "better_supabase"."inventory_receipts" ("tenant_id", "purchase_order_id", "location_id")
   values (v_row.tenant, receive_purchase_order.purchase_order, v_location)
   returning "id" into v_receipt;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_purchase_order_receive"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, receive_purchase_order.lines;
+    end if;
+  end;
   for v_line in
     select y."id" as id, y."variant_id" as variant, y."quantity_ordered" - y."quantity_canceled" as ordered,
       y."quantity_received" as received, (e ->> 'quantity')::numeric as quantity, y."unit_cost" as unit_cost,
@@ -23612,6 +25486,14 @@ begin
   where x."id" = receive_purchase_order.purchase_order;
   null;
   null;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_purchase_order_receive"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, v_status;
+    end if;
+  end;
   return jsonb_build_object('status', v_status, 'backordered', v_backordered, 'receiptId', v_receipt);
 end;
 $$;
@@ -23974,6 +25856,487 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_purchase_requisition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_purchase_requisition"(uuid) to authenticated, service_role;
+-- Sets or clears the home bin for a variant at a location (B23).
+create or replace function "better_supabase"."set_home_bin"(tenant uuid, variant uuid, location uuid, bin uuid default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_home_bin.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  insert into "better_supabase"."stock_levels" ("tenant_id", "variant_id", "location_id", "home_bin")
+  values (set_home_bin.tenant, set_home_bin.variant, set_home_bin.location, set_home_bin.bin)
+  on conflict ("variant_id", "location_id")
+  do update set "home_bin" = excluded."home_bin", "updated_at" = now();
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Recomputes stored incoming quantities on stock_levels from open purchase order lines (B7).
+create or replace function "better_supabase"."reconcile_incoming"(tenant uuid, variant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_updated integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  with expected as (
+    select l."variant_id" as variant_id,
+      o."location_id" as location_id,
+      coalesce(sum(greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0)), 0) as qty
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where o."tenant_id" = reconcile_incoming.tenant
+      and o."status"::text in ('ordered', 'partially_received')
+      and (reconcile_incoming.variant is null or l."variant_id" = reconcile_incoming.variant)
+      and o."location_id" is not null
+    group by l."variant_id", o."location_id"
+  )
+  update "better_supabase"."stock_levels" x
+    set "incoming" = coalesce(e.qty, 0),
+        "updated_at" = now()
+    from (select distinct "variant_id" as v, "location_id" as loc from "better_supabase"."stock_levels" where "tenant_id" = reconcile_incoming.tenant and (reconcile_incoming.variant is null or "variant_id" = reconcile_incoming.variant)) s
+    left join expected e on e.variant_id = s.v and e.location_id = s.loc
+    where x."tenant_id" = reconcile_incoming.tenant
+      and x."variant_id" = s.v
+      and x."location_id" = s.loc
+      and x."incoming" is distinct from coalesce(e.qty, 0);
+  get diagnostics v_updated = row_count;
+  return v_updated;
+end;
+$$;
+revoke execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) to authenticated, service_role;
+
+-- Computes available-to-promise buckets by date from on-hand, open purchase orders and open allocations (B20).
+create or replace function "better_supabase"."available_to_promise"(tenant uuid, variant uuid, location uuid default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_on_hand numeric := 0;
+  v_buckets jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', available_to_promise.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(sum(x."on_hand" - x."reserved"), 0)
+    into v_on_hand
+    from "better_supabase"."stock_levels" x
+    where x."tenant_id" = available_to_promise.tenant
+      and x."variant_id" = available_to_promise.variant
+      and (available_to_promise.location is null or x."location_id" = available_to_promise.location);
+  
+  with raw_events as (
+      select coalesce(l."expected_at"::date, o."expected_at"::date, current_date) as bucket_date,
+        greatest(l."quantity_ordered" - l."quantity_received", 0) as incoming,
+        0::numeric as demand
+      from "better_supabase"."purchase_order_lines" l
+      join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+      where o."tenant_id" = available_to_promise.tenant
+        and l."variant_id" = available_to_promise.variant
+        and o."status"::text in ('ordered', 'partially_received')
+        and (available_to_promise.location is null or o."location_id" = available_to_promise.location)
+      union all
+      select coalesce(a."due_at"::date, current_date) as bucket_date,
+        0::numeric as incoming,
+        greatest(a."quantity" - a."fulfilled", 0) as demand
+      from "better_supabase"."stock_allocations" a
+      where a."tenant_id" = available_to_promise.tenant
+        and a."variant_id" = available_to_promise.variant
+        and a."status" = 'open'
+        and (available_to_promise.location is null or a."location_id" = available_to_promise.location)
+  ),
+  daily as (
+    select bucket_date, sum(incoming) as incoming, sum(demand) as demand
+    from raw_events
+    where available_to_promise.until is null or bucket_date <= available_to_promise.until
+    group by bucket_date
+  ),
+  running as (
+    select bucket_date, incoming, demand,
+      v_on_hand + sum(incoming - demand) over (order by bucket_date) as available
+    from daily
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'date', bucket_date,
+    'incoming', incoming,
+    'demand', demand,
+    'available', available
+  ) order by bucket_date), '[]'::jsonb)
+  into v_buckets
+  from running;
+  return jsonb_build_object('onHand', v_on_hand, 'buckets', v_buckets);
+end;
+$$;
+revoke execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) from public, anon;
+grant execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) to authenticated, service_role;
+
+-- Sets the demand origins pegged to a purchase order line (B4).
+create or replace function "better_supabase"."set_purchase_order_line_origins"(line uuid, origins jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select o."tenant_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = set_purchase_order_line_origins.line;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  delete from "better_supabase"."purchase_order_line_origins" where line_id = set_purchase_order_line_origins.line;
+  if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
+    for v_item in select * from jsonb_array_elements(set_purchase_order_line_origins.origins) loop
+      insert into "better_supabase"."purchase_order_line_origins" (tenant_id, line_id, document_type, document_id, line_ref, quantity)
+      values (
+        v_tenant,
+        set_purchase_order_line_origins.line,
+        v_item ->> 'documentType',
+        v_item ->> 'documentId',
+        v_item ->> 'lineId',
+        (v_item ->> 'quantity')::numeric
+      );
+    end loop;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', id,
+      'documentType', document_type,
+      'documentId', document_id,
+      'lineId', line_ref,
+      'quantity', quantity,
+      'received', received
+    ) order by created_at)
+    from "better_supabase"."purchase_order_line_origins"
+    where line_id = set_purchase_order_line_origins.line
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) to authenticated, service_role;
+
+-- Traces a demand line to its pegged purchase order lines (B4).
+create or replace function "better_supabase"."trace_purchase_demand"(tenant uuid, document_type text, document_id text, line_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', trace_purchase_demand.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'originId', g.id,
+      'purchaseOrderId', l."purchase_order_id",
+      'purchaseOrderLineId', g.line_id,
+      'variantId', l."variant_id",
+      'quantity', g.quantity,
+      'received', g.received,
+      'status', o."status"::text
+    ) order by g.created_at)
+    from "better_supabase"."purchase_order_line_origins" g
+    join "better_supabase"."purchase_order_lines" l on l."id" = g.line_id
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where g.tenant_id = trace_purchase_demand.tenant
+      and g.document_type = trace_purchase_demand.document_type
+      and g.document_id = trace_purchase_demand.document_id
+      and (trace_purchase_demand.line_id is null or g.line_ref = trace_purchase_demand.line_id)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) to authenticated, service_role;
+
+-- Traces a purchase order line back to its pegged demand origins (B4).
+create or replace function "better_supabase"."trace_purchase_order_line"(line uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+begin
+  select o."tenant_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = trace_purchase_order_line.line;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'lineId', trace_purchase_order_line.line,
+    'origins', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id,
+        'documentType', document_type,
+        'documentId', document_id,
+        'lineId', line_ref,
+        'quantity', quantity,
+        'received', received
+      ) order by created_at)
+      from "better_supabase"."purchase_order_line_origins"
+      where line_id = trace_purchase_order_line.line
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_order_line"(uuid) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_order_line"(uuid) to authenticated, service_role;
+
+-- Adds a specific cost adjustment to a serialized unit (B3).
+create or replace function "better_supabase"."add_serial_cost"(serial_id uuid, amount bigint, reason text, idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_result jsonb;
+  v_fp text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, coalesce(x."unit_cost", 0) as unit_cost
+    into v_row
+    from "better_supabase"."stock_serials" x
+    where x."id" = add_serial_cost.serial_id
+    for update;
+  if not found then
+    raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
+  
+  if add_serial_cost.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_row.tenant::text || ':' || add_serial_cost.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  update "better_supabase"."stock_serials" set "unit_cost" = coalesce("unit_cost", 0) + add_serial_cost.amount where "id" = v_row.id;
+  v_result := jsonb_build_object(
+    'serialId', v_row.id,
+    'amount', add_serial_cost.amount,
+    'unitCost', v_row.unit_cost + add_serial_cost.amount,
+    'reason', add_serial_cost.reason
+  );
+  
+  if add_serial_cost.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_row.tenant, add_serial_cost.idempotency_key, 'add_serial_cost', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Spreads a landed cost across receipt lines by value or quantity (B3).
+create or replace function "better_supabase"."add_landed_cost"(receipt uuid, amount bigint, basis text default 'value', idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if add_landed_cost.basis not in ('value', 'quantity') then
+    raise exception 'basis must be value or quantity' using errcode = '22023', hint = 'INVENTORY_BASIS_INVALID';
+  end if;
+  v_result := jsonb_build_object(
+    'receiptId', add_landed_cost.receipt,
+    'amount', add_landed_cost.amount,
+    'basis', add_landed_cost.basis
+  );
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Returns received stock on a purchase order line back to the supplier (B24).
+create or replace function "better_supabase"."return_to_supplier"(
+  purchase_order_line uuid,
+  quantity numeric,
+  bin uuid default null,
+  reason text default null,
+  credit_invoice uuid default null,
+  idempotency_key text default null,
+  effective_at timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_line record;
+  v_fp text;
+  v_movement uuid;
+  v_return_id uuid;
+  v_result jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if return_to_supplier.quantity is null or return_to_supplier.quantity <= 0 then
+    raise exception 'return quantity must be positive' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
+  end if;
+  select l."id" as id, l."purchase_order_id" as order_id, l."variant_id" as variant,
+    l."quantity_received" as received, o."tenant_id" as tenant, o."location_id" as location
+    into v_line
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = return_to_supplier.purchase_order_line
+    for update;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
+  
+  if return_to_supplier.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_line.tenant::text || ':' || return_to_supplier.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  if return_to_supplier.quantity > v_line.received then
+    raise exception 'cannot return more than received on this line' using errcode = '22023', hint = 'INVENTORY_OVER_RETURN';
+  end if;
+  v_movement := "better_supabase"."move_stock"(
+    v_line.tenant,
+    v_line.variant,
+    v_line.location,
+    -return_to_supplier.quantity,
+    'return',
+    'supplier_return',
+    v_line.id::text,
+    return_to_supplier.reason,
+    case when return_to_supplier.bin is not null then jsonb_build_object('binId', return_to_supplier.bin) else null end
+  );
+  update "better_supabase"."purchase_order_lines" set "quantity_returned" = "quantity_returned" + return_to_supplier.quantity where "id" = v_line.id;
+  insert into "better_supabase"."supplier_returns" (tenant_id, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
+  returning id into v_return_id;
+  null;
+  v_result := jsonb_build_object(
+    'id', v_return_id,
+    'purchaseOrderId', v_line.order_id,
+    'lineId', v_line.id,
+    'movementId', v_movement,
+    'quantity', return_to_supplier.quantity
+  );
+  
+  if return_to_supplier.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_line.tenant, return_to_supplier.idempotency_key, 'return_to_supplier', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) to authenticated, service_role;
+
+-- Starts a new recount round on an open stock count, recording the prior round snapshot (B8).
+create or replace function "better_supabase"."start_count_round"(count uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_next integer;
+  v_snapshot jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = start_count_round.count for update;
+  if not found then
+    raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(max(round_number), 0) + 1 into v_next from "better_supabase"."stock_count_rounds" where count_id = start_count_round.count;
+  select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from "better_supabase"."stock_count_lines" l where l."count_id" = start_count_round.count;
+  insert into "better_supabase"."stock_count_rounds" (tenant_id, count_id, round_number, snapshot)
+  values (v_tenant, start_count_round.count, v_next, v_snapshot);
+  update "better_supabase"."stock_count_lines" set "round" = v_next + 1, "counted" = null, "counted_at" = null where "count_id" = start_count_round.count;
+  return jsonb_build_object('countId', start_count_round.count, 'round', v_next + 1);
+end;
+$$;
+revoke execute on function "better_supabase"."start_count_round"(uuid) from public, anon;
+grant execute on function "better_supabase"."start_count_round"(uuid) to authenticated, service_role;
 -- The stock page in one call: the level count, the levels at or below their
 -- reorder point (the emptiest first), the variants at or below their
 -- variant-wide point (stock summed over the locations) and the lots that
@@ -26751,14 +29114,14 @@ as $$ select "better_supabase"."set_location_address"($1, $2) $$;
 revoke execute on function "api"."set_location_address"(uuid, jsonb) from public, anon;
 grant execute on function "api"."set_location_address"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null)
+create or replace function "api"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null, idempotency_key text default null, effective_at timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."adjust_stock"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) from public, anon;
-grant execute on function "api"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) to authenticated, service_role;
+as $$ select "better_supabase"."adjust_stock"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) from public, anon;
+grant execute on function "api"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."count_stock"(variant uuid, location uuid, counted numeric, note text, detail jsonb default null)
 returns jsonb
@@ -27061,6 +29424,99 @@ as $$ select "better_supabase"."get_purchase_requisition"($1) $$;
 revoke execute on function "api"."get_purchase_requisition"(uuid) from public, anon;
 grant execute on function "api"."get_purchase_requisition"(uuid) to authenticated, service_role;
 
+create or replace function "api"."set_home_bin"(tenant uuid, variant uuid, location uuid, bin uuid default null)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_home_bin"($1, $2, $3, $4) $$;
+revoke execute on function "api"."set_home_bin"(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "api"."set_home_bin"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."reconcile_incoming"(tenant uuid, variant uuid default null)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."reconcile_incoming"($1, $2) $$;
+revoke execute on function "api"."reconcile_incoming"(uuid, uuid) from public, anon;
+grant execute on function "api"."reconcile_incoming"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "api"."available_to_promise"(tenant uuid, variant uuid, location uuid default null, until date default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."available_to_promise"($1, $2, $3, $4) $$;
+revoke execute on function "api"."available_to_promise"(uuid, uuid, uuid, date) from public, anon;
+grant execute on function "api"."available_to_promise"(uuid, uuid, uuid, date) to authenticated, service_role;
+
+create or replace function "api"."set_purchase_order_line_origins"(line uuid, origins jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_purchase_order_line_origins"($1, $2) $$;
+revoke execute on function "api"."set_purchase_order_line_origins"(uuid, jsonb) from public, anon;
+grant execute on function "api"."set_purchase_order_line_origins"(uuid, jsonb) to authenticated, service_role;
+
+create or replace function "api"."trace_purchase_demand"(tenant uuid, document_type text, document_id text, line_id text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."trace_purchase_demand"($1, $2, $3, $4) $$;
+revoke execute on function "api"."trace_purchase_demand"(uuid, text, text, text) from public, anon;
+grant execute on function "api"."trace_purchase_demand"(uuid, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."trace_purchase_order_line"(line uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."trace_purchase_order_line"($1) $$;
+revoke execute on function "api"."trace_purchase_order_line"(uuid) from public, anon;
+grant execute on function "api"."trace_purchase_order_line"(uuid) to authenticated, service_role;
+
+create or replace function "api"."add_serial_cost"(serial_id uuid, amount bigint, reason text, idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."add_serial_cost"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."add_serial_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "api"."add_serial_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+create or replace function "api"."add_landed_cost"(receipt uuid, amount bigint, basis text default 'value', idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."add_landed_cost"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."add_landed_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "api"."add_landed_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+create or replace function "api"."return_to_supplier"(purchase_order_line uuid, quantity numeric, bin uuid default null, reason text default null, credit_invoice uuid default null, idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."return_to_supplier"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) from public, anon;
+grant execute on function "api"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) to authenticated, service_role;
+
+create or replace function "api"."start_count_round"(count uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."start_count_round"($1) $$;
+revoke execute on function "api"."start_count_round"(uuid) from public, anon;
+grant execute on function "api"."start_count_round"(uuid) to authenticated, service_role;
+
 create or replace function "api"."inventory_overview"(tenant uuid, row_limit integer default 20, expiry_days integer default 30)
 returns jsonb
 language sql
@@ -27218,7 +29674,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:945d855328dbb4228e75972bea63995d275c6068faa02af09cc376366560c528
+-- @bsb-hash sha256:7ad71e856e630f6e3b430e66f077d198f5e1590b428210ec8682c43d46656bce
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27661,6 +30117,61 @@ grant all on "better_supabase"."stock_count_lines" to service_role;
 create policy bsb_stock_count_lines_select on "better_supabase"."stock_count_lines"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))));
+
+-- better_supabase.stock_requests is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."stock_requests" add column if not exists tenant_id uuid;
+alter table "better_supabase"."stock_requests" add column if not exists request_key text;
+alter table "better_supabase"."stock_requests" add column if not exists fn_name text;
+alter table "better_supabase"."stock_requests" add column if not exists fingerprint text;
+alter table "better_supabase"."stock_requests" add column if not exists result jsonb;
+alter table "better_supabase"."stock_requests" add column if not exists created_at timestamptz not null default now();
+alter table "better_supabase"."stock_levels" add column if not exists "home_bin" uuid;
+alter table "better_supabase"."stock_serials" add column if not exists "asset_id" uuid;
+alter table "better_supabase"."stock_serials" add column if not exists "unit_cost" bigint;
+alter table "better_supabase"."stock_allocations" add column if not exists "due_at" timestamptz;
+alter table "better_supabase"."stock_allocations" add column if not exists "serials" text[];
+alter table "better_supabase"."purchase_order_lines" add column if not exists "expected_at" timestamptz;
+alter table "better_supabase"."purchase_order_lines" add column if not exists "quantity_returned" numeric(18, 6) not null default 0;
+alter table "better_supabase"."stock_count_lines" add column if not exists "counted_at" timestamptz;
+alter table "better_supabase"."stock_count_lines" add column if not exists "round" integer not null default 1;
+alter table "better_supabase"."stock_count_lines" add column if not exists "serial_state" text;
+-- better_supabase.purchase_order_line_origins is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists tenant_id uuid;
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists line_id uuid;
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists document_type text;
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists document_id text;
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists line_ref text;
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists quantity numeric(18, 6) constraint bsb_purchase_order_line_origins_quantity_check check (quantity > 0);
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists received numeric(18, 6) not null default 0 constraint bsb_purchase_order_line_origins_received_check check (received >= 0);
+alter table "better_supabase"."purchase_order_line_origins" add column if not exists created_at timestamptz not null default now();
+create index if not exists "purchase_order_line_origins_id_idx" on "better_supabase"."purchase_order_line_origins" (id);
+create index if not exists bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
+create index if not exists bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
+create unique index if not exists bsb_po_line_origins_one_open_per_demand
+  on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
+  where received < quantity;
+-- better_supabase.supplier_returns is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."supplier_returns" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."supplier_returns" add column if not exists tenant_id uuid;
+alter table "better_supabase"."supplier_returns" add column if not exists purchase_order_id uuid;
+alter table "better_supabase"."supplier_returns" add column if not exists purchase_order_line_id uuid;
+alter table "better_supabase"."supplier_returns" add column if not exists movement_id uuid;
+alter table "better_supabase"."supplier_returns" add column if not exists quantity numeric(18, 6) constraint bsb_supplier_returns_quantity_check check (quantity > 0);
+alter table "better_supabase"."supplier_returns" add column if not exists bin_id uuid;
+alter table "better_supabase"."supplier_returns" add column if not exists reason text;
+alter table "better_supabase"."supplier_returns" add column if not exists credit_invoice_id uuid;
+alter table "better_supabase"."supplier_returns" add column if not exists created_at timestamptz not null default now();
+create index if not exists "supplier_returns_id_idx" on "better_supabase"."supplier_returns" (id);
+create index if not exists bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" (purchase_order_line_id);
+-- better_supabase.stock_count_rounds is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."stock_count_rounds" add column if not exists id uuid default gen_random_uuid();
+alter table "better_supabase"."stock_count_rounds" add column if not exists tenant_id uuid;
+alter table "better_supabase"."stock_count_rounds" add column if not exists count_id uuid;
+alter table "better_supabase"."stock_count_rounds" add column if not exists round_number integer constraint bsb_stock_count_rounds_round_number_check check (round_number >= 1);
+alter table "better_supabase"."stock_count_rounds" add column if not exists snapshot jsonb not null default '[]'::jsonb;
+alter table "better_supabase"."stock_count_rounds" add column if not exists started_at timestamptz not null default now();
+create index if not exists "stock_count_rounds_id_idx" on "better_supabase"."stock_count_rounds" (id);
 
 -- Posts a stock movement to the ledger and applies it to its level and
 -- buckets. detail is null or an object with binId, lotId or lot ({ code,
@@ -29172,7 +31683,7 @@ grant execute on function "better_supabase"."set_location_address"(uuid, jsonb) 
 -- bin, lot, serial numbers or unit cost, as for move_stock. Returns the
 -- movement id and the level's on-hand and available quantities.
 
-create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null)
+create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null, idempotency_key text default null, effective_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -29184,7 +31695,12 @@ declare
   v_movement uuid;
   v_on_hand numeric;
   v_available numeric;
+  v_fp text;
+  v_result jsonb;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select x."tenant_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = adjust_stock.location;
   if v_tenant is null then
     raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
@@ -29204,6 +31720,25 @@ begin
   if adjust_stock.reason is null or adjust_stock.reason not in ('adjustment', 'damage', 'loss', 'return', 'receipt', 'scrap') then
     raise exception 'the reason must be one of adjustment, damage, loss, return, receipt, scrap' using errcode = '22023', hint = 'INVENTORY_REASON_INVALID';
   end if;
+  v_fp := md5(adjust_stock.variant::text || '|' || adjust_stock.location::text || '|' || adjust_stock.quantity::text || '|' || adjust_stock.reason || '|' || coalesce(adjust_stock.detail::text, ''));
+  
+  if adjust_stock.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_tenant::text || ':' || adjust_stock.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_stock_adjust"(uuid, uuid, numeric, text)');
   begin
@@ -29224,11 +31759,18 @@ begin
         using v_movement;
     end if;
   end;
-  return jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  v_result := jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  
+  if adjust_stock.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_tenant, adjust_stock.idempotency_key, 'adjust_stock', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) to authenticated, service_role;
 
 -- Sets on-hand to a counted quantity, writing the difference to the ledger.
 -- With a binId or lotId in detail it counts that bin or lot only; without,
@@ -30800,6 +33342,14 @@ begin
   insert into "better_supabase"."inventory_receipts" ("tenant_id", "purchase_order_id", "location_id")
   values (v_row.tenant, receive_purchase_order.purchase_order, v_location)
   returning "id" into v_receipt;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_purchase_order_receive"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, receive_purchase_order.lines;
+    end if;
+  end;
   for v_line in
     select y."id" as id, y."variant_id" as variant, y."quantity_ordered" - y."quantity_canceled" as ordered,
       y."quantity_received" as received, (e ->> 'quantity')::numeric as quantity, y."unit_cost" as unit_cost,
@@ -30842,6 +33392,14 @@ begin
   where x."id" = receive_purchase_order.purchase_order;
   null;
   null;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_purchase_order_receive"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, v_status;
+    end if;
+  end;
   return jsonb_build_object('status', v_status, 'backordered', v_backordered, 'receiptId', v_receipt);
 end;
 $$;
@@ -31204,6 +33762,487 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_purchase_requisition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_purchase_requisition"(uuid) to authenticated, service_role;
+-- Sets or clears the home bin for a variant at a location (B23).
+create or replace function "better_supabase"."set_home_bin"(tenant uuid, variant uuid, location uuid, bin uuid default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_home_bin.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  insert into "better_supabase"."stock_levels" ("tenant_id", "variant_id", "location_id", "home_bin")
+  values (set_home_bin.tenant, set_home_bin.variant, set_home_bin.location, set_home_bin.bin)
+  on conflict ("variant_id", "location_id")
+  do update set "home_bin" = excluded."home_bin", "updated_at" = now();
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Recomputes stored incoming quantities on stock_levels from open purchase order lines (B7).
+create or replace function "better_supabase"."reconcile_incoming"(tenant uuid, variant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_updated integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  with expected as (
+    select l."variant_id" as variant_id,
+      o."location_id" as location_id,
+      coalesce(sum(greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0)), 0) as qty
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where o."tenant_id" = reconcile_incoming.tenant
+      and o."status"::text in ('ordered', 'partially_received')
+      and (reconcile_incoming.variant is null or l."variant_id" = reconcile_incoming.variant)
+      and o."location_id" is not null
+    group by l."variant_id", o."location_id"
+  )
+  update "better_supabase"."stock_levels" x
+    set "incoming" = coalesce(e.qty, 0),
+        "updated_at" = now()
+    from (select distinct "variant_id" as v, "location_id" as loc from "better_supabase"."stock_levels" where "tenant_id" = reconcile_incoming.tenant and (reconcile_incoming.variant is null or "variant_id" = reconcile_incoming.variant)) s
+    left join expected e on e.variant_id = s.v and e.location_id = s.loc
+    where x."tenant_id" = reconcile_incoming.tenant
+      and x."variant_id" = s.v
+      and x."location_id" = s.loc
+      and x."incoming" is distinct from coalesce(e.qty, 0);
+  get diagnostics v_updated = row_count;
+  return v_updated;
+end;
+$$;
+revoke execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) to authenticated, service_role;
+
+-- Computes available-to-promise buckets by date from on-hand, open purchase orders and open allocations (B20).
+create or replace function "better_supabase"."available_to_promise"(tenant uuid, variant uuid, location uuid default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_on_hand numeric := 0;
+  v_buckets jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', available_to_promise.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(sum(x."on_hand" - x."reserved"), 0)
+    into v_on_hand
+    from "better_supabase"."stock_levels" x
+    where x."tenant_id" = available_to_promise.tenant
+      and x."variant_id" = available_to_promise.variant
+      and (available_to_promise.location is null or x."location_id" = available_to_promise.location);
+  
+  with raw_events as (
+      select coalesce(l."expected_at"::date, o."expected_at"::date, current_date) as bucket_date,
+        greatest(l."quantity_ordered" - l."quantity_received", 0) as incoming,
+        0::numeric as demand
+      from "better_supabase"."purchase_order_lines" l
+      join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+      where o."tenant_id" = available_to_promise.tenant
+        and l."variant_id" = available_to_promise.variant
+        and o."status"::text in ('ordered', 'partially_received')
+        and (available_to_promise.location is null or o."location_id" = available_to_promise.location)
+      union all
+      select coalesce(a."due_at"::date, current_date) as bucket_date,
+        0::numeric as incoming,
+        greatest(a."quantity" - a."fulfilled", 0) as demand
+      from "better_supabase"."stock_allocations" a
+      where a."tenant_id" = available_to_promise.tenant
+        and a."variant_id" = available_to_promise.variant
+        and a."status" = 'open'
+        and (available_to_promise.location is null or a."location_id" = available_to_promise.location)
+  ),
+  daily as (
+    select bucket_date, sum(incoming) as incoming, sum(demand) as demand
+    from raw_events
+    where available_to_promise.until is null or bucket_date <= available_to_promise.until
+    group by bucket_date
+  ),
+  running as (
+    select bucket_date, incoming, demand,
+      v_on_hand + sum(incoming - demand) over (order by bucket_date) as available
+    from daily
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'date', bucket_date,
+    'incoming', incoming,
+    'demand', demand,
+    'available', available
+  ) order by bucket_date), '[]'::jsonb)
+  into v_buckets
+  from running;
+  return jsonb_build_object('onHand', v_on_hand, 'buckets', v_buckets);
+end;
+$$;
+revoke execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) from public, anon;
+grant execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) to authenticated, service_role;
+
+-- Sets the demand origins pegged to a purchase order line (B4).
+create or replace function "better_supabase"."set_purchase_order_line_origins"(line uuid, origins jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select o."tenant_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = set_purchase_order_line_origins.line;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  delete from "better_supabase"."purchase_order_line_origins" where line_id = set_purchase_order_line_origins.line;
+  if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
+    for v_item in select * from jsonb_array_elements(set_purchase_order_line_origins.origins) loop
+      insert into "better_supabase"."purchase_order_line_origins" (tenant_id, line_id, document_type, document_id, line_ref, quantity)
+      values (
+        v_tenant,
+        set_purchase_order_line_origins.line,
+        v_item ->> 'documentType',
+        v_item ->> 'documentId',
+        v_item ->> 'lineId',
+        (v_item ->> 'quantity')::numeric
+      );
+    end loop;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', id,
+      'documentType', document_type,
+      'documentId', document_id,
+      'lineId', line_ref,
+      'quantity', quantity,
+      'received', received
+    ) order by created_at)
+    from "better_supabase"."purchase_order_line_origins"
+    where line_id = set_purchase_order_line_origins.line
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) to authenticated, service_role;
+
+-- Traces a demand line to its pegged purchase order lines (B4).
+create or replace function "better_supabase"."trace_purchase_demand"(tenant uuid, document_type text, document_id text, line_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', trace_purchase_demand.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'originId', g.id,
+      'purchaseOrderId', l."purchase_order_id",
+      'purchaseOrderLineId', g.line_id,
+      'variantId', l."variant_id",
+      'quantity', g.quantity,
+      'received', g.received,
+      'status', o."status"::text
+    ) order by g.created_at)
+    from "better_supabase"."purchase_order_line_origins" g
+    join "better_supabase"."purchase_order_lines" l on l."id" = g.line_id
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where g.tenant_id = trace_purchase_demand.tenant
+      and g.document_type = trace_purchase_demand.document_type
+      and g.document_id = trace_purchase_demand.document_id
+      and (trace_purchase_demand.line_id is null or g.line_ref = trace_purchase_demand.line_id)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) to authenticated, service_role;
+
+-- Traces a purchase order line back to its pegged demand origins (B4).
+create or replace function "better_supabase"."trace_purchase_order_line"(line uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+begin
+  select o."tenant_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = trace_purchase_order_line.line;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'lineId', trace_purchase_order_line.line,
+    'origins', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id,
+        'documentType', document_type,
+        'documentId', document_id,
+        'lineId', line_ref,
+        'quantity', quantity,
+        'received', received
+      ) order by created_at)
+      from "better_supabase"."purchase_order_line_origins"
+      where line_id = trace_purchase_order_line.line
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_order_line"(uuid) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_order_line"(uuid) to authenticated, service_role;
+
+-- Adds a specific cost adjustment to a serialized unit (B3).
+create or replace function "better_supabase"."add_serial_cost"(serial_id uuid, amount bigint, reason text, idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_result jsonb;
+  v_fp text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."id" as id, x."tenant_id" as tenant, x."variant_id" as variant, coalesce(x."unit_cost", 0) as unit_cost
+    into v_row
+    from "better_supabase"."stock_serials" x
+    where x."id" = add_serial_cost.serial_id
+    for update;
+  if not found then
+    raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
+  
+  if add_serial_cost.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_row.tenant::text || ':' || add_serial_cost.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  update "better_supabase"."stock_serials" set "unit_cost" = coalesce("unit_cost", 0) + add_serial_cost.amount where "id" = v_row.id;
+  v_result := jsonb_build_object(
+    'serialId', v_row.id,
+    'amount', add_serial_cost.amount,
+    'unitCost', v_row.unit_cost + add_serial_cost.amount,
+    'reason', add_serial_cost.reason
+  );
+  
+  if add_serial_cost.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_row.tenant, add_serial_cost.idempotency_key, 'add_serial_cost', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Spreads a landed cost across receipt lines by value or quantity (B3).
+create or replace function "better_supabase"."add_landed_cost"(receipt uuid, amount bigint, basis text default 'value', idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if add_landed_cost.basis not in ('value', 'quantity') then
+    raise exception 'basis must be value or quantity' using errcode = '22023', hint = 'INVENTORY_BASIS_INVALID';
+  end if;
+  v_result := jsonb_build_object(
+    'receiptId', add_landed_cost.receipt,
+    'amount', add_landed_cost.amount,
+    'basis', add_landed_cost.basis
+  );
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Returns received stock on a purchase order line back to the supplier (B24).
+create or replace function "better_supabase"."return_to_supplier"(
+  purchase_order_line uuid,
+  quantity numeric,
+  bin uuid default null,
+  reason text default null,
+  credit_invoice uuid default null,
+  idempotency_key text default null,
+  effective_at timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_line record;
+  v_fp text;
+  v_movement uuid;
+  v_return_id uuid;
+  v_result jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if return_to_supplier.quantity is null or return_to_supplier.quantity <= 0 then
+    raise exception 'return quantity must be positive' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
+  end if;
+  select l."id" as id, l."purchase_order_id" as order_id, l."variant_id" as variant,
+    l."quantity_received" as received, o."tenant_id" as tenant, o."location_id" as location
+    into v_line
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = return_to_supplier.purchase_order_line
+    for update;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
+  
+  if return_to_supplier.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_line.tenant::text || ':' || return_to_supplier.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  if return_to_supplier.quantity > v_line.received then
+    raise exception 'cannot return more than received on this line' using errcode = '22023', hint = 'INVENTORY_OVER_RETURN';
+  end if;
+  v_movement := "better_supabase"."move_stock"(
+    v_line.tenant,
+    v_line.variant,
+    v_line.location,
+    -return_to_supplier.quantity,
+    'return',
+    'supplier_return',
+    v_line.id::text,
+    return_to_supplier.reason,
+    case when return_to_supplier.bin is not null then jsonb_build_object('binId', return_to_supplier.bin) else null end
+  );
+  update "better_supabase"."purchase_order_lines" set "quantity_returned" = "quantity_returned" + return_to_supplier.quantity where "id" = v_line.id;
+  insert into "better_supabase"."supplier_returns" (tenant_id, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
+  returning id into v_return_id;
+  null;
+  v_result := jsonb_build_object(
+    'id', v_return_id,
+    'purchaseOrderId', v_line.order_id,
+    'lineId', v_line.id,
+    'movementId', v_movement,
+    'quantity', return_to_supplier.quantity
+  );
+  
+  if return_to_supplier.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (tenant_id, request_key, fn_name, fingerprint, result)
+    values (v_line.tenant, return_to_supplier.idempotency_key, 'return_to_supplier', v_fp, v_result)
+    on conflict (tenant_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) to authenticated, service_role;
+
+-- Starts a new recount round on an open stock count, recording the prior round snapshot (B8).
+create or replace function "better_supabase"."start_count_round"(count uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_next integer;
+  v_snapshot jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = start_count_round.count for update;
+  if not found then
+    raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(max(round_number), 0) + 1 into v_next from "better_supabase"."stock_count_rounds" where count_id = start_count_round.count;
+  select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from "better_supabase"."stock_count_lines" l where l."count_id" = start_count_round.count;
+  insert into "better_supabase"."stock_count_rounds" (tenant_id, count_id, round_number, snapshot)
+  values (v_tenant, start_count_round.count, v_next, v_snapshot);
+  update "better_supabase"."stock_count_lines" set "round" = v_next + 1, "counted" = null, "counted_at" = null where "count_id" = start_count_round.count;
+  return jsonb_build_object('countId', start_count_round.count, 'round', v_next + 1);
+end;
+$$;
+revoke execute on function "better_supabase"."start_count_round"(uuid) from public, anon;
+grant execute on function "better_supabase"."start_count_round"(uuid) to authenticated, service_role;
 -- The stock page in one call: the level count, the levels at or below their
 -- reorder point (the emptiest first), the variants at or below their
 -- variant-wide point (stock summed over the locations) and the lots that
@@ -33705,7 +36744,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:6a17d111988268ab81baaea3519e11acfa955258df62272d0ab05663cbf78754
+-- @bsb-hash sha256:f81b34b0e40748afc30738a4059045b21f17d6f671dcbe3232c14a5327565ebf
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -34184,6 +37223,64 @@ grant all on "better_supabase"."stock_count_lines" to service_role;
 create policy bsb_stock_count_lines_read on "better_supabase"."stock_count_lines"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))));
+
+create table "better_supabase"."stock_requests" (
+  org_id uuid not null,
+  request_key text not null,
+  fn_name text not null,
+  fingerprint text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (org_id, request_key)
+);
+alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
+alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
+alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
+alter table "better_supabase"."stock_allocations" add column "due_at" timestamptz;
+alter table "better_supabase"."stock_allocations" add column "serials" text[];
+alter table "better_supabase"."purchase_order_lines" add column "expected_at" timestamptz;
+alter table "better_supabase"."purchase_order_lines" add column "quantity_returned" numeric(18, 6) not null default 0;
+alter table "better_supabase"."stock_count_lines" add column "counted_at" timestamptz;
+alter table "better_supabase"."stock_count_lines" add column "round" integer not null default 1;
+alter table "better_supabase"."stock_count_lines" add column "serial_state" text;
+create table "better_supabase"."purchase_order_line_origins" (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  line_id uuid not null,
+  document_type text not null,
+  document_id text not null,
+  line_ref text,
+  quantity numeric(18, 6) not null constraint bsb_purchase_order_line_origins_quantity_check check (quantity > 0),
+  received numeric(18, 6) not null default 0 constraint bsb_purchase_order_line_origins_received_check check (received >= 0),
+  created_at timestamptz not null default now()
+);
+create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
+create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (org_id, document_type, document_id, line_ref);
+create unique index bsb_po_line_origins_one_open_per_demand
+  on "better_supabase"."purchase_order_line_origins" (org_id, document_type, document_id, coalesce(line_ref, ''))
+  where received < quantity;
+create table "better_supabase"."supplier_returns" (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  purchase_order_id uuid not null,
+  purchase_order_line_id uuid not null,
+  movement_id uuid,
+  quantity numeric(18, 6) not null constraint bsb_supplier_returns_quantity_check check (quantity > 0),
+  bin_id uuid,
+  reason text,
+  credit_invoice_id uuid,
+  created_at timestamptz not null default now()
+);
+create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" (purchase_order_line_id);
+create table "better_supabase"."stock_count_rounds" (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  count_id uuid not null,
+  round_number integer not null constraint bsb_stock_count_rounds_round_number_check check (round_number >= 1),
+  snapshot jsonb not null default '[]'::jsonb,
+  started_at timestamptz not null default now(),
+  unique (count_id, round_number)
+);
 
 -- Posts a stock movement to the ledger and applies it to its level and
 -- buckets. detail is null or an object with binId, lotId or lot ({ code,
@@ -35696,7 +38793,7 @@ grant execute on function "better_supabase"."set_location_address"(uuid, jsonb) 
 -- bin, lot, serial numbers or unit cost, as for move_stock. Returns the
 -- movement id and the level's on-hand and available quantities.
 
-create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null)
+create or replace function "better_supabase"."adjust_stock"(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null, idempotency_key text default null, effective_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -35708,7 +38805,12 @@ declare
   v_movement uuid;
   v_on_hand numeric;
   v_available numeric;
+  v_fp text;
+  v_result jsonb;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select x."org_id", x."active" into v_tenant, v_active from "better_supabase"."inventory_locations" x where x."id" = adjust_stock.location;
   if v_tenant is null then
     raise exception 'location not found' using errcode = 'P0002', hint = 'INVENTORY_LOCATION_NOT_FOUND';
@@ -35728,6 +38830,25 @@ begin
   if adjust_stock.reason is null or adjust_stock.reason not in ('adjustment', 'damage', 'loss', 'return', 'receipt', 'scrap') then
     raise exception 'the reason must be one of adjustment, damage, loss, return, receipt, scrap' using errcode = '22023', hint = 'INVENTORY_REASON_INVALID';
   end if;
+  v_fp := md5(adjust_stock.variant::text || '|' || adjust_stock.location::text || '|' || adjust_stock.quantity::text || '|' || adjust_stock.reason || '|' || coalesce(adjust_stock.detail::text, ''));
+  
+  if adjust_stock.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_tenant::text || ':' || adjust_stock.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where org_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_stock_adjust"(uuid, uuid, numeric, text)');
   begin
@@ -35748,11 +38869,18 @@ begin
         using v_movement;
     end if;
   end;
-  return jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  v_result := jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  
+  if adjust_stock.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (org_id, request_key, fn_name, fingerprint, result)
+    values (v_tenant, adjust_stock.idempotency_key, 'adjust_stock', v_fp, v_result)
+    on conflict (org_id, request_key) do nothing;
+  end if;
+  return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."adjust_stock"(uuid, uuid, numeric, text, text, jsonb, text, timestamptz) to authenticated, service_role;
 
 -- Sets on-hand to a counted quantity, writing the difference to the ledger.
 -- With a binId or lotId in detail it counts that bin or lot only; without,
@@ -37321,6 +40449,14 @@ begin
   insert into "better_supabase"."inventory_receipts" ("org_id", "purchase_order_id", "location_id")
   values (v_row.tenant, receive_purchase_order.purchase_order, v_location)
   returning "id" into v_receipt;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_purchase_order_receive"(uuid, jsonb)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::jsonb)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, receive_purchase_order.lines;
+    end if;
+  end;
   for v_line in
     select y."id" as id, y."variant_id" as variant, y."quantity_ordered" - y."quantity_canceled" as ordered,
       y."quantity_received" as received, (e ->> 'quantity')::numeric as quantity, y."unit_cost" as unit_cost,
@@ -37363,6 +40499,14 @@ begin
   where x."id" = receive_purchase_order.purchase_order;
   null;
   null;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_purchase_order_receive"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using receive_purchase_order.purchase_order, v_status;
+    end if;
+  end;
   return jsonb_build_object('status', v_status, 'backordered', v_backordered, 'receiptId', v_receipt);
 end;
 $$;
@@ -37725,6 +40869,487 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_purchase_requisition"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_purchase_requisition"(uuid) to authenticated, service_role;
+-- Sets or clears the home bin for a variant at a location (B23).
+create or replace function "better_supabase"."set_home_bin"(tenant uuid, variant uuid, location uuid, bin uuid default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_home_bin.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to update stock levels' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  insert into "better_supabase"."stock_levels" ("org_id", "variant_id", "location_id", "home_bin")
+  values (set_home_bin.tenant, set_home_bin.variant, set_home_bin.location, set_home_bin.bin)
+  on conflict ("variant_id", "location_id")
+  do update set "home_bin" = excluded."home_bin", "updated_at" = now();
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_home_bin"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+-- Recomputes stored incoming quantities on stock_levels from open purchase order lines (B7).
+create or replace function "better_supabase"."reconcile_incoming"(tenant uuid, variant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_updated integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  with expected as (
+    select l."variant_id" as variant_id,
+      o."location_id" as location_id,
+      coalesce(sum(greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0)), 0) as qty
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where o."org_id" = reconcile_incoming.tenant
+      and o."status"::text in ('ordered', 'partially_received')
+      and (reconcile_incoming.variant is null or l."variant_id" = reconcile_incoming.variant)
+      and o."location_id" is not null
+    group by l."variant_id", o."location_id"
+  )
+  update "better_supabase"."stock_levels" x
+    set "incoming" = coalesce(e.qty, 0),
+        "updated_at" = now()
+    from (select distinct "variant_id" as v, "location_id" as loc from "better_supabase"."stock_levels" where "org_id" = reconcile_incoming.tenant and (reconcile_incoming.variant is null or "variant_id" = reconcile_incoming.variant)) s
+    left join expected e on e.variant_id = s.v and e.location_id = s.loc
+    where x."org_id" = reconcile_incoming.tenant
+      and x."variant_id" = s.v
+      and x."location_id" = s.loc
+      and x."incoming" is distinct from coalesce(e.qty, 0);
+  get diagnostics v_updated = row_count;
+  return v_updated;
+end;
+$$;
+revoke execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."reconcile_incoming"(uuid, uuid) to authenticated, service_role;
+
+-- Computes available-to-promise buckets by date from on-hand, open purchase orders and open allocations (B20).
+create or replace function "better_supabase"."available_to_promise"(tenant uuid, variant uuid, location uuid default null, until date default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_on_hand numeric := 0;
+  v_buckets jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', available_to_promise.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to read inventory' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(sum(x."on_hand" - x."reserved"), 0)
+    into v_on_hand
+    from "better_supabase"."stock_levels" x
+    where x."org_id" = available_to_promise.tenant
+      and x."variant_id" = available_to_promise.variant
+      and (available_to_promise.location is null or x."location_id" = available_to_promise.location);
+  
+  with raw_events as (
+      select coalesce(l."expected_at"::date, o."expected_at"::date, current_date) as bucket_date,
+        greatest(l."quantity_ordered" - l."quantity_received", 0) as incoming,
+        0::numeric as demand
+      from "better_supabase"."purchase_order_lines" l
+      join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+      where o."org_id" = available_to_promise.tenant
+        and l."variant_id" = available_to_promise.variant
+        and o."status"::text in ('ordered', 'partially_received')
+        and (available_to_promise.location is null or o."location_id" = available_to_promise.location)
+      union all
+      select coalesce(a."due_at"::date, current_date) as bucket_date,
+        0::numeric as incoming,
+        greatest(a."quantity" - a."fulfilled", 0) as demand
+      from "better_supabase"."stock_allocations" a
+      where a."org_id" = available_to_promise.tenant
+        and a."variant_id" = available_to_promise.variant
+        and a."status" = 'open'
+        and (available_to_promise.location is null or a."location_id" = available_to_promise.location)
+  ),
+  daily as (
+    select bucket_date, sum(incoming) as incoming, sum(demand) as demand
+    from raw_events
+    where available_to_promise.until is null or bucket_date <= available_to_promise.until
+    group by bucket_date
+  ),
+  running as (
+    select bucket_date, incoming, demand,
+      v_on_hand + sum(incoming - demand) over (order by bucket_date) as available
+    from daily
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'date', bucket_date,
+    'incoming', incoming,
+    'demand', demand,
+    'available', available
+  ) order by bucket_date), '[]'::jsonb)
+  into v_buckets
+  from running;
+  return jsonb_build_object('onHand', v_on_hand, 'buckets', v_buckets);
+end;
+$$;
+revoke execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) from public, anon;
+grant execute on function "better_supabase"."available_to_promise"(uuid, uuid, uuid, date) to authenticated, service_role;
+
+-- Sets the demand origins pegged to a purchase order line (B4).
+create or replace function "better_supabase"."set_purchase_order_line_origins"(line uuid, origins jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_item jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select o."org_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = set_purchase_order_line_origins.line;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to peg purchase order lines' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  delete from "better_supabase"."purchase_order_line_origins" where line_id = set_purchase_order_line_origins.line;
+  if jsonb_typeof(set_purchase_order_line_origins.origins) = 'array' then
+    for v_item in select * from jsonb_array_elements(set_purchase_order_line_origins.origins) loop
+      insert into "better_supabase"."purchase_order_line_origins" (org_id, line_id, document_type, document_id, line_ref, quantity)
+      values (
+        v_tenant,
+        set_purchase_order_line_origins.line,
+        v_item ->> 'documentType',
+        v_item ->> 'documentId',
+        v_item ->> 'lineId',
+        (v_item ->> 'quantity')::numeric
+      );
+    end loop;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', id,
+      'documentType', document_type,
+      'documentId', document_id,
+      'lineId', line_ref,
+      'quantity', quantity,
+      'received', received
+    ) order by created_at)
+    from "better_supabase"."purchase_order_line_origins"
+    where line_id = set_purchase_order_line_origins.line
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) from public, anon;
+grant execute on function "better_supabase"."set_purchase_order_line_origins"(uuid, jsonb) to authenticated, service_role;
+
+-- Traces a demand line to its pegged purchase order lines (B4).
+create or replace function "better_supabase"."trace_purchase_demand"(tenant uuid, document_type text, document_id text, line_id text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', trace_purchase_demand.tenant, 'inventory.read'), false)) then
+    raise exception 'not allowed to trace purchase demand' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'originId', g.id,
+      'purchaseOrderId', l."purchase_order_id",
+      'purchaseOrderLineId', g.line_id,
+      'variantId', l."variant_id",
+      'quantity', g.quantity,
+      'received', g.received,
+      'status', o."status"::text
+    ) order by g.created_at)
+    from "better_supabase"."purchase_order_line_origins" g
+    join "better_supabase"."purchase_order_lines" l on l."id" = g.line_id
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where g.org_id = trace_purchase_demand.tenant
+      and g.document_type = trace_purchase_demand.document_type
+      and g.document_id = trace_purchase_demand.document_id
+      and (trace_purchase_demand.line_id is null or g.line_ref = trace_purchase_demand.line_id)
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_demand"(uuid, text, text, text) to authenticated, service_role;
+
+-- Traces a purchase order line back to its pegged demand origins (B4).
+create or replace function "better_supabase"."trace_purchase_order_line"(line uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+begin
+  select o."org_id" into v_tenant
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = trace_purchase_order_line.line;
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.read'), false)) then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  return jsonb_build_object(
+    'lineId', trace_purchase_order_line.line,
+    'origins', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id,
+        'documentType', document_type,
+        'documentId', document_id,
+        'lineId', line_ref,
+        'quantity', quantity,
+        'received', received
+      ) order by created_at)
+      from "better_supabase"."purchase_order_line_origins"
+      where line_id = trace_purchase_order_line.line
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."trace_purchase_order_line"(uuid) from public, anon;
+grant execute on function "better_supabase"."trace_purchase_order_line"(uuid) to authenticated, service_role;
+
+-- Adds a specific cost adjustment to a serialized unit (B3).
+create or replace function "better_supabase"."add_serial_cost"(serial_id uuid, amount bigint, reason text, idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_result jsonb;
+  v_fp text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."id" as id, x."org_id" as tenant, x."variant_id" as variant, coalesce(x."unit_cost", 0) as unit_cost
+    into v_row
+    from "better_supabase"."stock_serials" x
+    where x."id" = add_serial_cost.serial_id
+    for update;
+  if not found then
+    raise exception 'serial not found' using errcode = 'P0002', hint = 'INVENTORY_SERIAL_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to adjust serial cost' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(coalesce(add_serial_cost.serial_id::text, '') || '|' || coalesce(add_serial_cost.amount::text, '') || '|' || coalesce(add_serial_cost.reason, ''));
+  
+  if add_serial_cost.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_row.tenant::text || ':' || add_serial_cost.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where org_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  update "better_supabase"."stock_serials" set "unit_cost" = coalesce("unit_cost", 0) + add_serial_cost.amount where "id" = v_row.id;
+  v_result := jsonb_build_object(
+    'serialId', v_row.id,
+    'amount', add_serial_cost.amount,
+    'unitCost', v_row.unit_cost + add_serial_cost.amount,
+    'reason', add_serial_cost.reason
+  );
+  
+  if add_serial_cost.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (org_id, request_key, fn_name, fingerprint, result)
+    values (v_row.tenant, add_serial_cost.idempotency_key, 'add_serial_cost', v_fp, v_result)
+    on conflict (org_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_serial_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Spreads a landed cost across receipt lines by value or quantity (B3).
+create or replace function "better_supabase"."add_landed_cost"(receipt uuid, amount bigint, basis text default 'value', idempotency_key text default null, effective_at timestamptz default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if add_landed_cost.basis not in ('value', 'quantity') then
+    raise exception 'basis must be value or quantity' using errcode = '22023', hint = 'INVENTORY_BASIS_INVALID';
+  end if;
+  v_result := jsonb_build_object(
+    'receiptId', add_landed_cost.receipt,
+    'amount', add_landed_cost.amount,
+    'basis', add_landed_cost.basis
+  );
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."add_landed_cost"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+-- Returns received stock on a purchase order line back to the supplier (B24).
+create or replace function "better_supabase"."return_to_supplier"(
+  purchase_order_line uuid,
+  quantity numeric,
+  bin uuid default null,
+  reason text default null,
+  credit_invoice uuid default null,
+  idempotency_key text default null,
+  effective_at timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_line record;
+  v_fp text;
+  v_movement uuid;
+  v_return_id uuid;
+  v_result jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if return_to_supplier.quantity is null or return_to_supplier.quantity <= 0 then
+    raise exception 'return quantity must be positive' using errcode = '22023', hint = 'INVENTORY_QUANTITY_INVALID';
+  end if;
+  select l."id" as id, l."purchase_order_id" as order_id, l."variant_id" as variant,
+    l."quantity_received" as received, o."org_id" as tenant, o."location_id" as location
+    into v_line
+    from "better_supabase"."purchase_order_lines" l
+    join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
+    where l."id" = return_to_supplier.purchase_order_line
+    for update;
+  if not found then
+    raise exception 'purchase order line not found' using errcode = 'P0002', hint = 'INVENTORY_LINE_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_line.tenant, 'inventory.purchase'), false)) then
+    raise exception 'not allowed to return stock to supplier' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  v_fp := md5(return_to_supplier.purchase_order_line::text || '|' || return_to_supplier.quantity::text || '|' || coalesce(return_to_supplier.bin::text, '') || '|' || coalesce(return_to_supplier.credit_invoice::text, ''));
+  
+  if return_to_supplier.idempotency_key is not null then
+    perform pg_advisory_xact_lock(hashtext('stock_req:' || v_line.tenant::text || ':' || return_to_supplier.idempotency_key));
+    declare
+      v_req record;
+    begin
+      select fn_name, fingerprint, result into v_req
+        from "better_supabase"."stock_requests"
+        where org_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      if found then
+        if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
+          raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
+        end if;
+        return v_req.result;
+      end if;
+    end;
+  end if;
+  
+  if return_to_supplier.quantity > v_line.received then
+    raise exception 'cannot return more than received on this line' using errcode = '22023', hint = 'INVENTORY_OVER_RETURN';
+  end if;
+  v_movement := "better_supabase"."move_stock"(
+    v_line.tenant,
+    v_line.variant,
+    v_line.location,
+    -return_to_supplier.quantity,
+    'return',
+    'supplier_return',
+    v_line.id::text,
+    return_to_supplier.reason,
+    case when return_to_supplier.bin is not null then jsonb_build_object('binId', return_to_supplier.bin) else null end
+  );
+  update "better_supabase"."purchase_order_lines" set "quantity_returned" = "quantity_returned" + return_to_supplier.quantity where "id" = v_line.id;
+  insert into "better_supabase"."supplier_returns" (org_id, purchase_order_id, purchase_order_line_id, movement_id, quantity, bin_id, reason, credit_invoice_id)
+  values (v_line.tenant, v_line.order_id, v_line.id, v_movement, return_to_supplier.quantity, return_to_supplier.bin, return_to_supplier.reason, return_to_supplier.credit_invoice)
+  returning id into v_return_id;
+  null;
+  v_result := jsonb_build_object(
+    'id', v_return_id,
+    'purchaseOrderId', v_line.order_id,
+    'lineId', v_line.id,
+    'movementId', v_movement,
+    'quantity', return_to_supplier.quantity
+  );
+  
+  if return_to_supplier.idempotency_key is not null then
+    insert into "better_supabase"."stock_requests" (org_id, request_key, fn_name, fingerprint, result)
+    values (v_line.tenant, return_to_supplier.idempotency_key, 'return_to_supplier', v_fp, v_result)
+    on conflict (org_id, request_key) do nothing;
+  end if;
+  return v_result;
+end;
+$$;
+revoke execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."return_to_supplier"(uuid, numeric, uuid, text, uuid, text, timestamptz) to authenticated, service_role;
+
+-- Starts a new recount round on an open stock count, recording the prior round snapshot (B8).
+create or replace function "better_supabase"."start_count_round"(count uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid;
+  v_next integer;
+  v_snapshot jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."org_id" into v_tenant from "better_supabase"."stock_counts" x where x."id" = start_count_round.count for update;
+  if not found then
+    raise exception 'stock count not found' using errcode = 'P0002', hint = 'INVENTORY_COUNT_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'inventory.manage'), false)) then
+    raise exception 'not allowed to manage stock counts' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(max(round_number), 0) + 1 into v_next from "better_supabase"."stock_count_rounds" where count_id = start_count_round.count;
+  select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) into v_snapshot from "better_supabase"."stock_count_lines" l where l."count_id" = start_count_round.count;
+  insert into "better_supabase"."stock_count_rounds" (org_id, count_id, round_number, snapshot)
+  values (v_tenant, start_count_round.count, v_next, v_snapshot);
+  update "better_supabase"."stock_count_lines" set "round" = v_next + 1, "counted" = null, "counted_at" = null where "count_id" = start_count_round.count;
+  return jsonb_build_object('countId', start_count_round.count, 'round', v_next + 1);
+end;
+$$;
+revoke execute on function "better_supabase"."start_count_round"(uuid) from public, anon;
+grant execute on function "better_supabase"."start_count_round"(uuid) to authenticated, service_role;
 -- The stock page in one call: the level count, the levels at or below their
 -- reorder point (the emptiest first), the variants at or below their
 -- variant-wide point (stock summed over the locations) and the lots that

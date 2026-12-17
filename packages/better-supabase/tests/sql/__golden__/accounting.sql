@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:2fd7d4a55897058caab4bbf6b50c6aebdb38b95e9e1954aa5b74bd7c7b5274f8
@@ -6847,7 +6847,7 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_bud
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
@@ -6878,7 +6878,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:a855550dec2d125e48c9dfbf538edaf5311966c087e954d78b6b645833ded3e2
@@ -13994,7 +13994,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_entities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_entity","event_prefix":"accounting_entity"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_interentity_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_interentity","event_prefix":"accounting_interentity"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
@@ -14025,7 +14025,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:58f06bce91edf8c4070f886dd5b1f6cf74c92c670c7bc2764757f70bea12e78f
@@ -20879,7 +20879,7 @@ create trigger bsb_updated_at before update on "app_private"."accounting_budgets
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:6529feedcaf90ba5eb3e0f355afb76a8ee630d3df19244677ebc63facb69a586
@@ -20910,7 +20910,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:d3346490d9795379d375034dbcea5ef493ccb0359f2a995bc46d23c1a6935558
@@ -28657,7 +28657,7 @@ as $$ select "better_supabase"."seed_accounting_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_accounting_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_accounting_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
@@ -28688,7 +28688,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:c3fff2194587a9c6e84f683ce1a7634f3b2dec2524baa47a2bbadbf1c529f179
@@ -35403,7 +35403,7 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_bud
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:c3ad92c9770246453fde729a222ca152f7b5728ebfa359175faf2e889f2802e4
@@ -35434,7 +35434,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:676ae537fc24186be6e57cc34345b8c6a1076ee92436cba1b9a0c900bb107a72
@@ -42283,7 +42283,7 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_bud
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:5146b06df9b73a76f4ed77062a791e586d0b5021717f503951c9e3caba67b706

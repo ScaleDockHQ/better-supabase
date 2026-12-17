@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_164_document_templates.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
 -- @bsb-hash sha256:41850a59bb631beebe45b0a26340454ba6054d6eb7e4e8d6c5852be262504e42
@@ -1397,7 +1397,7 @@ create trigger bsb_updated_at before update on "better_supabase"."document_text_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
 -- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
@@ -1411,7 +1411,7 @@ values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_164_document_templates.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
 -- @bsb-hash sha256:c95c72226428262f13c2012cc07b472059963c9069fed73dec251dd4c34896a3
@@ -3349,7 +3349,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_text_blocks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_text_block","event_prefix":"document_text_block"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rendered_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_snapshot","event_prefix":"document_snapshot"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
 -- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
@@ -3363,7 +3363,7 @@ values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_164_document_templates.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
 -- @bsb-hash sha256:e587731a23f1101f0f5c3ad95ddc9fc49f5ca5c99ff38539f4c135e40a16c7e6
@@ -4767,7 +4767,7 @@ create trigger bsb_updated_at before update on "app_private"."document_text_bloc
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
 -- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
@@ -4781,7 +4781,7 @@ values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_164_document_templates.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
 -- @bsb-hash sha256:cfc5f78cbc61938be6aaaf1fe1f65109d503e2743bb75f20761873ccc98981d6
@@ -6437,7 +6437,7 @@ as $$ select "better_supabase"."seed_document_templates_defaults"($1, $2, $3) $$
 revoke execute on function "api"."seed_document_templates_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_document_templates_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
 -- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
@@ -6451,7 +6451,7 @@ values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_164_document_templates.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
 -- @bsb-hash sha256:7f4b6bbc6a5fe22602ced6e707e3090461ab5e149f272736281cb3065900fef1
@@ -7840,7 +7840,7 @@ create trigger bsb_updated_at before update on "better_supabase"."document_text_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
 -- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
@@ -7854,7 +7854,7 @@ values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_164_document_templates.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
 -- @bsb-hash sha256:4a00342c0e23daefb92aef2ba2e670e5e29702a350063598bb90fb4fe08c6209
@@ -9253,7 +9253,7 @@ create trigger bsb_updated_at before update on "better_supabase"."document_text_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_165_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
 -- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c

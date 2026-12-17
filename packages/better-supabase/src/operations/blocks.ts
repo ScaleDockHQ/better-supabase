@@ -19,7 +19,10 @@ export interface BlockOperationClient {
 
 /** Options for building a block's operation definitions. */
 export interface BlockOperationsOptions {
-  /** Override permission keys by operation name (for example from `listActions(config)`). */
+  /**
+   * Override permission keys by operation name (for example from
+   * `listActions(config)`).
+   */
   readonly permissions?: Readonly<Record<string, string>>;
   /** Optional lifecycle hooks with compensation (`defineOperationHooks`). */
   readonly operationHooks?: OperationHooks<Readonly<Record<string, unknown>>>;
@@ -78,18 +81,25 @@ async function invokeBlockRpc(
   const response = await client.rpc(descriptor.fn, args);
 
   if (response.error !== null && response.error !== undefined) {
-    const error: DbError =
+    let error: DbError;
+
+    if (
       typeof response.error === "object" &&
       "kind" in response.error &&
       "message" in response.error
-        ? // SAFETY: checked DbError shape above.
-          (response.error as DbError)
-        : dbError(
-            "unexpected",
-            typeof response.error === "object" && "message" in response.error
-              ? String((response.error as { readonly message: unknown }).message)
-              : `RPC ${descriptor.fn} failed`,
-          );
+    ) {
+      // SAFETY: checked DbError shape above.
+      error = response.error as DbError;
+    } else {
+      let msg = `RPC ${descriptor.fn} failed`;
+
+      if (typeof response.error === "object" && "message" in response.error) {
+        // SAFETY: checked object with message property above.
+        msg = String((response.error as { readonly message: unknown }).message);
+      }
+
+      error = dbError("unexpected", msg);
+    }
 
     if (op !== undefined) {
       await op.fail(error);
@@ -118,7 +128,8 @@ function buildBlockOperations(
       name: descriptor.name,
       title: descriptor.title,
       description: descriptor.description,
-      permission: options.permissions?.[descriptor.name] ?? descriptor.permission,
+      permission:
+        options.permissions?.[descriptor.name] ?? descriptor.permission,
       meta: { risk: descriptor.risk, effects: ["write"] },
       subject: { type: descriptor.subjectType },
       idempotent: descriptor.idempotent,
@@ -206,7 +217,8 @@ const ASSETS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     name: "assets.transfer",
     block: "assets",
     title: "Transfer asset ownership",
-    description: "Transfers ownership of an asset to a new owner or ownership kind.",
+    description:
+      "Transfers ownership of an asset to a new owner or ownership kind.",
     fn: "transfer_asset",
     permission: "assets.manage",
     subjectType: "asset",
@@ -403,7 +415,8 @@ const CONTRACTS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     name: "contracts.decide_coverage",
     block: "contracts",
     title: "Decide coverage",
-    description: "Evaluates coverages and stores the payer decision for a work line.",
+    description:
+      "Evaluates coverages and stores the payer decision for a work line.",
     fn: "decide_coverage",
     permission: "contracts.manage",
     subjectType: "contract",
@@ -415,7 +428,8 @@ const CONTRACTS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     name: "contracts.redecide_coverage",
     block: "contracts",
     title: "Re-decide coverage",
-    description: "Re-evaluates coverage for a work line after a rejected claim.",
+    description:
+      "Re-evaluates coverage for a work line after a rejected claim.",
     fn: "redecide_coverage",
     permission: "contracts.manage",
     subjectType: "contract",
@@ -454,7 +468,8 @@ const SUBSCRIPTIONS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     name: "subscriptions.change_quantity",
     block: "subscriptions",
     title: "Change subscription quantity",
-    description: "Changes seat quantity on a subscription with optional proration.",
+    description:
+      "Changes seat quantity on a subscription with optional proration.",
     fn: "change_subscription_quantity",
     permission: "subscriptions.manage",
     subjectType: "subscription",
@@ -587,7 +602,10 @@ export function subscriptionsOperations(
   return buildBlockOperations(SUBSCRIPTIONS_DESCRIPTORS, options);
 }
 
-/** Returns the block operation definitions for every installed block in `config`. */
+/**
+ * Returns the block operation definitions for every installed block in
+ * `config`.
+ */
 export function blockOperations(
   config: Pick<ResolvedConfig, "blocks">,
   options: BlockOperationsOptions = {},
@@ -596,7 +614,7 @@ export function blockOperations(
   unknown,
   BlockOperationClient
 >[] {
-  const installed = Object.keys(config.blocks ?? {});
+  const installed = Object.keys(config.blocks);
   const descriptors: BlockOpDescriptor[] = [];
 
   for (const name of installed) {

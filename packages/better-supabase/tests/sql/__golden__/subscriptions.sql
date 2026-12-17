@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:c44d6b050f62990bc8dc3999b72227eabc526811c126e8566a55e2898e86999f
+-- @bsb-hash sha256:f42d2fc1e3f63f28957bfb16c2df23f52282d30f560ecd9fb2a866d2bcab7a59
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2250,6 +2250,80 @@ end;
 $$;
 revoke execute on function "better_supabase"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."subscription_metrics"(uuid, date) to authenticated, service_role;
+
+-- B14: subscription origin columns, start_subscription_for, change_subscription_quantity
+alter table "better_supabase"."subscriptions"
+  add column origin_document text,
+  add column origin_id uuid,
+  add column origin_line_id uuid,
+  add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
+
+create unique index subscriptions_origin_unique
+  on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  where origin_document is not null and origin_id is not null;
+
+create or replace function "better_supabase"."start_subscription_for"(
+  origin_type text,
+  origin_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _started integer := 0;
+begin
+  for _row in
+    select * from "better_supabase"."subscriptions"
+    where origin_document = origin_type
+      and origin_id = start_subscription_for.origin_id
+      and status = 'draft'
+  loop
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    end if;
+    update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
+    _started := _started + 1;
+  end loop;
+  return jsonb_build_object('started', _started);
+end;
+$$;
+
+create or replace function "better_supabase"."change_subscription_quantity"(
+  subscription_id uuid,
+  new_quantity numeric,
+  on_date date default current_date,
+  prorate boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _prev numeric;
+begin
+  select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
+  if not found then
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  _prev := _row.quantity;
+  update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
+  return jsonb_build_object(
+    'subscriptionId', subscription_id,
+    'previousQuantity', _prev,
+    'quantity', new_quantity,
+    'onDate', on_date,
+    'prorate', prorate
+  );
+end;
+$$;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -2381,7 +2455,7 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -2395,10 +2469,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:011e3eecfd80edb5dfa2728e2246ff8d0e5072e05f5b83a56be1cd1e1e7d0dc1
+-- @bsb-hash sha256:13b8488d1461eabb6858f4b9493b62dcc4d7639e216b10a4f607b7415f4f573b
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4827,6 +4901,80 @@ end;
 $$;
 revoke execute on function "better_supabase"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."subscription_metrics"(uuid, date) to authenticated, service_role;
+
+-- B14: subscription origin columns, start_subscription_for, change_subscription_quantity
+alter table "better_supabase"."subscriptions"
+  add column origin_document text,
+  add column origin_id uuid,
+  add column origin_line_id uuid,
+  add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
+
+create unique index subscriptions_origin_unique
+  on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  where origin_document is not null and origin_id is not null;
+
+create or replace function "better_supabase"."start_subscription_for"(
+  origin_type text,
+  origin_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _started integer := 0;
+begin
+  for _row in
+    select * from "better_supabase"."subscriptions"
+    where origin_document = origin_type
+      and origin_id = start_subscription_for.origin_id
+      and status = 'draft'
+  loop
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    end if;
+    update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
+    _started := _started + 1;
+  end loop;
+  return jsonb_build_object('started', _started);
+end;
+$$;
+
+create or replace function "better_supabase"."change_subscription_quantity"(
+  subscription_id uuid,
+  new_quantity numeric,
+  on_date date default current_date,
+  prorate boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _prev numeric;
+begin
+  select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
+  if not found then
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  _prev := _row.quantity;
+  update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
+  return jsonb_build_object(
+    'subscriptionId', subscription_id,
+    'previousQuantity', _prev,
+    'quantity', new_quantity,
+    'onDate', on_date,
+    'prorate', prorate
+  );
+end;
+$$;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -4962,7 +5110,7 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subscriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription","event_prefix":"subscription"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subscription_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subscription_plan","event_prefix":"subscription_plan"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -4976,10 +5124,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:23d37f4461a5aad5fcdc4bdfd691afbb07a6a2518069dcc9eec493ea8571ca82
+-- @bsb-hash sha256:ebe21abbc1200c588b8d2a55bc610342dee01cd799d56c8607748c78b4a6f8ad
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7233,6 +7381,80 @@ end;
 $$;
 revoke execute on function "app_private"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "app_private"."subscription_metrics"(uuid, date) to authenticated, service_role;
+
+-- B14: subscription origin columns, start_subscription_for, change_subscription_quantity
+alter table "app_private"."subscriptions"
+  add column origin_document text,
+  add column origin_id uuid,
+  add column origin_line_id uuid,
+  add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
+
+create unique index subscriptions_origin_unique
+  on "app_private"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  where origin_document is not null and origin_id is not null;
+
+create or replace function "app_private"."start_subscription_for"(
+  origin_type text,
+  origin_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "app_private"."subscriptions"%rowtype;
+  _started integer := 0;
+begin
+  for _row in
+    select * from "app_private"."subscriptions"
+    where origin_document = origin_type
+      and origin_id = start_subscription_for.origin_id
+      and status = 'draft'
+  loop
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    end if;
+    update "app_private"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
+    _started := _started + 1;
+  end loop;
+  return jsonb_build_object('started', _started);
+end;
+$$;
+
+create or replace function "app_private"."change_subscription_quantity"(
+  subscription_id uuid,
+  new_quantity numeric,
+  on_date date default current_date,
+  prorate boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "app_private"."subscriptions"%rowtype;
+  _prev numeric;
+begin
+  select * into _row from "app_private"."subscriptions" where id = subscription_id;
+  if not found then
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  _prev := _row.quantity;
+  update "app_private"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
+  return jsonb_build_object(
+    'subscriptionId', subscription_id,
+    'previousQuantity', _prev,
+    'quantity', new_quantity,
+    'onDate', on_date,
+    'prorate', prorate
+  );
+end;
+$$;
 create trigger bsb_transition_subscription before insert or update of "status" on "app_private"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "app_private"."subscriptions"
@@ -7364,7 +7586,7 @@ create trigger bsb_updated_at before update on "app_private"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -7378,10 +7600,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:54de3d75a8356dc4d20b5aab4b07e3c16144c8bca683ed3b879bf24657fbf445
+-- @bsb-hash sha256:079c9d81933c9317856a8d7b80ff26a722c3bbbcf153ec8af5a512557442a6e9
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9630,6 +9852,80 @@ end;
 $$;
 revoke execute on function "better_supabase"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."subscription_metrics"(uuid, date) to authenticated, service_role;
+
+-- B14: subscription origin columns, start_subscription_for, change_subscription_quantity
+alter table "better_supabase"."subscriptions"
+  add column origin_document text,
+  add column origin_id uuid,
+  add column origin_line_id uuid,
+  add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
+
+create unique index subscriptions_origin_unique
+  on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  where origin_document is not null and origin_id is not null;
+
+create or replace function "better_supabase"."start_subscription_for"(
+  origin_type text,
+  origin_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _started integer := 0;
+begin
+  for _row in
+    select * from "better_supabase"."subscriptions"
+    where origin_document = origin_type
+      and origin_id = start_subscription_for.origin_id
+      and status = 'draft'
+  loop
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    end if;
+    update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
+    _started := _started + 1;
+  end loop;
+  return jsonb_build_object('started', _started);
+end;
+$$;
+
+create or replace function "better_supabase"."change_subscription_quantity"(
+  subscription_id uuid,
+  new_quantity numeric,
+  on_date date default current_date,
+  prorate boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _prev numeric;
+begin
+  select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
+  if not found then
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  _prev := _row.quantity;
+  update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
+  return jsonb_build_object(
+    'subscriptionId', subscription_id,
+    'previousQuantity', _prev,
+    'quantity', new_quantity,
+    'onDate', on_date,
+    'prorate', prorate
+  );
+end;
+$$;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -10018,7 +10314,7 @@ as $$ select "better_supabase"."subscription_metrics"($1, $2) $$;
 revoke execute on function "api"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "api"."subscription_metrics"(uuid, date) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -10032,10 +10328,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:0c56d881fac2ee4841ea9d8a4e8cfb540d7ae85e5b2d9d88266e854a34f0dc39
+-- @bsb-hash sha256:c06d27b31f2ab8ad509b73c7749aaa4bec2cee1fc5f7c3f3da2988b50bb0dcf5
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12256,6 +12552,80 @@ end;
 $$;
 revoke execute on function "better_supabase"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."subscription_metrics"(uuid, date) to authenticated, service_role;
+
+-- B14: subscription origin columns, start_subscription_for, change_subscription_quantity
+alter table "better_supabase"."subscriptions"
+  add column if not exists origin_document text,
+  add column if not exists origin_id uuid,
+  add column if not exists origin_line_id uuid,
+  add column if not exists quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
+
+create unique index if not exists subscriptions_origin_unique
+  on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  where origin_document is not null and origin_id is not null;
+
+create or replace function "better_supabase"."start_subscription_for"(
+  origin_type text,
+  origin_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _started integer := 0;
+begin
+  for _row in
+    select * from "better_supabase"."subscriptions"
+    where origin_document = origin_type
+      and origin_id = start_subscription_for.origin_id
+      and status = 'draft'
+  loop
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    end if;
+    update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
+    _started := _started + 1;
+  end loop;
+  return jsonb_build_object('started', _started);
+end;
+$$;
+
+create or replace function "better_supabase"."change_subscription_quantity"(
+  subscription_id uuid,
+  new_quantity numeric,
+  on_date date default current_date,
+  prorate boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _prev numeric;
+begin
+  select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
+  if not found then
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."tenant_id", 'subscriptions.manage'), false)) then
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  _prev := _row.quantity;
+  update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
+  return jsonb_build_object(
+    'subscriptionId', subscription_id,
+    'previousQuantity', _prev,
+    'quantity', new_quantity,
+    'onDate', on_date,
+    'prorate', prorate
+  );
+end;
+$$;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -12387,7 +12757,7 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3
@@ -12401,10 +12771,10 @@ values ('subscriptions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:4a1b46401100c8be41ecfa348c10fe273853f62dd56227f74fc3c2ff722575a8
+-- @bsb-hash sha256:9321de2a5245211cd141c6d3e9cf0ce5f200ad47122556f9cf3bbfb2ada0e4e8
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14653,6 +15023,80 @@ end;
 $$;
 revoke execute on function "better_supabase"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "better_supabase"."subscription_metrics"(uuid, date) to authenticated, service_role;
+
+-- B14: subscription origin columns, start_subscription_for, change_subscription_quantity
+alter table "better_supabase"."subscriptions"
+  add column origin_document text,
+  add column origin_id uuid,
+  add column origin_line_id uuid,
+  add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
+
+create unique index subscriptions_origin_unique
+  on "better_supabase"."subscriptions" ("org_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  where origin_document is not null and origin_id is not null;
+
+create or replace function "better_supabase"."start_subscription_for"(
+  origin_type text,
+  origin_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _started integer := 0;
+begin
+  for _row in
+    select * from "better_supabase"."subscriptions"
+    where origin_document = origin_type
+      and origin_id = start_subscription_for.origin_id
+      and status = 'draft'
+  loop
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'subscriptions.manage'), false)) then
+      raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+    end if;
+    update "better_supabase"."subscriptions" set status = 'active', updated_at = now() where id = _row.id;
+    _started := _started + 1;
+  end loop;
+  return jsonb_build_object('started', _started);
+end;
+$$;
+
+create or replace function "better_supabase"."change_subscription_quantity"(
+  subscription_id uuid,
+  new_quantity numeric,
+  on_date date default current_date,
+  prorate boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _row "better_supabase"."subscriptions"%rowtype;
+  _prev numeric;
+begin
+  select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
+  if not found then
+    raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', _row."org_id", 'subscriptions.manage'), false)) then
+    raise exception 'not allowed to manage subscriptions' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  _prev := _row.quantity;
+  update "better_supabase"."subscriptions" set quantity = new_quantity, updated_at = now() where id = subscription_id;
+  return jsonb_build_object(
+    'subscriptionId', subscription_id,
+    'previousQuantity', _prev,
+    'quantity', new_quantity,
+    'onDate', on_date,
+    'prorate', prorate
+  );
+end;
+$$;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -14784,7 +15228,7 @@ create trigger bsb_updated_at before update on "better_supabase"."subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_192_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
 -- @bsb-hash sha256:c51afeef644a7d565ab82b798e4d54124deab51a6eb3974471b5025d53b0aae3

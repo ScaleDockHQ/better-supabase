@@ -386,6 +386,8 @@ export const blockEvents: Events<BlockEvents> = {
     "team_member.deleted",
     "ticket.archived",
     "ticket.assigned",
+    "ticket.blocker_added",
+    "ticket.blocker_released",
     "ticket.claim_expired",
     "ticket.claimed",
     "ticket.closed",

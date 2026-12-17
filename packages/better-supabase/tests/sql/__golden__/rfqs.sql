@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_168_rfqs.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:a3868a312f118918e2f0c4004af49456867807d852247037c11582cf656083eb
@@ -1251,7 +1251,7 @@ create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -1265,7 +1265,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_168_rfqs.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:e55803a010b298d3dfbb3824fd543a57dea80a9540c1c4ba5f469524d1881566
@@ -2694,7 +2694,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_quotes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_quote","event_prefix":"rfq_quote"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_quote_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_quote_line","event_prefix":"rfq_quote_line"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -2708,7 +2708,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_rfqs.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:893142dd19616f05fbf2638a56ef1fbb4ce9533fc29b69166e4b3e306272db36
@@ -3966,7 +3966,7 @@ create trigger bsb_updated_at before update on "app_private"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -3980,7 +3980,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_168_rfqs.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:6fdf4efd0494690a68027a1bd4efee943cc3ab837114fc58237020ac6a302ec6
@@ -5357,7 +5357,7 @@ as $$ select "better_supabase"."award_rfq"($1, $2, $3) $$;
 revoke execute on function "api"."award_rfq"(uuid, uuid, uuid) from public, anon;
 grant execute on function "api"."award_rfq"(uuid, uuid, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -5371,7 +5371,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_rfqs.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:275c344d0c9c78d67f5c5c8c225451cca0cb0468d86e0adade45e6b4d628302a
@@ -6558,7 +6558,7 @@ create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -6572,7 +6572,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_rfqs.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:8057283d1867fee7ed6bd0eb50ea5dab3a47d17f032da292436f99d08825d52a
@@ -7825,7 +7825,7 @@ create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa

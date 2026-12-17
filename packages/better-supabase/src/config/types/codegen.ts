@@ -108,7 +108,10 @@ export interface FunctionConfig {
     | { readonly import: string };
   /** Declared domain error codes (hints) this function may raise. */
   readonly errors?: readonly string[];
-  /** Optional mapping from domain error code to Problem Details type URI or code. */
+  /**
+   * Optional mapping from domain error code to Problem Details type URI or
+   * code.
+   */
   readonly problems?: Readonly<Record<string, string>>;
 }
 

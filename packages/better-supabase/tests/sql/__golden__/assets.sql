@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:f85c8ef08f19d210d8388f3f3e6e6ad73bf2ab6ad93b6098b45a710b593a663f
+-- @bsb-hash sha256:879a5fc825afa729b04c3b8c5fb1a94197e62e7446545142df55a6d529679b7a
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -776,6 +776,14 @@ begin
     raise exception 'effective_at can''t be in the future or before the current owner''s start' using errcode = '22023', hint = 'ASSETS_TRANSFER_DATE_INVALID';
   end if;
   v_previous := v_row."ownership";
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_asset_transfer"(uuid, text, text, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::text, $4::text)', v_hook::oid::regproc)
+        using v_row."id", transfer_asset.ownership, transfer_asset.owner_type, transfer_asset.owner_id;
+    end if;
+  end;
   if transfer_asset.owner_type is not null then
     declare
     v_hook regprocedure := to_regprocedure('"public"."before_asset_assign"(uuid, text, text)');
@@ -806,6 +814,14 @@ begin
     end if;
   end;
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_asset_transfer"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using v_row."id", v_row."ownership";
+    end if;
+  end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
@@ -1498,6 +1514,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) to authenticated, service_role;
+
 
 
 create table "better_supabase".asset_meter_readings (
@@ -2437,7 +2454,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:499628cebc7c986a0b2aeffc27b01f170e6a5fa8dae05378e7551b327f037cb3
+-- @bsb-hash sha256:3892e837a759335ff2c5bcfbed0266bb1ba1660e286e84d184aa77ee63b64189
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3311,6 +3328,14 @@ begin
     raise exception 'effective_at can''t be in the future or before the current owner''s start' using errcode = '22023', hint = 'ASSETS_TRANSFER_DATE_INVALID';
   end if;
   v_previous := v_row."ownership";
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_asset_transfer"(uuid, text, text, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::text, $4::text)', v_hook::oid::regproc)
+        using v_row."id", transfer_asset.ownership, transfer_asset.owner_type, transfer_asset.owner_id;
+    end if;
+  end;
   if transfer_asset.owner_type is not null then
     declare
     v_hook regprocedure := to_regprocedure('"public"."before_asset_assign"(uuid, text, text)');
@@ -3351,6 +3376,14 @@ begin
     end if;
   end;
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_asset_transfer"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using v_row."id", v_row."ownership";
+    end if;
+  end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
@@ -4109,6 +4142,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) to authenticated, service_role;
+
 
 
 create table "better_supabase".asset_meter_readings (
@@ -5127,7 +5161,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:57d76ed2d565fd15e9156c887880aefc8f361ff236df476a924ec33e478e2aed
+-- @bsb-hash sha256:0b3cdcdbe29f0ee0c8b64621b63d966c44cd0843a7c1829901f0cf64d4de967d
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5907,6 +5941,14 @@ begin
     raise exception 'effective_at can''t be in the future or before the current owner''s start' using errcode = '22023', hint = 'ASSETS_TRANSFER_DATE_INVALID';
   end if;
   v_previous := v_row."ownership";
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_asset_transfer"(uuid, text, text, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::text, $4::text)', v_hook::oid::regproc)
+        using v_row."id", transfer_asset.ownership, transfer_asset.owner_type, transfer_asset.owner_id;
+    end if;
+  end;
   if transfer_asset.owner_type is not null then
     declare
     v_hook regprocedure := to_regprocedure('"public"."before_asset_assign"(uuid, text, text)');
@@ -5937,6 +5979,14 @@ begin
     end if;
   end;
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_asset_transfer"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using v_row."id", v_row."ownership";
+    end if;
+  end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
@@ -6629,6 +6679,7 @@ end;
 $$;
 revoke execute on function "app_private"."set_asset_link"(text, uuid, uuid) from public, anon;
 grant execute on function "app_private"."set_asset_link"(text, uuid, uuid) to authenticated, service_role;
+
 
 
 create table "app_private".asset_meter_readings (
@@ -7568,7 +7619,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:bc560c0cb3e3dad985242a23d8dd23840ad0ae682079e44387cf6d5318f31003
+-- @bsb-hash sha256:6368b753a93bc49be70af134ab6f684bc40254298e6cf75c28daa74d43a337cd
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8343,6 +8394,14 @@ begin
     raise exception 'effective_at can''t be in the future or before the current owner''s start' using errcode = '22023', hint = 'ASSETS_TRANSFER_DATE_INVALID';
   end if;
   v_previous := v_row."ownership";
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_asset_transfer"(uuid, text, text, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::text, $4::text)', v_hook::oid::regproc)
+        using v_row."id", transfer_asset.ownership, transfer_asset.owner_type, transfer_asset.owner_id;
+    end if;
+  end;
   if transfer_asset.owner_type is not null then
     declare
     v_hook regprocedure := to_regprocedure('"public"."before_asset_assign"(uuid, text, text)');
@@ -8373,6 +8432,14 @@ begin
     end if;
   end;
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_asset_transfer"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using v_row."id", v_row."ownership";
+    end if;
+  end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
@@ -9065,6 +9132,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) to authenticated, service_role;
+
 
 
 create table "better_supabase".asset_meter_readings (
@@ -10367,7 +10435,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:83a46641b78d8253ddd30dbe78cfd93a4453077df448cb7c2bc5dc67e5315a87
+-- @bsb-hash sha256:6b9ce8353779d941abc6813db849020d103523eb4558eb75a6fe32135b65277d
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11128,6 +11196,14 @@ begin
     raise exception 'effective_at can''t be in the future or before the current owner''s start' using errcode = '22023', hint = 'ASSETS_TRANSFER_DATE_INVALID';
   end if;
   v_previous := v_row."ownership";
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_asset_transfer"(uuid, text, text, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::text, $4::text)', v_hook::oid::regproc)
+        using v_row."id", transfer_asset.ownership, transfer_asset.owner_type, transfer_asset.owner_id;
+    end if;
+  end;
   if transfer_asset.owner_type is not null then
     declare
     v_hook regprocedure := to_regprocedure('"public"."before_asset_assign"(uuid, text, text)');
@@ -11158,6 +11234,14 @@ begin
     end if;
   end;
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_asset_transfer"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using v_row."id", v_row."ownership";
+    end if;
+  end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
@@ -11850,6 +11934,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) to authenticated, service_role;
+
 
 
 -- better_supabase.asset_meter_readings is the app's table: this block adds only the columns it needs.
@@ -12782,7 +12867,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:0b0feceb6118ba50c081521f3c49f96050c0d03dd33eafd27ac3906ecd1bc2fa
+-- @bsb-hash sha256:c9dd0d47c1125086de16a5e165298e88feb1d49ee258942b961dfe61b39796ca
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13557,6 +13642,14 @@ begin
     raise exception 'effective_at can''t be in the future or before the current owner''s start' using errcode = '22023', hint = 'ASSETS_TRANSFER_DATE_INVALID';
   end if;
   v_previous := v_row."ownership";
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."before_asset_transfer"(uuid, text, text, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text, $3::text, $4::text)', v_hook::oid::regproc)
+        using v_row."id", transfer_asset.ownership, transfer_asset.owner_type, transfer_asset.owner_id;
+    end if;
+  end;
   if transfer_asset.owner_type is not null then
     declare
     v_hook regprocedure := to_regprocedure('"public"."before_asset_assign"(uuid, text, text)');
@@ -13587,6 +13680,14 @@ begin
     end if;
   end;
   end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_asset_transfer"(uuid, text)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::text)', v_hook::oid::regproc)
+        using v_row."id", v_row."ownership";
+    end if;
+  end;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."org_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
@@ -14279,6 +14380,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) to authenticated, service_role;
+
 
 
 create table "better_supabase".asset_meter_readings (

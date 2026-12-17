@@ -9,22 +9,25 @@ const forbidden = (message: string): string =>
 /** Whether `options.custody` is enabled on the assets block (B11). */
 export function custodyEnabled(ctx: BlockSqlContext): boolean {
   const raw = ctx.option("custody");
+
   return raw === true || (typeof raw === "object" && raw !== null);
 }
 
 /** Whether `options.holds` is enabled on the assets block (H1). */
 export function holdsEnabled(ctx: BlockSqlContext): boolean {
   const raw = ctx.option("holds");
+
   return raw === true || (typeof raw === "object" && raw !== null);
 }
 
 /**
- * Tables, indexes, functions and events for B11 (`asset_custody`) and
- * H1 (`asset_holds`).
+ * Tables, indexes, functions and events for B11 (`asset_custody`) and H1
+ * (`asset_holds`).
  */
 export function assetsCustodyAndHoldsSql(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
   const assets = ctx.table("assets");
+  const tc = ctx.colName("assets", "tenant");
   const a = (col: string): string => ctx.col("assets", col);
   const read = ctx.permission("read", OPERATIONS["assets.read"]);
   const assign = ctx.permission("assign", OPERATIONS["assets.assign"]);
@@ -32,11 +35,12 @@ export function assetsCustodyAndHoldsSql(ctx: BlockSqlContext): string {
   const custodySql = custodyEnabled(ctx)
     ? (() => {
         const table = `${ctx.schema}.asset_custody`;
+
         return `
 -- Asset custody history (B11).
 create table if not exists ${table} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   asset_id uuid not null,
   holder_type text not null,
   holder_id text not null,
@@ -81,7 +85,7 @@ begin
     ${forbidden("not allowed to set asset custody")}
   end if;
   update ${table} set ended_at = v_at where asset_id = set_asset_custody.asset_id and ended_at is null;
-  insert into ${table} (tenant_id, asset_id, holder_type, holder_id, kind, source_type, source_id, place, started_at, note)
+  insert into ${table} (${tc}, asset_id, holder_type, holder_id, kind, source_type, source_id, place, started_at, note)
   values (v_tenant, set_asset_custody.asset_id, set_asset_custody.holder_type, set_asset_custody.holder_id, set_asset_custody.kind, set_asset_custody.source_type, set_asset_custody.source_id, set_asset_custody.place, v_at, set_asset_custody.note)
   returning * into v_row;
   ${ctx.record({
@@ -157,13 +161,14 @@ ${userGrant(`${fn("list_asset_custody")}(uuid, timestamptz, integer)`)}`;
   const holdsSql = holdsEnabled(ctx)
     ? (() => {
         const table = `${ctx.schema}.asset_holds`;
+
         return `
 -- Unified asset holds calendar (H1).
 create extension if not exists btree_gist;
 
 create table if not exists ${table} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   asset_id uuid not null,
   during tstzrange not null,
   kind text not null,
@@ -229,7 +234,7 @@ begin
     return v_existing;
   end if;
   begin
-    insert into ${table} (tenant_id, asset_id, during, kind, blocking, source_type, source_id, expires_at, note)
+    insert into ${table} (${tc}, asset_id, during, kind, blocking, source_type, source_id, expires_at, note)
     values (v_tenant, hold_asset.asset_id, hold_asset.during, hold_asset.kind, true, hold_asset.source_type, hold_asset.source_id, hold_asset.expires_at, hold_asset.note)
     returning id into v_id;
   exception when exclusion_violation then
@@ -258,7 +263,7 @@ as $$
 declare
   v_row record;
 begin
-  select id, tenant_id, asset_id, kind, source_type, source_id
+  select id, ${tc}, asset_id, kind, source_type, source_id
     into v_row
     from ${table}
     where id = release_asset_hold.hold and released_at is null and expired_at is null
@@ -266,15 +271,15 @@ begin
   if not found then
     return false;
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant_id", assign)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${tc}`, assign)}) then
     ${forbidden("not allowed to release asset holds")}
   end if;
   update ${table} set released_at = now() where id = v_row.id;
   ${ctx.record({
     type: "asset.hold_released",
-    payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'id', v_row.asset_id, 'holdId', v_row.id, 'kind', v_row.kind, 'sourceType', v_row.source_type, 'sourceId', v_row.source_id)`,
+    payload: `jsonb_build_object('organizationId', v_row.${tc}, 'id', v_row.asset_id, 'holdId', v_row.id, 'kind', v_row.kind, 'sourceType', v_row.source_type, 'sourceId', v_row.source_id)`,
     subject: `'assets/' || v_row.asset_id::text`,
-    tenant: "v_row.tenant_id",
+    tenant: `v_row.${tc}`,
     key: `'asset.hold_released:' || v_row.id::text`,
     audit: false,
   })}
@@ -345,7 +350,7 @@ begin
   return coalesce((
     select jsonb_agg(to_jsonb(h) order by lower(h.during))
     from ${table} h
-    where h.tenant_id = list_asset_holds.tenant
+    where h.${tc} = list_asset_holds.tenant
       and h.released_at is null
       and h.expired_at is null
       and (list_asset_holds.during is null or h.during && list_asset_holds.during)
@@ -398,14 +403,14 @@ begin
         and expired_at is null
         and expires_at is not null
         and expires_at <= now()
-      returning id, tenant_id, asset_id, kind, source_type, source_id
+      returning id, ${tc}, asset_id, kind, source_type, source_id
   loop
     v_count := v_count + 1;
     ${ctx.record({
       type: "asset.hold_expired",
-      payload: `jsonb_build_object('organizationId', v_row.tenant_id, 'id', v_row.asset_id, 'holdId', v_row.id, 'kind', v_row.kind, 'sourceType', v_row.source_type, 'sourceId', v_row.source_id)`,
+      payload: `jsonb_build_object('organizationId', v_row.${tc}, 'id', v_row.asset_id, 'holdId', v_row.id, 'kind', v_row.kind, 'sourceType', v_row.source_type, 'sourceId', v_row.source_id)`,
       subject: `'assets/' || v_row.asset_id::text`,
-      tenant: "v_row.tenant_id",
+      tenant: `v_row.${tc}`,
       key: `'asset.hold_expired:' || v_row.id::text`,
       audit: false,
     })}
@@ -480,11 +485,7 @@ export function assetsCustodyAndHoldsContract(
             ],
             returns: "uuid",
           },
-          {
-            name: "release_asset_hold",
-            args: ["uuid"],
-            returns: "boolean",
-          },
+          { name: "release_asset_hold", args: ["uuid"], returns: "boolean" },
           {
             name: "release_asset_holds",
             args: ["text", "text"],
@@ -505,16 +506,8 @@ export function assetsCustodyAndHoldsContract(
             args: ["{id}", "jsonb", "tstzrange"],
             returns: "jsonb",
           },
-          {
-            name: "expire_asset_holds",
-            args: [],
-            returns: "integer",
-          },
-          {
-            name: "backfill_asset_holds",
-            args: [],
-            returns: "jsonb",
-          },
+          { name: "expire_asset_holds", args: [], returns: "integer" },
+          { name: "backfill_asset_holds", args: [], returns: "jsonb" },
         ]
       : []),
   ];

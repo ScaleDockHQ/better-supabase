@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_134_assignment.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:547f37e3e23705c39a562ab588b23de0eb21c0fd9cf614f7d5985b8a9f56a671
@@ -545,7 +545,7 @@ create trigger bsb_updated_at before update on "better_supabase"."assignment_que
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -559,7 +559,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_134_assignment.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:46247370a7219c23f2b877ab70766901f33b7e10177cd516ccd4bf2fa4614b15
@@ -1118,7 +1118,7 @@ create trigger bsb_updated_at before update on "better_supabase"."assignment_que
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.assignment_queues deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"assignment_queue","event_prefix":"assignment_queue"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -1132,7 +1132,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_134_assignment.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:adea83393b8c11f5fb1aa2e91d8bbdc66823091ba5483754c96a2e7b7efe7602
@@ -1684,7 +1684,7 @@ create trigger bsb_updated_at before update on "app_private"."assignment_queues"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -1698,7 +1698,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_134_assignment.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:549924a97d25efd0f14eb9fc65db8e623c6f64a7dec3178a6c9ebc46e0fee464
@@ -2308,7 +2308,7 @@ as $$ select "better_supabase"."assignment_history"($1, $2, $3, $4) $$;
 revoke execute on function "api"."assignment_history"(uuid, text, text, integer) from public, anon;
 grant execute on function "api"."assignment_history"(uuid, text, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -2322,7 +2322,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_assignment.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:a7652e4464dd62e3ec039932e1ef463d379029bc65d0a2332c73cc9ec919f5cf
@@ -2854,7 +2854,7 @@ create trigger bsb_updated_at before update on "better_supabase"."assignment_que
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -2868,7 +2868,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_134_assignment.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:4f7e0de85b81644779510f4c40d919b79c1d56e24a90412498af65022df5f385
@@ -3415,7 +3415,7 @@ create trigger bsb_updated_at before update on "better_supabase"."assignment_que
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa

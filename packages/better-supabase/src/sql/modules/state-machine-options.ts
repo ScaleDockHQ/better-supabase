@@ -335,6 +335,7 @@ function machine(
   const column = record["column"];
   const initial = record["initial"];
   const actions = actionsOf(record["actions"], `${where}.actions`);
+
   const transitions =
     record["transitions"] ?? (actions.length > 0 ? {} : undefined);
 
@@ -350,11 +351,7 @@ function machine(
     throw new TypeError(`${where}.initial must be a status`);
   }
 
-  if (
-    typeof transitions !== "object" ||
-    transitions === null ||
-    Array.isArray(transitions)
-  ) {
+  if (typeof transitions !== "object" || Array.isArray(transitions)) {
     throw new TypeError(
       `${where}.transitions must be an object of status to statuses`,
     );
@@ -371,7 +368,8 @@ function machine(
   const actionGuards: Guard[] = [];
 
   for (const action of actions) {
-    const targets = typeof action.to === "string" ? [action.to] : action.to.oneOf;
+    const targets =
+      typeof action.to === "string" ? [action.to] : action.to.oneOf;
 
     for (const from of action.from) {
       edges[from] = [...new Set([...(edges[from] ?? []), ...targets])];
@@ -417,7 +415,8 @@ function machine(
     ...guardsOf(
       record["guards"],
       `${where}.guards`,
-      (from, to) => workflow !== undefined || edges[from]?.includes(to) === true,
+      (from, to) =>
+        workflow !== undefined || edges[from]?.includes(to) === true,
     ),
     ...actionGuards,
   ];
@@ -581,10 +580,7 @@ function templateOf(
   return {};
 }
 
-function actionsOf(
-  value: unknown,
-  where: string,
-): readonly MachineAction[] {
+function actionsOf(value: unknown, where: string): readonly MachineAction[] {
   if (value === undefined) {
     return [];
   }
@@ -599,13 +595,14 @@ function actionsOf(
 
       const entry = objectOf(raw, at);
       const fromRaw = entry["from"];
+
       const from =
         typeof fromRaw === "string"
           ? [fromRaw]
           : Array.isArray(fromRaw) &&
               fromRaw.length > 0 &&
-              fromRaw.every((item) => typeof item === "string")
-            ? (fromRaw as readonly string[])
+              fromRaw.every((item): item is string => typeof item === "string")
+            ? fromRaw
             : undefined;
 
       if (from === undefined) {
@@ -623,11 +620,9 @@ function actionsOf(
         toRaw["oneOf"].length > 0 &&
         toRaw["oneOf"].every((item) => typeof item === "string")
       ) {
-        to = { oneOf: toRaw["oneOf"] as readonly string[] };
+        to = { oneOf: toRaw["oneOf"] };
       } else {
-        throw new TypeError(
-          `${at}.to must be a status or { oneOf: [...] }`,
-        );
+        throw new TypeError(`${at}.to must be a status or { oneOf: [...] }`);
       }
 
       const permission = entry["permission"];
@@ -650,7 +645,10 @@ function actionsOf(
 
       const run = entry["run"];
 
-      if (run !== undefined && (typeof run !== "string" || !FUNCTION.test(run))) {
+      if (
+        run !== undefined &&
+        (typeof run !== "string" || !FUNCTION.test(run))
+      ) {
         throw new TypeError(`${at}.run must be a SQL function name`);
       }
 

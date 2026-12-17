@@ -7,13 +7,14 @@ const forbidden = (message: string): string =>
   fail("FORBIDDEN", message, "42501");
 
 /**
- * Tables and functions for R2 (extras), R4 (`rental_handovers`),
- * R7 (`public_rental_availability`) and R8 (`run_rental_due_events`).
+ * Tables and functions for R2 (extras), R4 (`rental_handovers`), R7
+ * (`public_rental_availability`) and R8 (`run_rental_due_events`).
  */
 export function rentalsExtensionsSql(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
   const rentals = ctx.table("rentals");
   const r = (col: string): string => ctx.col("rentals", col);
+  const tc = r("tenant");
   const manage = ctx.permission("manage", OPERATIONS["rentals.manage"]);
   const handovers = `${ctx.schema}.rental_handovers`;
   const extras = `${ctx.schema}.rental_extras`;
@@ -22,7 +23,7 @@ export function rentalsExtensionsSql(ctx: BlockSqlContext): string {
 -- Catalog extras attachable to a rental with per_rental, per_unit or per_person_per_unit rules (R2).
 create table if not exists ${extras} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   variant_id uuid not null,
   rule text not null default 'per_rental' check (rule in ('per_rental', 'per_unit', 'per_person_per_unit')),
   unit_price bigint not null default 0,
@@ -34,7 +35,7 @@ create table if not exists ${extras} (
 -- Structured handover records (out or in) serving as attachment subjects for photos (R4).
 create table if not exists ${handovers} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   rental_id uuid not null,
   direction text not null check (direction in ('out', 'in')),
   meter numeric,
@@ -121,15 +122,12 @@ ${userGrant(`${fn("run_rental_due_events")}(${ctx.idType})`)}
 }
 
 /** Contract entries for R7 and R8 rental functions. */
-export const RENTALS_EXTENSIONS_CONTRACT: readonly BlockSqlContractFunction[] = [
-  {
-    name: "public_rental_availability",
-    args: ["{id}", "uuid", "timestamptz", "timestamptz"],
-    returns: "jsonb",
-  },
-  {
-    name: "run_rental_due_events",
-    args: ["{id}"],
-    returns: "integer",
-  },
-];
+export const RENTALS_EXTENSIONS_CONTRACT: readonly BlockSqlContractFunction[] =
+  [
+    {
+      name: "public_rental_availability",
+      args: ["{id}", "uuid", "timestamptz", "timestamptz"],
+      returns: "jsonb",
+    },
+    { name: "run_rental_due_events", args: ["{id}"], returns: "integer" },
+  ];

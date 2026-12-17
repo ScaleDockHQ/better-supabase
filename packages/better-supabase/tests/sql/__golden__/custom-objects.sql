@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
 -- @bsb-hash sha256:21e83a1ba4a33c9a61792fe4f55b0cb67d28b8fc1b6eddc7d657020b66230c7f
@@ -1486,7 +1486,7 @@ create trigger bsb_updated_at before update on "better_supabase"."custom_object_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
 -- @bsb-hash sha256:0869695e254e6af815907b524c5c5de96878261ebd3f72d3545d4c1f8a34038c
@@ -1500,7 +1500,7 @@ values ('custom-objects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
 -- @bsb-hash sha256:ac2772296a278da55fb2b0996422abadeac692a9ac621433d939f5a4cb7a45ff
@@ -3092,7 +3092,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.custom_object_fields deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object_field","event_prefix":"custom_object_field","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.custom_object_records deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"custom_object_record","event_prefix":"custom_object_record","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
 -- @bsb-hash sha256:0869695e254e6af815907b524c5c5de96878261ebd3f72d3545d4c1f8a34038c
@@ -3106,7 +3106,7 @@ values ('custom-objects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
 -- @bsb-hash sha256:ec292a27e56e714344fd80768c292fca1fd1702a4eedec6b0fd2cb61fa86e3a1
@@ -4599,7 +4599,7 @@ create trigger bsb_updated_at before update on "app_private"."custom_object_reco
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
 -- @bsb-hash sha256:0869695e254e6af815907b524c5c5de96878261ebd3f72d3545d4c1f8a34038c
@@ -4613,7 +4613,7 @@ values ('custom-objects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
 -- @bsb-hash sha256:f52d832b81fda2ef19f02ff2242c4b6266147e9c382555f0975f72d267496751
@@ -6247,7 +6247,7 @@ as $$ select "better_supabase"."list_custom_object_records"($1, $2, $3, $4, $5, 
 revoke execute on function "api"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer, text) from public, anon;
 grant execute on function "api"."list_custom_object_records"(uuid, text, jsonb, text, text, text[], integer, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
 -- @bsb-hash sha256:0869695e254e6af815907b524c5c5de96878261ebd3f72d3545d4c1f8a34038c
@@ -6261,7 +6261,7 @@ values ('custom-objects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
 -- @bsb-hash sha256:6cd2efe7989ea866ef9c11cee31e4a747ff8823f651f8c6b3f2697f5667b0f33
@@ -7734,7 +7734,7 @@ create trigger bsb_updated_at before update on "better_supabase"."custom_object_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
 -- @bsb-hash sha256:0869695e254e6af815907b524c5c5de96878261ebd3f72d3545d4c1f8a34038c
@@ -7748,7 +7748,7 @@ values ('custom-objects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_211_custom_objects.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
 -- @bsb-hash sha256:844e94ea836f1e46c9cfeca96fedbba2e4fbb75f1e6126405af39bd19d8de073
@@ -9236,7 +9236,7 @@ create trigger bsb_updated_at before update on "better_supabase"."custom_object_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_211_custom_objects.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_212_custom_objects.sql
 -- better-supabase module: custom-objects
 -- @bsb-block-data custom-objects
 -- @bsb-hash sha256:0869695e254e6af815907b524c5c5de96878261ebd3f72d3545d4c1f8a34038c

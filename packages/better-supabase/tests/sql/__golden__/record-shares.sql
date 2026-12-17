@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_188_record_shares.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
 -- @bsb-hash sha256:457280826ac698d5259ef65d390e785fd2ebeae384494f9bffbb055e7d8b0d6f
@@ -254,7 +254,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."record_shares" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_188_record_shares.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block-data record-shares
 -- @bsb-hash sha256:d0d028b490fd5ac7ab34eab7855e93738f6b3252c27d7f8c0311d165c86a4f02
@@ -268,7 +268,7 @@ values ('record-shares', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_188_record_shares.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
 -- @bsb-hash sha256:e0d046cc0eb55b0891dc8da84fe97ec174b558483b438cd2c7adfcb3b101480f
@@ -545,7 +545,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."record_shares" as re
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.record_shares deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"record_share","event_prefix":"record_share"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_188_record_shares.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block-data record-shares
 -- @bsb-hash sha256:d0d028b490fd5ac7ab34eab7855e93738f6b3252c27d7f8c0311d165c86a4f02
@@ -559,7 +559,7 @@ values ('record-shares', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_188_record_shares.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
 -- @bsb-hash sha256:62defcc4a0addeba1b46bbfe38fe792d1741200c248ff537a915b04b9e1f8f21
@@ -821,7 +821,7 @@ create policy bsb_tenant_scope_delete on "app_private"."record_shares" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_188_record_shares.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block-data record-shares
 -- @bsb-hash sha256:d0d028b490fd5ac7ab34eab7855e93738f6b3252c27d7f8c0311d165c86a4f02
@@ -835,7 +835,7 @@ values ('record-shares', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_188_record_shares.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
 -- @bsb-hash sha256:86fa13b062a6a4734ca43edd14afc13ae3d936b64e6acb0d5148b6c4464dbc99
@@ -1153,7 +1153,7 @@ as $$ select "better_supabase"."list_shared_with_me"($1) $$;
 revoke execute on function "api"."list_shared_with_me"(text) from public, anon;
 grant execute on function "api"."list_shared_with_me"(text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_188_record_shares.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block-data record-shares
 -- @bsb-hash sha256:d0d028b490fd5ac7ab34eab7855e93738f6b3252c27d7f8c0311d165c86a4f02
@@ -1167,7 +1167,7 @@ values ('record-shares', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_188_record_shares.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
 -- @bsb-hash sha256:a52035a9879f60e679df9cb8e08d256ff70836f090589cf94e95e95388b91288
@@ -1421,7 +1421,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."record_shares" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_188_record_shares.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block-data record-shares
 -- @bsb-hash sha256:d0d028b490fd5ac7ab34eab7855e93738f6b3252c27d7f8c0311d165c86a4f02
@@ -1435,7 +1435,7 @@ values ('record-shares', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_188_record_shares.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
 -- @bsb-hash sha256:eba16eb5a25a3c311ddb8b2da3b72b0f2c76652d7c33775050a7f7f2a0650c15
@@ -1691,7 +1691,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."record_shares" as re
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_188_record_shares.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_189_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block-data record-shares
 -- @bsb-hash sha256:d0d028b490fd5ac7ab34eab7855e93738f6b3252c27d7f8c0311d165c86a4f02

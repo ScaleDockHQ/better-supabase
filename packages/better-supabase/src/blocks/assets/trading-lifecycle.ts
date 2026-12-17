@@ -22,7 +22,10 @@ export interface TradingLifecyclePreset {
 }
 
 export interface TradingLifecycleOptions {
-  /** Override the default status names (`intake`, `preparing`, `listed`, `reserved`, `sold`). */
+  /**
+   * Override the default status names (`intake`, `preparing`, `listed`,
+   * `reserved`, `sold`).
+   */
   readonly statuses?: {
     readonly intake?: string;
     readonly preparing?: string;
@@ -30,13 +33,14 @@ export interface TradingLifecycleOptions {
     readonly reserved?: string;
     readonly sold?: string;
   };
-  /** Permission key required for trading transitions (default `"assets.assign"`). */
+  /**
+   * Permission key required for trading transitions (default
+   * `"assets.assign"`).
+   */
   readonly permission?: string;
 }
 
-/**
- * Returns the trading lifecycle state machine preset for `asset` records.
- */
+/** Returns the trading lifecycle state machine preset for `asset` records. */
 export function tradingLifecycle(
   options: TradingLifecycleOptions = {},
 ): TradingLifecyclePreset {
@@ -57,24 +61,14 @@ export function tradingLifecycle(
       [sold]: [],
     },
     actions: {
-      prepare: {
-        from: [intake],
-        to: preparing,
-        label: "Prepare",
-        permission,
-      },
+      prepare: { from: [intake], to: preparing, label: "Prepare", permission },
       list: {
         from: [intake, preparing],
         to: listed,
         label: "List for sale",
         permission,
       },
-      reserve: {
-        from: [listed],
-        to: reserved,
-        label: "Reserve",
-        permission,
-      },
+      reserve: { from: [listed], to: reserved, label: "Reserve", permission },
       release: {
         from: [reserved],
         to: listed,

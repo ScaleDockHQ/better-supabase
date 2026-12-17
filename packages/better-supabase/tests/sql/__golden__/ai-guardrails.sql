@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
 -- @bsb-hash sha256:ea8c6391fdea30012278b9f592aa91d879f6107cab7e5d733795a231e63874b9
@@ -701,7 +701,7 @@ $$;
 revoke execute on function "better_supabase"."purge_guardrail_decisions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_guardrail_decisions"() to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_183_ai_guardrails.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block-data ai-guardrails
 -- @bsb-hash sha256:a4c7ac84ccf0084987a9843e71a41b9f2dea86355e267ed9fb6229931f60c4a3
@@ -715,7 +715,7 @@ values ('ai-guardrails', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
 -- @bsb-hash sha256:349116a19df758b52887793957bf8ab1decadf269d8d682b40b1f5ddc0bcf16c
@@ -1431,7 +1431,7 @@ create trigger bsb_updated_at before update on "better_supabase"."guardrail_poli
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_183_ai_guardrails.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block-data ai-guardrails
 -- @bsb-hash sha256:a4c7ac84ccf0084987a9843e71a41b9f2dea86355e267ed9fb6229931f60c4a3
@@ -1445,7 +1445,7 @@ values ('ai-guardrails', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
 -- @bsb-hash sha256:402304b340d4f225e4619b4addb2daaf266bf97206e508d3cd4373738ba9169e
@@ -2153,7 +2153,7 @@ $$;
 revoke execute on function "app_private"."purge_guardrail_decisions"() from public, anon, authenticated;
 grant execute on function "app_private"."purge_guardrail_decisions"() to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_183_ai_guardrails.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block-data ai-guardrails
 -- @bsb-hash sha256:a4c7ac84ccf0084987a9843e71a41b9f2dea86355e267ed9fb6229931f60c4a3
@@ -2167,7 +2167,7 @@ values ('ai-guardrails', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
 -- @bsb-hash sha256:3076a7b1cc43df62d3a2092fdac5996d72b785070186b506cd940c385440e773
@@ -2961,7 +2961,7 @@ as $$ select "better_supabase"."purge_guardrail_decisions"() $$;
 revoke execute on function "api"."purge_guardrail_decisions"() from public, anon, authenticated;
 grant execute on function "api"."purge_guardrail_decisions"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_183_ai_guardrails.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block-data ai-guardrails
 -- @bsb-hash sha256:a4c7ac84ccf0084987a9843e71a41b9f2dea86355e267ed9fb6229931f60c4a3
@@ -2975,7 +2975,7 @@ values ('ai-guardrails', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
 -- @bsb-hash sha256:d964c21e562892e2973a5957e109ad7b904ffbe62e3adb7645df3ce5d3dceddd
@@ -3676,7 +3676,7 @@ $$;
 revoke execute on function "better_supabase"."purge_guardrail_decisions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_guardrail_decisions"() to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_183_ai_guardrails.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block-data ai-guardrails
 -- @bsb-hash sha256:a4c7ac84ccf0084987a9843e71a41b9f2dea86355e267ed9fb6229931f60c4a3
@@ -3690,7 +3690,7 @@ values ('ai-guardrails', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_183_ai_guardrails.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
 -- @bsb-hash sha256:b13b149ba1d57e2d9ce4971544906a9ed675eb6547030f355b546fb763d48e6a
@@ -4393,7 +4393,7 @@ $$;
 revoke execute on function "better_supabase"."purge_guardrail_decisions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_guardrail_decisions"() to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_183_ai_guardrails.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_184_ai_guardrails.sql
 -- better-supabase module: ai-guardrails
 -- @bsb-block-data ai-guardrails
 -- @bsb-hash sha256:a4c7ac84ccf0084987a9843e71a41b9f2dea86355e267ed9fb6229931f60c4a3

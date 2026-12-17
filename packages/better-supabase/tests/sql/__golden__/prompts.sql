@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_181_prompts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
 -- @bsb-hash sha256:71747bbc9dbdd8ea7e1d366c56fd6d28bdede2b4b6e2180a897539c007a50c07
@@ -594,7 +594,7 @@ $$;
 revoke execute on function "better_supabase"."page_prompts"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
 -- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
@@ -608,7 +608,7 @@ values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_181_prompts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
 -- @bsb-hash sha256:1ae167c5298e770447a3b9fbb3dc9bdc229e480bc4f17498b3e4ac7755047394
@@ -1228,7 +1228,7 @@ create trigger bsb_updated_at before update on "better_supabase"."prompt_labels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
 -- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
@@ -1242,7 +1242,7 @@ values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_181_prompts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
 -- @bsb-hash sha256:c749d43487727cc07af709faca475b6ca74483cb7860e8af34efb0c11406f178
@@ -1843,7 +1843,7 @@ $$;
 revoke execute on function "app_private"."page_prompts"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "app_private"."page_prompts"(uuid, jsonb) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
 -- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
@@ -1857,7 +1857,7 @@ values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_181_prompts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
 -- @bsb-hash sha256:5a54ca64509202d17bdb0140fd68c4befcd2792460fdc6c7e721caeae566b1df
@@ -2515,7 +2515,7 @@ as $$ select "better_supabase"."page_prompts"($1, $2) $$;
 revoke execute on function "api"."page_prompts"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "api"."page_prompts"(uuid, jsonb) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
 -- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
@@ -2529,7 +2529,7 @@ values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_181_prompts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
 -- @bsb-hash sha256:9044e2e0dd32a5df6e7afb94a79a1f6e728dc233533677cc6890a54528090b10
@@ -3122,7 +3122,7 @@ $$;
 revoke execute on function "better_supabase"."page_prompts"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
 -- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
@@ -3136,7 +3136,7 @@ values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_181_prompts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
 -- @bsb-hash sha256:d9b0142c0f6e37369426200a95ddd02fb11707b9053eb3a04fabc734425d380b
@@ -3732,7 +3732,7 @@ $$;
 revoke execute on function "better_supabase"."page_prompts"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_182_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
 -- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5

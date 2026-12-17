@@ -33,7 +33,4 @@ export {
   subscriptionsOperations,
 } from "./blocks.ts";
 
-export type {
-  BlockOperationClient,
-  BlockOperationsOptions,
-} from "./blocks.ts";
+export type { BlockOperationClient, BlockOperationsOptions } from "./blocks.ts";

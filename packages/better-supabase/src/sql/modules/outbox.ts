@@ -21,6 +21,7 @@ import {
   SERVICE_CALLER,
   triggerGrant,
 } from "../shared.ts";
+import { outboxReplayDeadLetterSql } from "./outbox-extensions.ts";
 import {
   ENVELOPE_UPGRADE,
   envelopeColumns,
@@ -182,12 +183,12 @@ create index if not exists outbox_dead_letters_dead_at_idx on ${n.d} (${n.x("dea
 ${lockTable(n.d)}
 create table if not exists ${n.d.split(".")[0]}.outbox_consumer_tenants (
   consumer text not null,
-  tenant_id text not null,
+  ${n.e("tenant")} text not null,
   attempts integer not null default 0,
   retry_at timestamptz,
   last_error text,
   updated_at timestamptz not null default now(),
-  primary key (consumer, tenant_id)
+  primary key (consumer, ${n.e("tenant")})
 );
 ${lockTable(`${n.d.split(".")[0]}.outbox_consumer_tenants`)}
 create table if not exists ${n.d.split(".")[0]}.outbox_keys (
@@ -834,33 +835,7 @@ as $$
   ) x
 $$;
 
--- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
-create or replace function ${ctx.fn("outbox_replay_dead_letter")}(consumer text, dead_position bigint)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${n.d}%rowtype;
-  v_ev jsonb;
-begin
-  delete from ${n.d} d
-    where d.${n.x("consumer")} = outbox_replay_dead_letter.consumer
-      and d.${n.x("position")} = outbox_replay_dead_letter.dead_position
-    returning * into v_row;
-  if not found then
-    return false;
-  end if;
-  v_ev := v_row.${n.x("event")};
-  insert into ${n.t} (${n.e("type")}, ${n.e("payload")}${n.has("subject") ? `, ${n.e("subject")}` : ""})
-  values (
-    coalesce(v_ev ->> 'type', 'replayed.event'),
-    coalesce(v_ev -> 'data', v_ev -> 'payload', '{}'::jsonb)${n.has("subject") ? `, v_ev ->> 'subject'` : ""}
-  );
-  return true;
-end;
-$$;
+${outboxReplayDeadLetterSql(ctx, n.d, n.t, n.x, n.e, n.has("subject"))}
 
 -- Kept events, by subject and type, oldest first.
 create or replace function ${ctx.fn("outbox_history")}(subject text default null, event_type text default null, after bigint default 0, max_events integer default 100)
@@ -1098,22 +1073,10 @@ export const OUTBOX: BlockSqlDefinition = {
       args: ["text", "integer", "timestamptz", "bigint"],
       returns: "jsonb",
     },
-    {
-      name: "outbox_replay_dead_letter",
-      args: ["text", "bigint"],
-      returns: "boolean",
-    },
-    {
-      name: "outbox_history",
-      args: ["text", "text", "bigint", "integer"],
-      returns: "jsonb",
-    },
+    { name: "outbox_replay_dead_letter", args: ["text", "bigint"], returns: "boolean" },
+    { name: "outbox_history", args: ["text", "text", "bigint", "integer"], returns: "jsonb" },
     { name: "outbox_unregister", args: ["text"], returns: "boolean" },
-    {
-      name: "purge_outbox",
-      args: ["interval", "integer", "interval"],
-      returns: "integer",
-    },
+    { name: "purge_outbox", args: ["interval", "integer", "interval"], returns: "integer" },
   ],
   build,
 };

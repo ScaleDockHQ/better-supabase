@@ -9,6 +9,7 @@ import { maintenanceTasks } from "./maintenance-tasks.ts";
  */
 export function maintenanceExtensionsSql(ctx: BlockSqlContext): string {
   const plans = ctx.table("plans");
+  const tc = ctx.col("plans", "tenant");
   const runs = `${ctx.schema}.maintenance_task_runs`;
   const hasTasks = maintenanceTasks(ctx) !== undefined;
 
@@ -21,7 +22,7 @@ ${
     ? `
 create table if not exists ${runs} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  ${tc} uuid not null,
   plan_id uuid not null references ${plans}(${ctx.col("plans", "id")}) on delete cascade,
   due_on date not null,
   task_id uuid not null,

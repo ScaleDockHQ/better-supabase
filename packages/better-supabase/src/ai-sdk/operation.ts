@@ -15,12 +15,12 @@ export type AiOperationToolResult<O = unknown> =
       readonly hidden?: readonly string[];
       readonly replayed?: boolean;
     }
-  | {
-      readonly ok: false;
-      readonly error: OperationError;
-    };
+  | { readonly ok: false; readonly error: OperationError };
 
-/** One projected AI SDK tool descriptor (structurally compatible with AI SDK `tool()`). */
+/**
+ * One projected AI SDK tool descriptor (structurally compatible with AI SDK
+ * `tool()`).
+ */
 export interface AiOperationTool {
   readonly description: string;
   readonly parameters?: Readonly<Record<string, unknown>>;
@@ -33,7 +33,10 @@ export interface OperationToolsReport {
   readonly perTool: Readonly<Record<string, number>>;
 }
 
-/** Grouping option: combine operations into one tool with an action discriminator. */
+/**
+ * Grouping option: combine operations into one tool with an action
+ * discriminator.
+ */
 export interface OperationToolGroup {
   readonly name: string;
   readonly description?: string;
@@ -41,9 +44,10 @@ export interface OperationToolGroup {
 }
 
 /** Any operation definition accepted by `operationTools`. */
-// oxlint-disable-next-line typescript/no-explicit-any -- OperationDefinition is invariant in I across input schema and handler
 export type AnyOperationDefinition<DbT = unknown> = OperationDefinition<
+  // oxlint-disable-next-line typescript/no-explicit-any -- OperationDefinition is invariant in I across input schema and handler (1 finding)
   any,
+  // oxlint-disable-next-line typescript/no-explicit-any -- OperationDefinition is covariant in O across output schema and handler (1 finding)
   any,
   DbT
 >;
@@ -92,6 +96,7 @@ function extractKeyAndInput(args: unknown): {
     return { idempotencyKey: undefined, input: args };
   }
 
+  // SAFETY: checked non-null, non-array object above.
   const record = args as Readonly<Record<string, unknown>>;
   const key = record["idempotencyKey"];
 
@@ -126,6 +131,7 @@ export function operationTools<DbT = unknown>(
     rawArgs: unknown,
   ): Promise<AiOperationToolResult> => {
     const { idempotencyKey, input } = extractKeyAndInput(rawArgs);
+
     const ctx =
       options.context === undefined
         ? {}
@@ -133,11 +139,11 @@ export function operationTools<DbT = unknown>(
 
     const outcome = await runOperation(operation, input, {
       ...ctx,
-      ...(ctx.idempotencyKey !== undefined
-        ? {}
-        : idempotencyKey === undefined
+      ...(ctx.idempotencyKey === undefined
+        ? idempotencyKey === undefined
           ? {}
-          : { idempotencyKey }),
+          : { idempotencyKey }
+        : {}),
     });
 
     if (!outcome.ok) {
@@ -156,14 +162,38 @@ export function operationTools<DbT = unknown>(
     };
   };
 
-  if (options.group !== undefined) {
+  if (options.group === undefined) {
+    for (const operation of operations) {
+      const description = describe(operation);
+
+      const parameters: Readonly<Record<string, unknown>> = {
+        type: "object",
+        properties: {
+          ...(operation.idempotent
+            ? { idempotencyKey: { type: "string" } }
+            : {}),
+        },
+      };
+
+      tools[operation.name] = {
+        description,
+        parameters,
+        execute: (args) => invoke(operation, args),
+      };
+      perTool[operation.name] = utf8Bytes({
+        name: operation.name,
+        description,
+        parameters,
+      });
+    }
+  } else {
     const discriminator = options.group.discriminator ?? "action";
     const byName = new Map(operations.map((op) => [op.name, op]));
+
     const description =
       options.group.description ??
-      operations
-        .map((op) => `${op.name}: ${describe(op)}`)
-        .join(" ");
+      operations.map((op) => `${op.name}: ${describe(op)}`).join(" ");
+
     const parameters: Readonly<Record<string, unknown>> = {
       type: "object",
       required: [discriminator],
@@ -185,14 +215,21 @@ export function operationTools<DbT = unknown>(
           return {
             ok: false,
             error: toOperationError(
-              dbError("validation", `Expected an object with "${discriminator}"`, {
-                issues: [{ message: `Expected an object with "${discriminator}"` }],
-              }),
+              dbError(
+                "validation",
+                `Expected an object with "${discriminator}"`,
+                {
+                  issues: [
+                    { message: `Expected an object with "${discriminator}"` },
+                  ],
+                },
+              ),
             ),
           };
         }
 
-        const record = args as Readonly<Record<string, unknown>>;
+        // SAFETY: checked non-null, non-array object above.
+  const record = args as Readonly<Record<string, unknown>>;
         const action = record[discriminator];
 
         if (typeof action !== "string") {
@@ -200,7 +237,12 @@ export function operationTools<DbT = unknown>(
             ok: false,
             error: toOperationError(
               dbError("validation", `Missing "${discriminator}" string`, {
-                issues: [{ message: `Missing "${discriminator}" string`, path: [discriminator] }],
+                issues: [
+                  {
+                    message: `Missing "${discriminator}" string`,
+                    path: [discriminator],
+                  },
+                ],
               }),
             ),
           };
@@ -213,24 +255,30 @@ export function operationTools<DbT = unknown>(
             ok: false,
             error: toOperationError(
               dbError("validation", `Unknown operation "${action}"`, {
-                issues: [{ message: `Unknown operation "${action}"`, path: [discriminator] }],
+                issues: [
+                  {
+                    message: `Unknown operation "${action}"`,
+                    path: [discriminator],
+                  },
+                ],
               }),
             ),
           };
         }
 
         const payload =
-          record["input"] !== undefined
-            ? record["idempotencyKey"] === undefined
+          record["input"] === undefined
+            ? record
+            : record["idempotencyKey"] === undefined
               ? record["input"]
               : {
+                  // SAFETY: checked non-null object above.
                   ...(typeof record["input"] === "object" &&
                   record["input"] !== null
                     ? (record["input"] as Readonly<Record<string, unknown>>)
                     : {}),
                   idempotencyKey: record["idempotencyKey"],
-                }
-            : record;
+                };
 
         return invoke(operation, payload);
       },
@@ -242,33 +290,9 @@ export function operationTools<DbT = unknown>(
       description,
       parameters,
     });
-  } else {
-    for (const operation of operations) {
-      const description = describe(operation);
-      const parameters: Readonly<Record<string, unknown>> = {
-        type: "object",
-        properties: {
-          ...(operation.idempotent ? { idempotencyKey: { type: "string" } } : {}),
-        },
-      };
-
-      tools[operation.name] = {
-        description,
-        parameters,
-        execute: (args) => invoke(operation, args),
-      };
-      perTool[operation.name] = utf8Bytes({
-        name: operation.name,
-        description,
-        parameters,
-      });
-    }
   }
 
   const totalBytes = Object.values(perTool).reduce((sum, n) => sum + n, 0);
 
-  return {
-    tools,
-    report: { totalBytes, perTool },
-  };
+  return { tools, report: { totalBytes, perTool } };
 }

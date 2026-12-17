@@ -21,7 +21,10 @@ export type OwnerStatementsEvents = {
   readonly "owner_statement.paid": OwnerStatementEventData;
 };
 
-/** The `owner-statements` block's event types, for its manifest and `onBlockEvent`. */
+/**
+ * The `owner-statements` block's event types, for its manifest and
+ * `onBlockEvent`.
+ */
 export const ownerStatementsEvents: Events<OwnerStatementsEvents> =
   defineEvents({
     "owner_statement.created": event<OwnerStatementEventData>(),

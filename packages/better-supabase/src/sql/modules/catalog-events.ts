@@ -73,8 +73,5 @@ export const CATALOG_EVENTS: BlockSqlEvents<CatalogEvents> = {
     subject: "listings",
     payload: ["organizationId", "id"],
   },
-  "listing.sold": {
-    subject: "listings",
-    payload: ["organizationId", "id"],
-  },
+  "listing.sold": { subject: "listings", payload: ["organizationId", "id"] },
 };

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:fb7e5ae0db343574e47932c7539c91b2e66ccf331d5c88493b2711e4de33b78a
@@ -1357,7 +1357,7 @@ create trigger bsb_updated_at before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -1371,7 +1371,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:b89174f5a95d5f396b33258b50987e799d8c0ea3814720e307eda84f75ddaa90
@@ -2895,7 +2895,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_matrices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_matrix","event_prefix":"risk_matrix"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_assessments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_assessment","event_prefix":"risk_assessment"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -2909,7 +2909,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:bf75e5a002c13f719d9df967e727b99785dcbb81ad3f23b3c48096a6a6eb0c56
@@ -4273,7 +4273,7 @@ create trigger bsb_updated_at before update on "app_private"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -4287,7 +4287,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:a209f05f7825da2897054bae56cacc63f5bd7c40e3104b6fef6a8de29e8cac6d
@@ -5794,7 +5794,7 @@ as $$ select "better_supabase"."seed_risks_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_risks_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_risks_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -5808,7 +5808,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:e1a7c6af59b656ba8010afcdf13e70b68756dcd6104bcb5abcf316175cc2cf41
@@ -7155,7 +7155,7 @@ create trigger bsb_updated_at before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -7169,7 +7169,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:e51de09ec9b00055eb2d80c9452c2ace6baf73eddf692b74265cbb88385881a6
@@ -8528,7 +8528,7 @@ create trigger bsb_updated_at before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035

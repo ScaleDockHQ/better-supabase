@@ -3406,6 +3406,12 @@
           "description": "Write one module per block instance, blocks/<instance>.ts, with its config slice, and blocks/permissions.ts. false writes blockConfig as one object.",
           "default": true
         },
+        "functionWrappers": {
+          "type": "boolean"
+        },
+        "events": {
+          "type": "boolean"
+        },
         "permissionCatalog": {
           "type": "boolean"
         },
@@ -4133,6 +4139,18 @@
                     "additionalProperties": false
                   }
                 ]
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "problems": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
               }
             },
             "additionalProperties": false
@@ -4760,6 +4778,22 @@
                       ]
                     }
                   }
+                },
+                "style": {
+                  "enum": ["snake", "kebab"],
+                  "type": "string"
+                },
+                "rename": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "off": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "additionalProperties": false
@@ -5156,6 +5190,22 @@
                         }
                       ]
                     }
+                  }
+                },
+                "style": {
+                  "enum": ["snake", "kebab"],
+                  "type": "string"
+                },
+                "rename": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "off": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 }
               },

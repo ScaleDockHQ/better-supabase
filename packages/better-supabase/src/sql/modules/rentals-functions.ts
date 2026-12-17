@@ -1037,21 +1037,12 @@ ${userGrant(`${fn("list_rentals")}(${idType}, jsonb)`)}
 
 -- A rental's charges, oldest first.
 create or replace function ${fn("list_rental_lines")}(rental_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${rentals}%rowtype;
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_row ${rentals}%rowtype;
 begin${getRental("list_rental_lines.rental_id", read)}
-  return (
-    select coalesce(jsonb_agg(${lineJson("y")} order by y.${n("createdAt")}, y.${n("id")}), '[]'::jsonb)
-    from ${lines} y where y.${n("rental")} = v_row.${r("id")}
-  );
-end;
-$$;
+  return (select coalesce(jsonb_agg(${lineJson("y")} order by y.${n("createdAt")}, y.${n("id")}), '[]'::jsonb)
+    from ${lines} y where y.${n("rental")} = v_row.${r("id")});
+end; $$;
 ${userGrant(`${fn("list_rental_lines")}(uuid)`)}
 `;
 }

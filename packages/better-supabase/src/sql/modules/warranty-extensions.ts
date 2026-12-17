@@ -12,6 +12,7 @@ const forbidden = (message: string): string =>
  */
 export function warrantyExtensionsSql(ctx: BlockSqlContext): string {
   const claims = ctx.table("claims");
+  const tc = ctx.col("claims", "tenant");
   const lines = `${ctx.schema}.warranty_claim_lines`;
   const manage = ctx.permission("write", OPERATIONS["warranty.write"]);
 
@@ -42,7 +43,7 @@ begin
   if not found then
     raise exception 'Warranty claim not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("_row.tenant_id", manage)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`_row.${tc}`, manage)}) then
     ${forbidden("not allowed to invoice warranty claims")}
   end if;
   select coalesce(sum(coalesce(approved_amount, amount, 0)), 0) into _approved

@@ -2,12 +2,6 @@ import type { ExtraColumn, BlockSqlContext } from "../context.ts";
 import type { BlockSqlScope } from "../scope.ts";
 
 import {
-  stockPeriodCheckSql,
-  stockRequestGuardSql,
-  stockRequestSaveSql,
-} from "./inventory-extensions.ts";
-
-import {
   AUTH_ROLE_SERVICE,
   loadRecord,
   permissionGuard,
@@ -22,6 +16,11 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { variantTracked } from "./catalog-tracking.ts";
+import {
+  stockPeriodCheckSql,
+  stockRequestGuardSql,
+  stockRequestSaveSql,
+} from "./inventory-request-guards.ts";
 import {
   reorderSettingCheck,
   reorderUpsert,

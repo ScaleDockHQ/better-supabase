@@ -212,6 +212,15 @@ export interface PresetCatalog {
   readonly glue: readonly PresetGlueItem[];
 }
 
+/**
+ * Derived table-mapping support for a block, computed from
+ * `names.tables[*].app` (D3).
+ */
+export interface BlockCatalogMapping {
+  readonly level: "full" | "partial" | "none";
+  readonly tables: readonly string[];
+}
+
 /** One block in the public catalog: what the docs, the site and Create list. */
 export interface BlockCatalogEntry {
   readonly name: string;
@@ -230,6 +239,8 @@ export interface BlockCatalogEntry {
   readonly react: { readonly item: string; readonly source: string } | null;
   /** The docs page that covers the module. */
   readonly docs: string;
+  /** Whether the block's tables can be mapped onto application tables (D3). */
+  readonly mapping: BlockCatalogMapping;
 }
 
 export interface BlockCatalogPreset {

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
 -- @bsb-hash sha256:713baaa7bd7d517e3acd1606bbdce589ab4827da1cd981334fcdf4f3106d2838
@@ -1412,7 +1412,7 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
@@ -1426,7 +1426,7 @@ values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
 -- @bsb-hash sha256:76f42d6cdd104bb1588a3341781e89d59c4d4b6c7bb2c2f71bd3af940aa45bbb
@@ -2924,7 +2924,7 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.post_boards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post_board","event_prefix":"post_board","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.posts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post","event_prefix":"post","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
@@ -2938,7 +2938,7 @@ values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
 -- @bsb-hash sha256:4a9c585eba56b1713fd18eb2ace5b76775f7ef9da015e3d7c7ad2b2322063e6c
@@ -4357,7 +4357,7 @@ create trigger bsb_updated_at before update on "app_private"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
@@ -4371,7 +4371,7 @@ values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
 -- @bsb-hash sha256:2997e30de12ebc1b51bd82de5d63b0fb85fa6a4d86e8c4fe37c4c1504635395b
@@ -5920,7 +5920,7 @@ as $$ select "better_supabase"."page_post_boards"($1, $2) $$;
 revoke execute on function "api"."page_post_boards"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_post_boards"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
@@ -5934,7 +5934,7 @@ values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
 -- @bsb-hash sha256:8271ba55f40a3c59804cdbf1b39e37c257f0285060a14bd2d072af7100443dc8
@@ -7341,7 +7341,7 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad
@@ -7355,7 +7355,7 @@ values ('posts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
 -- @bsb-hash sha256:fa7768904bc7188a0e828e04fa44b1e4bf882d635ceee9c6752d1d348a935b3b
@@ -8769,7 +8769,7 @@ create trigger bsb_updated_at before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:8a202840f2245b98c629f400418e7b20f2c3fe738ca39d30fa826920841bcfad

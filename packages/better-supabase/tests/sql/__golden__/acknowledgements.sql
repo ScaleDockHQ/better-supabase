@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
 -- @bsb-hash sha256:95f7355736ed716d311629fbc31fa7d593865fc87fc60e9ed614acb5c87e2f95
@@ -611,7 +611,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
 -- @bsb-hash sha256:f804dc1bd56a250af2771946adc718a33fc2dbcbbb8cd45180ca0480d6b11329
@@ -625,7 +625,7 @@ values ('acknowledgements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
 -- @bsb-hash sha256:455ceb53794857654fe8cabce358cb53e8d6eef4ba07d3779940799209248168
@@ -1337,7 +1337,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.acknowledgements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"acknowledgement","event_prefix":"acknowledgement"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.acknowledgement_assignments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"acknowledgement_assignment","event_prefix":"acknowledgement_assignment"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
 -- @bsb-hash sha256:f804dc1bd56a250af2771946adc718a33fc2dbcbbb8cd45180ca0480d6b11329
@@ -1351,7 +1351,7 @@ values ('acknowledgements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
 -- @bsb-hash sha256:bb16d14037cdcfe488c3f38fecbf22d6b5233eb5fe8fad0fffa65032e2ab2214
@@ -1969,7 +1969,7 @@ create policy bsb_tenant_scope_delete on "app_private"."acknowledgements" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
 -- @bsb-hash sha256:f804dc1bd56a250af2771946adc718a33fc2dbcbbb8cd45180ca0480d6b11329
@@ -1983,7 +1983,7 @@ values ('acknowledgements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
 -- @bsb-hash sha256:574fb6acd001e9a4b3750a2cfd8d0239bc4130fcb7040eee30da1c999602cf24
@@ -2676,7 +2676,7 @@ as $$ select "better_supabase"."notify_due_acknowledgements"() $$;
 revoke execute on function "api"."notify_due_acknowledgements"() from public, anon, authenticated;
 grant execute on function "api"."notify_due_acknowledgements"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
 -- @bsb-hash sha256:f804dc1bd56a250af2771946adc718a33fc2dbcbbb8cd45180ca0480d6b11329
@@ -2690,7 +2690,7 @@ values ('acknowledgements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
 -- @bsb-hash sha256:4e114d6db553e0bfa847f0f42a0374a63c3ee0630fb63f3d4055e867ec49df57
@@ -3300,7 +3300,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
 -- @bsb-hash sha256:f804dc1bd56a250af2771946adc718a33fc2dbcbbb8cd45180ca0480d6b11329
@@ -3314,7 +3314,7 @@ values ('acknowledgements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
 -- @bsb-hash sha256:eb3db5492dfb0fa687a130d361a44778149e13b7533a0e4dc240528144d71829
@@ -3927,7 +3927,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."acknowledgements" as
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_147_acknowledgements.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_148_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block-data acknowledgements
 -- @bsb-hash sha256:f804dc1bd56a250af2771946adc718a33fc2dbcbbb8cd45180ca0480d6b11329

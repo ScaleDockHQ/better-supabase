@@ -162,9 +162,7 @@ export interface Subjects {
    * documents, binding counts and hidden fields in one call as the caller.
    */
   overview(
-    input: {
-      subject: RecordRef;
-    } & RecordOverviewOptions,
+    input: { subject: RecordRef } & RecordOverviewOptions,
   ): AsyncResult<RecordOverview>;
   /**
    * Which of `actions` (`read`, `write`, `delete`, or an action your
@@ -418,10 +416,12 @@ export function createSubjects(options: SubjectsOptions): Subjects {
           max_rows: pageSize ?? 50,
         },
         (value): RecordOverview => {
+          // SAFETY: checked non-null object before reading fields.
           const row =
             typeof value === "object" && value !== null
               ? (value as Record<string, unknown>)
               : undefined;
+
           if (!row) {
             return {
               ...subject,
@@ -433,11 +433,14 @@ export function createSubjects(options: SubjectsOptions): Subjects {
               hidden: [],
             };
           }
+
           const title =
             typeof row["title"] === "string" ? row["title"] : undefined;
+
           const url = typeof row["url"] === "string" ? row["url"] : undefined;
           const rawCounts = row["counts"];
           const rawHidden = row["hidden"];
+
           return {
             ...subject,
             ...(title === undefined ? {} : { title }),
@@ -446,6 +449,7 @@ export function createSubjects(options: SubjectsOptions): Subjects {
             actions: Array.isArray(row["actions"]) ? row["actions"] : [],
             timeline: Array.isArray(row["timeline"]) ? row["timeline"] : [],
             links: Array.isArray(row["links"]) ? row["links"] : [],
+            // SAFETY: checked non-null object above; RPC returns numeric counts.
             counts:
               typeof rawCounts === "object" && rawCounts !== null
                 ? (rawCounts as Readonly<Record<string, number>>)

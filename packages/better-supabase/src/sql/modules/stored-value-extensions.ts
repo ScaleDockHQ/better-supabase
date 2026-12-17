@@ -15,21 +15,23 @@ export function storedValueExtensionsSql(ctx: BlockSqlContext): string {
   if (ctx.option("products") !== true) {
     return "";
   }
+
   const products = `${ctx.schema}.stored_value_products`;
+  const tc = ctx.col("wallets", "tenant");
   const manage = ctx.permission("manage", OPERATIONS["stored-value.manage"]);
 
   return `
 -- B18: stored_value_products and issue_stored_value_for_invoice
 create table if not exists ${products} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  ${tc} uuid not null,
   variant_id uuid not null,
   kind text not null default 'gift_card',
   unit text not null default 'currency',
   quantity numeric not null check (quantity > 0),
   valid_days integer,
   created_at timestamptz not null default now(),
-  unique (tenant_id, variant_id)
+  unique (${tc}, variant_id)
 );
 
 alter table ${products} enable row level security;
@@ -54,7 +56,7 @@ begin
   for _line in select value from jsonb_array_elements(coalesce(lines, '[]'::jsonb)) loop
     if exists (
       select 1 from ${products} p
-      where p.tenant_id = tenant and p.variant_id = (_line->>'variantId')::uuid
+      where p.${tc} = tenant and p.variant_id = (_line->>'variantId')::uuid
     ) then
       _issued := _issued + 1;
     end if;
@@ -71,6 +73,7 @@ export function storedValueExtensionsContract(
   if (ctx.option("products") !== true) {
     return [];
   }
+
   return [
     {
       name: "issue_stored_value_for_invoice",

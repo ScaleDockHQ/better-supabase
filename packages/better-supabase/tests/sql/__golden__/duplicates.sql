@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_207_duplicates.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
 -- @bsb-hash sha256:d0c485edf8ba997ad1618776e216b95acc06bd3a111de8d872b15e43c2498b1b
@@ -374,7 +374,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -388,7 +388,7 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_207_duplicates.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
 -- @bsb-hash sha256:43e960037334666ef94b254e977fa2f21319ef4867ee909d8b359611095c35e6
@@ -786,7 +786,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.duplicate_candidates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_candidate","event_prefix":"duplicate_candidate"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.duplicate_merges deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"duplicate_merge","event_prefix":"duplicate_merge"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -800,7 +800,7 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_207_duplicates.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
 -- @bsb-hash sha256:937575a3de75251e87a653a3d39d109ae6d61485b7076becb6a6c11526c001ac
@@ -1181,7 +1181,7 @@ create policy bsb_tenant_scope_delete on "app_private"."duplicate_candidates" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -1195,7 +1195,7 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_207_duplicates.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
 -- @bsb-hash sha256:c3c458d9c54a2ee3f6e24b2a77fd36bb15191e15a4152b927883918829bf408e
@@ -1641,7 +1641,7 @@ as $$ select "better_supabase"."list_duplicate_merges"($1, $2, $3, $4) $$;
 revoke execute on function "api"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
 grant execute on function "api"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -1655,7 +1655,7 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_207_duplicates.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
 -- @bsb-hash sha256:4f1aeae9f639d0a7339820536ffa0bdc5dfd397f1979ceceb61d7ea3ecdec3d2
@@ -2028,7 +2028,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994
@@ -2042,7 +2042,7 @@ values ('duplicates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_207_duplicates.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
 -- @bsb-hash sha256:381a28c149a30cc89055c9ca8c85f2b3024fc6441179b91077901863f9d8d811
@@ -2418,7 +2418,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."duplicate_candidates
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_208_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block-data duplicates
 -- @bsb-hash sha256:8986176901345b4f8a47c86c1f03274c444e5bfa05d9d2b4824e3f59ed8d1994

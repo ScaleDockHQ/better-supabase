@@ -22,11 +22,11 @@ import {
   userGrant,
   transitionActorSql,
 } from "../shared.ts";
+import { actionsJsonFor, runActionSql } from "./state-machine-actions.ts";
 import {
   ACTOR_EMAIL_CHECK,
   actorEmailUpgrade,
 } from "./state-machine-actor-email.ts";
-import { actionsJsonFor, runActionSql } from "./state-machine-actions.ts";
 import { EVENT_NAMES_UPGRADE, EVENTS } from "./state-machine-event-names.ts";
 import {
   guardCheck,
@@ -1095,32 +1095,11 @@ function contract(): readonly BlockSqlContractFunction[] {
       returns: "boolean",
     },
     { name: "resume_lifecycle", args: ["text", "text"], returns: "boolean" },
-    {
-      name: "set_lifecycle_flag",
-      args: ["text", "text", "text", "boolean"],
-      returns: "boolean",
-    },
+    { name: "set_lifecycle_flag", args: ["text", "text", "text", "boolean"], returns: "boolean" },
     { name: "status_state", args: ["text", "text"], returns: "jsonb" },
     { name: "status_states", args: ["text", "text[]"], returns: "jsonb" },
-    {
-      name: "run_action",
-      args: [
-        "text",
-        "text",
-        "text",
-        "jsonb",
-        "text",
-        "timestamp with time zone",
-        "text",
-        "text",
-      ],
-      returns: "jsonb",
-    },
-    {
-      name: "list_status_history",
-      args: ["text", "text", "timestamp with time zone", "text", "integer"],
-      returns: "jsonb",
-    },
+    { name: "run_action", args: ["text", "text", "text", "jsonb", "text", "timestamp with time zone", "text", "text"], returns: "jsonb" },
+    { name: "list_status_history", args: ["text", "text", "timestamp with time zone", "text", "integer"], returns: "jsonb" },
     { name: "list_status_stages", args: ["text", "text"], returns: "jsonb" },
   ];
 }

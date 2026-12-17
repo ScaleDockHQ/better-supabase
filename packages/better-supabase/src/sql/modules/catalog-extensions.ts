@@ -15,6 +15,12 @@ export function catalogExtensionsSql(ctx: BlockSqlContext): string {
   const products = ctx.table("products");
   const variants = ctx.table("variants");
   const v = (col: string): string => ctx.col("variants", col);
+  const tc = ctx.col("products", "tenant");
+
+  const stc = ctx.hasTable("supplierItems")
+    ? ctx.col("supplierItems", "tenant")
+    : tc;
+
   const manage = ctx.permission("manage", OPERATIONS["catalog.manage"]);
   const read = ctx.permission("read", OPERATIONS["catalog.read"]);
   const supplierItems = `${ctx.schema}.supplier_items`;
@@ -22,6 +28,7 @@ export function catalogExtensionsSql(ctx: BlockSqlContext): string {
   const identifiers = `${ctx.schema}.variant_identifiers`;
 
   const hasSupplierItems = ctx.hasTable("supplierItems");
+
   const supplierAlter = hasSupplierItems
     ? `
 alter table ${supplierItems}
@@ -65,7 +72,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from ${supplierItems}
-    where tenant_id = tenant and supplier_id = supplier and supplier_sku = _code
+    where ${stc} = tenant and supplier_id = supplier and supplier_sku = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -75,7 +82,7 @@ begin
 
     if _existing_id is null then
       insert into ${supplierItems} (
-        tenant_id, supplier_id, supplier_sku, title, currency, unit_cost,
+        ${stc}, supplier_id, supplier_sku, title, currency, unit_cost,
         available_quantity, availability_as_of, lead_days, pack_size,
         min_order_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -148,7 +155,7 @@ begin
   from (
     select *
     from ${supplierItems}
-    where tenant_id = tenant
+    where ${stc} = tenant
       and (_supplier is null or supplier_id = _supplier)
       and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
@@ -167,7 +174,7 @@ ${supplierAlter}
 
 create table if not exists ${bundleItems} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  ${tc} uuid not null,
   bundle_variant_id uuid not null references ${variants}(${v("id")}) on delete cascade,
   component_variant_id uuid not null references ${variants}(${v("id")}) on delete restrict,
   quantity numeric not null check (quantity > 0),
@@ -238,7 +245,11 @@ $$;
 
 export function catalogExtensionsContract(): readonly BlockSqlContractFunction[] {
   return [
-    { name: "find_variants_by_code", args: ["{id}", "text", "uuid"], returns: "jsonb" },
+    {
+      name: "find_variants_by_code",
+      args: ["{id}", "text", "uuid"],
+      returns: "jsonb",
+    },
     { name: "explode_bundle", args: ["uuid", "numeric"], returns: "jsonb" },
   ];
 }

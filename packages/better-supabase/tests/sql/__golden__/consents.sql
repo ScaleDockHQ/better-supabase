@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:e218b98b34dc1e6b5e7a235e184dcc3cb3008256c90e53d6c8ba8309663293bc
@@ -1393,7 +1393,7 @@ create trigger bsb_updated_at before update on "better_supabase"."consent_purpos
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2
@@ -1407,7 +1407,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:00201eb2d9ac99f2042767cccce6460a5555a68fc04e8bf76cd90c63ab12b022
@@ -3025,7 +3025,7 @@ create trigger bsb_updated_at before update on "better_supabase"."consent_purpos
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.consents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent","event_prefix":"consent"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.consent_purposes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent_purpose","event_prefix":"consent_purpose","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:27d49be5cdda34627a545e29cfe262e1684baa638d6ae3fe6c7ce16c16b662a5
@@ -3047,7 +3047,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:44347ec336c63551dfab43f213a8a854057e0f64526fcdb47b80f228fb2446d6
@@ -4447,7 +4447,7 @@ create trigger bsb_updated_at before update on "app_private"."consent_purposes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2
@@ -4461,7 +4461,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:ee0de46464a6cffd949c3479dc1fa561ba33d2531d6183f32d0020d687ac6b38
@@ -6015,7 +6015,7 @@ as $$ select "better_supabase"."requires_consent"($1, $2, $3) $$;
 revoke execute on function "api"."requires_consent"(text, text, text) from public, anon;
 grant execute on function "api"."requires_consent"(text, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2
@@ -6029,7 +6029,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:576fa852b29f7445ff51a6595d9361e5ecfde49bf5434332e9edf33b6b28ab5b
@@ -7415,7 +7415,7 @@ create trigger bsb_updated_at before update on "better_supabase"."consent_purpos
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2
@@ -7429,7 +7429,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:7b54781229176ac6ce6c01ff0e7464fb14bdae0e9e6984269ca9183468aca58e
@@ -8824,7 +8824,7 @@ create trigger bsb_updated_at before update on "better_supabase"."consent_purpos
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2

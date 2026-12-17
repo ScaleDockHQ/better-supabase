@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_142_content.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
 -- @bsb-hash sha256:4c1f67f171e02795590876f2b210a2e15725d1eb065eac48a524372e6e5317b4
@@ -1047,7 +1047,7 @@ create trigger bsb_updated_at before update on "better_supabase"."content_entrie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_142_content.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:9e4b04eee91188d93428de0eb8cf0821f7e044e4c04ea7a6ee57c72ff277143e
@@ -1061,7 +1061,7 @@ values ('content', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_142_content.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
 -- @bsb-hash sha256:504a95c37284c0cfe1f8642b8062e0f6023016b6bc71c1a79c862d6a89e3af42
@@ -2187,7 +2187,7 @@ create trigger bsb_updated_at before update on "better_supabase"."content_entrie
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.content_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"content_entry","event_prefix":"content_entry"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_142_content.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:9e4b04eee91188d93428de0eb8cf0821f7e044e4c04ea7a6ee57c72ff277143e
@@ -2201,7 +2201,7 @@ values ('content', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_142_content.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
 -- @bsb-hash sha256:87bd02e85bbd7dc48ee5974c492826eaf23f01a1c01240e2bf59bf6535f288bf
@@ -3255,7 +3255,7 @@ create trigger bsb_updated_at before update on "app_private"."content_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_142_content.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:9e4b04eee91188d93428de0eb8cf0821f7e044e4c04ea7a6ee57c72ff277143e
@@ -3269,7 +3269,7 @@ values ('content', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_142_content.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
 -- @bsb-hash sha256:017defe89cc8fd47f5c190b28194e6da95e122024f06d091e5387d445ff2cda0
@@ -4425,7 +4425,7 @@ as $$ select "better_supabase"."public_content_entries"($1, $2, $3, $4, $5, $6) 
 revoke execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public;
 grant execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_142_content.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:9e4b04eee91188d93428de0eb8cf0821f7e044e4c04ea7a6ee57c72ff277143e
@@ -4439,7 +4439,7 @@ values ('content', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_142_content.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
 -- @bsb-hash sha256:a9c0c0d201c064cb4a1feee5f24e424e8679e04c636955218c175aa3e3acccd2
@@ -5477,7 +5477,7 @@ create trigger bsb_updated_at before update on "better_supabase"."content_entrie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_142_content.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:9e4b04eee91188d93428de0eb8cf0821f7e044e4c04ea7a6ee57c72ff277143e
@@ -5491,7 +5491,7 @@ values ('content', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_142_content.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block content@3 managed
 -- @bsb-hash sha256:02feed87dbdc825f56fc3c78d99709aa4ba82015d208502191f589225c302ee8
@@ -6540,7 +6540,7 @@ create trigger bsb_updated_at before update on "better_supabase"."content_entrie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_142_content.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_143_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:9e4b04eee91188d93428de0eb8cf0821f7e044e4c04ea7a6ee57c72ff277143e

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_156_meetings.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:a5da899681a6ad8f12aff5ef0c2bdcc8f8d14b8ab076f30189fcb6814088e2ef
@@ -1440,7 +1440,7 @@ create trigger bsb_updated_at before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -1454,7 +1454,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_156_meetings.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:dbce18061a36677d8f83735b5bd76948e4941b3b04ba660e6794291f17ea52e8
@@ -3044,7 +3044,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_decisions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_decision","event_prefix":"meeting_decision"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_action_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_action_item","event_prefix":"meeting_action_item"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -3058,7 +3058,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_156_meetings.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:e970b6e390e7ae8ef7156343940219006641a1ccd7d2107861d4912cb88154c9
@@ -4505,7 +4505,7 @@ create trigger bsb_updated_at before update on "app_private"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -4519,7 +4519,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_156_meetings.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:0de5f126f28aad1be230814a6227e172501d4420a9ac49cefbfc7f8145e1eea8
@@ -6137,7 +6137,7 @@ as $$ select "better_supabase"."list_meetings"($1, $2) $$;
 revoke execute on function "api"."list_meetings"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_meetings"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -6151,7 +6151,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_156_meetings.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:0921e5dbb520e02324dcc22fd4e3aa98c14f3439a62caa8b04ad4a3d70c50e47
@@ -7577,7 +7577,7 @@ create trigger bsb_updated_at before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -7591,7 +7591,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_156_meetings.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:a84bf1c036885419f0580ac404b29217a56634f4e9c2ba4d898ebc833eecedb6
@@ -9033,7 +9033,7 @@ create trigger bsb_updated_at before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6

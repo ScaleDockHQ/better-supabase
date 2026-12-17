@@ -14,6 +14,7 @@ export function leasesExtensionsSql(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
   const leases = ctx.table("leases");
   const l = (col: string): string => ctx.col("leases", col);
+  const tc = l("tenant");
   const manage = ctx.permission("manage", OPERATIONS["leases.manage"]);
   const indexations = `${ctx.schema}.lease_indexations`;
   const parties = `${ctx.schema}.lease_parties`;
@@ -27,7 +28,7 @@ alter table ${leases} add column if not exists end_reminded_at timestamptz;
 
 create table if not exists ${indexations} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   lease_id uuid not null,
   effective_on date not null,
   previous_rent bigint not null,
@@ -39,7 +40,7 @@ create table if not exists ${indexations} (
 
 create table if not exists ${parties} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   lease_id uuid not null,
   party_type text not null,
   party_id text not null,
@@ -49,7 +50,7 @@ create table if not exists ${parties} (
 
 create table if not exists ${rentFree} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   lease_id uuid not null,
   starts_on date not null,
   ends_on date not null,
@@ -84,7 +85,7 @@ begin
   if not (${SERVICE_CALLER} or ${ctx.scope.can("v_row.tenant", manage)}) then
     ${forbidden("not allowed to index leases")}
   end if;
-  insert into ${indexations} (tenant_id, lease_id, effective_on, previous_rent, new_rent, note)
+  insert into ${indexations} (${tc}, lease_id, effective_on, previous_rent, new_rent, note)
   values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
   on conflict (lease_id, effective_on) do update
     set new_rent = excluded.new_rent, note = excluded.note
@@ -148,9 +149,5 @@ export const LEASES_EXTENSIONS_CONTRACT: readonly BlockSqlContractFunction[] = [
     args: ["uuid", "date", "bigint", "text"],
     returns: "jsonb",
   },
-  {
-    name: "run_lease_due_events",
-    args: ["{id}"],
-    returns: "integer",
-  },
+  { name: "run_lease_due_events", args: ["{id}"], returns: "integer" },
 ];

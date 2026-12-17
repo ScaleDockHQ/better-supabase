@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_171_periods.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
 -- @bsb-hash sha256:a5703e60ff668849c830b38a8aa33c5859d6bffe25a4f0a887062dc86e88cd01
@@ -563,7 +563,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
 -- @bsb-hash sha256:55b2a755e5f3596258569ee15d709290a25c624a8555a3d7247d9afd0e501f9b
@@ -577,7 +577,7 @@ values ('periods', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_171_periods.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
 -- @bsb-hash sha256:2089aa8dccb23580e9a225abd4363bca486613649f6b3a1a702b02e6c40cc66e
@@ -1237,7 +1237,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrict
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.periods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"period","event_prefix":"period"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
 -- @bsb-hash sha256:55b2a755e5f3596258569ee15d709290a25c624a8555a3d7247d9afd0e501f9b
@@ -1251,7 +1251,7 @@ values ('periods', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_171_periods.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
 -- @bsb-hash sha256:2436ee7a4d634000df65b4c0756c32b27d621d196baffa6846440ac49fedb46c
@@ -1821,7 +1821,7 @@ create policy bsb_tenant_scope_delete on "app_private"."periods" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
 -- @bsb-hash sha256:55b2a755e5f3596258569ee15d709290a25c624a8555a3d7247d9afd0e501f9b
@@ -1835,7 +1835,7 @@ values ('periods', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_171_periods.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
 -- @bsb-hash sha256:a24725f86553f53b6c3a6358f9e190f0096bcca79d8b5bff0e5626fb59147094
@@ -2497,7 +2497,7 @@ as $$ select "better_supabase"."list_periods"($1, $2) $$;
 revoke execute on function "api"."list_periods"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_periods"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
 -- @bsb-hash sha256:55b2a755e5f3596258569ee15d709290a25c624a8555a3d7247d9afd0e501f9b
@@ -2511,7 +2511,7 @@ values ('periods', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_171_periods.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
 -- @bsb-hash sha256:b51b87fcfc139f18827c505003ad7e9ec17b57799e150cb8baddadc474a0ece2
@@ -3074,7 +3074,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
 -- @bsb-hash sha256:55b2a755e5f3596258569ee15d709290a25c624a8555a3d7247d9afd0e501f9b
@@ -3088,7 +3088,7 @@ values ('periods', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_171_periods.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
 -- @bsb-hash sha256:9ccd23c3202106f675d5a92c9b0b69a5f06d59a07dc744c6bdb843d8bd5b96cf
@@ -3653,7 +3653,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrict
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_172_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
 -- @bsb-hash sha256:55b2a755e5f3596258569ee15d709290a25c624a8555a3d7247d9afd0e501f9b

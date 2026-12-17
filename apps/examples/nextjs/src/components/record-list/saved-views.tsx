@@ -120,9 +120,7 @@ export function SavedViews({
               onClick={() => {
                 // SAFETY: `pathname` is the current route; the query is the list's own.
                 router.replace(
-                  (view.search === ""
-                    ? pathname
-                    : `${pathname}?${view.search}`) as Route,
+                  view.search === "" ? pathname : `${pathname}?${view.search}`,
                 );
               }}
             >

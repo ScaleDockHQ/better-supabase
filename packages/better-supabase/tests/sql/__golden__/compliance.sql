@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_126_compliance.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
 -- @bsb-hash sha256:e116ec8f6712fd8364473f158398924ac2a6618d4e9db80127368af4fcee2b1c
@@ -1819,7 +1819,7 @@ create trigger bsb_updated_at before update on "better_supabase"."compliance_pol
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
 -- @bsb-hash sha256:37dc0cb211a7ecf3ba367d407b46c25f9289eb7757a851e305f76b67c60ed13e
@@ -1855,7 +1855,7 @@ values ('compliance', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_126_compliance.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
 -- @bsb-hash sha256:abd0d8deef58b0e6c8dcc4db093fcbab52828c18e1c557ba0cd460fc4043350f
@@ -3774,7 +3774,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.evidence_tasks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"evidence_task","event_prefix":"evidence_task"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.compliance_policies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"compliance_policy","event_prefix":"compliance_policy","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
 -- @bsb-hash sha256:37dc0cb211a7ecf3ba367d407b46c25f9289eb7757a851e305f76b67c60ed13e
@@ -3810,7 +3810,7 @@ values ('compliance', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_126_compliance.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
 -- @bsb-hash sha256:84718f24c24015e555b5e6182688a70e8db5c40c07cdfe23dc4e889dbe18ee90
@@ -5636,7 +5636,7 @@ create trigger bsb_updated_at before update on "app_private"."compliance_policie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
 -- @bsb-hash sha256:37dc0cb211a7ecf3ba367d407b46c25f9289eb7757a851e305f76b67c60ed13e
@@ -5672,7 +5672,7 @@ values ('compliance', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_126_compliance.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
 -- @bsb-hash sha256:21a2c8c73bce1f7c0a89d23c8a3a53e1ea076f304c7833af38322eb083a48860
@@ -7734,7 +7734,7 @@ as $$ select "better_supabase"."export_oscal_assessment_results"($1, $2) $$;
 revoke execute on function "api"."export_oscal_assessment_results"(uuid, text) from public, anon;
 grant execute on function "api"."export_oscal_assessment_results"(uuid, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
 -- @bsb-hash sha256:37dc0cb211a7ecf3ba367d407b46c25f9289eb7757a851e305f76b67c60ed13e
@@ -7770,7 +7770,7 @@ values ('compliance', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_126_compliance.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
 -- @bsb-hash sha256:33313d34379d48c1b7b2cd8a038e7962eb840c6a32bb8b7a5943efce2bd1e60e
@@ -9579,7 +9579,7 @@ create trigger bsb_updated_at before update on "better_supabase"."compliance_pol
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
 -- @bsb-hash sha256:37dc0cb211a7ecf3ba367d407b46c25f9289eb7757a851e305f76b67c60ed13e
@@ -9615,7 +9615,7 @@ values ('compliance', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_126_compliance.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
 -- @bsb-hash sha256:ad39500e13f33f4ff1f7f6d69d8b29350b3c2c973be208bca5d92171471c7f6e
@@ -11436,7 +11436,7 @@ create trigger bsb_updated_at before update on "better_supabase"."compliance_pol
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_126_compliance.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_127_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block-data compliance
 -- @bsb-hash sha256:f3810c7a5af32435678017936b3d65b8cfbe5750bf2c80639d1e8af25b607f4a

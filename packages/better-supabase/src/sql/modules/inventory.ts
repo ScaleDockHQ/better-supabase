@@ -44,12 +44,16 @@ import {
   countImportTargets,
   countTables,
 } from "./inventory-counts.ts";
-import { stockLedger } from "./inventory-ledger.ts";
+import {
+  EXTENSION_TABLES,
+  inventoryExtensionTables,
+  reorderColumns,
+} from "./inventory-extension-tables.ts";
 import {
   inventoryExtensionContract,
   inventoryExtensionFunctions,
-  inventoryExtensionTables,
 } from "./inventory-extensions.ts";
+import { stockLedger } from "./inventory-ledger.ts";
 import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import { inventoryPages } from "./inventory-pages.ts";
 import {
@@ -506,68 +510,7 @@ const NAMES: BlockSqlNames = {
     ...TRACKING_TABLES,
     ...ALLOCATION_TABLES,
     ...COUNT_TABLES,
-    stockRequests: {
-      name: "stock_requests",
-      app: { writes: false },
-      lifecycle: tenantExport,
-      columns: {
-        tenant: "tenant_id",
-        key: "request_key",
-        fn: "fn_name",
-        fingerprint: "fingerprint",
-        result: "result",
-        createdAt: "created_at",
-      },
-    },
-    purchaseOrderLineOrigins: {
-      name: "purchase_order_line_origins",
-      app: {},
-      lifecycle: tenantExport,
-      optionalTable: true,
-      columns: {
-        id: "id",
-        tenant: "tenant_id",
-        line: "line_id",
-        documentType: "document_type",
-        documentId: "document_id",
-        lineRef: "line_ref",
-        quantity: "quantity",
-        received: "received",
-        createdAt: "created_at",
-      },
-    },
-    supplierReturns: {
-      name: "supplier_returns",
-      app: {},
-      lifecycle: tenantExport,
-      optionalTable: true,
-      columns: {
-        id: "id",
-        tenant: "tenant_id",
-        purchaseOrder: "purchase_order_id",
-        purchaseOrderLine: "purchase_order_line_id",
-        movement: "movement_id",
-        quantity: "quantity",
-        bin: "bin_id",
-        reason: "reason",
-        creditInvoice: "credit_invoice_id",
-        createdAt: "created_at",
-      },
-    },
-    countRounds: {
-      name: "stock_count_rounds",
-      app: {},
-      lifecycle: tenantExport,
-      optionalTable: true,
-      columns: {
-        id: "id",
-        tenant: "tenant_id",
-        count: "count_id",
-        roundNumber: "round_number",
-        snapshot: "snapshot",
-        startedAt: "started_at",
-      },
-    },
+    ...EXTENSION_TABLES,
     // Last: omitted unless reorder is "variant", so lookups by name reach the others first.
     variantReorder: VARIANT_REORDER_TABLE,
   },
@@ -1066,16 +1009,8 @@ export const INVENTORY: BlockSqlDefinition = {
       ? [...REQUIRES, "assets"]
       : [...REQUIRES],
   integrates: [
-    "document-links",
-    "outbox",
-    "assets",
-    "accounting",
-    "contacts",
-    "approvals",
-    "inspections",
-    "templates",
-    "orders",
-    "periods",
+    "document-links", "outbox", "assets", "accounting", "contacts",
+    "approvals", "inspections", "templates", "orders", "periods",
   ],
   target: "schema",
   modes: ["managed", "custom"],
@@ -1108,20 +1043,3 @@ export const INVENTORY: BlockSqlDefinition = {
     ...UNCHECKED_PURCHASE_FUNCTIONS,
   ],
 };
-
-/** The optional reorder maximum and supplier columns of a stock level. */
-function reorderColumns(ctx: BlockSqlContext): string {
-  const lv = columns(ctx, "levels");
-
-  const max = ctx.has("levels", "maxLevel")
-    ? `\n  ${lv("maxLevel")} ${QUANTITY} constraint bsb_stock_levels_max_level check (${lv("maxLevel")} > 0),`
-    : "";
-
-  return ctx.has("levels", "reorderSupplierType") &&
-    ctx.has("levels", "reorderSupplierId")
-    ? `${max}
-  ${lv("reorderSupplierType")} text,
-  ${lv("reorderSupplierId")} text,
-  constraint bsb_stock_levels_reorder_supplier check ((${lv("reorderSupplierType")} is null) = (${lv("reorderSupplierId")} is null)),`
-    : max;
-}

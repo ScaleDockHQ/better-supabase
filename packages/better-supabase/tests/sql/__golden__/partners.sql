@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_185_partners.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
 -- @bsb-hash sha256:3f8bf756817226d8b745adedf2d3ad892868c4b84630f5e5871ab13be3537d77
@@ -539,7 +539,7 @@ $$;
 revoke execute on function "better_supabase"."partner_tenants"(text) from public, anon;
 grant execute on function "better_supabase"."partner_tenants"(text) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c
@@ -553,7 +553,7 @@ values ('partners', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_185_partners.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
 -- @bsb-hash sha256:53b9ac8bcfd79b80ac5da02950b0731f5653c8d963114c4a8f429487cff4f90d
@@ -1193,7 +1193,7 @@ $$;
 revoke execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer, bigint) from public, anon;
 grant execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer, bigint) to authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c
@@ -1207,7 +1207,7 @@ values ('partners', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_partners.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
 -- @bsb-hash sha256:e6743826e4a05c6a3762439fe37d7a54e71fbe84a5ae5917bc111fd22bab947a
@@ -1753,7 +1753,7 @@ $$;
 revoke execute on function "app_private"."partner_tenants"(text) from public, anon;
 grant execute on function "app_private"."partner_tenants"(text) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c
@@ -1767,7 +1767,7 @@ values ('partners', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_185_partners.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
 -- @bsb-hash sha256:4bd60cbc1d53c76b261d8735382a921737d023afbe90826dc8ed3ce7ac237312
@@ -2431,7 +2431,7 @@ as $$ select * from "better_supabase"."partner_tenants"($1) $$;
 revoke execute on function "api"."partner_tenants"(text) from public, anon;
 grant execute on function "api"."partner_tenants"(text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c
@@ -2445,7 +2445,7 @@ values ('partners', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_partners.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
 -- @bsb-hash sha256:d56e76595ce8bdf7705d2519e238480b7b267490cc1fd9771ed6d3f4c7b6a80e
@@ -2982,7 +2982,7 @@ $$;
 revoke execute on function "better_supabase"."partner_tenants"(text) from public, anon;
 grant execute on function "better_supabase"."partner_tenants"(text) to authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_186_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c

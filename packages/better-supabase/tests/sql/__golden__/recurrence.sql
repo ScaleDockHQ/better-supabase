@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_175_recurrence.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_176_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block recurrence@1 managed
 -- @bsb-hash sha256:68487e1f118cefaae7b27bb9b72e11dffbe2dedf68dea3f9d98d4c34e98a88fd
@@ -432,7 +432,7 @@ $$;
 revoke execute on function better_supabase.rrule_next(text, timestamptz, text, timestamptz) from public, anon;
 grant execute on function better_supabase.rrule_next(text, timestamptz, text, timestamptz) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_175_recurrence.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_176_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block-data recurrence
 -- @bsb-hash sha256:17a00515ab36dc8e8ed14219001282f39566955b8b570a34f4cede67b19ca745
@@ -446,7 +446,7 @@ values ('recurrence', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_175_recurrence.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_176_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block recurrence@1 managed
 -- @bsb-hash sha256:68487e1f118cefaae7b27bb9b72e11dffbe2dedf68dea3f9d98d4c34e98a88fd
@@ -880,7 +880,7 @@ $$;
 revoke execute on function better_supabase.rrule_next(text, timestamptz, text, timestamptz) from public, anon;
 grant execute on function better_supabase.rrule_next(text, timestamptz, text, timestamptz) to authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_175_recurrence.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_176_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block-data recurrence
 -- @bsb-hash sha256:17a00515ab36dc8e8ed14219001282f39566955b8b570a34f4cede67b19ca745
@@ -894,7 +894,7 @@ values ('recurrence', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_175_recurrence.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_176_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block recurrence@1 managed
 -- @bsb-hash sha256:1b447d4fd2cfb2542493ebd4146fcbec9dcf7cb3e67e9df2a888c702dddabf95
@@ -1334,7 +1334,7 @@ $$;
 revoke execute on function better_supabase.rrule_next(text, timestamptz, text, timestamptz) from public, anon;
 grant execute on function better_supabase.rrule_next(text, timestamptz, text, timestamptz) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_175_recurrence.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_176_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block-data recurrence
 -- @bsb-hash sha256:17a00515ab36dc8e8ed14219001282f39566955b8b570a34f4cede67b19ca745
@@ -1348,7 +1348,7 @@ values ('recurrence', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_175_recurrence.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_176_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block recurrence@1 managed
 -- @bsb-hash sha256:b3d74f5410b566788243ae1c393c931ee3fbb7e6bc8a572f0a6fc821606a9d8a
@@ -1826,7 +1826,7 @@ as $$ select "better_supabase"."rrule_next"($1, $2, $3, $4) $$;
 revoke execute on function "api"."rrule_next"(text, timestamptz, text, timestamptz) from public, anon;
 grant execute on function "api"."rrule_next"(text, timestamptz, text, timestamptz) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_175_recurrence.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_176_recurrence.sql
 -- better-supabase module: recurrence
 -- @bsb-block-data recurrence
 -- @bsb-hash sha256:17a00515ab36dc8e8ed14219001282f39566955b8b570a34f4cede67b19ca745

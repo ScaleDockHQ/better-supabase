@@ -24,9 +24,7 @@ export interface OperationToolOptions<
   readonly problem?: ProblemOptions;
   readonly context?: (
     ctx: ToolContext<M, F, E, C, P, B>,
-  ) =>
-    | Partial<OperationContext<DbT>>
-    | Promise<Partial<OperationContext<DbT>>>;
+  ) => Partial<OperationContext<DbT>> | Promise<Partial<OperationContext<DbT>>>;
 }
 
 function splitIdempotencyKey(args: unknown): {
@@ -37,6 +35,7 @@ function splitIdempotencyKey(args: unknown): {
     return { idempotencyKey: undefined, input: args };
   }
 
+  // SAFETY: checked non-null, non-array object above.
   const record = args as Readonly<Record<string, unknown>>;
   const key = record["idempotencyKey"];
 
@@ -50,10 +49,10 @@ function splitIdempotencyKey(args: unknown): {
 }
 
 /**
- * Projects a `defineOperation` definition onto an MCP `ToolDefinition`.
- * Uses `operation.<name>` as the authorization operation key, extracts an
- * optional `idempotencyKey` argument into the shared `begin_idempotent` scope,
- * and maps errors with `problemResult`.
+ * Projects a `defineOperation` definition onto an MCP `ToolDefinition`. Uses
+ * `operation.<name>` as the authorization operation key, extracts an optional
+ * `idempotencyKey` argument into the shared `begin_idempotent` scope, and maps
+ * errors with `problemResult`.
  */
 export function operationTool<
   I,
@@ -82,18 +81,20 @@ export function operationTool<
     async run(args, ctx): Promise<ToolResult> {
       const extra =
         options.context === undefined ? {} : await options.context(ctx);
+
       const { idempotencyKey, input } = splitIdempotencyKey(args);
 
+      // SAFETY: MCP ToolContext db matches the operation's DbT when not overridden.
+      const fallbackDb = ctx.db as DbT;
+
       const outcome = await runOperation(operation, input, {
-        ...(extra.db === undefined
-          ? { db: ctx.db as DbT } // SAFETY: MCP ToolContext db matches the operation's DbT when not overridden.
-          : {}),
+        ...(extra.db === undefined ? { db: fallbackDb } : {}),
         ...extra,
-        ...(extra.idempotencyKey !== undefined
-          ? {}
-          : idempotencyKey === undefined
+        ...(extra.idempotencyKey === undefined
+          ? idempotencyKey === undefined
             ? {}
-            : { idempotencyKey }),
+            : { idempotencyKey }
+          : {}),
       });
 
       if (!outcome.ok) {
@@ -103,10 +104,7 @@ export function operationTool<
       const payload =
         outcome.data.hidden === undefined
           ? outcome.data.data
-          : {
-              data: outcome.data.data,
-              hidden: outcome.data.hidden,
-            };
+          : { data: outcome.data.data, hidden: outcome.data.hidden };
 
       return textResult(payload);
     },

@@ -1007,9 +1007,11 @@ const history = await db.$blocks.inventory
 | `reservation.released`                                                         | A release, with `reason` `released` or `expired` |
 | `allocation.created`, `allocation.filled`, `allocation.released`               | `allocate`, a backorder filled, a release        |
 | `transfer.shipped`, `transfer.received`, `transfer.cancelled`                  | A transfer step                                  |
+| `purchase_order.created`, `purchase_order.updated`                             | `savePurchaseOrder`                              |
 | `purchase_order.placed`, `purchase_order.received`, `purchase_order.cancelled` | A purchase order step                            |
 | `purchase_order.line_cancelled`                                                | `cancelPurchaseOrderQuantity`                    |
 | `purchase_order.closed`                                                        | `closePurchaseOrder`, with `closedStatus`        |
+| `purchase_order.returned`                                                      | `returnToSupplier`                               |
 | `purchase_requisition.created`, `purchase_requisition.approved`                | `requestPurchase`, an approval                   |
 | `inventory_receipt.created`                                                    | A receipt of a purchase order                    |
 

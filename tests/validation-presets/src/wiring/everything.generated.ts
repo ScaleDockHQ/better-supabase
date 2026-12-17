@@ -46,6 +46,7 @@ import { guestsBlock } from "better-supabase/blocks/guests";
 import { passesBlock } from "better-supabase/blocks/passes";
 import { billableTimeBlock } from "better-supabase/blocks/billable-time";
 import { leasesBlock } from "better-supabase/blocks/leases";
+import { ownerStatementsBlock } from "better-supabase/blocks/owner-statements";
 import { financingBlock } from "better-supabase/blocks/financing";
 import { timeRulesBlock } from "better-supabase/blocks/time-rules";
 import { publicHolidaysBlock } from "better-supabase/blocks/public-holidays";
@@ -241,6 +242,7 @@ export const blockSet = defineBlocks(blockConfig, {
   passes: passesBlock,
   billableTime: billableTimeBlock,
   leases: leasesBlock,
+  ownerStatements: ownerStatementsBlock,
   financing: financingBlock,
   timeRules: timeRulesBlock,
   publicHolidays: publicHolidaysBlock,

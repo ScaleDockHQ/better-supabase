@@ -18,7 +18,7 @@ import type {
 
 import { checkPermission } from "../core/authorizer.ts";
 import { defineAction as defineAutomationAction } from "../core/automation.ts";
-import { dbError, isDbError, statusOf } from "../core/errors.ts";
+import { dbError, isDbError } from "../core/errors.ts";
 import { idempotentCall } from "../core/idempotent-write.ts";
 import { OPERATION_PREFIXES, operationPermission } from "../core/operations.ts";
 import { toProblem } from "../core/problem.ts";
@@ -26,12 +26,11 @@ import { AsyncResult, err, ok, toDbError } from "../core/result.ts";
 
 const OPERATION_NAME = /^[a-z][a-z0-9_.-]*$/u;
 
-/** Defines one operation that projects to REST, OpenAPI, MCP, AI SDK, automation and CLI. */
-export function defineOperation<
-  I = unknown,
-  O = unknown,
-  DbT = unknown,
->(
+/**
+ * Defines one operation that projects to REST, OpenAPI, MCP, AI SDK, automation
+ * and CLI.
+ */
+export function defineOperation<I = unknown, O = unknown, DbT = unknown>(
   spec: OperationSpec<I, O, DbT>,
 ): OperationDefinition<I, O, DbT> {
   if (!OPERATION_NAME.test(spec.name)) {
@@ -67,13 +66,16 @@ export function operationAuthorization<I, O, DbT>(
   };
 }
 
-/** Converts a `DbError` into the typed `OperationError` shape for AI tools and workflow steps. */
+/**
+ * Converts a `DbError` into the typed `OperationError` shape for AI tools and
+ * workflow steps.
+ */
 export function toOperationError(error: DbError): OperationError {
   const problem = toProblem(error);
 
   return {
     code: problem.code ?? error.hint ?? error.kind.toUpperCase(),
-    status: problem.status ?? statusOf(error.kind),
+    status: problem.status,
     detail: problem.detail ?? error.message,
     kind: error.kind,
   };
@@ -114,7 +116,10 @@ function maskObject(
   return out;
 }
 
-/** Masks unreadable fields according to `RowFields` and returns their names in `hidden`. */
+/**
+ * Masks unreadable fields according to `RowFields` and returns their names in
+ * `hidden`.
+ */
 export function maskOperationResult<O>(
   data: O,
   rowFields: RowFields | undefined,
@@ -126,7 +131,9 @@ export function maskOperationResult<O>(
   const hidden = new Set<string>();
 
   if (Array.isArray(data)) {
-    const masked = data.map((item) =>
+    const items: readonly unknown[] = data;
+
+    const masked = items.map((item): unknown =>
       item !== null && typeof item === "object" && !Array.isArray(item)
         ? maskObject(
             // SAFETY: checked non-null, non-array object above.
@@ -175,18 +182,14 @@ async function validateSchema<T>(
       ? {}
       : {
           path: issue.path.map((segment) =>
-            typeof segment === "object" && segment !== null && "key" in segment
-              ? (segment.key as PropertyKey)
-              : (segment as PropertyKey),
+            typeof segment === "object" && "key" in segment
+              ? segment.key
+              : segment,
           ),
         }),
   }));
 
-  return err(
-    dbError("validation", `${label} failed validation`, {
-      issues,
-    }),
-  );
+  return err(dbError("validation", `${label} failed validation`, { issues }));
 }
 
 /**
@@ -227,6 +230,7 @@ export async function runOperation<I, O, DbT>(
 
     if (permission !== undefined) {
       const subjectId = operation.subject?.id?.(input);
+
       const decision = await checkPermission({
         authorizer: ctx.authorizer,
         permission,
@@ -260,7 +264,7 @@ export async function runOperation<I, O, DbT>(
         return outcome;
       }
 
-      return validateSchema(
+      return await validateSchema(
         operation.output,
         outcome.data,
         `${operation.name} output`,
@@ -279,6 +283,7 @@ export async function runOperation<I, O, DbT>(
     ctx.claims !== undefined
   ) {
     let executed = false;
+
     const outcome = await idempotentCall<O>({
       claims: ctx.claims,
       key: ctx.idempotencyKey,
@@ -327,7 +332,10 @@ export interface OperationActionSpecOptions<DbT = unknown> {
   ) => OperationContext<DbT> | Promise<OperationContext<DbT>>;
 }
 
-/** Projects an operation to an automation `Action` (`apiVersion: 1`), forwarding `call.key` as `idempotencyKey`. */
+/**
+ * Projects an operation to an automation `Action` (`apiVersion: 1`), forwarding
+ * `call.key` as `idempotencyKey`.
+ */
 export function operationActionSpec<I, O, DbT>(
   operation: OperationDefinition<I, O, DbT>,
   options: OperationActionSpecOptions<DbT> = {},
@@ -340,6 +348,7 @@ export function operationActionSpec<I, O, DbT>(
     run: async (call) => {
       const base =
         options.context === undefined ? {} : await options.context(call);
+
       const outcome = await runOperation(
         operation,
         call.action.config ?? call.context.payload ?? {},

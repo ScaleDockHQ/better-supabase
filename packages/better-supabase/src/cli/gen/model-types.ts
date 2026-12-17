@@ -98,7 +98,10 @@ export interface FunctionModel {
     optional: boolean;
     values: readonly string[] | undefined;
   }[];
-  /** Declared domain error codes from `@bsb raises=` or `gen.functions.<fn>.errors`. */
+  /**
+   * Declared domain error codes from `@bsb raises=` or
+   * `gen.functions.<fn>.errors`.
+   */
   readonly raises?: readonly string[];
   readonly returns: string;
   /**

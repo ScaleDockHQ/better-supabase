@@ -31,7 +31,10 @@ export interface StateMachineOptions<
   readonly logger?: Logger;
 }
 
-/** One available or blocked action on a record, shared across REST, MCP and AI results. */
+/**
+ * One available or blocked action on a record, shared across REST, MCP and AI
+ * results.
+ */
 export interface RecordAction {
   readonly name: string;
   readonly to: string | readonly string[];
@@ -41,7 +44,10 @@ export interface RecordAction {
   readonly risk: "low" | "medium" | "high" | undefined;
 }
 
-/** Tagged union of domain errors raised by state-machine actions and transitions. */
+/**
+ * Tagged union of domain errors raised by state-machine actions and
+ * transitions.
+ */
 export type StateMachineError =
   | { readonly tag: "invalid_transition"; readonly error: DbError }
   | { readonly tag: "guard_failed"; readonly error: DbError }
@@ -53,9 +59,12 @@ export type StateMachineError =
   | { readonly tag: "not_found"; readonly error: DbError }
   | { readonly tag: "other"; readonly error: DbError };
 
-/** Maps a `DbError` from a state-machine call to the tagged `StateMachineError` union. */
+/**
+ * Maps a `DbError` from a state-machine call to the tagged `StateMachineError`
+ * union.
+ */
 export function toStateMachineError(error: DbError): StateMachineError {
-  switch (error.hint) {
+  switch (error.hint ?? "") {
     case "STATE_TRANSITION_INVALID":
     case "STATE_ACTION_UNKNOWN":
     case "STATE_MACHINE_UNKNOWN": {
@@ -261,20 +270,30 @@ const optionalNumber = (value: unknown): number | undefined =>
 function actionOf(value: unknown): RecordAction {
   const row = recordOf(value, "status_state.actions");
   const blockedRaw = row["blocked"];
-  const blocked =
+
+  let blocked: { readonly code: string; readonly message: string } | null = null;
+
+  if (
     blockedRaw !== null &&
     typeof blockedRaw === "object" &&
     !Array.isArray(blockedRaw)
-      ? {
-          code: textOf((blockedRaw as Record<string, unknown>)["code"]),
-          message: textOf((blockedRaw as Record<string, unknown>)["message"]),
-        }
-      : null;
+  ) {
+    // SAFETY: checked non-null, non-array object above.
+    const blockedObj = blockedRaw as Record<string, unknown>;
+
+    blocked = {
+      code: textOf(blockedObj["code"]),
+      message: textOf(blockedObj["message"]),
+    };
+  }
+
   const riskRaw = row["risk"];
+
   const risk =
     riskRaw === "low" || riskRaw === "medium" || riskRaw === "high"
       ? riskRaw
       : undefined;
+
   const toRaw = row["to"];
   const to = Array.isArray(toRaw) ? stringsOf(toRaw) : textOf(toRaw);
 
@@ -429,15 +448,18 @@ export function createStateMachine<S extends string = string>(
           const row = recordOf(value, "run_action");
           const res = row["result"];
 
+          // SAFETY: checked non-null, non-array object above.
+          const actionResult =
+            res !== null && typeof res === "object" && !Array.isArray(res)
+              ? (res as Readonly<Record<string, unknown>>)
+              : {};
+
           return {
             action: textOf(row["action"]),
             from: textOf(row["from"]),
             to: textOf(row["to"]),
             version: requiredInstant(row["version"], "version"),
-            result:
-              res !== null && typeof res === "object" && !Array.isArray(res)
-                ? (res as Readonly<Record<string, unknown>>)
-                : {},
+            result: actionResult,
           };
         },
       ),
@@ -467,7 +489,10 @@ export function createStateMachine<S extends string = string>(
   });
 }
 
-/** Attaches `actions` from `status_states()` to each repository row in one query. */
+/**
+ * Attaches `actions` from `status_states()` to each repository row in one
+ * query.
+ */
 export async function attachActions<
   Row extends Readonly<Record<string, unknown>>,
   S extends string = string,

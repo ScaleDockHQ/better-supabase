@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
 -- @bsb-hash sha256:fa5a8df87fa3b2cbfbf73f7c3378d2fe714cd975c2c044734f0cd362d349da51
@@ -1400,7 +1400,7 @@ create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
 -- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
@@ -1414,7 +1414,7 @@ values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
 -- @bsb-hash sha256:2df3da9dea105c2c0f12e23bc679c746735d8a089769a2807d4d05bbf5d42b32
@@ -2927,7 +2927,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_account","event_prefix":"mail_account"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_messages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_message","event_prefix":"mail_message"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
 -- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
@@ -2941,7 +2941,7 @@ values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
 -- @bsb-hash sha256:37c55168ea140ee825b1e40d00e0f663512678bf29bde6d9ca11452bed4d45f5
@@ -4348,7 +4348,7 @@ create trigger bsb_updated_at before update on "app_private"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
 -- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
@@ -4362,7 +4362,7 @@ values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
 -- @bsb-hash sha256:a0f3401a77b20914d9c69c5c7c59c2f72ea90267293b6a829b738e6fddba6200
@@ -5949,7 +5949,7 @@ as $$ select "better_supabase"."mail_template_stats"($1, $2) $$;
 revoke execute on function "api"."mail_template_stats"(uuid, timestamptz) from public, anon;
 grant execute on function "api"."mail_template_stats"(uuid, timestamptz) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
 -- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
@@ -5963,7 +5963,7 @@ values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
 -- @bsb-hash sha256:0b879ee87cce7b08cd958a0cf36bf04fb08db797d9df3f3b6554aeffe39637c8
@@ -7350,7 +7350,7 @@ create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
 -- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
@@ -7364,7 +7364,7 @@ values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
 -- @bsb-hash sha256:9bd39cf7d6034ea5a0663fc581bf3b1edbe3442d7aa3ed1fee2ecd78cb22dd08
@@ -8766,7 +8766,7 @@ create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_133_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
 -- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71

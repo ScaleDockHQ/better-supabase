@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:36e151d7a003b7f7554f4c7f2e7a17e1dad3b5e2fa334af635e741744559d316
@@ -615,7 +615,7 @@ create trigger bsb_updated_at before update on "better_supabase"."prescriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -629,7 +629,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:cae5d580b425a8af5de7c11b96ef5b61a8a2c9c964d115a118a54538f2cb0413
@@ -1309,7 +1309,7 @@ create trigger bsb_updated_at before update on "better_supabase"."prescriptions"
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.prescriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"prescription","event_prefix":"prescription"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -1323,7 +1323,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:0946d628858101dd717b56af70432e2707b86dcdded9a75cd099d8f9f063d25d
@@ -1945,7 +1945,7 @@ create trigger bsb_updated_at before update on "app_private"."prescriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -1959,7 +1959,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:d99f453fdedfce53008c0be31905c3dbb907a838eb10d41b8caa27578490a63b
@@ -2645,7 +2645,7 @@ as $$ select "better_supabase"."list_prescriptions"($1, $2) $$;
 revoke execute on function "api"."list_prescriptions"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_prescriptions"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -2659,7 +2659,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:535e536d006b744f62f4530d091a9eaf4801fcf294374e0ba01e7c98ab83b56e
@@ -3270,7 +3270,7 @@ create trigger bsb_updated_at before update on "better_supabase"."prescriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -3284,7 +3284,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:cf217bb2033b62e9cf3a75d09af0515cac1544192dbdecd8f5f2f8b8e9915091
@@ -3901,7 +3901,7 @@ create trigger bsb_updated_at before update on "better_supabase"."prescriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe

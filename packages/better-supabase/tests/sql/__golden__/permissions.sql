@@ -653,7 +653,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:eb783245511d9fd1d502b43f69529bc596f716471dfa182e24749cb25ef52d7a
+-- @bsb-hash sha256:4e77278d674faf9b3025484dc97b7201ecf237914864902ebf1612c1a7b65ef1
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1147,6 +1147,8 @@ as $$
     when 'organizations.transferOwnership' then 'organization.transfer_ownership'
     when 'organizations.update' then 'organization.update'
     when 'organizations.updateRole' then 'members.update_role'
+    when 'owner-statements.manage' then 'owner_statements.manage'
+    when 'owner-statements.read' then 'owner_statements.read'
     when 'partners.assign' then 'partners.assign'
     when 'partners.disable' then 'partners.disable'
     when 'partners.read' then 'partners.read'

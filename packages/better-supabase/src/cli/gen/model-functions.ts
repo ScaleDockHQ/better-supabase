@@ -79,7 +79,7 @@ const RAISES_TAG = /@bsb\s+raises=([A-Z0-9_,\s]+)/u;
 export function raisesTag(comment: string | undefined): readonly string[] {
   const match = comment === undefined ? null : RAISES_TAG.exec(comment);
 
-  if (match === null || match[1] === undefined) {
+  if (match?.[1] === undefined) {
     return [];
   }
 

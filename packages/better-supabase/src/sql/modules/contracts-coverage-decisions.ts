@@ -8,12 +8,14 @@ const forbidden = (message: string): string =>
 
 /**
  * B12 & B13 extensions on `contracts`:
+ *
  * - Coverage payer, split, cap, deductible, usage_limit, component_scope
  * - `coverage_decisions`, `decide_coverage`, `redecide_coverage`
  * - `contract_assets` (covered asset set for B13)
  */
 export function contractsCoverageDecisionsSql(ctx: BlockSqlContext): string {
   const contracts = ctx.table("contracts");
+  const tc = ctx.col("contracts", "tenant");
   const coverages = `${ctx.schema}.contract_coverages`;
   const decisions = `${ctx.schema}.coverage_decisions`;
   const contractAssets = `${ctx.schema}.contract_assets`;
@@ -32,7 +34,7 @@ alter table ${coverages}
 
 create table if not exists ${contractAssets} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  ${tc} uuid not null,
   contract_id uuid not null references ${contracts}(id) on delete cascade,
   asset_id uuid not null,
   created_at timestamptz not null default now(),
@@ -43,7 +45,7 @@ alter table ${contractAssets} enable row level security;
 
 create table if not exists ${decisions} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
+  ${tc} uuid not null,
   work_line_type text not null,
   work_line_id uuid not null,
   coverage_id uuid references ${coverages}(id) on delete set null,
@@ -80,7 +82,7 @@ begin
     ${forbidden("not allowed to decide coverage")}
   end if;
   insert into ${decisions} (
-    tenant_id, work_line_type, work_line_id, coverage_id,
+    ${tc}, work_line_type, work_line_id, coverage_id,
     payer_type, payer_id, amount, currency
   ) values (
     tenant, work_line_type, work_line_id, coverage_id,
@@ -110,7 +112,7 @@ begin
   if not found then
     raise exception 'Coverage decision not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("_row.tenant_id", manage)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`_row.${tc}`, manage)}) then
     ${forbidden("not allowed to redecide coverage")}
   end if;
   update ${decisions}

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
 -- @bsb-hash sha256:4eb1770d097e29e97a46fa8e0a4397a16ba9be8e8c38230d8b34a04121e228d4
@@ -193,7 +193,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block-data lead-scoring
 -- @bsb-hash sha256:203a68f20ea218ac8f9ece257a8d1077295048204e38b54f97d5f2b29b7e24d8
@@ -207,7 +207,7 @@ values ('lead-scoring', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
 -- @bsb-hash sha256:b5e8bcef4524a4b2559630b19097b7eaf1bc834d98e96df7b898cbd592e85bc3
@@ -487,7 +487,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block-data lead-scoring
 -- @bsb-hash sha256:203a68f20ea218ac8f9ece257a8d1077295048204e38b54f97d5f2b29b7e24d8
@@ -501,7 +501,7 @@ values ('lead-scoring', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
 -- @bsb-hash sha256:42742ea3132d07fd51191ffae9b76660796ffef355b6a3f430f91068b34f233f
@@ -701,7 +701,7 @@ create policy bsb_tenant_scope_delete on "app_private"."lead_score_checks" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block-data lead-scoring
 -- @bsb-hash sha256:203a68f20ea218ac8f9ece257a8d1077295048204e38b54f97d5f2b29b7e24d8
@@ -715,7 +715,7 @@ values ('lead-scoring', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
 -- @bsb-hash sha256:24d490742f6215e407846c6359cb0d4379c3f889e7c6d6c1ad6f44dadb2de77e
@@ -942,7 +942,7 @@ as $$ select "better_supabase"."score_leads_due"($1) $$;
 revoke execute on function "api"."score_leads_due"(integer) from public, anon, authenticated;
 grant execute on function "api"."score_leads_due"(integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block-data lead-scoring
 -- @bsb-hash sha256:203a68f20ea218ac8f9ece257a8d1077295048204e38b54f97d5f2b29b7e24d8
@@ -956,7 +956,7 @@ values ('lead-scoring', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
 -- @bsb-hash sha256:62baab63515ab362e3e8853ea556109f79bc79434dab78d469ef1a53330a9503
@@ -1149,7 +1149,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block-data lead-scoring
 -- @bsb-hash sha256:203a68f20ea218ac8f9ece257a8d1077295048204e38b54f97d5f2b29b7e24d8
@@ -1163,7 +1163,7 @@ values ('lead-scoring', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
 -- @bsb-hash sha256:6a34f59e1ff14e769ff421ea718e0aca86fa4162abc59aff620133924795a9d9
@@ -1358,7 +1358,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" a
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_140_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block-data lead-scoring
 -- @bsb-hash sha256:203a68f20ea218ac8f9ece257a8d1077295048204e38b54f97d5f2b29b7e24d8

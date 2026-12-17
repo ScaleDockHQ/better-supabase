@@ -1009,12 +1009,7 @@ export function findSpec(
 
   for (const name of path) {
     found = level?.find((spec) => spec.name === name);
-
-    if (!found) {
-      return undefined;
-    }
-
-    level = found.subcommands;
+    level = found?.subcommands;
   }
 
   return found;
@@ -1025,23 +1020,18 @@ export function specPaths(
   commands: readonly CommandSpec[] = COMMANDS,
   parent: readonly string[] = [],
 ): string[][] {
-  return commands.flatMap((spec) => {
-    const path = [...parent, spec.name];
-
-    return [path, ...specPaths(spec.subcommands ?? [], path)];
-  });
+  return commands.flatMap((spec) => [
+    [...parent, spec.name],
+    ...specPaths(spec.subcommands ?? [], [...parent, spec.name]),
+  ]);
 }
 
-/**
- * The meta a built-in command's `defineCliCommand` takes, read from the
- * manifest.
- */
+/** The meta a built-in command's `defineCliCommand` takes, read from the manifest. */
 export function commandMeta(path: string): {
   readonly name: string;
   readonly description: string;
 } {
-  const parts = path.split(" ");
-  const spec = findSpec(parts);
+  const spec = findSpec(path.split(" "));
 
   if (!spec) {
     throw new TypeError(`"${path}" is not in the command manifest`);

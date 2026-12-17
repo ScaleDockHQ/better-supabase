@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:2415ad5c6fce79ae8387bf82fb8df4c7a3faa9a30cfc0c12d17767d603ade882
@@ -1808,7 +1808,7 @@ create trigger bsb_updated_at before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -1822,7 +1822,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:98f5712299321215c4e40c5662b9923a162162314909cb0eb36996abcb28aa1d
@@ -3742,7 +3742,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_vulnerabilities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_vulnerability","event_prefix":"advisory_vulnerability"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_revisions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_revision","event_prefix":"advisory_revision"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -3756,7 +3756,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:fd5e146db1cd5c581b2344ff7227e87a739252dd88e7b75165a2ffa6a0310365
@@ -5571,7 +5571,7 @@ create trigger bsb_updated_at before update on "app_private"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -5585,7 +5585,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:965dde5db730bb83f0b0d3d582e7d0f1962e25550d7b483ffa8645bd716c6843
@@ -7590,7 +7590,7 @@ as $$ select "better_supabase"."page_vulnerabilities"($1, $2) $$;
 revoke execute on function "api"."page_vulnerabilities"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_vulnerabilities"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -7604,7 +7604,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:d9901225a968eb907e84757f53f1b39d895274fe0ca9d28811c949e7000a1db9
@@ -9394,7 +9394,7 @@ create trigger bsb_updated_at before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -9408,7 +9408,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:a92964cdfcafacff4d8241d373c557116990515634d3237100eb1a28017cd3f2
@@ -11218,7 +11218,7 @@ create trigger bsb_updated_at before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705

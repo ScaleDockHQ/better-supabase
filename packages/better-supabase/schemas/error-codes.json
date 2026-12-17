@@ -642,6 +642,10 @@
     "message": "another vehicle of this organization has this plate"
   },
   {
+    "code": "ASSET_HELD",
+    "message": "asset already has a blocking hold in that period"
+  },
+  {
     "code": "ASSET_METER_DECREASE_REASON"
   },
   {
@@ -1366,6 +1370,10 @@
   {
     "code": "CATALOG_IDENTIFIER_INVALID",
     "message": "the value must be 1 to 100 characters"
+  },
+  {
+    "code": "CATALOG_LISTING_NOT_FOUND",
+    "message": "listing not found"
   },
   {
     "code": "CATALOG_LOCALE_DEFAULT",
@@ -3644,7 +3652,7 @@
   },
   {
     "code": "INVENTORY_LINE_NOT_FOUND",
-    "message": "a line isn"
+    "message": "purchase order line not found"
   },
   {
     "code": "INVENTORY_LOCATION_CODE_INVALID",
@@ -3789,6 +3797,10 @@
   {
     "code": "INVENTORY_SERIAL_MOVED",
     "message": "the serial is in stock in another bin or lot; a stock movement or transfer moves it"
+  },
+  {
+    "code": "INVENTORY_SERIAL_NOT_FOUND",
+    "message": "serial not found"
   },
   {
     "code": "INVENTORY_SERIAL_NOT_IN_STOCK",
@@ -4200,6 +4212,10 @@
   {
     "code": "LEAD_SCORING_SUBJECT",
     "message": "lead scoring doesn"
+  },
+  {
+    "code": "LEASES_NOT_FOUND",
+    "message": "lease not found"
   },
   {
     "code": "LEASE_NOT_FOUND",
@@ -4748,6 +4764,9 @@
     "message": "A notification needs a type"
   },
   {
+    "code": "NOT_FOUND"
+  },
+  {
     "code": "NUMBER_ENTITY_UNKNOWN",
     "message": "unknown number sequence"
   },
@@ -5178,6 +5197,10 @@
   {
     "code": "OUTBOX_TYPE_REQUIRED",
     "message": "An event needs a type"
+  },
+  {
+    "code": "OWNER_STATEMENT_NOT_FOUND",
+    "message": "owner statement not found"
   },
   {
     "code": "PARTNERS_ASSIGN",
@@ -6717,6 +6740,10 @@
     "message": "You may not manage this organization"
   },
   {
+    "code": "STATE_ACTION_UNKNOWN",
+    "message": "unknown action for this machine"
+  },
+  {
     "code": "STATE_APPROVAL_REQUIRED",
     "message": "that status change waits for its approval request"
   },
@@ -6726,7 +6753,7 @@
   },
   {
     "code": "STATE_GUARD_FAILED",
-    "message": "the record does not meet the condition for that status change"
+    "message": "guard check failed"
   },
   {
     "code": "STATE_HISTORY_APP",
@@ -6750,19 +6777,23 @@
   },
   {
     "code": "STATE_MACHINE_UNKNOWN",
-    "message": "unknown subject"
+    "message": "unknown state machine"
   },
   {
     "code": "STATE_PAUSED",
-    "message": "the record is paused; resume it first"
+    "message": "record is paused"
   },
   {
     "code": "STATE_PAUSE_INVALID",
     "message": "a pause must end in the future"
   },
   {
+    "code": "STATE_STATUS_UNEXPECTED",
+    "message": "record status changed since it was read"
+  },
+  {
     "code": "STATE_SUBJECT_NOT_FOUND",
-    "message": "no such record, or the caller can"
+    "message": "subject was not found"
   },
   {
     "code": "STATE_TRANSITION_FORBIDDEN",
@@ -6770,7 +6801,7 @@
   },
   {
     "code": "STATE_TRANSITION_INVALID",
-    "message": "a new record can"
+    "message": "action function returned an invalid target status"
   },
   {
     "code": "STATUS_COMPONENT_NOT_FOUND",
@@ -6779,6 +6810,18 @@
   {
     "code": "STATUS_PAGE_SLUG_TAKEN",
     "message": "another organization uses this slug"
+  },
+  {
+    "code": "STOCK_PERIOD_CLOSED",
+    "message": "the inventory period for effective_at is closed"
+  },
+  {
+    "code": "STOCK_REQUEST_REUSED",
+    "message": "idempotency key was already used with different arguments"
+  },
+  {
+    "code": "STOCK_SERIAL_NOT_HELD",
+    "message": "an in-stock serial must belong to an asset held by the organization"
   },
   {
     "code": "STORED_VALUE_INSUFFICIENT",
@@ -6916,6 +6959,10 @@
   {
     "code": "TAG_SUBJECT_UNKNOWN",
     "message": "this subject has no link table"
+  },
+  {
+    "code": "TASKS_NOT_FOUND",
+    "message": "task not found"
   },
   {
     "code": "TASK_ATTACHMENTS_INVALID",

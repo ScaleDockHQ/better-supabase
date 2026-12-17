@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_141_field_encryption.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_142_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block field-encryption@2 managed
 -- @bsb-hash sha256:6044f154650ca0fa7057a6c9306fecf7148e70945f12c15cd59c7945090f95e8
@@ -281,7 +281,7 @@ $$;
 revoke execute on function "better_supabase"."rotate_field_key"(text) from public, anon;
 grant execute on function "better_supabase"."rotate_field_key"(text) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_141_field_encryption.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_142_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block-data field-encryption
 -- @bsb-hash sha256:24e0bcbdcd12ed728d7919648db8a89bd1920454f56ac96aeb81e0e3b7248c21
@@ -297,7 +297,7 @@ values ('field-encryption', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_141_field_encryption.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_142_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block field-encryption@2 managed
 -- @bsb-hash sha256:bde2afbd3821e01701f16c30d35f1ce2cf5acee8693ca3f1b08eaf2eb8a38786
@@ -602,7 +602,7 @@ $$;
 revoke execute on function "better_supabase"."rotate_field_key"(text) from public, anon;
 grant execute on function "better_supabase"."rotate_field_key"(text) to authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_141_field_encryption.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_142_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block-data field-encryption
 -- @bsb-hash sha256:24e0bcbdcd12ed728d7919648db8a89bd1920454f56ac96aeb81e0e3b7248c21
@@ -618,7 +618,7 @@ values ('field-encryption', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_141_field_encryption.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_142_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block field-encryption@2 managed
 -- @bsb-hash sha256:b2c240993daedb0320dbe6d6a7f297cc04c3f5496f0b1b44c0e32f11d795b0be
@@ -906,7 +906,7 @@ $$;
 revoke execute on function "app_private"."rotate_field_key"(text) from public, anon;
 grant execute on function "app_private"."rotate_field_key"(text) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_141_field_encryption.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_142_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block-data field-encryption
 -- @bsb-hash sha256:24e0bcbdcd12ed728d7919648db8a89bd1920454f56ac96aeb81e0e3b7248c21
@@ -922,7 +922,7 @@ values ('field-encryption', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_141_field_encryption.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_142_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block field-encryption@2 managed
 -- @bsb-hash sha256:ca69b1f65f0015153fff0240917e11b6116c52195a9fc1ed547f0f4ee03ed8fd
@@ -1265,7 +1265,7 @@ as $$ select "better_supabase"."rotate_field_key"($1) $$;
 revoke execute on function "api"."rotate_field_key"(text) from public, anon;
 grant execute on function "api"."rotate_field_key"(text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_141_field_encryption.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_142_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block-data field-encryption
 -- @bsb-hash sha256:24e0bcbdcd12ed728d7919648db8a89bd1920454f56ac96aeb81e0e3b7248c21

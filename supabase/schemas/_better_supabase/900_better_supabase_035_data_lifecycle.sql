@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:f3df4fa3784c4e105a4688dd05503cffcd452dd9cfd2e458e76d1be2e919f00f
+-- @bsb-hash sha256:865dd45968acdefdeb145ed04a7a9d13b617771dc28a7ed5079579bf93659ffe
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2321,6 +2321,10 @@ as $$
     ('organization', 'better_supabase.stock_allocations', '"better_supabase"."stock_allocations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.stock_counts', '"better_supabase"."stock_counts"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.stock_count_lines', '"better_supabase"."stock_count_lines"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.stock_requests', '"better_supabase"."stock_requests"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.purchase_order_line_origins', '"better_supabase"."purchase_order_line_origins"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.supplier_returns', '"better_supabase"."supplier_returns"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.stock_count_rounds', '"better_supabase"."stock_count_rounds"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.carts', '"better_supabase"."carts"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.cart_lines', '"better_supabase"."cart_lines"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.order_shipping_rates', '"better_supabase"."order_shipping_rates"', 'tenant_id', true, '{}'::text[], true),

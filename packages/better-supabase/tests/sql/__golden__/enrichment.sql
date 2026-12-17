@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_135_enrichment.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
 -- @bsb-hash sha256:fc6888b1e7573de3e1fda42aca1ba7d4a8f7449d9219b958d3f20ebd8d3c4539
@@ -285,7 +285,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrichments" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_135_enrichment.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block-data enrichment
 -- @bsb-hash sha256:dcb04aea5c6dba2694f8efab01af3f4faf3ae190eaf85c4f2685d756fb3f5cb1
@@ -299,7 +299,7 @@ values ('enrichment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_135_enrichment.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
 -- @bsb-hash sha256:e7f24c2f30077d6f1e205a249a1087575aff71f72edbdbfe24d2001cff3c3f25
@@ -589,7 +589,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrichments" as rest
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrichments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrichment","event_prefix":"enrichment"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_135_enrichment.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block-data enrichment
 -- @bsb-hash sha256:dcb04aea5c6dba2694f8efab01af3f4faf3ae190eaf85c4f2685d756fb3f5cb1
@@ -603,7 +603,7 @@ values ('enrichment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_135_enrichment.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
 -- @bsb-hash sha256:6a9c0a29e7f909126e5f263808a8d2ae6d11514cb2352ae3298e99c6c9b2dffc
@@ -895,7 +895,7 @@ create policy bsb_tenant_scope_delete on "app_private"."enrichments" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_135_enrichment.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block-data enrichment
 -- @bsb-hash sha256:dcb04aea5c6dba2694f8efab01af3f4faf3ae190eaf85c4f2685d756fb3f5cb1
@@ -909,7 +909,7 @@ values ('enrichment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_135_enrichment.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
 -- @bsb-hash sha256:4c880e673bb1f1b9b69c35d7fee9a9a61e82fdaaac14ee9346a0db6a8ca3af92
@@ -1239,7 +1239,7 @@ as $$ select "better_supabase"."enrichment_due"($1, $2, $3, $4) $$;
 revoke execute on function "api"."enrichment_due"(text, integer, interval, text) from public, anon, authenticated;
 grant execute on function "api"."enrichment_due"(text, integer, interval, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_135_enrichment.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block-data enrichment
 -- @bsb-hash sha256:dcb04aea5c6dba2694f8efab01af3f4faf3ae190eaf85c4f2685d756fb3f5cb1
@@ -1253,7 +1253,7 @@ values ('enrichment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_135_enrichment.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
 -- @bsb-hash sha256:d3a72c98388496e9d3ac61855a0fe82b4948de9ed897d9206b311bea7e56e415
@@ -1539,7 +1539,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrichments" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_135_enrichment.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block-data enrichment
 -- @bsb-hash sha256:dcb04aea5c6dba2694f8efab01af3f4faf3ae190eaf85c4f2685d756fb3f5cb1
@@ -1553,7 +1553,7 @@ values ('enrichment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_135_enrichment.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
 -- @bsb-hash sha256:6b4e6b63510b09cd97b2627a474d4f1c4ee5513f4880d8310034d0f294efc926
@@ -1840,7 +1840,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrichments" as rest
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_135_enrichment.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_136_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block-data enrichment
 -- @bsb-hash sha256:dcb04aea5c6dba2694f8efab01af3f4faf3ae190eaf85c4f2685d756fb3f5cb1

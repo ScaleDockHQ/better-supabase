@@ -85,8 +85,8 @@ async function readRequestInput(
 
 /**
  * Projects a `defineOperation` definition onto a Next.js App Router handler.
- * Extracts `Idempotency-Key` from the request, runs through `runOperation`,
- * and maps errors to RFC 9457 `problemResponse`.
+ * Extracts `Idempotency-Key` from the request, runs through `runOperation`, and
+ * maps errors to RFC 9457 `problemResponse`.
  */
 export function operationRoute<I, O, DbT = unknown>(
   operation: OperationDefinition<I, O, DbT>,
@@ -98,6 +98,7 @@ export function operationRoute<I, O, DbT = unknown>(
   ): Promise<Response> => {
     const params =
       routeContext?.params === undefined ? {} : await routeContext.params;
+
     const input = await readRequestInput(request, params);
 
     if (!input.ok) {
@@ -108,8 +109,8 @@ export function operationRoute<I, O, DbT = unknown>(
       options.context === undefined
         ? {}
         : await options.context(request, params);
-    const idempotencyKey =
-      ctx.idempotencyKey ?? extractIdempotencyKey(request);
+
+    const idempotencyKey = ctx.idempotencyKey ?? extractIdempotencyKey(request);
 
     const outcome = await runOperation(operation, input.value, {
       ...ctx,
@@ -129,10 +130,7 @@ export function operationRoute<I, O, DbT = unknown>(
     const body =
       outcome.data.hidden === undefined
         ? outcome.data.data
-        : {
-            data: outcome.data.data,
-            hidden: outcome.data.hidden,
-          };
+        : { data: outcome.data.data, hidden: outcome.data.hidden };
 
     return Response.json(body, {
       status,

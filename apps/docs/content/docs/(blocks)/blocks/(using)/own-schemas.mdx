@@ -597,6 +597,10 @@ may be your own enum or domain.
   - `better_supabase.stock_allocations`: `id`, `tenant_id`, `variant_id`, `location_id`, `document_type`, `document_id`, `line_id`, `quantity`, `allocated`, `fulfilled`, `backordered`, `status`, `created_at`, `updated_at`
   - `better_supabase.stock_counts`: `id`, `tenant_id`, `location_id`, `status`, `note`, `opened_by`, `posted_by`, `opened_at`, `posted_at`, `updated_at`; typed: `status`
   - `better_supabase.stock_count_lines`: `id`, `tenant_id`, `count_id`, `variant_id`, `bin_id`, `lot_id`, `serial`, `expected`, `counted`, `variance`, `movement_id`, `updated_at`
+  - `better_supabase.stock_requests`: `tenant_id`, `request_key`, `fn_name`, `fingerprint`, `result`, `created_at`
+  - `better_supabase.purchase_order_line_origins`: `id`, `tenant_id`, `line_id`, `document_type`, `document_id`, `line_ref`, `quantity`, `received`, `created_at`
+  - `better_supabase.supplier_returns`: `id`, `tenant_id`, `purchase_order_id`, `purchase_order_line_id`, `movement_id`, `quantity`, `bin_id`, `reason`, `credit_invoice_id`, `created_at`
+  - `better_supabase.stock_count_rounds`: `id`, `tenant_id`, `count_id`, `round_number`, `snapshot`, `started_at`
   - `better_supabase.stock_reorder_settings`: `tenant_id`, `variant_id`, `reorder_point`, `updated_at`
 - `invitations`
   - `better_supabase.invitations`: `id`, `email`, `role`, `token_hash`, `expires_at`, `accepted_at`, `tenant_id`
@@ -756,6 +760,10 @@ may be your own enum or domain.
   - `better_supabase.outbox_events`: `id`, `position`, `type`, `payload`, `created_at`
   - `better_supabase.outbox_consumers`: `name`, `cursor_xid`, `cursor_position`, `types`, `lease_owner`, `lease_expires_at`, `attempts`, `last_error`, `retry_at`, `updated_at`
   - `better_supabase.outbox_dead_letters`: `consumer`, `position`, `event_id`, `type`, `event`, `attempts`, `error`, `dead_at`
+- `owner-statements`
+  - `better_supabase.owner_agreements`: `id`, `tenant_id`, `asset_id`, `owner_type`, `owner_id`, `fee_bps`, `period`, `currency`, `active`, `created_at`, `updated_at`
+  - `better_supabase.owner_statements`: `id`, `tenant_id`, `owner_type`, `owner_id`, `period_start`, `period_end`, `gross_amount`, `fee_amount`, `cost_amount`, `net_amount`, `currency`, `status`, `approved_at`, `paid_at`, `payment_key`, `created_at`, `updated_at`
+  - `better_supabase.owner_statement_lines`: `id`, `tenant_id`, `statement_id`, `asset_id`, `kind`, `description`, `amount`, `source_type`, `source_id`, `created_at`
 - `partners`
   - `better_supabase.partners`: `id`, `name`, `slug`, `disabled_at`
   - `better_supabase.partner_members`: `partner_id`, `user_id`, `role`, `disabled_at`

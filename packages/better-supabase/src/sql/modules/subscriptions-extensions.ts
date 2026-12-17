@@ -13,6 +13,7 @@ const forbidden = (message: string): string =>
  */
 export function subscriptionsExtensionsSql(ctx: BlockSqlContext): string {
   const subs = ctx.table("subscriptions");
+  const tc = ctx.col("subscriptions", "tenant");
   const manage = ctx.permission("manage", OPERATIONS["subscriptions.manage"]);
 
   return `
@@ -24,7 +25,7 @@ alter table ${subs}
   add column if not exists quantity numeric not null default 1 check (quantity > 0);
 
 create unique index if not exists subscriptions_origin_unique
-  on ${subs} (tenant_id, origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  on ${subs} (${tc}, origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 
 create or replace function ${ctx.fn("start_subscription_for")}(
@@ -46,7 +47,7 @@ begin
       and origin_id = start_subscription_for.origin_id
       and status = 'draft'
   loop
-    if not (${SERVICE_CALLER} or ${ctx.scope.can("_row.tenant_id", manage)}) then
+    if not (${SERVICE_CALLER} or ${ctx.scope.can(`_row.${tc}`, manage)}) then
       ${forbidden("not allowed to manage subscriptions")}
     end if;
     update ${subs} set status = 'active', updated_at = now() where id = _row.id;
@@ -75,7 +76,7 @@ begin
   if not found then
     raise exception 'Subscription not found' using errcode = 'P0002', hint = 'NOT_FOUND';
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("_row.tenant_id", manage)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`_row.${tc}`, manage)}) then
     ${forbidden("not allowed to manage subscriptions")}
   end if;
   _prev := _row.quantity;
@@ -94,7 +95,11 @@ $$;
 
 export function subscriptionsExtensionsContract(): readonly BlockSqlContractFunction[] {
   return [
-    { name: "start_subscription_for", args: ["text", "uuid"], returns: "jsonb" },
+    {
+      name: "start_subscription_for",
+      args: ["text", "uuid"],
+      returns: "jsonb",
+    },
     {
       name: "change_subscription_quantity",
       args: ["uuid", "numeric", "date", "boolean"],

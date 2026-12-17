@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_194_document_links.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
 -- @bsb-hash sha256:cb5d646a4804f084c8db5145b3c64a2aa7db9b017fca0546f458b745c525c9fc
@@ -996,7 +996,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:7c0ad9b4a64ab4639344e4c196aa32d0e33d054b1ce690da7d8b24845ee5e762
@@ -1010,7 +1010,7 @@ values ('document-links', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_194_document_links.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
 -- @bsb-hash sha256:97f513a763cde4f1092aa767a6bb630510cfc9b9d742d48e27459cdb9773553d
@@ -2466,7 +2466,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_link","event_prefix":"document_link"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_closures deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_closure","event_prefix":"document_closure"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:4294648b79ca1c7f894cc2b87ae2b2f3a44261954ff99c437364bc7daf42bcc9
@@ -2825,7 +2825,7 @@ values ('document-links', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_194_document_links.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
 -- @bsb-hash sha256:491897b195e2dbb204d2e9f15ade774c57f974520b94196073abe365a5452843
@@ -3828,7 +3828,7 @@ create policy bsb_tenant_scope_delete on "app_private"."document_closures" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:7c0ad9b4a64ab4639344e4c196aa32d0e33d054b1ce690da7d8b24845ee5e762
@@ -3842,7 +3842,7 @@ values ('document-links', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_194_document_links.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
 -- @bsb-hash sha256:3b8df8a19cd657013448c093cf6707c516d2f7061a12406688bcb402eca5a60b
@@ -4941,7 +4941,7 @@ as $$ select "better_supabase"."list_document_links"($1, $2) $$;
 revoke execute on function "api"."list_document_links"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_document_links"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:7c0ad9b4a64ab4639344e4c196aa32d0e33d054b1ce690da7d8b24845ee5e762
@@ -4955,7 +4955,7 @@ values ('document-links', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_194_document_links.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
 -- @bsb-hash sha256:05db6e79b2d0c17b6180ce2c22a98ea7ac169e51c8374b3bc90c164c5bcd0237
@@ -5944,7 +5944,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:7c0ad9b4a64ab4639344e4c196aa32d0e33d054b1ce690da7d8b24845ee5e762
@@ -5958,7 +5958,7 @@ values ('document-links', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_194_document_links.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
 -- @bsb-hash sha256:0c0147b9d1a5f3db52102623c5f0d46d7195c52ee887dcedd441a62399160944
@@ -6956,7 +6956,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."document_closures" a
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_194_document_links.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_195_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block-data document-links
 -- @bsb-hash sha256:7c0ad9b4a64ab4639344e4c196aa32d0e33d054b1ce690da7d8b24845ee5e762

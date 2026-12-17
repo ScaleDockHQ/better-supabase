@@ -603,6 +603,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
             lastAckedPosition = item.position;
             delivered += 1;
           }
+
           failedPosition = undefined;
         }
       } catch (cause) {
@@ -611,11 +612,9 @@ export function createOutbox(options: OutboxOptions): Outbox {
         // Partial acknowledgement (B5): acknowledge up to the last event that
         // succeeded, then fail only the one that threw.
         if (lastAckedPosition !== undefined) {
-          await call("outbox_ack", [
-            consumer,
-            owner,
-            lastAckedPosition,
-          ]).catch(() => null);
+          await call("outbox_ack", [consumer, owner, lastAckedPosition]).catch(
+            () => null,
+          );
         }
 
         const state = await call("outbox_fail", [

@@ -27,6 +27,10 @@ import {
 } from "./catalog-discounts.ts";
 import { CATALOG_EVENTS } from "./catalog-events.ts";
 import {
+  catalogExtensionsContract,
+  catalogExtensionsSql,
+} from "./catalog-extensions.ts";
+import {
   SLUG,
   categoryExtras,
   optionFunctions,
@@ -37,10 +41,6 @@ import {
   variantExtras,
   storefrontOption,
 } from "./catalog-functions.ts";
-import {
-  catalogExtensionsContract,
-  catalogExtensionsSql,
-} from "./catalog-extensions.ts";
 import {
   catalogListingsContract,
   catalogListingsSql,

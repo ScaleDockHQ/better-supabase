@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:d05029ed7ef865beac4c3474f5f52366b73a79977586fa885486ef9f1d18c4f5
+-- @bsb-hash sha256:a94bfc122df830cae600c05b471d0f87cf0a57cb8a31d28da8bd328e5e10eb54
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3732,6 +3732,214 @@ $$;
 revoke execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) to service_role;
 
+
+-- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
+
+alter table "better_supabase".supplier_items
+  add column available_quantity numeric,
+  add column availability_as_of timestamptz,
+  add column lead_days integer,
+  add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
+  add column min_order_quantity numeric,
+  add column price_breaks jsonb not null default '[]'::jsonb,
+  add column discontinued boolean not null default false,
+  add column replaced_by text,
+  add column gtin text,
+  add column mpn text,
+  add column content_hash text;
+
+create or replace function "better_supabase"."upsert_supplier_items"(
+  tenant uuid,
+  supplier uuid,
+  items jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _item jsonb;
+  _inserted integer := 0;
+  _updated integer := 0;
+  _unchanged integer := 0;
+  _existing_hash text;
+  _existing_id uuid;
+  _code text;
+  _hash text;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_supplier_items.tenant, 'catalog.manage'), false)) then
+    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  for _item in select value from jsonb_array_elements(coalesce(items, '[]'::jsonb)) loop
+    _code := _item->>'supplierCode';
+    _hash := _item->>'hash';
+    select id, content_hash into _existing_id, _existing_hash
+    from "better_supabase".supplier_items
+    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    limit 1;
+
+    if _existing_id is not null and _hash is not null and _existing_hash = _hash then
+      _unchanged := _unchanged + 1;
+      continue;
+    end if;
+
+    if _existing_id is null then
+      insert into "better_supabase".supplier_items (
+        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        available_quantity, availability_as_of, lead_days, pack_size,
+        min_order_quantity, price_breaks, discontinued, replaced_by,
+        gtin, mpn, content_hash
+      ) values (
+        tenant, supplier, _code, coalesce(_item->>'title', _code),
+        coalesce(_item->>'currency', 'EUR'),
+        coalesce((_item->>'unitCost')::numeric, 0),
+        (_item->>'availableQuantity')::numeric,
+        (_item->>'availabilityAsOf')::timestamptz,
+        (_item->>'leadDays')::integer,
+        coalesce((_item->>'packSize')::numeric, 1),
+        (_item->>'minOrderQuantity')::numeric,
+        coalesce(_item->'priceBreaks', '[]'::jsonb),
+        coalesce((_item->>'discontinued')::boolean, false),
+        _item->>'replacedBy',
+        _item->>'gtin',
+        _item->>'mpn',
+        _hash
+      );
+      _inserted := _inserted + 1;
+    else
+      update "better_supabase".supplier_items set
+        title = coalesce(_item->>'title', title),
+        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
+        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
+        pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
+        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        price_breaks = coalesce(_item->'priceBreaks', price_breaks),
+        discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
+        replaced_by = coalesce(_item->>'replacedBy', replaced_by),
+        gtin = coalesce(_item->>'gtin', gtin),
+        mpn = coalesce(_item->>'mpn', mpn),
+        content_hash = coalesce(_hash, content_hash),
+        updated_at = now()
+      where id = _existing_id;
+      _updated := _updated + 1;
+    end if;
+  end loop;
+  return jsonb_build_object(
+    'inserted', _inserted,
+    'updated', _updated,
+    'unchanged', _unchanged
+  );
+end;
+$$;
+
+create or replace function "better_supabase"."page_supplier_items"(
+  tenant uuid,
+  filters jsonb default '{}'::jsonb,
+  after_id uuid default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+  _q text := nullif(filters->>'q', '');
+  _supplier uuid := nullif(filters->>'supplierId', '')::uuid;
+  _limit integer := least(greatest(coalesce(max_rows, 50), 1), 200);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select *
+    from "better_supabase".supplier_items
+    where "tenant_id" = tenant
+      and (_supplier is null or supplier_id = _supplier)
+      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (after_id is null or id > after_id)
+    order by id asc
+    limit _limit
+  ) r;
+  return jsonb_build_object('items', _rows);
+end;
+$$;
+
+
+create table "better_supabase".product_bundle_items (
+  id uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
+  component_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete restrict,
+  quantity numeric not null constraint bsb_product_bundle_items_quantity_check check (quantity > 0),
+  created_at timestamptz not null default now(),
+  unique (bundle_variant_id, component_variant_id)
+);
+
+alter table "better_supabase".product_bundle_items enable row level security;
+
+create or replace function "better_supabase"."find_variants_by_code"(
+  tenant uuid,
+  code text,
+  party uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select v."id" as id, v."sku" as sku, v."product_id" as product_id
+    from "better_supabase"."product_variants" v
+    join "better_supabase"."products" p on p."id" = v."product_id"
+    where p."tenant_id" = tenant
+      and (
+        v."sku" = code
+        or exists (
+          select 1 from "better_supabase".variant_identifiers vi
+          where vi.variant_id = v."id" and vi.value = code
+        )
+      )
+    limit 20
+  ) r;
+  return _rows;
+end;
+$$;
+
+create or replace function "better_supabase"."explode_bundle"(
+  variant uuid,
+  quantity numeric default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'variantId', component_variant_id,
+    'quantity', bi.quantity * explode_bundle.quantity
+  )), '[]'::jsonb) into _rows
+  from "better_supabase".product_bundle_items bi
+  where bi.bundle_variant_id = variant;
+  return _rows;
+end;
+$$;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -4174,7 +4382,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:897f34d0bbc95828a7786d9245458d2265a39305b44f06e49efb5de4ba75e1a0
+-- @bsb-hash sha256:a74d1f6819fece3106f545921c9789e2a29fc96f4b5bc6d838fdbb5127f8d292
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8139,6 +8347,214 @@ $$;
 revoke execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) to service_role;
 
+
+-- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
+
+alter table "better_supabase".supplier_items
+  add column available_quantity numeric,
+  add column availability_as_of timestamptz,
+  add column lead_days integer,
+  add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
+  add column min_order_quantity numeric,
+  add column price_breaks jsonb not null default '[]'::jsonb,
+  add column discontinued boolean not null default false,
+  add column replaced_by text,
+  add column gtin text,
+  add column mpn text,
+  add column content_hash text;
+
+create or replace function "better_supabase"."upsert_supplier_items"(
+  tenant uuid,
+  supplier uuid,
+  items jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _item jsonb;
+  _inserted integer := 0;
+  _updated integer := 0;
+  _unchanged integer := 0;
+  _existing_hash text;
+  _existing_id uuid;
+  _code text;
+  _hash text;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_supplier_items.tenant, 'catalog.manage'), false)) then
+    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  for _item in select value from jsonb_array_elements(coalesce(items, '[]'::jsonb)) loop
+    _code := _item->>'supplierCode';
+    _hash := _item->>'hash';
+    select id, content_hash into _existing_id, _existing_hash
+    from "better_supabase".supplier_items
+    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    limit 1;
+
+    if _existing_id is not null and _hash is not null and _existing_hash = _hash then
+      _unchanged := _unchanged + 1;
+      continue;
+    end if;
+
+    if _existing_id is null then
+      insert into "better_supabase".supplier_items (
+        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        available_quantity, availability_as_of, lead_days, pack_size,
+        min_order_quantity, price_breaks, discontinued, replaced_by,
+        gtin, mpn, content_hash
+      ) values (
+        tenant, supplier, _code, coalesce(_item->>'title', _code),
+        coalesce(_item->>'currency', 'EUR'),
+        coalesce((_item->>'unitCost')::numeric, 0),
+        (_item->>'availableQuantity')::numeric,
+        (_item->>'availabilityAsOf')::timestamptz,
+        (_item->>'leadDays')::integer,
+        coalesce((_item->>'packSize')::numeric, 1),
+        (_item->>'minOrderQuantity')::numeric,
+        coalesce(_item->'priceBreaks', '[]'::jsonb),
+        coalesce((_item->>'discontinued')::boolean, false),
+        _item->>'replacedBy',
+        _item->>'gtin',
+        _item->>'mpn',
+        _hash
+      );
+      _inserted := _inserted + 1;
+    else
+      update "better_supabase".supplier_items set
+        title = coalesce(_item->>'title', title),
+        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
+        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
+        pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
+        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        price_breaks = coalesce(_item->'priceBreaks', price_breaks),
+        discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
+        replaced_by = coalesce(_item->>'replacedBy', replaced_by),
+        gtin = coalesce(_item->>'gtin', gtin),
+        mpn = coalesce(_item->>'mpn', mpn),
+        content_hash = coalesce(_hash, content_hash),
+        updated_at = now()
+      where id = _existing_id;
+      _updated := _updated + 1;
+    end if;
+  end loop;
+  return jsonb_build_object(
+    'inserted', _inserted,
+    'updated', _updated,
+    'unchanged', _unchanged
+  );
+end;
+$$;
+
+create or replace function "better_supabase"."page_supplier_items"(
+  tenant uuid,
+  filters jsonb default '{}'::jsonb,
+  after_id uuid default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+  _q text := nullif(filters->>'q', '');
+  _supplier uuid := nullif(filters->>'supplierId', '')::uuid;
+  _limit integer := least(greatest(coalesce(max_rows, 50), 1), 200);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select *
+    from "better_supabase".supplier_items
+    where "tenant_id" = tenant
+      and (_supplier is null or supplier_id = _supplier)
+      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (after_id is null or id > after_id)
+    order by id asc
+    limit _limit
+  ) r;
+  return jsonb_build_object('items', _rows);
+end;
+$$;
+
+
+create table "better_supabase".product_bundle_items (
+  id uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
+  component_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete restrict,
+  quantity numeric not null constraint bsb_product_bundle_items_quantity_check check (quantity > 0),
+  created_at timestamptz not null default now(),
+  unique (bundle_variant_id, component_variant_id)
+);
+
+alter table "better_supabase".product_bundle_items enable row level security;
+
+create or replace function "better_supabase"."find_variants_by_code"(
+  tenant uuid,
+  code text,
+  party uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select v."id" as id, v."sku" as sku, v."product_id" as product_id
+    from "better_supabase"."product_variants" v
+    join "better_supabase"."products" p on p."id" = v."product_id"
+    where p."tenant_id" = tenant
+      and (
+        v."sku" = code
+        or exists (
+          select 1 from "better_supabase".variant_identifiers vi
+          where vi.variant_id = v."id" and vi.value = code
+        )
+      )
+    limit 20
+  ) r;
+  return _rows;
+end;
+$$;
+
+create or replace function "better_supabase"."explode_bundle"(
+  variant uuid,
+  quantity numeric default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'variantId', component_variant_id,
+    'quantity', bi.quantity * explode_bundle.quantity
+  )), '[]'::jsonb) into _rows
+  from "better_supabase".product_bundle_items bi
+  where bi.bundle_variant_id = variant;
+  return _rows;
+end;
+$$;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -8602,7 +9018,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:4daa28b713b1c7eeca9369db772e359b295ed2d1e711c7ac04c9a8bce58e3edd
+-- @bsb-hash sha256:d744d762469546fb2dc4839cb97fd1e249da56414d0fca705298c47768324eb2
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12338,6 +12754,214 @@ $$;
 revoke execute on function "app_private"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
 grant execute on function "app_private"."import_party_discount_group"(uuid, jsonb, text) to service_role;
 
+
+-- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
+
+alter table "app_private".supplier_items
+  add column available_quantity numeric,
+  add column availability_as_of timestamptz,
+  add column lead_days integer,
+  add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
+  add column min_order_quantity numeric,
+  add column price_breaks jsonb not null default '[]'::jsonb,
+  add column discontinued boolean not null default false,
+  add column replaced_by text,
+  add column gtin text,
+  add column mpn text,
+  add column content_hash text;
+
+create or replace function "app_private"."upsert_supplier_items"(
+  tenant uuid,
+  supplier uuid,
+  items jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _item jsonb;
+  _inserted integer := 0;
+  _updated integer := 0;
+  _unchanged integer := 0;
+  _existing_hash text;
+  _existing_id uuid;
+  _code text;
+  _hash text;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_supplier_items.tenant, 'catalog.manage'), false)) then
+    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  for _item in select value from jsonb_array_elements(coalesce(items, '[]'::jsonb)) loop
+    _code := _item->>'supplierCode';
+    _hash := _item->>'hash';
+    select id, content_hash into _existing_id, _existing_hash
+    from "app_private".supplier_items
+    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    limit 1;
+
+    if _existing_id is not null and _hash is not null and _existing_hash = _hash then
+      _unchanged := _unchanged + 1;
+      continue;
+    end if;
+
+    if _existing_id is null then
+      insert into "app_private".supplier_items (
+        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        available_quantity, availability_as_of, lead_days, pack_size,
+        min_order_quantity, price_breaks, discontinued, replaced_by,
+        gtin, mpn, content_hash
+      ) values (
+        tenant, supplier, _code, coalesce(_item->>'title', _code),
+        coalesce(_item->>'currency', 'EUR'),
+        coalesce((_item->>'unitCost')::numeric, 0),
+        (_item->>'availableQuantity')::numeric,
+        (_item->>'availabilityAsOf')::timestamptz,
+        (_item->>'leadDays')::integer,
+        coalesce((_item->>'packSize')::numeric, 1),
+        (_item->>'minOrderQuantity')::numeric,
+        coalesce(_item->'priceBreaks', '[]'::jsonb),
+        coalesce((_item->>'discontinued')::boolean, false),
+        _item->>'replacedBy',
+        _item->>'gtin',
+        _item->>'mpn',
+        _hash
+      );
+      _inserted := _inserted + 1;
+    else
+      update "app_private".supplier_items set
+        title = coalesce(_item->>'title', title),
+        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
+        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
+        pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
+        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        price_breaks = coalesce(_item->'priceBreaks', price_breaks),
+        discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
+        replaced_by = coalesce(_item->>'replacedBy', replaced_by),
+        gtin = coalesce(_item->>'gtin', gtin),
+        mpn = coalesce(_item->>'mpn', mpn),
+        content_hash = coalesce(_hash, content_hash),
+        updated_at = now()
+      where id = _existing_id;
+      _updated := _updated + 1;
+    end if;
+  end loop;
+  return jsonb_build_object(
+    'inserted', _inserted,
+    'updated', _updated,
+    'unchanged', _unchanged
+  );
+end;
+$$;
+
+create or replace function "app_private"."page_supplier_items"(
+  tenant uuid,
+  filters jsonb default '{}'::jsonb,
+  after_id uuid default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+  _q text := nullif(filters->>'q', '');
+  _supplier uuid := nullif(filters->>'supplierId', '')::uuid;
+  _limit integer := least(greatest(coalesce(max_rows, 50), 1), 200);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select *
+    from "app_private".supplier_items
+    where "tenant_id" = tenant
+      and (_supplier is null or supplier_id = _supplier)
+      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (after_id is null or id > after_id)
+    order by id asc
+    limit _limit
+  ) r;
+  return jsonb_build_object('items', _rows);
+end;
+$$;
+
+
+create table "app_private".product_bundle_items (
+  id uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  bundle_variant_id uuid not null references "app_private"."product_variants"("id") on delete cascade,
+  component_variant_id uuid not null references "app_private"."product_variants"("id") on delete restrict,
+  quantity numeric not null constraint bsb_product_bundle_items_quantity_check check (quantity > 0),
+  created_at timestamptz not null default now(),
+  unique (bundle_variant_id, component_variant_id)
+);
+
+alter table "app_private".product_bundle_items enable row level security;
+
+create or replace function "app_private"."find_variants_by_code"(
+  tenant uuid,
+  code text,
+  party uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select v."id" as id, v."sku" as sku, v."product_id" as product_id
+    from "app_private"."product_variants" v
+    join "app_private"."products" p on p."id" = v."product_id"
+    where p."tenant_id" = tenant
+      and (
+        v."sku" = code
+        or exists (
+          select 1 from "app_private".variant_identifiers vi
+          where vi.variant_id = v."id" and vi.value = code
+        )
+      )
+    limit 20
+  ) r;
+  return _rows;
+end;
+$$;
+
+create or replace function "app_private"."explode_bundle"(
+  variant uuid,
+  quantity numeric default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'variantId', component_variant_id,
+    'quantity', bi.quantity * explode_bundle.quantity
+  )), '[]'::jsonb) into _rows
+  from "app_private".product_bundle_items bi
+  where bi.bundle_variant_id = variant;
+  return _rows;
+end;
+$$;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -12780,7 +13404,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:d5a6649ba1ed397516fb13d6c31949b23827797f2bad56aa61a7a5946b818e89
+-- @bsb-hash sha256:cecf98a76ddadac1066e3f20dc284453f73fd3ee8add1aef5960797234ee15bf
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16511,6 +17135,214 @@ $$;
 revoke execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) to service_role;
 
+
+-- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
+
+alter table "better_supabase".supplier_items
+  add column available_quantity numeric,
+  add column availability_as_of timestamptz,
+  add column lead_days integer,
+  add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
+  add column min_order_quantity numeric,
+  add column price_breaks jsonb not null default '[]'::jsonb,
+  add column discontinued boolean not null default false,
+  add column replaced_by text,
+  add column gtin text,
+  add column mpn text,
+  add column content_hash text;
+
+create or replace function "better_supabase"."upsert_supplier_items"(
+  tenant uuid,
+  supplier uuid,
+  items jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _item jsonb;
+  _inserted integer := 0;
+  _updated integer := 0;
+  _unchanged integer := 0;
+  _existing_hash text;
+  _existing_id uuid;
+  _code text;
+  _hash text;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_supplier_items.tenant, 'catalog.manage'), false)) then
+    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  for _item in select value from jsonb_array_elements(coalesce(items, '[]'::jsonb)) loop
+    _code := _item->>'supplierCode';
+    _hash := _item->>'hash';
+    select id, content_hash into _existing_id, _existing_hash
+    from "better_supabase".supplier_items
+    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    limit 1;
+
+    if _existing_id is not null and _hash is not null and _existing_hash = _hash then
+      _unchanged := _unchanged + 1;
+      continue;
+    end if;
+
+    if _existing_id is null then
+      insert into "better_supabase".supplier_items (
+        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        available_quantity, availability_as_of, lead_days, pack_size,
+        min_order_quantity, price_breaks, discontinued, replaced_by,
+        gtin, mpn, content_hash
+      ) values (
+        tenant, supplier, _code, coalesce(_item->>'title', _code),
+        coalesce(_item->>'currency', 'EUR'),
+        coalesce((_item->>'unitCost')::numeric, 0),
+        (_item->>'availableQuantity')::numeric,
+        (_item->>'availabilityAsOf')::timestamptz,
+        (_item->>'leadDays')::integer,
+        coalesce((_item->>'packSize')::numeric, 1),
+        (_item->>'minOrderQuantity')::numeric,
+        coalesce(_item->'priceBreaks', '[]'::jsonb),
+        coalesce((_item->>'discontinued')::boolean, false),
+        _item->>'replacedBy',
+        _item->>'gtin',
+        _item->>'mpn',
+        _hash
+      );
+      _inserted := _inserted + 1;
+    else
+      update "better_supabase".supplier_items set
+        title = coalesce(_item->>'title', title),
+        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
+        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
+        pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
+        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        price_breaks = coalesce(_item->'priceBreaks', price_breaks),
+        discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
+        replaced_by = coalesce(_item->>'replacedBy', replaced_by),
+        gtin = coalesce(_item->>'gtin', gtin),
+        mpn = coalesce(_item->>'mpn', mpn),
+        content_hash = coalesce(_hash, content_hash),
+        updated_at = now()
+      where id = _existing_id;
+      _updated := _updated + 1;
+    end if;
+  end loop;
+  return jsonb_build_object(
+    'inserted', _inserted,
+    'updated', _updated,
+    'unchanged', _unchanged
+  );
+end;
+$$;
+
+create or replace function "better_supabase"."page_supplier_items"(
+  tenant uuid,
+  filters jsonb default '{}'::jsonb,
+  after_id uuid default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+  _q text := nullif(filters->>'q', '');
+  _supplier uuid := nullif(filters->>'supplierId', '')::uuid;
+  _limit integer := least(greatest(coalesce(max_rows, 50), 1), 200);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select *
+    from "better_supabase".supplier_items
+    where "tenant_id" = tenant
+      and (_supplier is null or supplier_id = _supplier)
+      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (after_id is null or id > after_id)
+    order by id asc
+    limit _limit
+  ) r;
+  return jsonb_build_object('items', _rows);
+end;
+$$;
+
+
+create table "better_supabase".product_bundle_items (
+  id uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
+  component_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete restrict,
+  quantity numeric not null constraint bsb_product_bundle_items_quantity_check check (quantity > 0),
+  created_at timestamptz not null default now(),
+  unique (bundle_variant_id, component_variant_id)
+);
+
+alter table "better_supabase".product_bundle_items enable row level security;
+
+create or replace function "better_supabase"."find_variants_by_code"(
+  tenant uuid,
+  code text,
+  party uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select v."id" as id, v."sku" as sku, v."product_id" as product_id
+    from "better_supabase"."product_variants" v
+    join "better_supabase"."products" p on p."id" = v."product_id"
+    where p."tenant_id" = tenant
+      and (
+        v."sku" = code
+        or exists (
+          select 1 from "better_supabase".variant_identifiers vi
+          where vi.variant_id = v."id" and vi.value = code
+        )
+      )
+    limit 20
+  ) r;
+  return _rows;
+end;
+$$;
+
+create or replace function "better_supabase"."explode_bundle"(
+  variant uuid,
+  quantity numeric default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'variantId', component_variant_id,
+    'quantity', bi.quantity * explode_bundle.quantity
+  )), '[]'::jsonb) into _rows
+  from "better_supabase".product_bundle_items bi
+  where bi.bundle_variant_id = variant;
+  return _rows;
+end;
+$$;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -17680,7 +18512,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:c6d82e293abb4bc3f6337c9680d5e9af569232e1f22230ae1dcae5e5a0a7eab8
+-- @bsb-hash sha256:d0a0df2b332e0fed94532b78f0bae4b7086389bb3588012d265d5e4dae355794
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21389,6 +22221,214 @@ $$;
 revoke execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) to service_role;
 
+
+-- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
+
+alter table "better_supabase".supplier_items
+  add column available_quantity numeric,
+  add column availability_as_of timestamptz,
+  add column lead_days integer,
+  add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
+  add column min_order_quantity numeric,
+  add column price_breaks jsonb not null default '[]'::jsonb,
+  add column discontinued boolean not null default false,
+  add column replaced_by text,
+  add column gtin text,
+  add column mpn text,
+  add column content_hash text;
+
+create or replace function "better_supabase"."upsert_supplier_items"(
+  tenant uuid,
+  supplier uuid,
+  items jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _item jsonb;
+  _inserted integer := 0;
+  _updated integer := 0;
+  _unchanged integer := 0;
+  _existing_hash text;
+  _existing_id uuid;
+  _code text;
+  _hash text;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_supplier_items.tenant, 'catalog.manage'), false)) then
+    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  for _item in select value from jsonb_array_elements(coalesce(items, '[]'::jsonb)) loop
+    _code := _item->>'supplierCode';
+    _hash := _item->>'hash';
+    select id, content_hash into _existing_id, _existing_hash
+    from "better_supabase".supplier_items
+    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    limit 1;
+
+    if _existing_id is not null and _hash is not null and _existing_hash = _hash then
+      _unchanged := _unchanged + 1;
+      continue;
+    end if;
+
+    if _existing_id is null then
+      insert into "better_supabase".supplier_items (
+        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        available_quantity, availability_as_of, lead_days, pack_size,
+        min_order_quantity, price_breaks, discontinued, replaced_by,
+        gtin, mpn, content_hash
+      ) values (
+        tenant, supplier, _code, coalesce(_item->>'title', _code),
+        coalesce(_item->>'currency', 'EUR'),
+        coalesce((_item->>'unitCost')::numeric, 0),
+        (_item->>'availableQuantity')::numeric,
+        (_item->>'availabilityAsOf')::timestamptz,
+        (_item->>'leadDays')::integer,
+        coalesce((_item->>'packSize')::numeric, 1),
+        (_item->>'minOrderQuantity')::numeric,
+        coalesce(_item->'priceBreaks', '[]'::jsonb),
+        coalesce((_item->>'discontinued')::boolean, false),
+        _item->>'replacedBy',
+        _item->>'gtin',
+        _item->>'mpn',
+        _hash
+      );
+      _inserted := _inserted + 1;
+    else
+      update "better_supabase".supplier_items set
+        title = coalesce(_item->>'title', title),
+        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
+        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
+        pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
+        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        price_breaks = coalesce(_item->'priceBreaks', price_breaks),
+        discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
+        replaced_by = coalesce(_item->>'replacedBy', replaced_by),
+        gtin = coalesce(_item->>'gtin', gtin),
+        mpn = coalesce(_item->>'mpn', mpn),
+        content_hash = coalesce(_hash, content_hash),
+        updated_at = now()
+      where id = _existing_id;
+      _updated := _updated + 1;
+    end if;
+  end loop;
+  return jsonb_build_object(
+    'inserted', _inserted,
+    'updated', _updated,
+    'unchanged', _unchanged
+  );
+end;
+$$;
+
+create or replace function "better_supabase"."page_supplier_items"(
+  tenant uuid,
+  filters jsonb default '{}'::jsonb,
+  after_id uuid default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+  _q text := nullif(filters->>'q', '');
+  _supplier uuid := nullif(filters->>'supplierId', '')::uuid;
+  _limit integer := least(greatest(coalesce(max_rows, 50), 1), 200);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select *
+    from "better_supabase".supplier_items
+    where "tenant_id" = tenant
+      and (_supplier is null or supplier_id = _supplier)
+      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (after_id is null or id > after_id)
+    order by id asc
+    limit _limit
+  ) r;
+  return jsonb_build_object('items', _rows);
+end;
+$$;
+
+
+create table "better_supabase".product_bundle_items (
+  id uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
+  component_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete restrict,
+  quantity numeric not null constraint bsb_product_bundle_items_quantity_check check (quantity > 0),
+  created_at timestamptz not null default now(),
+  unique (bundle_variant_id, component_variant_id)
+);
+
+alter table "better_supabase".product_bundle_items enable row level security;
+
+create or replace function "better_supabase"."find_variants_by_code"(
+  tenant uuid,
+  code text,
+  party uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select v."id" as id, v."sku" as sku, v."product_id" as product_id
+    from "better_supabase"."product_variants" v
+    join "better_supabase"."products" p on p."id" = v."product_id"
+    where p."tenant_id" = tenant
+      and (
+        v."sku" = code
+        or exists (
+          select 1 from "better_supabase".variant_identifiers vi
+          where vi.variant_id = v."id" and vi.value = code
+        )
+      )
+    limit 20
+  ) r;
+  return _rows;
+end;
+$$;
+
+create or replace function "better_supabase"."explode_bundle"(
+  variant uuid,
+  quantity numeric default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'variantId', component_variant_id,
+    'quantity', bi.quantity * explode_bundle.quantity
+  )), '[]'::jsonb) into _rows
+  from "better_supabase".product_bundle_items bi
+  where bi.bundle_variant_id = variant;
+  return _rows;
+end;
+$$;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -21831,7 +22871,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:1ff93f6ac6a87a47391ddbfc2aa9d0bcabf035f2248391cf9fba7d69f237303d
+-- @bsb-hash sha256:5fa58ecd530820363a24394b0e4015147029483d7b36d380b75423596e101320
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -25561,6 +26601,214 @@ end;
 $$;
 revoke execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) to service_role;
+
+
+-- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
+
+alter table "better_supabase".supplier_items
+  add column available_quantity numeric,
+  add column availability_as_of timestamptz,
+  add column lead_days integer,
+  add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
+  add column min_order_quantity numeric,
+  add column price_breaks jsonb not null default '[]'::jsonb,
+  add column discontinued boolean not null default false,
+  add column replaced_by text,
+  add column gtin text,
+  add column mpn text,
+  add column content_hash text;
+
+create or replace function "better_supabase"."upsert_supplier_items"(
+  tenant uuid,
+  supplier uuid,
+  items jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _item jsonb;
+  _inserted integer := 0;
+  _updated integer := 0;
+  _unchanged integer := 0;
+  _existing_hash text;
+  _existing_id uuid;
+  _code text;
+  _hash text;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', upsert_supplier_items.tenant, 'catalog.manage'), false)) then
+    raise exception 'not allowed to manage supplier items' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  for _item in select value from jsonb_array_elements(coalesce(items, '[]'::jsonb)) loop
+    _code := _item->>'supplierCode';
+    _hash := _item->>'hash';
+    select id, content_hash into _existing_id, _existing_hash
+    from "better_supabase".supplier_items
+    where "org_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    limit 1;
+
+    if _existing_id is not null and _hash is not null and _existing_hash = _hash then
+      _unchanged := _unchanged + 1;
+      continue;
+    end if;
+
+    if _existing_id is null then
+      insert into "better_supabase".supplier_items (
+        "org_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        available_quantity, availability_as_of, lead_days, pack_size,
+        min_order_quantity, price_breaks, discontinued, replaced_by,
+        gtin, mpn, content_hash
+      ) values (
+        tenant, supplier, _code, coalesce(_item->>'title', _code),
+        coalesce(_item->>'currency', 'EUR'),
+        coalesce((_item->>'unitCost')::numeric, 0),
+        (_item->>'availableQuantity')::numeric,
+        (_item->>'availabilityAsOf')::timestamptz,
+        (_item->>'leadDays')::integer,
+        coalesce((_item->>'packSize')::numeric, 1),
+        (_item->>'minOrderQuantity')::numeric,
+        coalesce(_item->'priceBreaks', '[]'::jsonb),
+        coalesce((_item->>'discontinued')::boolean, false),
+        _item->>'replacedBy',
+        _item->>'gtin',
+        _item->>'mpn',
+        _hash
+      );
+      _inserted := _inserted + 1;
+    else
+      update "better_supabase".supplier_items set
+        title = coalesce(_item->>'title', title),
+        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
+        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
+        pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
+        min_order_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_order_quantity),
+        price_breaks = coalesce(_item->'priceBreaks', price_breaks),
+        discontinued = coalesce((_item->>'discontinued')::boolean, discontinued),
+        replaced_by = coalesce(_item->>'replacedBy', replaced_by),
+        gtin = coalesce(_item->>'gtin', gtin),
+        mpn = coalesce(_item->>'mpn', mpn),
+        content_hash = coalesce(_hash, content_hash),
+        updated_at = now()
+      where id = _existing_id;
+      _updated := _updated + 1;
+    end if;
+  end loop;
+  return jsonb_build_object(
+    'inserted', _inserted,
+    'updated', _updated,
+    'unchanged', _unchanged
+  );
+end;
+$$;
+
+create or replace function "better_supabase"."page_supplier_items"(
+  tenant uuid,
+  filters jsonb default '{}'::jsonb,
+  after_id uuid default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+  _q text := nullif(filters->>'q', '');
+  _supplier uuid := nullif(filters->>'supplierId', '')::uuid;
+  _limit integer := least(greatest(coalesce(max_rows, 50), 1), 200);
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select *
+    from "better_supabase".supplier_items
+    where "org_id" = tenant
+      and (_supplier is null or supplier_id = _supplier)
+      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (after_id is null or id > after_id)
+    order by id asc
+    limit _limit
+  ) r;
+  return jsonb_build_object('items', _rows);
+end;
+$$;
+
+
+create table "better_supabase".product_bundle_items (
+  id uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
+  component_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete restrict,
+  quantity numeric not null constraint bsb_product_bundle_items_quantity_check check (quantity > 0),
+  created_at timestamptz not null default now(),
+  unique (bundle_variant_id, component_variant_id)
+);
+
+alter table "better_supabase".product_bundle_items enable row level security;
+
+create or replace function "better_supabase"."find_variants_by_code"(
+  tenant uuid,
+  code text,
+  party uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', tenant, 'catalog.read'), false)) then
+    raise exception 'not allowed to read catalog' using errcode = '42501', hint = 'FORBIDDEN';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) into _rows
+  from (
+    select v."id" as id, v."sku" as sku, v."product_id" as product_id
+    from "better_supabase"."product_variants" v
+    join "better_supabase"."products" p on p."id" = v."product_id"
+    where p."org_id" = tenant
+      and (
+        v."sku" = code
+        or exists (
+          select 1 from "better_supabase".variant_identifiers vi
+          where vi.variant_id = v."id" and vi.value = code
+        )
+      )
+    limit 20
+  ) r;
+  return _rows;
+end;
+$$;
+
+create or replace function "better_supabase"."explode_bundle"(
+  variant uuid,
+  quantity numeric default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _rows jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'variantId', component_variant_id,
+    'quantity', bi.quantity * explode_bundle.quantity
+  )), '[]'::jsonb) into _rows
+  from "better_supabase".product_bundle_items bi
+  where bi.bundle_variant_id = variant;
+  return _rows;
+end;
+$$;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

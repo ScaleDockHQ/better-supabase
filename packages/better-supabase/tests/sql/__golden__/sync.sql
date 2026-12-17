@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_197_sync.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
 -- @bsb-hash sha256:25dc6499ab407ceaeeba45515f8c3cdc1cef16cacae49b61ce7244a244213e3c
@@ -973,7 +973,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
 -- @bsb-hash sha256:0690fd5dc2f35f5b29bf66d515385743e89373a5f40622f5a1fc7c62845ce871
@@ -987,7 +987,7 @@ values ('sync', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_197_sync.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
 -- @bsb-hash sha256:b470af351c1251c2b7ba31b40518e3f00022b2942726367d64eb50be6b16422e
@@ -2021,7 +2021,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sync_id_maps deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sync_id_map","event_prefix":"sync_id_map"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sync_states deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sync_state","event_prefix":"sync_state"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
 -- @bsb-hash sha256:0690fd5dc2f35f5b29bf66d515385743e89373a5f40622f5a1fc7c62845ce871
@@ -2035,7 +2035,7 @@ values ('sync', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_197_sync.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
 -- @bsb-hash sha256:f33f9306c62e4426dae27aee52f14dd4013cd1f50fb69bc19580a662afc3630f
@@ -3016,7 +3016,7 @@ create trigger bsb_updated_at before update on "app_private"."sync_connection_cu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
 -- @bsb-hash sha256:0690fd5dc2f35f5b29bf66d515385743e89373a5f40622f5a1fc7c62845ce871
@@ -3030,7 +3030,7 @@ values ('sync', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_197_sync.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
 -- @bsb-hash sha256:a5bf7f9493c26b15a518557a863a19486660052fdbf21f55a8eb0482af3b7d19
@@ -4197,7 +4197,7 @@ as $$ select "better_supabase"."due_sync_connections"($1) $$;
 revoke execute on function "api"."due_sync_connections"(integer) from public, anon, authenticated;
 grant execute on function "api"."due_sync_connections"(integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
 -- @bsb-hash sha256:0690fd5dc2f35f5b29bf66d515385743e89373a5f40622f5a1fc7c62845ce871
@@ -4211,7 +4211,7 @@ values ('sync', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_197_sync.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
 -- @bsb-hash sha256:e752ece778f911cda1ddc91191c1ffce4cca273bce7356b336e3978c646706e7
@@ -5176,7 +5176,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
 -- @bsb-hash sha256:0690fd5dc2f35f5b29bf66d515385743e89373a5f40622f5a1fc7c62845ce871
@@ -5190,7 +5190,7 @@ values ('sync', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_197_sync.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
 -- @bsb-hash sha256:e050d072bc5f57e9637488c3c25efac54021ee48178732f2a8c5b21c2fb1466f
@@ -6165,7 +6165,7 @@ create trigger bsb_updated_at before update on "better_supabase"."sync_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_197_sync.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_198_sync.sql
 -- better-supabase module: sync
 -- @bsb-block-data sync
 -- @bsb-hash sha256:0690fd5dc2f35f5b29bf66d515385743e89373a5f40622f5a1fc7c62845ce871

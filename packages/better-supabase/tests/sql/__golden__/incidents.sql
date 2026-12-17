@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_127_incidents.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
 -- @bsb-hash sha256:1ec148cde56af3924eade353ee1983d658a60f6ba042ddcb92a6b466a2b5aeba
@@ -1533,7 +1533,7 @@ create trigger bsb_updated_at before update on "better_supabase"."incident_statu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
 -- @bsb-hash sha256:f6fcc5899b31cc05cb008985cc56ce9548a5a99291841b96bc19c924850bc989
@@ -1547,7 +1547,7 @@ values ('incidents', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_127_incidents.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
 -- @bsb-hash sha256:c7e5499be5423f4508bf863cfe6deea436fabe14353ccc24c028a7309b362957
@@ -3326,7 +3326,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.incident_postmortems deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"incident_postmortem","event_prefix":"incident_postmortem"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.incident_status_pages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"status_page","event_prefix":"status_page"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
 -- @bsb-hash sha256:f6fcc5899b31cc05cb008985cc56ce9548a5a99291841b96bc19c924850bc989
@@ -3340,7 +3340,7 @@ values ('incidents', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_127_incidents.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
 -- @bsb-hash sha256:33e7483f6638a4b320877522ae8256eeb9384f4e47295bba32fd2f0e7bd9dc75
@@ -4880,7 +4880,7 @@ create trigger bsb_updated_at before update on "app_private"."incident_status_pa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
 -- @bsb-hash sha256:f6fcc5899b31cc05cb008985cc56ce9548a5a99291841b96bc19c924850bc989
@@ -4894,7 +4894,7 @@ values ('incidents', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_127_incidents.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
 -- @bsb-hash sha256:7b5fc7a0365fa62fd90927fd9060d02cb3966420e505870b51c3e334ef759650
@@ -6615,7 +6615,7 @@ as $$ select "better_supabase"."public_status_page"($1, $2) $$;
 revoke execute on function "api"."public_status_page"(text, integer) from public;
 grant execute on function "api"."public_status_page"(text, integer) to anon, authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
 -- @bsb-hash sha256:f6fcc5899b31cc05cb008985cc56ce9548a5a99291841b96bc19c924850bc989
@@ -6629,7 +6629,7 @@ values ('incidents', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_127_incidents.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
 -- @bsb-hash sha256:becff13157a2f05facc5d23f9ad285d0bd6c12de1732b080089f9747cbf58a5e
@@ -8143,7 +8143,7 @@ create trigger bsb_updated_at before update on "better_supabase"."incident_statu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
 -- @bsb-hash sha256:f6fcc5899b31cc05cb008985cc56ce9548a5a99291841b96bc19c924850bc989
@@ -8157,7 +8157,7 @@ values ('incidents', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_127_incidents.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
 -- @bsb-hash sha256:fe33b5e50564c99a3f838a835e2a95e9f1d0d1ec05bc650dc422671ba44bb7e6
@@ -9692,7 +9692,7 @@ create trigger bsb_updated_at before update on "better_supabase"."incident_statu
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_127_incidents.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_128_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block-data incidents
 -- @bsb-hash sha256:f6fcc5899b31cc05cb008985cc56ce9548a5a99291841b96bc19c924850bc989

@@ -2335,7 +2335,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:dab7cf5049a2fe85f690121228ba07a80ae12b693194b23d81f86e1d867e5f22
+-- @bsb-hash sha256:7eb363018b793002ec38d3c24d696b7baacd28d6e98a7db1a13b3f443cf180b1
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4618,6 +4618,10 @@ as $$
     ('organization', 'better_supabase.stock_allocations', '"better_supabase"."stock_allocations"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.stock_counts', '"better_supabase"."stock_counts"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.stock_count_lines', '"better_supabase"."stock_count_lines"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.stock_requests', '"better_supabase"."stock_requests"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.purchase_order_line_origins', '"better_supabase"."purchase_order_line_origins"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.supplier_returns', '"better_supabase"."supplier_returns"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.stock_count_rounds', '"better_supabase"."stock_count_rounds"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.carts', '"better_supabase"."carts"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.cart_lines', '"better_supabase"."cart_lines"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.order_shipping_rates', '"better_supabase"."order_shipping_rates"', 'tenant_id', true, '{}'::text[], true),
@@ -4761,6 +4765,9 @@ as $$
     ('organization', 'better_supabase.billing_charges', '"better_supabase"."billing_charges"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.leases', '"better_supabase"."leases"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.lease_charges', '"better_supabase"."lease_charges"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.owner_agreements', '"better_supabase"."owner_agreements"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.owner_statements', '"better_supabase"."owner_statements"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.owner_statement_lines', '"better_supabase"."owner_statement_lines"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.expense_categories', '"better_supabase"."expense_categories"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.expense_reports', '"better_supabase"."expense_reports"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.expense_lines', '"better_supabase"."expense_lines"', 'tenant_id', true, '{}'::text[], true),

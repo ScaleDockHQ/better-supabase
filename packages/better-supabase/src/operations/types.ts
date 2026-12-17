@@ -58,18 +58,17 @@ export interface OperationContext<DbT = unknown> {
 }
 
 /** What `defineOperation` takes. */
-export interface OperationSpec<
-  I = unknown,
-  O = unknown,
-  DbT = unknown,
-> {
+export interface OperationSpec<I = unknown, O = unknown, DbT = unknown> {
   /** Unique dotted name, such as `inventory.receive` or `purchase_order.place`. */
   readonly name: string;
   readonly title: string;
   readonly description: string;
   readonly input?: StandardSchemaV1<unknown, I>;
   readonly output?: StandardSchemaV1<unknown, O>;
-  /** Default permission key checked when the authorization provider does not override `operation.<name>`. */
+  /**
+   * Default permission key checked when the authorization provider does not
+   * override `operation.<name>`.
+   */
   readonly permission?: string;
   readonly meta?: OperationMeta;
   readonly approval?: AuthorizationApproval;

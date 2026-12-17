@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:6cc5c64d9bf9ae1d61d26753bcde213a86f45aa94032574d2f56da7977e14e77
@@ -1399,7 +1399,7 @@ create trigger bsb_updated_at before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -1413,7 +1413,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:c86b35934ee7afbe2c49bb42c2d052a6dbeba675b837a688fafe14cfc1548951
@@ -2992,7 +2992,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_competencies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_competency","event_prefix":"appraisal_competency"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_review_ratings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_review_rating","event_prefix":"appraisal_review_rating"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -3006,7 +3006,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:71b12e93ac24933f862677433e010db5d337ef073d1878a5af787a2c09b644ee
@@ -4412,7 +4412,7 @@ create trigger bsb_updated_at before update on "app_private"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -4426,7 +4426,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:b9129953f112a111efd5c04b46da5d89f63dc294d1cef879070ab614742bb247
@@ -5952,7 +5952,7 @@ as $$ select "better_supabase"."sign_off_appraisal"($1) $$;
 revoke execute on function "api"."sign_off_appraisal"(uuid) from public, anon;
 grant execute on function "api"."sign_off_appraisal"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -5966,7 +5966,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:d4e9eadb8c3c444613c5bbf9257d4b368e4dd7e43cf681311a0d8abe413bd78e
@@ -7332,7 +7332,7 @@ create trigger bsb_updated_at before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -7346,7 +7346,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:3456521d8a56027b47737626cf01297aa62e0eab608bac84c28014d8f475c502
@@ -8747,7 +8747,7 @@ create trigger bsb_updated_at before update on "better_supabase"."appraisals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054

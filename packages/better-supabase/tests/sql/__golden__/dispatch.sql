@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:43faa7fcec5435395541ea70b9a7d889afcd3e4b2304ad86791cdb67b316a0dd
@@ -2410,7 +2410,7 @@ create trigger bsb_updated_at before update on "better_supabase"."dispatch_booki
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -2424,7 +2424,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:1de883deef3d5919d722c9636fe6aa8ee41083ced7b65c09a06fdbff68de4fb7
@@ -5048,7 +5048,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dispatch_routes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dispatch_route","event_prefix":"dispatch_route"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_order_parts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order_part","event_prefix":"work_order_part"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -5062,7 +5062,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:8e1fa16375f3a13895b6a9c587dea44053699841f2960149a97d5733cebe1856
@@ -7479,7 +7479,7 @@ create trigger bsb_updated_at before update on "app_private"."dispatch_bookings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -7493,7 +7493,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:1a2202ce87600351f3402e9dc26d753a0532ab75125e99dc7cadbe5c55bf02c6
@@ -10210,7 +10210,7 @@ as $$ select "better_supabase"."decide_route_proposal"($1, $2, $3, $4) $$;
 revoke execute on function "api"."decide_route_proposal"(uuid, boolean, text, jsonb) from public, anon;
 grant execute on function "api"."decide_route_proposal"(uuid, boolean, text, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -10224,7 +10224,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:30e972c71a5767c0898ffa24a30e85ade391b22f53dc850be5e4b12e6d9fe6d0
@@ -12552,7 +12552,7 @@ create trigger bsb_updated_at before update on "better_supabase"."dispatch_booki
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -12566,7 +12566,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:91f669e0c4a245c0b64597639d9ec447340ad2f1c12eef690ee267d2ea73010c
@@ -14978,7 +14978,7 @@ create trigger bsb_updated_at before update on "better_supabase"."dispatch_booki
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef

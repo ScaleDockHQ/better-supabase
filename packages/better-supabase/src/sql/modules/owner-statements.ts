@@ -109,18 +109,24 @@ function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
   }
+
   const fn = (name: string): string => ctx.fn(name);
   const agreements = ctx.table("agreements");
+  const tc = ctx.colName("agreements", "tenant");
   const statements = ctx.table("statements");
   const lines = ctx.table("lines");
   const costs = `${ctx.schema}.owner_costs`;
-  const manage = ctx.permission("manage", OPERATIONS["owner-statements.manage"]);
+
+  const manage = ctx.permission(
+    "manage",
+    OPERATIONS["owner-statements.manage"],
+  );
 
   return `${schemaPreamble(ctx)}
 -- Periodic owner payout statements over leases and rentals (R9).
 create table if not exists ${agreements} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   asset_id uuid not null,
   owner_type text not null,
   owner_id text not null,
@@ -130,12 +136,12 @@ create table if not exists ${agreements} (
   active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (tenant_id, asset_id)
+  unique (${tc}, asset_id)
 );
 
 create table if not exists ${costs} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   asset_id uuid not null,
   owner_type text not null,
   owner_id text not null,
@@ -149,7 +155,7 @@ create table if not exists ${costs} (
 
 create table if not exists ${statements} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   owner_type text not null,
   owner_id text not null,
   period_start date not null,
@@ -165,12 +171,12 @@ create table if not exists ${statements} (
   payment_key text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (tenant_id, owner_type, owner_id, period_start, period_end)
+  unique (${tc}, owner_type, owner_id, period_start, period_end)
 );
 
 create table if not exists ${lines} (
   id uuid primary key default gen_random_uuid(),
-  tenant_id ${ctx.idType} not null,
+  ${tc} ${ctx.idType} not null,
   statement_id uuid not null references ${statements}(id) on delete cascade,
   asset_id uuid,
   kind text not null check (kind in ('rent', 'fee', 'cost')),
@@ -202,9 +208,9 @@ begin
   if not (${SERVICE_CALLER} or ${ctx.scope.can("set_owner_agreement.tenant", manage)}) then
     ${forbidden("not allowed to manage owner agreements")}
   end if;
-  insert into ${agreements} (tenant_id, asset_id, owner_type, owner_id, fee_bps, period, currency, active)
+  insert into ${agreements} (${tc}, asset_id, owner_type, owner_id, fee_bps, period, currency, active)
   values (set_owner_agreement.tenant, set_owner_agreement.asset_id, set_owner_agreement.owner_type, set_owner_agreement.owner_id, set_owner_agreement.fee_bps, set_owner_agreement.period, set_owner_agreement.currency, true)
-  on conflict (tenant_id, asset_id) do update
+  on conflict (${tc}, asset_id) do update
     set owner_type = excluded.owner_type,
         owner_id = excluded.owner_id,
         fee_bps = excluded.fee_bps,
@@ -240,7 +246,7 @@ begin
   if not (${SERVICE_CALLER} or ${ctx.scope.can("add_owner_cost.tenant", manage)}) then
     ${forbidden("not allowed to record owner costs")}
   end if;
-  insert into ${costs} (tenant_id, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
+  insert into ${costs} (${tc}, asset_id, owner_type, owner_id, amount, description, occurred_on, currency)
   values (add_owner_cost.tenant, add_owner_cost.asset_id, add_owner_cost.owner_type, add_owner_cost.owner_id, add_owner_cost.amount, add_owner_cost.description, coalesce(add_owner_cost.occurred_on, current_date), add_owner_cost.currency)
   returning * into v_row;
   return to_jsonb(v_row);
@@ -274,11 +280,11 @@ begin
   for v_owner in
     select distinct owner_type, owner_id, currency
     from ${agreements}
-    where tenant_id = run_owner_statements.tenant and active
+    where ${tc} = run_owner_statements.tenant and active
   loop
     if exists (
       select 1 from ${statements}
-      where tenant_id = run_owner_statements.tenant
+      where ${tc} = run_owner_statements.tenant
         and owner_type = v_owner.owner_type
         and owner_id = v_owner.owner_id
         and period_start = run_owner_statements.period_start
@@ -290,17 +296,17 @@ begin
     v_fee := 0;
     select coalesce(sum(c.amount), 0) into v_cost
       from ${costs} c
-      where c.tenant_id = run_owner_statements.tenant
+      where c.${tc} = run_owner_statements.tenant
         and c.owner_type = v_owner.owner_type
         and c.owner_id = v_owner.owner_id
         and c.statement_id is null
         and c.occurred_on between run_owner_statements.period_start and run_owner_statements.period_end;
     v_net := v_gross - v_fee - v_cost;
-    insert into ${statements} (tenant_id, owner_type, owner_id, period_start, period_end, gross_amount, fee_amount, cost_amount, net_amount, currency)
+    insert into ${statements} (${tc}, owner_type, owner_id, period_start, period_end, gross_amount, fee_amount, cost_amount, net_amount, currency)
     values (run_owner_statements.tenant, v_owner.owner_type, v_owner.owner_id, run_owner_statements.period_start, run_owner_statements.period_end, v_gross, v_fee, v_cost, v_net, v_owner.currency)
     returning * into v_stmt;
     update ${costs} set statement_id = v_stmt.id
-      where tenant_id = run_owner_statements.tenant
+      where ${tc} = run_owner_statements.tenant
         and owner_type = v_owner.owner_type
         and owner_id = v_owner.owner_id
         and statement_id is null
@@ -308,9 +314,9 @@ begin
     v_created := v_created + 1;
     ${ctx.record({
       type: "owner_statement.created",
-      payload: `jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency)`,
+      payload: `jsonb_build_object('organizationId', v_stmt.${tc}, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency)`,
       subject: `'owner-statements/' || v_stmt.id::text`,
-      tenant: "v_stmt.tenant_id",
+      tenant: `v_stmt.${tc}`,
       key: `'owner_statement.created:' || v_stmt.id::text`,
       audit: false,
     })}
@@ -334,7 +340,7 @@ begin
   if not found then
     ${fail("OWNER_STATEMENT_NOT_FOUND", "owner statement not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_stmt.tenant_id", manage)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_stmt.${tc}`, manage)}) then
     ${forbidden("not allowed to approve owner statements")}
   end if;
   if v_stmt.status = 'draft' then
@@ -342,9 +348,9 @@ begin
       where id = v_stmt.id returning * into v_stmt;
     ${ctx.record({
       type: "owner_statement.approved",
-      payload: `jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency)`,
+      payload: `jsonb_build_object('organizationId', v_stmt.${tc}, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency)`,
       subject: `'owner-statements/' || v_stmt.id::text`,
-      tenant: "v_stmt.tenant_id",
+      tenant: `v_stmt.${tc}`,
       key: `'owner_statement.approved:' || v_stmt.id::text`,
       audit: false,
     })}
@@ -368,7 +374,7 @@ begin
   if not found then
     ${fail("OWNER_STATEMENT_NOT_FOUND", "owner statement not found", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_stmt.tenant_id", manage)}) then
+  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_stmt.${tc}`, manage)}) then
     ${forbidden("not allowed to pay owner statements")}
   end if;
   if v_stmt.status = 'paid' then
@@ -383,9 +389,9 @@ begin
     returning * into v_stmt;
   ${ctx.record({
     type: "owner_statement.paid",
-    payload: `jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency)`,
+    payload: `jsonb_build_object('organizationId', v_stmt.${tc}, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency)`,
     subject: `'owner-statements/' || v_stmt.id::text`,
-    tenant: "v_stmt.tenant_id",
+    tenant: `v_stmt.${tc}`,
     key: `'owner_statement.paid:' || v_stmt.id::text`,
     audit: false,
   })}

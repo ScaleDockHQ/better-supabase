@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_192_stored_value.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
 -- @bsb-hash sha256:095b89e623e2537b1a9a98f6add09958e9da38341bcbfafec92ce32e1e1495bb
@@ -1178,7 +1178,7 @@ create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
 -- @bsb-hash sha256:23400a55930bbff0caf06b7caf294847a2b71d7db60aa63b4fb7e55ba32471aa
@@ -1192,7 +1192,7 @@ values ('stored-value', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_192_stored_value.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
 -- @bsb-hash sha256:e8a4e9cabce7bbb1df08f456e6c565d5eb21a0ade0d75b97316838eeb1ba4750
@@ -2545,7 +2545,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.value_lots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_lot","event_prefix":"value_lot"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.value_movements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"value_movement","event_prefix":"value_movement"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
 -- @bsb-hash sha256:23400a55930bbff0caf06b7caf294847a2b71d7db60aa63b4fb7e55ba32471aa
@@ -2559,7 +2559,7 @@ values ('stored-value', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_stored_value.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
 -- @bsb-hash sha256:6f32b9db65c424de3dae5e71c1dfc4ce040ccf61ca6e10507e600218dcf1a0da
@@ -3744,7 +3744,7 @@ create trigger bsb_updated_at before update on "app_private"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
 -- @bsb-hash sha256:23400a55930bbff0caf06b7caf294847a2b71d7db60aa63b4fb7e55ba32471aa
@@ -3758,7 +3758,7 @@ values ('stored-value', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_192_stored_value.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
 -- @bsb-hash sha256:979c45e78971bb630d9e0a5809a0f7eb5a4aa33ff6ad25d851a02b3203552472
@@ -5066,7 +5066,7 @@ as $$ select "better_supabase"."stored_value_liability"($1) $$;
 revoke execute on function "api"."stored_value_liability"(uuid) from public, anon;
 grant execute on function "api"."stored_value_liability"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
 -- @bsb-hash sha256:23400a55930bbff0caf06b7caf294847a2b71d7db60aa63b4fb7e55ba32471aa
@@ -5080,7 +5080,7 @@ values ('stored-value', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_stored_value.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
 -- @bsb-hash sha256:7e07395bee022c4c399a3888485a1ec393e65fb0a0876bf640bd779a0e05d9e6
@@ -6243,7 +6243,7 @@ create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
 -- @bsb-hash sha256:23400a55930bbff0caf06b7caf294847a2b71d7db60aa63b4fb7e55ba32471aa
@@ -6257,7 +6257,7 @@ values ('stored-value', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_stored_value.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
 -- @bsb-hash sha256:ebdb4baf9338016da5b67ac747650cd87de7b240d6068b789b571a4bcccece6f
@@ -7437,7 +7437,7 @@ create trigger bsb_updated_at before update on "better_supabase"."value_wallets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_192_stored_value.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_193_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block-data stored-value
 -- @bsb-hash sha256:23400a55930bbff0caf06b7caf294847a2b71d7db60aa63b4fb7e55ba32471aa

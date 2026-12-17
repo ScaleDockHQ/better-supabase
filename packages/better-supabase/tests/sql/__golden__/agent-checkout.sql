@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:49685acfdf579418f3833ffcf19652f8d4b2812fcfebf702438f09583e4c9d1e
@@ -891,7 +891,7 @@ create trigger bsb_updated_at before update on "better_supabase"."checkout_sessi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -905,7 +905,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:b5b646f2e893ce7e08766a013169f505433ff2237a352fae907e74548c629194
@@ -1875,7 +1875,7 @@ create trigger bsb_updated_at before update on "better_supabase"."checkout_sessi
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.checkout_sessions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checkout_session","event_prefix":"checkout_session"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.agent_mandates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent_mandate","event_prefix":"agent_mandate"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -1889,7 +1889,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:97992b676eddcdf167233f9a9873e947d9a870d9f0e756aa6229d770283f89fb
@@ -2787,7 +2787,7 @@ create trigger bsb_updated_at before update on "app_private"."checkout_sessions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -2801,7 +2801,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:c0e842017857ed805cfafc24e4d08cb2ee588d150190a69bcd9e22e60c239140
@@ -3792,7 +3792,7 @@ as $$ select "better_supabase"."list_agent_mandates"($1, $2) $$;
 revoke execute on function "api"."list_agent_mandates"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_agent_mandates"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -3806,7 +3806,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:330b797feea862130ec3c2308c19dc65bb1a6685583a2922cb06263359b1f192
@@ -4696,7 +4696,7 @@ create trigger bsb_updated_at before update on "better_supabase"."checkout_sessi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -4710,7 +4710,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:38e4768375d47b3689eb1ad9ca9e05d37d314823b1430b6e499a33382e70ab4d
@@ -5603,7 +5603,7 @@ create trigger bsb_updated_at before update on "better_supabase"."checkout_sessi
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238

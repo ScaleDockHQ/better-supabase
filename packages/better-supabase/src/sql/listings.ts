@@ -208,7 +208,10 @@ export function listActions(config: ResolvedConfig): ActionListing[] {
   ];
 }
 
-/** Lists every block operation definition enabled by `config`, with resolved permission keys. */
+/**
+ * Lists every block operation definition enabled by `config`, with resolved
+ * permission keys.
+ */
 export function listOperations(config: ResolvedConfig): OperationListing[] {
   const actions = listActions(config);
   const byBlock = new Map<string, string>();
@@ -223,6 +226,7 @@ export function listOperations(config: ResolvedConfig): OperationListing[] {
 
   for (const op of blockOperations(config)) {
     const [block] = op.name.split(".");
+
     const resolved =
       byBlock.get(op.name) ??
       (block === undefined ? undefined : byBlock.get(`${block}.manage`));
