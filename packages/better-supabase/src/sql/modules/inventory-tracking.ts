@@ -91,8 +91,11 @@ export const TRACKING_TABLES = {
       bin: "bin_id",
       status: "status",
       movement: "movement_id",
+      asset: "asset_id",
+      unitCost: "unit_cost",
       updatedAt: "updated_at",
     },
+    optional: ["asset", "unitCost"],
   },
   buckets: {
     name: "stock_buckets",

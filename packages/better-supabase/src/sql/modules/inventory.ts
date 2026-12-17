@@ -45,6 +45,11 @@ import {
   countTables,
 } from "./inventory-counts.ts";
 import { stockLedger } from "./inventory-ledger.ts";
+import {
+  inventoryExtensionContract,
+  inventoryExtensionFunctions,
+  inventoryExtensionTables,
+} from "./inventory-extensions.ts";
 import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import { inventoryPages } from "./inventory-pages.ts";
 import {
@@ -184,6 +189,7 @@ const EVENTS: BlockSqlEvents<InventoryEvents> = {
   "transfer.shipped": stockEvent("stock-transfers", ["from", "to", "status"]),
   "transfer.received": stockEvent("stock-transfers", ["from", "to", "status"]),
   "transfer.cancelled": stockEvent("stock-transfers", ["from", "to", "status"]),
+  "purchase_order.returned": stockEvent("purchase-orders", ["quantity"]),
   "purchase_order.created": stockEvent("purchase-orders", [
     "locationId",
     "status",
@@ -290,6 +296,11 @@ const NAMES: BlockSqlNames = {
     "closedStatus",
     "overReceipt",
     "lineRates",
+    "timeZone",
+    "oneAllocationPerLine",
+    "serialAssets",
+    "incoming",
+    "counts",
   ],
   hooks: [
     "before_stock_adjust",
@@ -336,9 +347,15 @@ const NAMES: BlockSqlNames = {
         maxLevel: "max_level",
         reorderSupplierType: "reorder_supplier_type",
         reorderSupplierId: "reorder_supplier_id",
+        homeBin: "home_bin",
         updatedAt: "updated_at",
       },
-      optional: ["maxLevel", "reorderSupplierType", "reorderSupplierId"],
+      optional: [
+        "maxLevel",
+        "reorderSupplierType",
+        "reorderSupplierId",
+        "homeBin",
+      ],
     },
     reservations: {
       name: "stock_reservations",
@@ -457,8 +474,16 @@ const NAMES: BlockSqlNames = {
         taxCode: "tax_code",
         taxRateBps: "tax_rate_bps",
         unitCost: "unit_cost",
+        expectedAt: "expected_at",
+        quantityReturned: "quantity_returned",
       },
-      optional: ["quantityCanceled", "taxCode", "taxRateBps"],
+      optional: [
+        "quantityCanceled",
+        "taxCode",
+        "taxRateBps",
+        "expectedAt",
+        "quantityReturned",
+      ],
     },
     purchaseOrderTaxLines: {
       name: "purchase_order_tax_lines",
@@ -481,6 +506,68 @@ const NAMES: BlockSqlNames = {
     ...TRACKING_TABLES,
     ...ALLOCATION_TABLES,
     ...COUNT_TABLES,
+    stockRequests: {
+      name: "stock_requests",
+      app: { writes: false },
+      lifecycle: tenantExport,
+      columns: {
+        tenant: "tenant_id",
+        key: "request_key",
+        fn: "fn_name",
+        fingerprint: "fingerprint",
+        result: "result",
+        createdAt: "created_at",
+      },
+    },
+    purchaseOrderLineOrigins: {
+      name: "purchase_order_line_origins",
+      app: {},
+      lifecycle: tenantExport,
+      optionalTable: true,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        line: "line_id",
+        documentType: "document_type",
+        documentId: "document_id",
+        lineRef: "line_ref",
+        quantity: "quantity",
+        received: "received",
+        createdAt: "created_at",
+      },
+    },
+    supplierReturns: {
+      name: "supplier_returns",
+      app: {},
+      lifecycle: tenantExport,
+      optionalTable: true,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        purchaseOrder: "purchase_order_id",
+        purchaseOrderLine: "purchase_order_line_id",
+        movement: "movement_id",
+        quantity: "quantity",
+        bin: "bin_id",
+        reason: "reason",
+        creditInvoice: "credit_invoice_id",
+        createdAt: "created_at",
+      },
+    },
+    countRounds: {
+      name: "stock_count_rounds",
+      app: {},
+      lifecycle: tenantExport,
+      optionalTable: true,
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        count: "count_id",
+        roundNumber: "round_number",
+        snapshot: "snapshot",
+        startedAt: "started_at",
+      },
+    },
     // Last: omitted unless reorder is "variant", so lookups by name reach the others first.
     variantReorder: VARIANT_REORDER_TABLE,
   },
@@ -748,7 +835,7 @@ function build(ctx: BlockSqlContext): string {
 -- weighted average cost, reservations with expiry, allocations with
 -- backorders, transfers, purchase requisitions and purchase orders with
 -- receiving into goods receipts.
-${tables(ctx, names)}${stockLedger(ctx, names)}${trackingFunctions(ctx, names)}${allocationFunctions(ctx, names)}${allocationImportFunctions(ctx, names)}${addressColumn(ctx)}${locationFunctions(ctx, names)}${addressFunctions(ctx, names)}${stockFunctions(ctx, names)}${reorderClearFunctions(ctx, names)}${countFunctions(ctx, names)}${serialImportFunctions(ctx, names)}${reservationFunctions(ctx, names)}${transferFunctions(ctx, names)}${purchaseOrderFunctions(ctx, names)}${requisitionFunctions(ctx, names)}${inventoryReads(ctx)}${inventoryVariantLevels(ctx)}${inventoryPages(ctx)}${accountingSourcesSql(ctx, inventoryAccountingSources(ctx))}`;
+${tables(ctx, names)}${inventoryExtensionTables(ctx)}${stockLedger(ctx, names)}${trackingFunctions(ctx, names)}${allocationFunctions(ctx, names)}${allocationImportFunctions(ctx, names)}${addressColumn(ctx)}${locationFunctions(ctx, names)}${addressFunctions(ctx, names)}${stockFunctions(ctx, names)}${reorderClearFunctions(ctx, names)}${countFunctions(ctx, names)}${serialImportFunctions(ctx, names)}${reservationFunctions(ctx, names)}${transferFunctions(ctx, names)}${purchaseOrderFunctions(ctx, names)}${requisitionFunctions(ctx, names)}${inventoryExtensionFunctions(ctx)}${inventoryReads(ctx)}${inventoryVariantLevels(ctx)}${inventoryPages(ctx)}${accountingSourcesSql(ctx, inventoryAccountingSources(ctx))}`;
 }
 
 const ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
@@ -853,7 +940,16 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "delete_location", args: ["uuid"], returns: "boolean" },
     {
       name: "adjust_stock",
-      args: ["uuid", "uuid", "numeric", "text", "text", "jsonb"],
+      args: [
+        "uuid",
+        "uuid",
+        "numeric",
+        "text",
+        "text",
+        "jsonb",
+        "text",
+        "timestamptz",
+      ],
       returns: "jsonb",
     },
     {
@@ -938,6 +1034,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     ...purchaseOrderContract(ctx),
     ...procurementContract(ctx),
     ...countContract(ctx),
+    ...inventoryExtensionContract(ctx),
   ];
 }
 
@@ -978,6 +1075,7 @@ export const INVENTORY: BlockSqlDefinition = {
     "inspections",
     "templates",
     "orders",
+    "periods",
   ],
   target: "schema",
   modes: ["managed", "custom"],
