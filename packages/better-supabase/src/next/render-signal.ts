@@ -15,9 +15,13 @@ export function reactCacheSignal(): RenderSignal | undefined {
 
   const read = react.cacheSignal;
 
-  // SAFETY: React documents cacheSignal() as an AbortSignal, or null outside a
-  // Server Components render; its types name an opaque CacheSignal.
-  return () => read();
+  // React documents cacheSignal() as an AbortSignal, or null outside a Server
+  // Components render; its types name an opaque CacheSignal, so check it.
+  return () => {
+    const signal: unknown = read();
+
+    return signal instanceof AbortSignal ? signal : null;
+  };
 }
 
 /**
