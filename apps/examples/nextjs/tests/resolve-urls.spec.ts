@@ -29,6 +29,25 @@ const pattern = (route: string, parts: number): RegExp => {
 const stripLocale = (path: string): string =>
   path.replace(/^\/(en|nl)(?=\/|$)/, "");
 
+const PAGES = new Set(ROUTES.map((route) => route.route));
+
+/**
+ * The nearest page above the first dynamic segment. `/warehouse/counts` has no
+ * page of its own, so Next serves it from `/warehouse/[id]` with the id
+ * `counts`; the crawl for `/warehouse/counts/[id]` starts at `/warehouse`.
+ */
+const startPage = (segments: readonly string[], firstParam: number): string => {
+  for (let end = firstParam; end > 0; end -= 1) {
+    const prefix = `/${segments.slice(0, end).join("/")}`;
+
+    if (PAGES.has(prefix)) {
+      return prefix;
+    }
+  }
+
+  return "/";
+};
+
 test.describe.configure({ mode: "serial" });
 
 test.beforeEach(async ({ page }) => {
@@ -39,7 +58,7 @@ for (const entry of ROUTES.filter((route) => route.url === null)) {
   test(`${entry.route} has a seeded URL`, async ({ page }) => {
     const segments = entry.route.split("/").slice(1);
     const firstParam = segments.findIndex((segment) => segment.startsWith("["));
-    let frontier = [`/${segments.slice(0, firstParam).join("/")}`];
+    let frontier = [startPage(segments, firstParam)];
     const seen = new Set<string>();
 
     for (let depth = 0; depth < DEPTH; depth += 1) {
