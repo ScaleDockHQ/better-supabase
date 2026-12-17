@@ -56,6 +56,20 @@ const TABLE_OF_ROUTE = {
 const isKnownRoute = (route: string): route is keyof typeof TABLE_OF_ROUTE =>
   route in TABLE_OF_ROUTE;
 
+/**
+ * The seeded Acme organization, the tenant of the users the harness signs in
+ * as.
+ */
+const ACME = "00000000-0000-4000-8000-000000000001";
+
+/**
+ * Extra conditions for a table several pages share. `pipelines` holds the
+ * pipelines of every subject type, and the CRM page opens only a deal's.
+ */
+const WHERE_OF_ROUTE: Readonly<
+  Partial<Record<keyof typeof TABLE_OF_ROUTE, string>>
+> = { "/crm/pipelines/[id]": "subject_type = 'deal'" };
+
 /** The URL of the first Acme row behind `route`, or undefined when none exists. */
 export async function seededUrl(route: string): Promise<string | undefined> {
   const { SUPABASE_DB_URL: connectionString } = process.env;
@@ -65,13 +79,16 @@ export async function seededUrl(route: string): Promise<string | undefined> {
   }
 
   const table = TABLE_OF_ROUTE[route];
+  const extra = WHERE_OF_ROUTE[route];
+  const where = extra === undefined ? "" : ` and ${extra}`;
 
   const client = new Client({ connectionString });
   await client.connect();
 
   try {
     const result = await client.query<{ id: string }>(
-      `select id::text from better_supabase.${table} order by 1 limit 1`,
+      `select id::text from better_supabase.${table} where tenant_id = $1${where} order by 1 limit 1`,
+      [ACME],
     );
 
     const id = result.rows[0]?.id;
