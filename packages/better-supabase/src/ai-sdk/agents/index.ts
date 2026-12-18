@@ -77,3 +77,10 @@ export {
   type HarnessRouteSession,
   type SteeringLog,
 } from "./harness.ts";
+
+export {
+  type AgentSummarizeOptions,
+  compactMessages,
+  type CompactMessagesOptions,
+  type SummarizeMessages,
+} from "./compaction.ts";

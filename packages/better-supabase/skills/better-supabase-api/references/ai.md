@@ -60,6 +60,9 @@ pnpm better-supabase add agents connectors ai-schedules
   then `agents.publish(id, "organization")`.
 - Run a stored agent with `createAgentRuntime({ agent, model, tools, policies, knowledge, instructions })`
   from `better-supabase/ai-sdk/agents`, then `runtime.stream({ messages })`.
+  `compact: { summarize: { maxInputTokens, summarize } }` replaces older
+  messages with one summary message once a step's input gets large;
+  `compactMessages` does the same to a stored history.
   Wrap the model with `moderationMiddleware({ chats, organizationId, chatId, check })`
   to check input and output; a blocked turn throws `ModerationBlockedError`.
 - `createConnectors({ transport, service, credentials })` stores MCP servers

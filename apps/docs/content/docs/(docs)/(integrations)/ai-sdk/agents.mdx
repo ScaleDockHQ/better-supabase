@@ -310,6 +310,56 @@ const runtime = createAgentRuntime({
 });
 ```
 
+### Summarize a long run
+
+`compact.summarize` replaces the older messages with one summary once a model
+call's input reaches `maxInputTokens`. It reads the last call's input with the
+AI SDK's `tokenUsage`. `splitMessages` then keeps the system messages, the
+provider's own compaction items and the last `keepRecentExchanges` exchanges
+(4 by default) as they are, without splitting a tool call from its result. Your
+`summarize` gets the older messages, and the summary goes in their place as a
+`createSummaryMessage`, which the later steps keep. When `summarize` throws, the
+step runs on the messages as they were and `onError` gets the error.
+
+```ts
+import { generateText } from "ai";
+
+const runtime = createAgentRuntime({
+  agent,
+  model,
+  compact: {
+    toolCalls: "before-last-2-messages",
+    summarize: {
+      maxInputTokens: 60_000,
+      keepRecentExchanges: 4,
+      summarize: async (older) =>
+        (
+          await generateText({
+            model: "openai/gpt-5-mini",
+            system:
+              "Summarize this conversation for the assistant that continues it.",
+            messages: [...older],
+          })
+        ).text,
+    },
+  },
+});
+```
+
+`compactMessages({ messages, keepRecentExchanges, summarize })` does the same
+to a stored history, for a chat whose last turn reported a large input. The
+first message of the older part is the previous summary when there is one
+(`isSummaryMessage`), so your `summarize` can update it.
+
+```ts
+import { compactMessages } from "better-supabase/ai-sdk/agents";
+
+const messages = await compactMessages({
+  messages: await convertToModelMessages(history),
+  summarize,
+});
+```
+
 An agent's `skills` are not sent to the model for you. Map them to your
 provider's options in `prepareCall`, such as Anthropic's `container.skills`
 under `providerOptions.anthropic`. For local debugging, register the AI SDK's

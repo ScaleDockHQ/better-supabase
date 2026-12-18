@@ -48,6 +48,7 @@ import type {
   AgentToolPermissions,
   AgentUntrustedCheck,
 } from "./authorization.ts";
+import type { AgentSummarizeOptions } from "./compaction.ts";
 
 import { toolDelegated } from "../../auth/actor.ts";
 import { effectsNeedApproval } from "../../config/authorization.ts";
@@ -65,6 +66,7 @@ import {
   runAuthorizationActor,
   toolPermitted,
 } from "./authorization.ts";
+import { compactMessages, lastInputTokens } from "./compaction.ts";
 
 /**
  * The tools an agent may call: the ones it lists (none when it lists none),
@@ -441,17 +443,24 @@ export interface AgentRuntimeOptions {
    * used, and its `messages` are pruned when `compact` is set.
    */
   readonly prepareStep?: RuntimeSettings["prepareStep"];
-  /** Prunes old reasoning and tool calls from the messages of every step. */
+  /**
+   * Prunes old reasoning and tool calls from the messages of every step, and
+   * with `summarize` replaces the older messages with a summary once a step's
+   * input gets large.
+   */
   readonly compact?: AgentCompactOptions;
 }
 
 type RuntimeSettings = ToolLoopAgentSettings<never, ToolSet>;
 
-/** `pruneMessages` options for a long chat, applied before every step. */
+/**
+ * `pruneMessages` options for a long chat, applied before every step, and an
+ * optional summary of the older messages (`compactMessages`).
+ */
 export type AgentCompactOptions = Omit<
   Parameters<typeof pruneMessages>[0],
   "messages"
->;
+> & { readonly summarize?: AgentSummarizeOptions };
 
 /**
  * `ToolLoopAgent` settings the runtime passes through. The library owns the
@@ -784,12 +793,30 @@ export function createAgentRuntime(
         return own;
       }
 
+      const { summarize, ...prune } = compact;
+
+      const pruned = pruneMessages({
+        ...prune,
+        messages: [...(own?.messages ?? step.messages)],
+      });
+
       return {
         ...own,
-        messages: pruneMessages({
-          ...compact,
-          messages: [...(own?.messages ?? step.messages)],
-        }),
+        messages:
+          summarize === undefined ||
+          (lastInputTokens(step.steps) ?? 0) < summarize.maxInputTokens
+            ? pruned
+            : await compactMessages({
+                messages: pruned,
+                summarize: summarize.summarize,
+                ...(summarize.keepRecentExchanges === undefined
+                  ? {}
+                  : { keepRecentExchanges: summarize.keepRecentExchanges }),
+              }).catch((error: unknown) => {
+                summarize.onError?.(error);
+
+                return pruned;
+              }),
       };
     },
   });
