@@ -3,6 +3,14 @@ name: Release
 on:
   push:
     branches: [main]
+  # A cold run of the gate and the release on main, for when the Turbo cache replays a failure that
+  # only a new measurement can clear (see TURBO_FORCE in verify.yml).
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run every gate task without reading the Turbo cache.
+        type: boolean
+        default: true
 
 # Release runs wait in order; none is dropped.
 concurrency:
@@ -16,6 +24,8 @@ jobs:
   # commit is missing or is not an ancestor, for example after a force-push.
   base:
     name: Affected base
+    # A dispatch on another branch must never reach the publish job.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -56,25 +66,35 @@ jobs:
           fi
 
       # A release pull request merge only moves versions, changelogs and changesets. When its
-      # first parent is the last green Release commit, the gate already ran on that code.
+      # first parent is the last green Release commit, the gate already ran on that code. Besides
+      # the changesets and changelogs, the merge may only change version numbers: every other file
+      # it touches must read the same on both sides once each version is masked. That covers
+      # package.json, server.json, src/*/version.ts, the plugin manifests and the shadcn registry.
       - name: Skip the gate for a version-only merge
+        id: skip
         env:
           LAST_GREEN: ${{ steps.base.outputs.base }}
         run: |
           skip=false
           parent=$(git rev-parse HEAD^1)
           if [ "$LAST_GREEN" = "$parent" ]; then
-            other=$(git diff --name-only HEAD^1 HEAD \
-              | grep -Ev '^(\.changeset/.*\.md|(.*/)?CHANGELOG\.md|(.*/)?package\.json|(.*/)?server\.json)$' || true)
-            changed=$(git diff -U0 HEAD^1 HEAD -- '*package.json' '*server.json' \
-              | grep -E '^[+-][^+-]' \
-              | grep -Ev '^[+-][[:space:]]*"[^"]+":[[:space:]]*"[~^]?[0-9]+\.[0-9]+\.[0-9]+[^"]*",?$' || true)
-            if [ -z "$other" ] && [ -z "$changed" ]; then
-              skip=true
-            fi
+            skip=true
+            mask() { sed -E 's/[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?/VERSION/g'; }
+            while IFS=$'\t' read -r status path; do
+              case "$path" in
+                .changeset/*.md | CHANGELOG.md | */CHANGELOG.md)
+                  continue
+                  ;;
+              esac
+              if [ "$status" != M ] \
+                || ! diff -q <(git show "HEAD^1:$path" | mask) <(git show "HEAD:$path" | mask) >/dev/null; then
+                echo "Not a version-only change: $status $path"
+                skip=false
+                break
+              fi
+            done < <(git diff --no-renames --name-status HEAD^1 HEAD)
           fi
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
-        id: skip
 
   # The same gate as CI, on the release commit, for what changed since the last green run.
   verify:
@@ -88,6 +108,7 @@ jobs:
     with:
       affected: ${{ needs.base.outputs.affected == 'true' }}
       base: ${{ needs.base.outputs.base }}
+      force: ${{ inputs.force == true }}
     secrets:
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
 

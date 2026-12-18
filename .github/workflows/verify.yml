@@ -14,6 +14,10 @@ on:
         description: Base commit for `turbo --affected`.
         type: string
         default: ""
+      force:
+        description: Run every Turbo task without reading the cache, and overwrite its entries.
+        type: boolean
+        default: false
     secrets:
       TURBO_REMOTE_CACHE_SIGNATURE_KEY:
         description: Signs and verifies Remote Cache artifacts.
@@ -27,6 +31,10 @@ env:
   TURBO_UI: stream
   TURBO_SCM_BASE: ${{ inputs.base }}
   AFFECTED: ${{ inputs.affected && '--affected' || '' }}
+  # A cold run measures the unit times again. A cache hit replays the blob reports, and with them
+  # the times of the run that wrote them, so a slow runner's times fail every later run on the
+  # same inputs until one of them runs cold.
+  TURBO_FORCE: ${{ inputs.force }}
   TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
 
 jobs:
