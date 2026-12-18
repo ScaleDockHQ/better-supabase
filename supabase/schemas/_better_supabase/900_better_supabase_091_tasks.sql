@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:66f60f8c345d68cc501ac248604bf76d18f81bab9c38b71e02a1b5389972ca29
+-- @bsb-hash sha256:215ca6cfa4a8de1cf8b90317ccfc0dea378fd121006809f76dce4e80ca3576e4
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -3054,9 +3054,9 @@ revoke execute on function "better_supabase"."work_item_actor"(jsonb) from publi
 grant execute on function "better_supabase"."work_item_actor"(jsonb) to authenticated, service_role;
 
 
--- Recounts the open prerequisites of the tasks in ids and records task.unblocked
--- for each open task whose count reaches zero. Cancelled and failed
--- prerequisites keep their dependents waiting.
+-- Recounts the open prerequisites and open external blockers of the tasks in
+-- ids and records task.unblocked for each open task whose count reaches zero.
+-- Cancelled and failed prerequisites no longer count.
 create or replace function "better_supabase"."recount_work_item_needs"(ids uuid[])
 returns void
 language plpgsql
@@ -3075,7 +3075,8 @@ begin
     where r."tenant_id" = v_row."tenant_id" and r."kind" = 'blocks'
       and r."source_type" = 'work_item' and r."target_type" = 'work_item'
       and r."target_id" = v_row."id"::text
-      and not (p."state" = 'completed');
+      and not (p."state" in ('completed', 'canceled'));
+    v_next := v_next + (select count(*)::integer from "better_supabase"."work_item_blockers" b where b."work_item_id" = v_row."id" and b.released_at is null);
     v_was := v_row."waiting_on";
     if v_next is distinct from v_was then
       update "better_supabase"."work_items" x set "waiting_on" = v_next where x."id" = v_row."id" returning * into v_row;
@@ -3122,6 +3123,38 @@ create trigger "bsb_work_item_needs_state"
 create trigger "bsb_work_item_needs_relation"
   after insert or delete on "better_supabase"."relations"
   for each row execute function "better_supabase"."work_item_needs_changed"();
+
+-- Recounts the tasks whose external blockers a statement added, released or
+-- removed, so a blocker written straight to the table counts too. No role is
+-- granted the table, so only the owner and the block's functions write it, and
+-- the trigger runs as invoker.
+create or replace function "better_supabase"."work_item_blockers_changed"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    perform "better_supabase"."recount_work_item_needs"(array(select c."work_item_id" from changed c union select p."work_item_id" from previous p));
+  else
+    perform "better_supabase"."recount_work_item_needs"(array(select distinct c."work_item_id" from changed c));
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."work_item_blockers_changed"() from public, anon, authenticated;
+create trigger "bsb_work_item_blockers_insert"
+  after insert on "better_supabase"."work_item_blockers"
+  referencing new table as changed
+  for each statement execute function "better_supabase"."work_item_blockers_changed"();
+create trigger "bsb_work_item_blockers_update"
+  after update on "better_supabase"."work_item_blockers"
+  referencing old table as previous new table as changed
+  for each statement execute function "better_supabase"."work_item_blockers_changed"();
+create trigger "bsb_work_item_blockers_delete"
+  after delete on "better_supabase"."work_item_blockers"
+  referencing old table as changed
+  for each statement execute function "better_supabase"."work_item_blockers_changed"();
 
 -- Replaces the prerequisites of a task: ids is a list of task ids. Each one is
 -- a "blocks" relation from the prerequisite to this task, so the relations
@@ -3982,7 +4015,7 @@ begin
   insert into "better_supabase"."work_item_blockers" (tenant_id, "work_item_id", kind, subject_type, subject_id, note)
   values (v_tenant, add_work_item_blocker.task, add_work_item_blocker.kind, add_work_item_blocker.subject_type, add_work_item_blocker.subject_id, add_work_item_blocker.note)
   returning id into v_id;
-  update "better_supabase"."work_items" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_work_item_blocker.task;
+  
   perform "better_supabase".emit_event('work_item.blocker_added', jsonb_build_object('organizationId', v_tenant, 'workItemId', add_work_item_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_work_item_blocker.kind, 'subjectType', add_work_item_blocker.subject_type, 'subjectId', add_work_item_blocker.subject_id), 'work_items/' || add_work_item_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
   return v_id;
 end;
@@ -4001,7 +4034,6 @@ as $$
 declare
   v_row record;
   v_title text;
-  v_remaining integer := 0;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -4022,11 +4054,9 @@ begin
   end if;
   select x."title" into v_title from "better_supabase"."work_items" x where x."id" = v_row.item_id;
   update "better_supabase"."work_item_blockers" set released_at = now() where id = v_row.id;
-  update "better_supabase"."work_items" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
+  
   perform "better_supabase".emit_event('work_item.blocker_released', jsonb_build_object('organizationId', v_row.tenant_id, 'workItemId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id), 'work_items/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.blocker_released:' || v_row.id::text, 'better-supabase/tasks');
-  if v_remaining = 0 then
-    perform "better_supabase".emit_event('work_item.unblocked', jsonb_build_object('organizationId', v_row.tenant_id, 'workItemId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0), 'work_items/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.unblocked:' || v_row.item_id::text || ':' || v_row.id::text, 'better-supabase/tasks');
-  end if;
+  
   return true;
 end;
 $$;

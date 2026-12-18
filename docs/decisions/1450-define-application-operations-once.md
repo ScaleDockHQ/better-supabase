@@ -14,7 +14,7 @@ boundary causes drift between transports.
 ## Decision
 
 Add the `better-supabase/operations` subpath (`src/operations/`) exporting
-`defineOperation`, `defineOperations` and `blockOperations`. Each entry carries
+`defineOperation` and `blockOperations`. Each entry carries
 its input and output Standard Schemas, permission key, idempotency flag, raised
 error codes and handler. Transport adapters (`better-supabase/next`,
 `better-supabase/server`, `better-supabase/mcp` and `better-supabase/ai-sdk`)

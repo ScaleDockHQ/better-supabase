@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { serialAssetsOf } from "./inventory-extension-tables.ts";
 import {
   stockPeriodCheckSql,
   stockRequestGuardSql,
@@ -632,15 +633,22 @@ ${userGrant(`${fn("start_count_round")}(uuid)`)}`;
       })()
     : "";
 
+  const serialAssets = serialAssetsOf(ctx);
+
   const serialAssetFns =
-    ctx.flag("serialAssets", false) &&
-    ctx.installed("assets") &&
-    ctx.hasTable("serials")
+    serialAssets !== null && ctx.installed("assets") && ctx.hasTable("serials")
       ? (() => {
           const assetsMod = ctx.of("assets");
           const serials = ctx.table("serials");
           const sr = columns(ctx, "serials");
           const assetCol = sr("asset");
+
+          const ac = (column: string): string =>
+            assetsMod.col("assets", column);
+
+          const assetSerial = assetsMod.has("assets", "serial")
+            ? "coalesce(receive_asset_unit.asset ->> 'serialNumber', receive_asset_unit.serial)"
+            : "receive_asset_unit.asset ->> 'serialNumber'";
 
           return `
 -- Refuses an in_stock serial whose asset is not held by the organization (B2).
@@ -705,8 +713,33 @@ begin
     returnExpr: "v_req.result",
   })}
   ${stockPeriodCheckSql(ctx, "receive_asset_unit.tenant", "coalesce(receive_asset_unit.effective_at, now())")}
-  v_asset := ${assetsMod.fn("upsert_asset")}(receive_asset_unit.tenant, null, receive_asset_unit.asset);
+  ${
+    serialAssets.upsertAsset === null
+      ? `if receive_asset_unit.asset ->> 'id' is not null then
+    v_asset_id := (receive_asset_unit.asset ->> 'id')::uuid;
+    if not exists (select 1 from ${assetsMod.table("assets")} a where a.${ac("id")} = v_asset_id and a.${ac("tenant")} = receive_asset_unit.tenant) then
+      ${fail("ASSETS_NOT_FOUND", "asset not found", "P0002")}
+    end if;
+  else
+    v_asset := ${assetsMod.fn("create_asset")}(
+      receive_asset_unit.tenant,
+      receive_asset_unit.asset ->> 'kind',
+      coalesce(nullif(btrim(receive_asset_unit.asset ->> 'name'), ''), receive_asset_unit.serial),
+      (receive_asset_unit.asset ->> 'locationId')::uuid,
+      receive_asset_unit.asset ->> 'tag',
+      ${assetSerial},
+      (receive_asset_unit.asset ->> 'latitude')::double precision,
+      (receive_asset_unit.asset ->> 'longitude')::double precision,
+      receive_asset_unit.asset -> 'metadata'
+    );
+    v_asset_id := (v_asset ->> 'id')::uuid;
+  end if;`
+      : `v_asset := ${serialAssets.upsertAsset}(receive_asset_unit.tenant, receive_asset_unit.variant, receive_asset_unit.serial, receive_asset_unit.asset);
   v_asset_id := (v_asset ->> 'id')::uuid;
+  if v_asset_id is null then
+    ${fail("INVENTORY_ASSET_HOOK_INVALID", "the upsertAsset function returned no asset id", "22023")}
+  end if;`
+  }
   v_movement := ${fn("move_stock")}(
     receive_asset_unit.tenant,
     receive_asset_unit.variant,
@@ -718,9 +751,9 @@ begin
     null,
     jsonb_strip_nulls(jsonb_build_object('serials', jsonb_build_array(receive_asset_unit.serial), 'unitCost', receive_asset_unit.unit_cost))
   );
-  update ${serials}
-    set ${assetCol} = v_asset_id${ctx.has("serials", "unitCost") ? `, ${sr("unitCost")} = coalesce(receive_asset_unit.unit_cost, ${sr("unitCost")})` : ""}
-    where ${sr("variant")} = receive_asset_unit.variant and ${sr("serial")} = receive_asset_unit.serial;
+  update ${serials} s
+    set ${assetCol} = v_asset_id${ctx.has("serials", "unitCost") ? `, ${sr("unitCost")} = coalesce(receive_asset_unit.unit_cost, s.${sr("unitCost")})` : ""}
+    where s.${sr("variant")} = receive_asset_unit.variant and s.${sr("serial")} = receive_asset_unit.serial;
   v_result := jsonb_build_object('assetId', v_asset_id, 'serial', receive_asset_unit.serial, 'movementId', v_movement);
   ${stockRequestSaveSql(ctx, {
     tenant: "receive_asset_unit.tenant",
@@ -756,10 +789,10 @@ declare
   v_result jsonb;
 begin
   ${loadRecord(
-    `select ${sr("tenant")} as tenant, ${sr("variant")} as variant, ${sr("location")} as location, ${sr("serial")} as serial
+    `select s.${sr("tenant")} as tenant, s.${sr("variant")} as variant, s.${sr("location")} as location, s.${sr("serial")} as serial
     into v_sr
-    from ${serials}
-    where ${assetCol} = hand_over_asset_unit.asset_id
+    from ${serials} s
+    where s.${assetCol} = hand_over_asset_unit.asset_id
     for update;`,
     fail("INVENTORY_SERIAL_NOT_FOUND", "serial for asset not found", "P0002"),
     recordGuard({
@@ -839,10 +872,10 @@ declare
   v_result jsonb;
 begin
   ${loadRecord(
-    `select ${sr("tenant")} as tenant, ${sr("variant")} as variant, ${sr("serial")} as serial
+    `select s.${sr("tenant")} as tenant, s.${sr("variant")} as variant, s.${sr("serial")} as serial
     into v_sr
-    from ${serials}
-    where ${assetCol} = take_back_asset_unit.asset_id
+    from ${serials} s
+    where s.${assetCol} = take_back_asset_unit.asset_id
     for update;`,
     fail("INVENTORY_SERIAL_NOT_FOUND", "serial for asset not found", "P0002"),
     recordGuard({

@@ -5,15 +5,61 @@ import type {
 } from "../context.ts";
 
 import { columns } from "./inventory-stock.ts";
+import { QUANTITY as LEVEL_QUANTITY } from "./inventory-tracking.ts";
 
 const QUANTITY = "numeric(18, 6)";
+const SQL_FUNCTION = /^([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)$/u;
+
+/** What `options.serialAssets` resolves to (B2). */
+export interface SerialAssets {
+  /** The app's asset function, quoted, or null to use `create_asset`. */
+  readonly upsertAsset: string | null;
+}
+
+/**
+ * Reads `options.serialAssets`: `true`, or `{ upsertAsset: "schema.name" }`
+ * naming the app function `receive_asset_unit` calls for the asset. Null when
+ * off.
+ */
+export function serialAssetsOf(ctx: BlockSqlContext): SerialAssets | null {
+  const raw: unknown = ctx.option("serialAssets");
+  const at = "blocks.inventory.options.serialAssets";
+
+  if (typeof raw !== "object" || raw === null) {
+    return ctx.flag("serialAssets", false) ? { upsertAsset: null } : null;
+  }
+
+  const entries: [string, unknown][] = Object.entries(raw);
+  const extra = entries.find(([key]) => key !== "upsertAsset");
+
+  if (extra !== undefined) {
+    throw new TypeError(`${at} has no key "${extra[0]}"`);
+  }
+
+  const name = entries.find(([key]) => key === "upsertAsset")?.[1];
+
+  if (name === undefined) {
+    return { upsertAsset: null };
+  }
+
+  const match = typeof name === "string" ? SQL_FUNCTION.exec(name) : null;
+
+  if (match === null) {
+    throw new TypeError(
+      `${at}.upsertAsset must be a schema-qualified function name, such as "public.upsert_unit_asset"`,
+    );
+  }
+
+  return { upsertAsset: `"${match[1]!}"."${match[2]!}"` };
+}
+
 const tenantExport = { tenant: "tenant", export: true } as const;
 
 export function reorderColumns(ctx: BlockSqlContext): string {
   const lv = columns(ctx, "levels");
 
   const max = ctx.has("levels", "maxLevel")
-    ? `\n  ${lv("maxLevel")} ${QUANTITY} constraint bsb_stock_levels_max_level check (${lv("maxLevel")} > 0),`
+    ? `\n  ${lv("maxLevel")} ${LEVEL_QUANTITY} constraint bsb_stock_levels_max_level check (${lv("maxLevel")} > 0),`
     : "";
 
   return ctx.has("levels", "reorderSupplierType") &&
@@ -112,7 +158,7 @@ create unique index if not exists bsb_stock_allocations_one_open_per_line_idx
       : "";
 
   const serialAssetIndex =
-    ctx.flag("serialAssets", false) &&
+    serialAssetsOf(ctx) !== null &&
     ctx.hasTable("serials") &&
     ctx.has("serials", "asset")
       ? (() => {
@@ -327,7 +373,7 @@ export function inventoryExtensionContract(
     ...(ctx.hasTable("counts")
       ? [{ name: "start_count_round", args: ["uuid"], returns: "jsonb" }]
       : []),
-    ...(ctx.flag("serialAssets", false) &&
+    ...(serialAssetsOf(ctx) !== null &&
     ctx.installed("assets") &&
     ctx.hasTable("serials")
       ? [

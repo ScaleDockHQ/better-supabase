@@ -42,12 +42,16 @@ export type TasksSqlOptions = {
    * Prerequisites: `needs` rows keep a `waiting_on` count of the open
    * prerequisites on each task, so a `ready` filter lists the tasks nothing
    * blocks. `refuse` is what an unready task refuses: `claims` (default),
-   * `started` (claims and a move into a started stage) or `none`. Needs the
-   * relations block and the `waiting_on` column. ADR 1110.
+   * `started` (claims and a move into a started stage) or `none`. Open external
+   * blockers (`task_blockers`) count too. `canceled` is what a canceled or
+   * failed prerequisite does: `clears` (default) stops counting it, `blocks`
+   * keeps its dependents waiting. Needs the relations block and the
+   * `waiting_on` column. ADR 1110.
    */
   readonly needs?: {
     readonly kind: "blocks";
     readonly refuse?: "claims" | "started" | "none";
+    readonly canceled?: "blocks" | "clears";
   };
   /**
    * Leases for claims, in seconds, and the stages a claim moves a task to:

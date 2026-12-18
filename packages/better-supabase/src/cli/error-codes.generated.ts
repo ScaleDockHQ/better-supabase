@@ -904,6 +904,7 @@ export const ERROR_CODES = [
   {"code":"INVENTORY_ADDRESS_INVALID","message":"country is a two-letter ISO 3166 code in capitals"},
   {"code":"INVENTORY_ALLOCATION_CLOSED","message":"the allocation is no longer open"},
   {"code":"INVENTORY_ALLOCATION_NOT_FOUND","message":"allocation not found"},
+  {"code":"INVENTORY_ASSET_HOOK_INVALID","message":"the upsertAsset function returned no asset id"},
   {"code":"INVENTORY_BIN_CODE_INVALID","message":"the code must be 1 to 40 letters, digits, dots, dashes or underscores"},
   {"code":"INVENTORY_BIN_CODE_TAKEN","message":"another bin at this location has this code"},
   {"code":"INVENTORY_BIN_NOT_FOUND","message":"the bin isn"},

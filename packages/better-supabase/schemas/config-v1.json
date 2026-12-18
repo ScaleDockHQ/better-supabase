@@ -7608,10 +7608,7 @@
                 "type": "boolean",
                 "default": false
               },
-              "serialAssets": {
-                "type": "boolean",
-                "default": false
-              },
+              "serialAssets": {},
               "timeZone": {}
             }
           }

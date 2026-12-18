@@ -3583,6 +3583,10 @@
     "message": "allocation not found"
   },
   {
+    "code": "INVENTORY_ASSET_HOOK_INVALID",
+    "message": "the upsertAsset function returned no asset id"
+  },
+  {
     "code": "INVENTORY_BIN_CODE_INVALID",
     "message": "the code must be 1 to 40 letters, digits, dots, dashes or underscores"
   },
