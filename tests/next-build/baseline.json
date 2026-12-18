@@ -222,7 +222,7 @@
   "/[locale]/(app)/care/[clientId]/page": {
     "raw": 1616825,
     "gzip": 514899,
-    "brotli": 447413
+    "brotli": 448543
   },
   "/[locale]/(app)/care/page": {
     "raw": 1478825,
