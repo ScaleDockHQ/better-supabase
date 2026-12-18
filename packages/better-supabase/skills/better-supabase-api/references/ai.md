@@ -102,8 +102,9 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   with `includeRuntimeContext`; a `generateText` call you make needs the same.
 - Agents: `createAgentRuntime` takes `settings` (other `ToolLoopAgent`
   settings), `prepareCall`, `prepareStep`, `compact` (`pruneMessages` options),
-  `telemetry` and `toolApprovalSecret`. `connectTools` takes `maxRetries` and
-  `askUnlessReadOnly`.
+  `telemetry` and `toolApprovalSecret`. `connectTools` takes `maxRetries`,
+  `askUnlessReadOnly` and `onNotification`; its `watch()` subscribes to
+  `tools/list_changed` and stops the tools until you connect again.
 - Knowledge: an `Embedder` with `apiVersion: 2` returns `{ embeddings, usage }`
   (`embedWith` does); version 1 still works. `createKnowledge` takes `dimensions`
   and `priorityOrder`, and hits carry `chunkId` and `organizationId`.

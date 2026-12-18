@@ -8100,6 +8100,7 @@
       "McpPromptSummary",
       "McpResourceClient",
       "McpResourceToolsOptions",
+      "McpToolsChange",
       "McpToolSchemas",
       "PostgresMcpEventStoreOptions",
       "SupabaseMcp",
@@ -8107,7 +8108,8 @@
       "SupabaseMcpOptions",
       "SupabaseMcpScope",
       "VaultOAuthProvider",
-      "VaultOAuthProviderOptions"
+      "VaultOAuthProviderOptions",
+      "WatchToolsOptions"
     ]
   },
   "./ai-sdk/protocols": {
