@@ -260,7 +260,7 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
-  it("validates standaloneApprovals prerequisites", () => {
+  it("validates standaloneApprovals prerequisites and policy rules", () => {
     expect(() =>
       renderBlocks(["invoices"], {
         modules: { invoices: { options: { approvalRequired: "app.check" } } },
@@ -272,5 +272,107 @@ $$;`,
         modules: { invoices: { options: { standaloneApprovals: true } } },
       }),
     ).toThrow("standaloneApprovals needs the approvals block");
+
+    expect(() =>
+      renderBlocks(["approvals", "invoices"], {
+        modules: {
+          invoices: {
+            columns: { invoices: { direction: null } },
+            options: { standaloneApprovals: true },
+          },
+        },
+      }),
+    ).toThrow("standaloneApprovals needs columns.invoices.direction");
+
+    expect(() =>
+      renderBlocks(["approvals", "invoices"], {
+        modules: {
+          invoices: {
+            columns: { invoices: { approval: null } },
+            options: { standaloneApprovals: true },
+          },
+        },
+      }),
+    ).toThrow("standaloneApprovals needs columns.invoices.approval");
+
+    expect(() =>
+      renderBlocks(["approvals", "invoices"], {
+        modules: {
+          invoices: {
+            options: {
+              standaloneApprovals: true,
+              policy: {
+                steps: [{ approvers: { permission: "invoices.approve" } }],
+                run: { transition: "issued" },
+              },
+            },
+          },
+        },
+      }),
+    ).toThrow("policy.run is not allowed");
+  });
+
+  it("renders effective approval policy SQL across tenant, platform, and condition modes", () => {
+    const noTenant = renderBlocks(["approvals"], {
+      modules: { approvals: { options: { tenantPolicies: false } } },
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(noTenant).toContain("tenant policies are off");
+
+    const platformPayload = renderBlocks(["approvals", "invoices"], {
+      modules: {
+        approvals: {
+          options: {
+            tenantPolicies: true,
+            platformPolicies: true,
+            conditions: "payload",
+          },
+        },
+        invoices: { options: { standaloneApprovals: true } },
+      },
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(platformPayload).toContain(
+      "Platform policies (no tenant) come first",
+    );
+    expect(platformPayload).toContain("approval_condition");
+
+    const automationsMode = renderBlocks(["approvals", "automations"], {
+      modules: {
+        approvals: {
+          options: {
+            tenantPolicies: true,
+            platformPolicies: false,
+            conditions: "rules",
+          },
+        },
+      },
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(automationsMode).toContain("rule_field_map");
+    expect(automationsMode).toContain("rule_matches");
+
+    const noAutomations = renderBlocks(["approvals"], {
+      modules: {
+        approvals: {
+          options: {
+            tenantPolicies: true,
+            platformPolicies: false,
+            conditions: "rules",
+          },
+        },
+      },
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(noAutomations).not.toContain("rule_matches");
+    expect(noAutomations).toContain("return null;");
   });
 });

@@ -16,6 +16,7 @@ import {
   fromStripeAmount,
   money,
   paymentProviderOf,
+  stripeChargeRefundEvents,
   stripePaymentEvents,
   stripePayments,
   toStripeAmount,
@@ -1096,5 +1097,304 @@ describe("stripePayments v3 (Connect, fees, iDEAL mandates, charge refunds)", ()
     });
 
     expect(failed?.type).toBe("payment.failed");
+  });
+
+  it("paginates charge.refunded via stripeChargeRefundEvents and covers saved-method charging paths", async () => {
+    const pages = [
+      {
+        data: [
+          {
+            id: "re_p1",
+            status: "succeeded",
+            amount: 300,
+            currency: "eur",
+            payment_intent: "pi_1",
+          },
+        ],
+        has_more: true,
+      },
+      {
+        data: [
+          {
+            id: "re_p2",
+            status: "pending",
+            amount: 200,
+            currency: "eur",
+            payment_intent: "pi_1",
+          },
+        ],
+        has_more: false,
+      },
+    ];
+
+    let pageIndex = 0;
+
+    const refundsClient = {
+      refunds: {
+        create: async () => ({
+          id: "re_x",
+          status: "succeeded",
+          amount: 100,
+          currency: "eur",
+          payment_intent: "pi_1",
+        }),
+        list: async () => {
+          const page = pages[pageIndex];
+
+          pageIndex += 1;
+
+          return page ?? { data: [], has_more: false };
+        },
+      },
+    };
+
+    const paginated = await stripeChargeRefundEvents(
+      refundsClient,
+      {
+        id: "evt_pag",
+        type: "charge.refunded",
+        created: 1_765_000_000,
+        account: "acct_1",
+        data: {
+          object: {
+            id: "ch_1",
+            payment_intent: "pi_1",
+            refunds: { has_more: true, data: [] },
+          },
+        },
+      },
+      { stripeAccount: "acct_1" },
+    );
+
+    expect(paginated.map((e) => e.id)).toEqual([
+      "evt_pag:re_p1",
+      "evt_pag:re_p2",
+    ]);
+
+    expect(
+      await stripeChargeRefundEvents(refundsClient, {
+        id: "evt_non",
+        type: "payment_intent.succeeded",
+        created: 1_765_000_000,
+        data: { object: { id: "pi_1", amount: 100, currency: "eur" } },
+      }),
+    ).toHaveLength(1);
+
+    expect(
+      await stripeChargeRefundEvents(refundsClient, {
+        id: "evt_no_more",
+        type: "charge.refunded",
+        created: 1_765_000_000,
+        data: {
+          object: {
+            id: "ch_1",
+            payment_intent: "pi_1",
+            refunds: { has_more: false, data: [] },
+          },
+        },
+      }),
+    ).toEqual([]);
+
+    expect(
+      await stripeChargeRefundEvents(refundsClient, {
+        id: "evt_missing_ch",
+        type: "charge.refunded",
+        data: { object: { refunds: { has_more: true, data: [] } } },
+      }),
+    ).toEqual([]);
+
+    let mode: "ok" | "action" | "card_err" = "ok";
+
+    const savedClient: StripePaymentsClient = {
+      paymentIntents: {
+        create: async (params) => {
+          if (mode === "card_err") {
+            throw Object.assign(new Error("Insufficient funds"), {
+              type: "StripeCardError",
+              code: "card_declined",
+              decline_code: "insufficient_funds",
+              payment_intent: {
+                id: "pi_declined",
+                status: "requires_payment_method",
+                amount: params.amount,
+                amount_received: 0,
+                currency: "eur",
+              },
+            });
+          }
+
+          return {
+            id: "pi_saved_1",
+            status: mode === "action" ? "requires_action" : "succeeded",
+            amount: params.amount,
+            amount_received: mode === "action" ? 0 : params.amount,
+            currency: "eur",
+            client_secret: "pi_saved_1_secret",
+          };
+        },
+        retrieve: async (id) => ({
+          id,
+          status: "succeeded",
+          amount: 1000,
+          amount_received: 1000,
+          currency: "eur",
+          customer: "cus_1",
+          latest_charge: { payment_method_details: {} },
+        }),
+        capture: async (id) => ({
+          id,
+          status: "succeeded",
+          amount: 1000,
+          amount_received: 1000,
+          currency: "eur",
+        }),
+        cancel: async (id) => ({
+          id,
+          status: "canceled",
+          amount: 1000,
+          amount_received: 0,
+          currency: "eur",
+        }),
+      },
+      refunds: refundsClient.refunds,
+      setupIntents: {
+        create: async () => ({
+          id: "seti_1",
+          status: "requires_payment_method",
+          customer: "cus_1",
+        }),
+      },
+      mandates: { retrieve: async (id) => ({ id, status: "active" }) },
+      paymentMethods: {
+        retrieve: async (id) => ({
+          id,
+          type: id === "pm_unsupported" ? "ideal" : "card",
+          customer: id === "pm_other" ? "cus_other" : "cus_1",
+          card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2030 },
+        }),
+        list: async (params) => ({
+          data:
+            params["type"] === "card"
+              ? [
+                  {
+                    id: "pm_card_1",
+                    type: "card",
+                    customer: "cus_1",
+                    card: {
+                      brand: "visa",
+                      last4: "4242",
+                      exp_month: 12,
+                      exp_year: 2030,
+                    },
+                  },
+                ]
+              : [
+                  {
+                    id: "pm_sepa_1",
+                    type: "sepa_debit",
+                    customer: "cus_1",
+                    sepa_debit: { last4: "3000" },
+                  },
+                  { id: "pm_skip", type: "ideal", customer: "cus_1" },
+                ],
+        }),
+      },
+      customers: {
+        retrieve: async (id) => ({
+          id,
+          invoice_settings: {
+            default_payment_method: id === "cus_none" ? null : "pm_card_1",
+          },
+        }),
+        update: async (id) => ({ id }),
+      },
+    };
+
+    const provider = stripePayments({
+      stripe: savedClient,
+      webhookSecret: SECRET,
+    });
+
+    const listed = await provider.listPaymentMethods("cus_1").orThrow();
+
+    expect(listed.map((m) => m.id)).toEqual(["pm_card_1", "pm_sepa_1"]);
+
+    const setOk = await provider
+      .setDefaultMethod("cus_1", "pm_card_1", { idempotencyKey: "def-1" })
+      .orThrow();
+
+    expect(setOk.id).toBe("pm_card_1");
+
+    const mismatch = await provider.setDefaultMethod("cus_1", "pm_other");
+
+    expect(mismatch.ok ? "ok" : mismatch.error.hint).toBe(
+      "PAYMENT_METHOD_CUSTOMER_MISMATCH",
+    );
+
+    const unsupported = await provider.setDefaultMethod(
+      "cus_1",
+      "pm_unsupported",
+    );
+
+    expect(unsupported.ok ? "ok" : unsupported.error.hint).toBe(
+      "PAYMENT_METHOD_UNSUPPORTED",
+    );
+
+    const noMandate = await provider.completeMandateSetup!("pi_no_sepa");
+
+    expect(noMandate.ok ? "ok" : noMandate.error.hint).toBe(
+      "MANDATE_NOT_GENERATED",
+    );
+
+    const missingDefault = await provider.chargeSavedMethod({
+      customer: "cus_none",
+      amount: money(1000, "EUR"),
+      reference: "r-none",
+    });
+
+    expect(missingDefault.ok ? "ok" : missingDefault.error.hint).toBe(
+      "PAYMENT_METHOD_MISSING",
+    );
+
+    const charged = await provider
+      .chargeSavedMethod(
+        {
+          customer: "cus_1",
+          amount: money(1000, "EUR"),
+          reference: "r-ok",
+          description: "Renewal",
+          applicationFeeAmount: money(100, "EUR"),
+        },
+        { idempotencyKey: "chg-1" },
+      )
+      .orThrow();
+
+    expect(charged.payment.status).toBe("succeeded");
+
+    mode = "action";
+
+    const actionNeeded = await provider
+      .chargeSavedMethod({
+        customer: "cus_1",
+        paymentMethod: "pm_card_1",
+        amount: money(1000, "EUR"),
+        reference: "r-act",
+      })
+      .orThrow();
+
+    expect(actionNeeded.failure?.code).toBe("authentication_required");
+
+    mode = "card_err";
+
+    const declined = await provider
+      .chargeSavedMethod({
+        customer: "cus_1",
+        paymentMethod: "pm_card_1",
+        amount: money(1000, "EUR"),
+        reference: "r-dec",
+      })
+      .orThrow();
+
+    expect(declined.failure?.code).toBe("insufficient_funds");
   });
 });
