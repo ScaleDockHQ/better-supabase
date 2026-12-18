@@ -44,8 +44,8 @@ catalog:
   "@modelcontextprotocol/server": 2.5.0
   "@nestjs/common": 12.6.3
   # The version next depends on, so the config shares Next's loaded env state.
-  "@next/env": 16.5.1
-  "@next/playwright": 16.5.1
+  "@next/env": 16.5.3
+  "@next/playwright": 16.5.3
   "@op-engineering/op-sqlite": 18.2.5
   "@openfeature/server-sdk": 1.23.0
   "@opentelemetry/api": 1.9.1
@@ -97,12 +97,12 @@ catalog:
   "@vercel/firewall": 2.0.0
   # @workflow/core depends on ^3.11.1.
   "@vercel/functions": 4.0.0
-  "@vercel/kms": 1.0.0
+  "@vercel/kms": 1.0.3
   "@vercel/passport": 2.0.0
   "@vercel/queue": 0.12.0
-  "@vercel/sandbox": 5.3.1
-  "@vercel/schedules": 0.0.4
-  "@vercel/sdk": 1.28.75
+  "@vercel/sandbox": 5.4.0
+  "@vercel/schedules": 0.1.0
+  "@vercel/sdk": 1.28.77
   "@vercel/speed-insights": 2.1.1
   "@vitejs/plugin-react": 6.3.1
   # The World's `if not exists` DDL can't alter existing columns, so a
@@ -123,15 +123,15 @@ catalog:
   babel-plugin-react-compiler: 1.0.0
   "@vitest/coverage-v8": 5.1.2
   better-result: 3.0.1
-  botid: 1.5.14
+  botid: 1.5.15
   # 4.0 is the `latest` dist-tag; it makes jiti optional, so .ts configs load
   # through Node's type stripping (docs/decisions/0003-cli-package.md).
   c12: 4.0.0-rc.4
-  "@chat-adapter/catalog": 4.48.0
-  "@chat-adapter/state-pg": 4.48.0
-  "@chat-adapter/tests": 4.48.0
-  "@chat-adapter/whatsapp": 4.48.0
-  chat: 4.48.0
+  "@chat-adapter/catalog": 4.49.0
+  "@chat-adapter/state-pg": 4.49.0
+  "@chat-adapter/tests": 4.49.0
+  "@chat-adapter/whatsapp": 4.49.0
+  chat: 4.49.0
   citty: 0.2.2
   class-variance-authority: 0.7.1
   clsx: 2.1.1
@@ -146,8 +146,9 @@ catalog:
   effect: 4.2.0
   elysia: 1.4.32
   # Bundles its own Workflow core and world, so it moves with the World set:
-  # 1.9.0 bundles core 5.9.0 and world 5.4.2.
-  eve: 1.6.0
+  # 1.17 and later run Workflow spec 11 (locks), which the 5.4 World can't, so
+  # 1.16.0 is the newest on it (tests/eve/eve.test.ts). It peers on ai ^7.1.4.
+  eve: 1.16.0
   expo: 58.1.1
   expo-constants: 58.0.16
   expo-linking: 58.0.17
@@ -163,7 +164,7 @@ catalog:
   fast-check: 4.11.0
   fastest-levenshtein: 1.0.16
   fastify: 5.12.8
-  flags: 4.6.1
+  flags: 4.7.0
   fumadocs-core: 16.19.7
   fumadocs-mdx: 15.6.5
   fumadocs-typescript: 5.6.4
@@ -182,7 +183,7 @@ catalog:
   lefthook: 2.2.4
   lucide-react: 1.87.0
   magic-string: 1.4.5
-  next: 16.5.1
+  next: 16.5.3
   next-intl: 4.16.3
   next-themes: 0.4.6
   nuqs: 2.10.3
@@ -190,7 +191,7 @@ catalog:
   oxfmt: 0.81.0
   oxc-walker: 1.1.1
   "@shadcn/lint": 0.2.5
-  eslint-plugin-turbo: 2.11.14
+  eslint-plugin-turbo: 2.11.17
   oxlint-plugin-react-doctor: 0.9.23
   oxlint: 1.96.0
   oxlint-tsgolint: 7.0.2009
@@ -227,7 +228,7 @@ catalog:
   sonner: 2.0.8
   # Lints new migrations in database.yml (`pnpm exec squawk`, .squawk.toml).
   squawk-cli: 2.74.0
-  streamdown: 2.8.2
+  streamdown: 2.8.3
   stripe: 23.2.0
   # debug's optional peer. Pinned to the copy the examples resolve, so
   # better-supabase and the Next.js examples share one next instance.
@@ -241,7 +242,7 @@ catalog:
   temporal-polyfill: 1.0.9
   tinyexec: 1.4.0
   tsdown: 0.23.8
-  turbo: 2.11.14
+  turbo: 2.11.17
   tw-animate-css: 1.4.0
   typescript: 7.0.2
   valibot: 1.6.0
@@ -284,7 +285,7 @@ catalogs:
     "@supabase/pg-parser": 0.1.7
     "@supabase/pg-topo": 1.0.0-alpha.10
     # The floor of the @supabase/supabase-js peer, which pins postgrest-js exactly.
-    "@supabase/postgrest-js": "^2.120.0"
+    "@supabase/postgrest-js": "^2.120.1"
     "@supabase/server": "^1.10.0"
     "@supabase/ssr": "^0.12.7"
     oxc-parser: 0.161.0
@@ -308,9 +309,9 @@ catalogs:
     "@tanstack/react-start": ">=1.169.7 <2"
     astro: ">=7.4.13 <8"
     # The Chat SDK packages release together.
-    "@chat-adapter/catalog": ">=4.45.0 <5"
-    "@chat-adapter/whatsapp": ">=4.45.0 <5"
-    chat: ">=4.45.0 <5"
+    "@chat-adapter/catalog": ">=4.49.0 <5"
+    "@chat-adapter/whatsapp": ">=4.49.0 <5"
+    chat: ">=4.49.0 <5"
     "@nestjs/common": ">=12.6.3 <13"
     "@next/playwright": ">=16.4.6 <17"
     # 1.10 is newer, but @supabase/lite 0.11 depends on @sentry/node 10, whose
@@ -334,7 +335,7 @@ catalogs:
     "@supabase/postgrest-typegen": ">=0.11.0"
     # The newest release, which reads what postgrest-typegen 0.11 writes into
     # database.types.ts.
-    "@supabase/supabase-js": "^2.120.0"
+    "@supabase/supabase-js": "^2.120.1"
     "@tanstack/query-core": "^5.108.4"
     better-result: ">=3.0.1 <4"
     # A floor only: the CLI's symbol tier needs 7.1 and checks the installed
@@ -343,7 +344,7 @@ catalogs:
     typescript: ">=5.0.0"
     elysia: ">=1.4.32 <2"
     expo-server: ">=58.1.0 <59"
-    eve: ">=1.6.0 <2"
+    eve: ">=1.16.0 <2"
     express: ">=5.3.0 <6"
     fastify: ">=5.12.8 <6"
     # Two majors: H3 1 is the h3/v1 entry that Nitro 2 and Nuxt 4 run
@@ -392,7 +393,7 @@ catalogs:
     # <6 keeps 4.1, which eve 1.6 bundles, next to the catalog's 5.0.
     "@vercel/sandbox": ">=4.1.0 <6"
     "@ai-sdk/sandbox-vercel": ">=1.0.214 <2"
-    "@vercel/schedules": ">=0.0.3 <0.1"
+    "@vercel/schedules": ">=0.1.0 <0.2"
     botid: ">=1.5.13 <2"
     "@vercel/firewall": ">=1.2.6 <3"
     "@vercel/passport": ">=1.2.0 <3"
@@ -413,17 +414,6 @@ blockExoticSubdeps: true
 engineStrict: true
 minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
-# Supabase releases of 2026-12-16, taken before their release age on the
-# maintainer's approval of that day (ADR 1291). Drop all three on 2026-12-17,
-# each after the time next to it.
-minimumReleaseAgeExclude:
-  # The typegen pin: a column's domain, `@hasDefault` and base types. 11:31 UTC.
-  - "@supabase/postgrest-typegen@0.11.0"
-  # The MCP server pin: the fix for supabase/mcp#637. 10:45 UTC.
-  - "@supabase/mcp-server-supabase@0.22.0"
-  # mcp-server-supabase 0.22.0 depends on ^0.12.0, and this is the only release
-  # in that range. 10:42 UTC.
-  - "@supabase/mcp-utils@0.12.0"
 trustPolicy: no-downgrade
 # Releases older than 30 days are trusted as they are; several of the
 # transitive packages predate npm provenance.

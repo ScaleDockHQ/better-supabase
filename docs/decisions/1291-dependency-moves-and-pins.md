@@ -55,21 +55,16 @@ record only summarizes their pins. The Ledger below covers all thirteen.
 
 ### Exclusions in force
 
-`minimumReleaseAgeExclude` holds three Supabase releases of 2026-12-16. The
-maintainer approved taking them that day, for the domain and `@hasDefault`
-support in `gen` and for the fix of supabase/mcp#637:
-
-| Entry                                  | Why                                                                    | Remove after         |
-| -------------------------------------- | ---------------------------------------------------------------------- | -------------------- |
-| `@supabase/postgrest-typegen@0.11.0`   | The pin and the peer floor                                             | 2026-12-17 11:31 UTC |
-| `@supabase/mcp-server-supabase@0.22.0` | The pin and the peer floor                                             | 2026-12-17 10:45 UTC |
-| `@supabase/mcp-utils@0.12.0`           | mcp-server-supabase 0.22.0 needs `^0.12.0`, which has no other release | 2026-12-17 10:42 UTC |
+`minimumReleaseAgeExclude` is empty. The three Supabase releases of
+2026-12-16 (`@supabase/postgrest-typegen@0.11.0`,
+`@supabase/mcp-server-supabase@0.22.0` and `@supabase/mcp-utils@0.12.0`) left
+the list on 2026-12-18, after their dates.
 
 The turbo 2.11.14 set left the list on its date, and the entries ADR 0210, ADR
 1097, ADR 1105 and ADR 1248 granted are gone (ADR 1097 and ADR 1105 record the
 removal on 2026-11-24).
 
-`trustPolicyExclude` holds ten entries, all present in the lockfile:
+`trustPolicyExclude` holds thirteen entries, all present in the lockfile:
 
 | Entry                        | Justified by        | Remove after         |
 | ---------------------------- | ------------------- | -------------------- |
@@ -83,6 +78,9 @@ removal on 2026-11-24).
 | `@vercel/connect@3.0.0`      | 2026-12-13 approval | 2027-01-10 01:14 UTC |
 | `@vercel/firewall@2.0.0`     | 2026-12-13 approval | 2027-01-10 01:14 UTC |
 | `@vercel/oidc@6.0.0`         | 2026-12-13 approval | 2027-01-10 01:15 UTC |
+| `@vercel/cli-config@0.6.1`   | 1457, to approve    | 2027-01-15 19:59 UTC |
+| `@vercel/cli-exec@2.0.2`     | 1457, to approve    | 2027-01-15 20:00 UTC |
+| `@vercel/oidc@6.0.3`         | 1457, to approve    | 2027-01-15 20:03 UTC |
 
 On 2026-12-13 the maintainer approved taking the Vercel majors of 2026-12-11
 before the 30-day window trusts them. They ship without provenance, like the
@@ -92,6 +90,15 @@ releases ADR 1270 covers. `workflow` 5.8.0 still pins `@vercel/functions`
 `@vercel/connect` moved to 3.0.0 and the other two are past their dates.
 `@vercel/kms` 1.0.0, `@vercel/sandbox` 5.3.1, `@vercel/drives` and
 `@vercel/oidc-verify` install without an entry.
+
+`ai` 7.1.10 (through `@ai-sdk/gateway` 4.0.172) and `@ai-sdk/harness` 2.0.2 pin
+`@vercel/oidc` 6.0.3, from the same trusted publisher as 6.0.0 and without
+provenance, so the AI SDK set that harness 2 needs takes the three 1457
+entries; they wait for the maintainer's approval in that pull request. The
+Vercel patch releases of 2026-12-16 (`@vercel/functions` 4.0.3,
+`@vercel/connect` 3.0.3, `@vercel/firewall` 2.0.2) and `workflow` 5.10 and later
+(`@vercel/oidc` 5.0.2, `@vercel/cli-auth` 0.4.4, `@vercel/cli-config` 0.5.0)
+would need more entries, so they wait.
 
 The three ADR 1023 entries and the other ADR 1097 entries are gone. The
 comment above the key still names ADR 1023, although none of its entries
@@ -114,24 +121,24 @@ remain.
 | `SUPABASE_CLI_FLOOR` is 3.6.0 (`src/cli/exec.ts`), the first CLI with `declarative sync --exit-code`, `[experimental.stack] enabled` and a `test db` that waits for a silent file. Doctor (BS710) reports an older CLI and suggests `SUPABASE_CLI_TESTED`. Code for older CLIs is gone, and BS717 names the old stack setting, because the library no longer reads it. ADR 1249 set the floor to 3.3.0 before. | 1249, this record |
 | `supabaseSubscriptions` relays eve channel subscriptions from the outbox through a consumer named `eve-subscriptions`, without importing eve. `sessionHistory` returns parts by default.                                                                                                                                                                                                                       | 1270              |
 | `.github/workflows/next-latest.yml` builds the example and runs the Next.js tests every night against the newest stable Next.js past `minimumReleaseAge` (`scripts/next-latest.ts`). The private `next/dist` imports stay, and the peer range stays `>=16.4.6 <17`.                                                                                                                                            | 1273              |
-| The World set (`workflow`, `eve`, which bundles its own core and world, `@workflow/world`, `world-postgres`, `world-testing`, `vitest`) stays on the world-postgres 5.5.0 line until the `workflow-sdk` module has an upgrade step for migration 0034 (world-postgres 5.5.3 alters timestamp columns, which the World's `if not exists` DDL cannot do). `dependabot.yml` ignores newer versions of the set.    | this record       |
+| The World set (`workflow`, `eve`, which bundles its own core and world, `@workflow/world`, `world-postgres`, `world-testing`, `vitest`) stays on the world-postgres 5.5.0 line until the `workflow-sdk` module has an upgrade step for migration 0034 (world-postgres 5.5.3 alters timestamp columns, which the World's `if not exists` DDL cannot do). eve 1.17 and later run Workflow spec 11, which the 5.4 World can't, so eve stays at 1.16.0. `dependabot.yml` ignores newer versions of the set. | this record       |
 | The library's property tests use `fast-check`, a dev dependency of `packages/better-supabase` only, so no runtime entry or published manifest gains a dependency. Every property runs through `tests/fixtures/property.ts` with one fixed seed and a fixed run count, so CI repeats the local run and a failure replays.                                                                                       | this record       |
 
 ### Current pins of the tracked lines
 
-Checked against `pnpm-workspace.yaml` and the source on 2026-12-06; the Supabase CLI line on
+Checked against `pnpm-workspace.yaml` and the source on 2026-12-18; the Supabase CLI line on
 2026-12-16.
 
 | Line                 | Catalog pin                                                                                              | Peer range or floor                                             |
 | -------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| eve                  | 1.6.0                                                                                                    | `>=1.6.0 <2`                                                    |
+| eve                  | 1.16.0                                                                                                   | `>=1.16.0 <2`                                                   |
 | `workflow`           | 5.8.0                                                                                                    | `>=5.8.0 <6`                                                    |
 | `@workflow/world`    | 5.4.0 (`WORKFLOW_WORLD_PROTOCOL` 5.4.0)                                                                  | `>=5.4.0 <5.5`                                                  |
 | `@workflow/*` (rest) | world-postgres 5.5.0, world-testing 5.1.6, vitest 5.0.15                                                 | world-postgres `>=5.5.0 <5.6`                                   |
-| `ai`                 | 7.1.0                                                                                                    | `>=7.0.184 <8`                                                  |
-| `@ai-sdk/*`          | anthropic 4.0.114, harness 1.0.202, mcp 2.0.110, react 4.0.195, sandbox-vercel 1.0.202, workflow 2.0.122 | floors trail the pins (harness at its pin), next major excluded |
+| `ai`                 | 7.1.10                                                                                                   | `>=7.1.10 <8`                                                   |
+| `@ai-sdk/*`          | anthropic 4.0.123, harness 2.0.2, mcp 2.0.117, react 4.0.206, sandbox-vercel 1.0.214, workflow 2.0.132   | floors at the pins (harness 2 needs the set), next major excluded |
 | Supabase CLI         | `supabase` 3.6.0 (`SUPABASE_CLI_TESTED` 3.6.0)                                                           | floor 3.6.0                                                     |
-| Next.js              | `next`, `@next/env`, `@next/playwright` 16.5.1                                                           | `>=16.4.6 <17`                                                  |
+| Next.js              | `next`, `@next/env`, `@next/playwright` 16.5.3                                                           | `>=16.4.6 <17`                                                  |
 | ultracite            | 8.3.2                                                                                                    | none                                                            |
 | supports-color       | 11.0.0, one copy by override                                                                             | none                                                            |
 | Expo                 | `expo` 58.1.1, `expo-router` 58.0.34, `expo-server` 58.1.1, `react-native` 0.88.1                        | `expo-server >=58.1.0 <59`                                      |
@@ -157,6 +164,7 @@ Checked against `pnpm-workspace.yaml` and the source on 2026-12-06; the Supabase
 | this record                                                                           | 2026-12-14 | `fast-check` 4.11.0 added as a dev dependency of the library for property tests                                                                                                                                                                                                                                                                                                                                                                                                                                          | in force                                                       |
 | this record                                                                           | 2026-12-15 | Supabase CLI pin 3.6.0; the fixture config uses `experimental.stack.enabled`, and the drift check `--exit-code`. The floor stayed 3.3.0 until the next day                                                                                                                                                                                                                                                                                                                                                               | done                                                           |
 | this record                                                                           | 2026-12-16 | Supabase CLI floor 3.6.0. `@supabase/supabase-js` 2.120.1, `@supabase/config` 2.0.0, `@supabase/pg-delta` 1.0.0-alpha.66 and `@supabase/pg-topo` 1.0.0-alpha.10. The supabase-js peer stays `^2.120.0`, because no code needs 2.120.1. The `@supabase/config` peer covers two majors, `>=1.14.1 <3`, because 2.0.0 adds keys and removes no call. `@supabase/postgrest-typegen` 0.11.0 and `@supabase/mcp-server-supabase` 0.22.0, with the peer floors raised to both and three release-age exclusions until 2026-12-17 | in force                                                       |
+| [1457](1457-durable-harness-agents-on-the-supabase-world.md)                          | 2026-12-18 | AI SDK set to `ai` 7.1.10 and `@ai-sdk/harness` 2.0.2; eve 1.16.0, chat 4.49.0, Next.js 16.5.3, turbo 2.11.17; three trust exclusions to approve                                                                                                                                                                                                                                                                                                                                                                         | in force                                                       |
 
 ## Alternatives considered
 
