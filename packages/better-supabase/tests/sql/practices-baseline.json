@@ -917,7 +917,7 @@
     "serial-column": 4,
     "security-definer-functions": 64,
     "row-triggers": 12,
-    "table-without-created-at": 3,
+    "table-without-created-at": 6,
     "tenant-table-without-tenant-index": 1
   },
   "workflows": {

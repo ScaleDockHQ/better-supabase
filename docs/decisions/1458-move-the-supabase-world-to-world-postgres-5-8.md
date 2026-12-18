@@ -40,8 +40,16 @@ The World's DDL is regenerated from 5.8.0, and the `workflow-sdk` module goes
 to version 11. Its `if not exists` DDL adds the new columns, indexes and tables,
 and closes the new tables to the API roles. No upgrade step is needed: the
 module's DDL has always created the 0034 columns as `timestamp with time zone`.
-The repo stack gets `20270127010019_workflow_world_5_8.sql` and the module data
-migration that `add --adopt` writes.
+The repo stack gets `20270127010020_workflow_world_5_8.sql`, its indexes (built
+concurrently in `20270127010021`) and the module data migration that
+`add --adopt` writes.
+
+The three new tables are the Workflow SDK's shape (ADR 0098), so the repo's
+rules take them as they are. They have no `created_at`, which raises the
+module's `table-without-created-at` count in `practices-baseline.json` from 3
+to 6 (ADR 1399). `workflow_lock_calls.fencing_token` is the lock's version
+number, a `bigint`, not a credential, so the credential column check allows it
+as it allows the hook tokens.
 
 The World keeps minting spec 8 runs (ADR 1106). Its pgmq queue takes no run
 delivery lease, so it declares no `inBandFence`. Rate limits, locks and
