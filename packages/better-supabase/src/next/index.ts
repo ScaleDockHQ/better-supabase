@@ -7,7 +7,13 @@ export type { GateUser } from "./user.ts";
 
 export { postAuthPath } from "./sign-in.ts";
 
-export { nextCache, sessionIdTag, sessionTag, supportTag } from "./cache.ts";
+export {
+  invalidateAll,
+  nextCache,
+  sessionIdTag,
+  sessionTag,
+  supportTag,
+} from "./cache.ts";
 
 export {
   authzVersionOf,
