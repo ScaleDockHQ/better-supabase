@@ -1,5 +1,151 @@
 # Changelog
 
+## 0.115.0 (2026-12-18)
+
+- Serve the assistant to AG-UI front ends and OpenAI-style clients. `createAgUiHandler` and `createResponsesHandler` from the new `better-supabase/ai-sdk/protocols` run the same assistant as the chat route, with the same model checks, quota, budget, storage and usage. The user and the tenant come from the verified session, and the run stops when the client leaves. `assistant.start()` runs an answer without the HTTP layer, for another protocol.
+- Only people can decide a tool approval. The assistant answers 403 `ACTOR_APPROVAL_FORBIDDEN` to a decision from an API key, an OAuth client, an agent or the service role. Pass `actor: assistantActorOf(session)` in the context of your chat route to turn it on there; the AG-UI endpoint always does it.
+- The assets block takes `options.lifecycle`, the status moves each asset may make, and checks them through the state-machine block, which it then installs: a move outside the lifecycle fails with `STATE_TRANSITION_INVALID` and each move is kept in the status history. `initial` sets the status a new asset starts in. The assets page also explains why `gen` refuses an assets key granted to a portal role on its own assets, and how staff keys with `ownerAccess` replace it.
+- An invoice never bills more of a line than was received or delivered. `invoice_from_purchase_order` and `invoice_from_sources` now add up a line that `lines` lists more than once. An order and the shipment that delivered it, or an order and units billed earlier through the other, no longer bill the same units twice, also when several order lines have the same product. `invoice_from_sources` refuses an order or shipment that is listed twice and two time sources that cover the same entry, with `INVOICE_SOURCE_INVALID`.
+
+  An order now bills the units its shipments delivered too, and a shipment goes to every order line of its product instead of the first one. The stock allocation of a shipment line tells whether it and a fulfillment are the same units. Without one, the lower number is billed and the rest comes back in `skipped` with the reason `overlap`. Each entry of `skipped` has a `reason` (`invoiced`, `overlap` or `not_ordered`) and, for the last two, a `quantity`.
+- **Breaking:** the blocks on the sales, purchasing and staff flows declare the status columns of their tables as state machines. A trigger refuses a move the machine doesn't have with `STATE_TRANSITION_INVALID`, whoever asks, and a move only a person may make (sign a quote, void or write off an invoice, place a purchase order, hire an applicant) now refuses an agent by every route, a direct update of the column included. A job of yours that updates the status of a block's table outside its functions has to follow a declared move, run as an import, or name a machine of its own in `blocks.state-machine.options.machines`. `revert_audit_entries` fails on a status change that no declared move undoes, such as an issued invoice back to a draft.
+
+  Each move records `<record>.status_changed` with `from`, `to` and `transition`, the name of the move, and gets a history row when `state-machine` is installed. An automation can run on one move: `trigger: "invoice.status_changed:write_off"`. A machine of your own on a block's table still gives one event per change: named after the block's record, the block records it, with the subject `quotes/<id>` where it was `statuses/quote/<id>`; under another name, your machine records it and the block doesn't. The docs page of `state-machine` lists every record and its moves. Run `better-supabase upgrade`.
+- Campaigns get a confirmation step before a mass message goes out:
+
+  - `previewAudience({ campaignId, refresh, sample })` counts the records a launch would reach after consent and suppression, the ones it would hold back by reason, and returns a small sample. It writes nothing.
+  - `testSend({ campaignId, to, variables })` sends the rendered message to up to 5 addresses, or to the caller's own address, marked `test: true` with a `[Test]` subject. It writes no recipient, so stats, feedback and suppressions never see it. A campaign takes 20 tests an hour and an organization 100. It records `campaign.test_sent`.
+  - `launch` takes `confirmedCount` and fails with a `conflict` (`CAMPAIGN_AUDIENCE_CHANGED`) when the audience grew past it.
+  - The `launchApproval` option makes a launch wait for an approved request from the approvals block, filed with `requestLaunchApproval`. Without the approvals block it does nothing.
+
+  The new `campaign_test_sends` table and the changed `launch_campaign` signature need `better-supabase upgrade` and a migration.
+- Client certificates with their private key (mTLS) can be kept in Vault.
+
+  With `blocks.credentials.options.certificates: true`, `vaultCredentials()` stores a PEM certificate and its key as one secret through `setClientCertificate`, after checking that the key belongs to the certificate. `getClientCertificate` is the only call that returns the key. `clientCertificates({ tenant, expiresBefore })` lists subject, issuer, serial number, fingerprint and validity without it, so you can warn before one expires. `getToken` and `verifyInbound` refuse a ref that names a certificate.
+
+  The option adds the table `credential_certificates` and two functions only the service role may call. Without it nothing changes.
+- A new `credits` block (`better-supabase/blocks/credits`) keeps a prepaid credit balance per organization. Plan allowances reset each period, top-up packs expire or not, and manual adjustments carry a reason; spending uses the grant that expires first. A rate card says what one unit of each usage meter costs, so any usage the `usage` block records pays in credits, and a shortfall is refused as `quota_exceeded` (429) unless `enforce` is off. `estimate` and `check` price a planned action, `balance` breaks the balance down by grant and by meter for the current period, `history` lists every change, and a low balance notifies the organization's admins once. The block emits `credit_grant.*`, `credit_transaction.consumed`, `credit_account.*`, `credit_rate.*` and `credit_allowance.*` events and posts to the ledger when that block is installed.
+- The `pipelines`, `deals` and `activities` blocks contribute import targets, so a CRM moves over through the `imports` block by external key: `pipeline` and `pipeline_stage` write through `upsert_pipeline` and `upsert_pipeline_stage`, `deal` creates through `create_deal` (a won or lost deal lands on a won or lost stage, which the import adds when the pipeline has none) and names its pipeline, stage, company and person by ref, and `activity` logs on the deal, person and company it names. A re-import updates the record it wrote before. Each block's page lists the fields.
+- Add the `custom-objects` block: tenants define their own entity types at runtime with typed fields (text, number, money, dates, selects, relations, users, email and url), and store, list, filter, sort and search their records. Postgres checks every write against the fields, keeps unique and indexed values in side tables, and refuses field changes the stored values do not fit. Records are subjects, `custom_objects.read`, `.write` and `.manage` guard them, and `customObjectSql` exports an object as declarative SQL for a real table.
+- Write and read Factur-X and ZUGFeRD invoices. `toCii` writes an invoice as UN/CEFACT CII in the EN 16931 or EXTENDED profile, `embedFacturX` puts it in the PDF through your own PDF library, and `fromCii` reads the XML of a received one into a purchase bill.
+- The `forms` block turns a website form into CRM leads with `options.leads`: each submission of a lead form becomes a person in the `contacts` block with lifecycle `lead`, matched by email and then phone so a returning visitor isn't added twice, linked to the company it names. With the `deals`, `assignment` and `activities` blocks it also opens a deal in a chosen pipeline and stage, picks an owner from the assignment queues and adds a note to the timeline. `submitPublic` takes an `attribution` with the visit's UTM parameters, click ids, referrer and landing page, which `attributionFrom(url, referrer)` reads; the submission keeps it, and the person keeps its first and latest source in `metadata`. The module records `form_submission.converted` and calls the new `before_form_submission_convert` and `after_form_submission_convert` hooks. `submit_public_form` and the internal `form_submission_save` take one more argument, `attribution`, with a default, so existing calls keep working.
+- A finished import run can be reverted.
+
+  Turn it on with `blocks.imports.options.revert: true` (or `{ keepFor: "90 days" }`). `imports.runs.revert({ id })` then archives or deletes the rows the run created and gives updated rows their old values back. A row that changed since the import, or that other rows refer to, stays as it is and shows up in `imports.runs.conflicts` with an `IMPORT_REVERT_*` code. It needs `imports.manage`, records `import.reverted` in the audit log and the outbox, and can be called again safely. `ImportRun.revert` shows the state.
+
+  The option adds the tables `import_reverts` and `import_changes`, and every import write reads its row twice more. `import_changes` holds old values until `keepFor` has passed (default 30 days). An import target whose subject is no record type can name its `table`. Without the option nothing changes.
+- Offline packs can hold maintenance plans, meters, readings and calibrations, and inspections with their findings. The compiler now states a team check such as `inspection_role(id) is not null`, so an inspection syncs to its team members without `inspections.read`. A meter reading sent again with the same value and `readAt` counts once.
+- Maintenance meters and asset readings are one series, and a wrong reading can be corrected.
+
+  - With the `assets` block, a new meter on an asset follows the asset's own readings (`asset_meter_readings`, imports included) in the same unit, and writes its readings back to the asset. Plans count from both. `createMeter` takes `assetUnit` (`null` keeps the meter on its own), and `followAsset` links a meter you already have; existing meters do not change until you call it.
+  - `correctReading` corrects a reading or takes it back, with a reason. The wrong one stays in the history (`listReadings({ voided: true })`) and no longer blocks later readings or telemetry.
+  - `replaceMeter` starts a new or reset meter, with a reason. `MaintenanceMeter.total` is the lifetime total, and plans count in it, so a replacement never moves them.
+  - New events: `maintenance_meter_reading.corrected` and `maintenance_meter.replaced`.
+
+  Two behaviours change. `recordReading` now also refuses a late reading that is above the one after it. `ingestTelemetry` writes the latest point per meter instead of the highest, so a spike earlier in a batch is ignored.
+
+  `create_maintenance_meter` gets a fifth argument when `assets` is installed; the four-argument function is dropped. Meters you keep in your own table can map the new columns (`assetUnit`, `carried` and the reading columns) to `null` to leave these features out. Run `better-supabase upgrade` and apply the new migration.
+- Show an invoice or a booking picker inside an MCP host. `createMcp({ uiResources })` serves MCP Apps views, a tool links to one with `ui`, and `better-supabase/mcp/views` has `invoiceView`, `bookingPickerView` and `viewDocument` for your own. Hosts without MCP Apps show the result text as before. A tool result that was cut to its budget now lists the cut values in `_meta["com.bettersupabase/cut"]`.
+- Metrics backfill their history: the first scheduled `metrics_rollup()` of a metric with no points rolls up every older row in chunks (`backfillChunk`, default 30 days), `metrics.backfill()` carries on where a call stopped, and `seed_tenant_defaults` and every `better-supabase db seed` that writes to the database backfill the seeded organizations. `metrics.status()` says when a metric's rows are older than its stored points, and a report run says why it is empty: `run.empty` is `no_rows` when the caller sees no row of the entity and `filtered` when the filters excluded every row.
+
+  The new `metrics_backfill`, `metric_status` and `metrics_rollup_range` functions and the changed `run_report` need `better-supabase upgrade` and a migration.
+- Add `better-supabase/operations` (O1 to O8), expand the commerce, asset, rental,
+  lease, booking and service blocks, add the `owner-statements` block, and clear
+  write-safety gaps for `assets`, `catalog`, `inventory` and `invoices`.
+
+  ### Operations and code generation
+
+  - Add `better-supabase/operations` with `defineOperation`, `defineOperations`
+    and `blockOperations`, plus projections in `better-supabase/next`,
+    `better-supabase/server`, `better-supabase/mcp` and `better-supabase/ai-sdk`,
+    and the `better-supabase config operations` CLI command.
+  - Extend `state-machine` with declared `actions`, `status_state` action
+    evaluation, batch `status_states`, `run_action` and `status_action_requests`.
+  - Add `isRaised`, `@bsb raises=` metadata in `Functions[Name]["Errors"]`, and
+    `gen.functionWrappers` and `gen.events`.
+  - Add `record_overview` in `subjects` and ten new SQL lifecycle hooks across
+    `inventory`, `assets`, `rentals` and `leases`.
+
+  ### Blocks
+
+  - `inventory`: add `stock_requests` idempotency, period checks via `timeZone`,
+    `serialAssets` lifecycle functions, `add_serial_cost` and `add_landed_cost`,
+    purchase order line origins and pegging, `reconcile_incoming`, count rounds
+    and `counted_at`, `available_to_promise`, `home_bin` and `return_to_supplier`.
+  - `outbox` and `tasks`: add partial acknowledgement in `relay()`, per-tenant
+    isolation (`isolateTenants`), keyset-paged dead letters and replay,
+    `keyRetention`, external `task_blockers` and multiple `task_holds`.
+  - `assets` and `catalog`: add `asset_custody`, `tradingLifecycle()`,
+    `asset_holds` exclusion calendar, `catalog_listings`, supplier catalog batch
+    upsert and paging, `find_variants_by_code` and `explode_bundle`.
+  - `rentals`, `leases`, `bookings` and `owner-statements`: add `rental_extras`,
+    `rental_handovers`, `public_rental_availability`, `lease_indexations`,
+    `lease_parties`, `lease_rent_free_periods`, due-event runners and the new
+    `better-supabase/blocks/owner-statements` block.
+  - `imports`, `contracts`, `warranty`, `maintenance`, `subscriptions` and
+    `stored-value`: add `hash` on `ImportItem` and `SourceItem`, `pullFile`,
+    `coverage_decisions`, `invoice_warranty_claim`, `contract_assets` and
+    `maintenance_task_runs`, subscription origins and quantity changes, and
+    `stored_value_products`.
+  - Declare `expectedVersion` and `idempotent: ["create"]` on `assets`,
+    `catalog` and `inventory` entities.
+
+  ### Breaking changes
+
+  1. Outbox event keys (O5): `blocks.<name>.events` now emits deterministic event
+     keys from the entity, action and event id.
+  2. Outbox tenant isolation (B5): `blocks.outbox.options.isolateTenants` now
+     defaults to `true`. Set `isolateTenants: false` to restore global
+     cross-tenant ordering when a tenant fails.
+  3. Stock count variance (B8): count lines now compute variance against
+     movements up to `counted_at` so stock moved between snapshot and count is
+     not booked twice.
+- **Breaking:** a payment of an order is `cancelled`, spelled as every other status. `better-supabase upgrade` renames the stored rows. Rename it where you compare it:
+
+  | Old                               | New                                |
+  | --------------------------------- | ---------------------------------- |
+  | `payment.status === "canceled"`   | `payment.status === "cancelled"`   |
+  | `values.payments.status.canceled` | `values.payments.status.cancelled` |
+
+  `OrderPayment.status` has the new type `OrderPaymentStatus`. `recordPayment` and the provider adapters keep `canceled`, which is what Stripe sends.
+
+  An app with its own payments table that stores `canceled` keeps it with `blocks.orders.values.payments.status: { cancelled: "canceled" }`.
+- Write purchase orders, order responses, despatch advices and catalogues as Peppol BIS 3 documents, and read a received order.
+
+  `toUblOrder`, `fromUblOrder`, `toUblOrderResponse`, `toUblDespatchAdvice` and `toUblCatalogue` join `better-supabase/e-invoicing`. A channel sends them with the new optional method `sendDocument`, which the eConnect channel has.
+
+  `fromUbl`, `parseApplicationResponse` and the offline validators now refuse a document with a document type declaration and one longer than 32 million characters.
+
+  They also refuse a document with a number, a date or a time of more than 64 characters, as `fromUblOrder` and `fromCii` do, because a sender could stall the reader with one very long amount. `parseMoney` refuses such a number too. The validators no longer slow down with the number of lines times the number of VAT breakdowns.
+- Qualifications can be checked again when work is completed or signed off.
+
+  - `maintenance.options.requalifyOnCompletion` refuses to complete a work order whose technician no longer holds the qualifications its plan requires, or a task the completing person isn't qualified for.
+  - `signatures.options.qualifications` adds `requireQualifications` to a signature request, and signing fails with `SIGNATURE_UNQUALIFIED` for a signer who doesn't hold them that day.
+
+  Both are off by default. A maintenance plan with `workItems: "tasks"` now also moves on when its task closes through a state change: before, only an update that set `closed_at` itself reached the plan.
+- The `observations` block can keep raw telemetry from devices.
+
+  `blocks.observations.options.telemetry: true` (or `{ keepFor: "6 months" }`) adds `observations.telemetry` with `ingest`, `latest`, `series` and `buckets`. A batch takes a `batchKey`, so a retry answers what the first call answered, and a point is kept once per device, metric and time. Points live in monthly partitions with a BRIN index and their own retention (13 months by default), separate from audit retention, and write no events or audit rows. The latest value per device and metric has its own table.
+
+  `createTelemetryHandler` in the `maintenance` block takes `store`, which receives every point and the request's `Idempotency-Key` before the meters are updated.
+
+  Without the option nothing changes.
+- The rentals block bills a rental every day, week or month through the invoices block: set `billingInterval` on the rate or the rental, and `bill` (or the hourly `bill_due_rentals` job) drafts an invoice for the elapsed periods, prorated by day, while closing the rental bills only the remainder. `periods` lists what was billed, the `rental.invoiced` event follows each invoice, and `before_rental_bill` and `after_rental_bill` hooks run around it. Without the invoices block a rental bills on close as before. Run `better-supabase upgrade` to move the block to version 2.
+- Search ranks an exact title first, then a title that starts with the query, then word matches, then typo matches. The catalog's `createProduct`, `updateProduct` and `upsert_product` now write and clear `manufacturer`, `model` and `taxCode`, which only the product import wrote before.
+- Supabase CLI 3.6.0 is the minimum. Update it with `pnpm add -D supabase@3.6.0`; doctor BS710 reports an older one, and `db diff` fails on it with `supabase_cli_too_old`. Breaking: better-supabase reads the stack engine only from `enabled` under `[experimental.stack]` and from `SUPABASE_EXPERIMENTAL_STACK_ENABLED`. A project that still has `stack = true` under `[experimental]`, or sets `SUPABASE_EXPERIMENTAL_STACK`, keeps its stack engine, because the CLI reads the old names with a warning until version 4; the new doctor check BS717 names the new form for your config file. Doctor reads the local advisors from `supabase issues` only, and `db test --json` no longer has `data.slow`, because the CLI no longer fails a pgTAP file that stays silent for minutes.
+- `@supabase/mcp-server-supabase` 0.22.0 is the minimum for `supabaseMcp` and `supabaseMcpHandler`; update it with `pnpm add @supabase/mcp-server-supabase@0.22.0`. Its confirmation for destructive SQL now recognizes quoted identifiers, but misses `MERGE ... DELETE`, and `supabaseMcpHandler` does not turn it on, so both stay read-only by default.
+- `db diff` plans with `@supabase/pg-delta` 1.0.0-alpha.66 and `@supabase/pg-topo` 1.0.0-alpha.10. Changing the type of a column that a generated column reads no longer fails, schema files may use PostgreSQL 18 syntax such as virtual generated columns, and doctor BS722 leaves repeated `create schema if not exists` and `create extension if not exists` statements to pg-topo, so it now reports two that differ. The `@supabase/config` peer accepts 2.x next to 1.14. Doctor BS124 is retired: from Storage 1.106.5 `storage.foldername` is a SQL function that Postgres inlines. Remove a suppression for BS124.
+- `@supabase/postgrest-typegen` 0.11.0 is the minimum. A function argument, function result, array or composite attribute typed as a domain now gets the domain's base type, and a column typed as a domain gets its CHECK bounds in the validators. A column whose comment has a line `@hasDefault` is optional on insert, in `gen`'s types and in `database.types.ts`. The introspection caches follow the installed typegen version, so raising it no longer serves old types. Breaking: run `pnpm add -D @supabase/postgrest-typegen@0.11.0` and, if you commit a snapshot, `better-supabase gen --save-snapshot`; a snapshot that records domains the old way is refused. `ExtrasDomain` no longer has `baseType` and `baseSchema`; read `base_type_id` in `generator.types`, or `domain` on a catalog column.
+- `toUbl` writes invoices and credit notes whose prices include VAT, converting each line to its net amount and net price so the document's totals equal the invoice's stored gross total to the cent. It can state chosen lines as document charges (`documentCharge`) and takes the discount reason code (`discountReason`). `toUblDebitNote` writes charges added after issue, such as WIK collection costs, as a debit note that refers to the original invoice.
+- The `vehicle-dealer` preset starts a dealer app: vehicles in assets with a trading lifecycle from purchased to delivered, lot and storage locations, storage rentals billed every month through invoices, quotes, buyers and sellers as parties, and attachments.
+- The workflow editor offers starter workflows: `builder.starters.list()` returns ready-made workflows (follow up on a sent quote, remind about an unpaid invoice, welcome a new customer, tell the owner about a new lead) and the app's own from the `starters` option, and `builder.starters.create()` makes a draft definition from one with its parameters filled in, its placeholder steps mapped to the app's and its triggers disabled.
+- Invoices count VAT once per tax rate, charge none at a rate of 0, take a fixed line discount off a credit line, and deduct each deposit from the final invoice exactly as the deposit counted its totals per rate, its document discount included.
+- The dispatch reads honour the scopes that `row-scopes` declares on `work_order`. The lists, the page and its counts, the board, a technician's day, the plan inputs, and a work order with its parts, bookings, journals, progress and posting run as `security definer`, so the `bsb_row_scopes` policy did not reach them and a scoped member saw every work order. Nothing changes without `row-scopes` or without a scope on `work_order`. Run `better-supabase upgrade` and apply the new migration.
+- A contract becomes `active` and a care plan records its agreement when the last proof of consent of their signature request comes in. Before, a request that went through `awaiting_verification` sent its contract back to `in_review` and never activated it, and never marked a care plan agreed. `cancel_signature_request`, and with it recalling or terminating a contract, now also works while a request waits for proofs. The last proof that activates a contract has to come from a person or the service role: an agent gets `ACTOR_APPROVAL_FORBIDDEN`. Run `better-supabase upgrade`.
+
+  Contracts that went back to `in_review` this way stay there. Send them for signature again, or activate them by hand.
+- Blocks that check a record's subject, such as deals, invoices, contracts, hiring and messaging, now compare the organization in the tenant column's own type instead of as text. An index on the tenant column now serves the check, and a malformed organization id matches no record instead of raising an error. Run `better-supabase upgrade` and generate a migration to pick up the changed functions.
+
 ## 0.114.0 (2026-12-16)
 
 - Text a model wrote can say so. Content entries and posts take `aiOrigin: { model, generatedAt }`, and `aiOrigin: { reviewed: true }` records the signed-in user as its reviewer until the text changes. Public reads of content return the times without the model or the reviewer, and `articleJsonLd` and `discussionForumPostingJsonLd` write the schema.org `digitalSourceType`. In a chat, `aiChat.notices.record({ chatId, version })` keeps a receipt that a person was shown your AI notice, which an agent or OAuth client can't do for them, and `aiOriginOfMessage(message)` turns an answer into an `aiOrigin`. Run `better-supabase upgrade` and create a migration for the new columns, the table `ai_notice_receipts` and the functions `record_ai_notice` and `list_ai_notices`.

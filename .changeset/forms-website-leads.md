@@ -1,5 +1,0 @@
----
-"better-supabase": minor
----
-
-The `forms` block turns a website form into CRM leads with `options.leads`: each submission of a lead form becomes a person in the `contacts` block with lifecycle `lead`, matched by email and then phone so a returning visitor isn't added twice, linked to the company it names. With the `deals`, `assignment` and `activities` blocks it also opens a deal in a chosen pipeline and stage, picks an owner from the assignment queues and adds a note to the timeline. `submitPublic` takes an `attribution` with the visit's UTM parameters, click ids, referrer and landing page, which `attributionFrom(url, referrer)` reads; the submission keeps it, and the person keeps its first and latest source in `metadata`. The module records `form_submission.converted` and calls the new `before_form_submission_convert` and `after_form_submission_convert` hooks. `submit_public_form` and the internal `form_submission_save` take one more argument, `attribution`, with a default, so existing calls keep working.
