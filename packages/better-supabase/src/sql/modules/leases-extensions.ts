@@ -38,7 +38,7 @@ create table if not exists ${indexations} (
   created_at timestamptz not null default now()
 );
 alter table ${indexations} enable row level security;
-create unique index if not exists bsb_${ctx.tableName("indexations").name}_effective_uidx on ${indexations} (lease_id, effective_on);
+create unique index if not exists bsb_${ctx.tableName("indexations").name}_effective_idx on ${indexations} (lease_id, effective_on);
 create index if not exists bsb_${ctx.tableName("indexations").name}_tenant_idx on ${indexations} (${tc});
 
 create table if not exists ${parties} (

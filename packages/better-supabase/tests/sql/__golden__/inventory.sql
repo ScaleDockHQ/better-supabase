@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:ba78df054d908d40695ec0c65d772390ea45134ad158a32532f46bb5599c45a2
+-- @bsb-hash sha256:65087b98e80058bb66aa57e3c82d3260c97aad1988da55b2c7bc37f9774fcff1
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -515,7 +515,7 @@ create table "better_supabase"."purchase_order_line_origins" (
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
-create unique index bsb_po_line_origins_one_open_per_demand
+create unique index bsb_po_line_origins_one_open_per_demand_idx
   on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
   where received < quantity;
 create table "better_supabase"."supplier_returns" (
@@ -7190,7 +7190,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:ab36a459e11e4929cd71caf2b0ae5293dd9a5c7f9f66fb58ed15ba26a573f4b9
+-- @bsb-hash sha256:21ffa82fcab226b1c6f3cce7b2d3e1089900673500f83f75643068f0469a7716
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7704,7 +7704,7 @@ create table "better_supabase"."purchase_order_line_origins" (
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
-create unique index bsb_po_line_origins_one_open_per_demand
+create unique index bsb_po_line_origins_one_open_per_demand_idx
   on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
   where received < quantity;
 create table "better_supabase"."supplier_returns" (
@@ -14591,7 +14591,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:15b58d492d3dbc6b39bf933f495f31d9af23c787cae03665b639ea092bc60593
+-- @bsb-hash sha256:d3f0a3e11962b8dffaaac5020e09f58590109e4167ca8569e455b8f861ecb11d
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15110,7 +15110,7 @@ create table "app_private"."purchase_order_line_origins" (
 alter table "app_private"."purchase_order_line_origins" enable row level security;
 create index bsb_po_line_origins_line_idx on "app_private"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "app_private"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
-create unique index bsb_po_line_origins_one_open_per_demand
+create unique index bsb_po_line_origins_one_open_per_demand_idx
   on "app_private"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
   where received < quantity;
 create table "app_private"."supplier_returns" (
@@ -21785,7 +21785,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:cf70831f0de070f83ebc10bd0b31a33f28af5b7504d59cc3b8fbf73c19c49da8
+-- @bsb-hash sha256:885930cbdb6675d86e364518cd9c409fd8d931879f88d9bacfe91c692c960db6
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22299,7 +22299,7 @@ create table "better_supabase"."purchase_order_line_origins" (
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
-create unique index bsb_po_line_origins_one_open_per_demand
+create unique index bsb_po_line_origins_one_open_per_demand_idx
   on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
   where received < quantity;
 create table "better_supabase"."supplier_returns" (
@@ -29746,7 +29746,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:19b2fbdf2bab466e6a9eae3bb442f4518ca9ef861d04274d57c96bcfa8428876
+-- @bsb-hash sha256:15755dcea463bc16aeb99d6f4d0e115ece58d5d34507585cf49a148d60a59939
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30222,7 +30222,7 @@ create index if not exists "purchase_order_line_origins_id_idx" on "better_supab
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
 create index if not exists bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index if not exists bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
-create unique index if not exists bsb_po_line_origins_one_open_per_demand
+create unique index if not exists bsb_po_line_origins_one_open_per_demand_idx
   on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, coalesce(line_ref, ''))
   where received < quantity;
 -- better_supabase.supplier_returns is the app's table: this block adds only the columns it needs.
@@ -36834,7 +36834,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:b629051a965fa36fe47d76f9618e0f25308bcbc3b19530779342f651027cdd0f
+-- @bsb-hash sha256:18c4e14a0cc034e3d21bdc035a0be06407436583fbc54e5b1620019370efafa9
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37348,7 +37348,7 @@ create table "better_supabase"."purchase_order_line_origins" (
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (org_id, document_type, document_id, line_ref);
-create unique index bsb_po_line_origins_one_open_per_demand
+create unique index bsb_po_line_origins_one_open_per_demand_idx
   on "better_supabase"."purchase_order_line_origins" (org_id, document_type, document_id, coalesce(line_ref, ''))
   where received < quantity;
 create table "better_supabase"."supplier_returns" (

@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:95c4b3c19d415c579362fb00d883266611d3ae443c50f2ea5a11d264a47bd0e9
+-- @bsb-hash sha256:943f59240b072bc1802000328f7a6e1529fd0db70da48c8ae553358cb570c2fc
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3970,7 +3970,7 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
-  add column availability_as_of timestamptz,
+  add column availability_as_of_at timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
   add column min_purchase_quantity numeric,
@@ -4020,7 +4020,7 @@ begin
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -4045,7 +4045,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),

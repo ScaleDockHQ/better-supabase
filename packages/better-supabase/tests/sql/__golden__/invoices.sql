@@ -5420,7 +5420,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@7 managed
--- @bsb-hash sha256:368f749a5e2e6fc097abb9bba52e8887cbc2b3d84f84ab6d6d4da76f4620cad4
+-- @bsb-hash sha256:7332fd245db60e6dc4fc03d7c832710ea87f3699da55213a1584f2ba9a31a227
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9332,7 +9332,7 @@ begin
   select * into v_row from "better_supabase"."invoices" x
   where x."id" = v_delivery."invoice_id" and x."tenant_id" = v_delivery."tenant_id";
   if v_row."id" is not null then
-    perform "better_supabase".emit_event('invoice.e_invoice_responded', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_code, 'direction', v_delivery."direction"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.e_invoice_responded:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, ''), 'better-supabase/invoices');
+    perform "better_supabase".emit_event('invoice.e_invoice_responded', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_code, 'direction', v_delivery."direction"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.e_invoice_responded:' || v_delivery."id"::text || ':' || v_code, 'better-supabase/invoices');
   perform better_supabase.audit_event(
     event_type => 'invoice.e_invoice_responded',
     category => 'billing',
@@ -9342,7 +9342,7 @@ begin
     summary => 'invoice e_invoice_responded',
     tenant => (v_row."tenant_id"::text)::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_code, 'direction', v_delivery."direction"),
-    idempotency_key => 'invoice.e_invoice_responded:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, '')
+    idempotency_key => 'invoice.e_invoice_responded:' || v_delivery."id"::text || ':' || v_code
   );
     if v_from is distinct from v_to and v_to = 'delivered' then
       perform "better_supabase".emit_event('invoice.e_invoice_delivered', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.e_invoice_delivered:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, ''), 'better-supabase/invoices');

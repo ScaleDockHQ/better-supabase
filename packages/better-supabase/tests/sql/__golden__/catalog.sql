@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:8e0c7ac54d59b144934c04a18d594717ccb7428d3e2d3e2fbcf46a16be92fa65
+-- @bsb-hash sha256:47cedfa432fc71d703088413e2f89b186bd6d8af8fbd482410892de364cf9967
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3737,7 +3737,7 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
-  add column availability_as_of timestamptz,
+  add column availability_as_of_at timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
   add column min_purchase_quantity numeric,
@@ -3787,7 +3787,7 @@ begin
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -3812,7 +3812,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
@@ -4384,7 +4384,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a159c0e9da30abe8a6c97302209a26d38006d21a8fa788cdd10899de0929e424
+-- @bsb-hash sha256:1faa34ce441dc1ffb4bf9caf20ab2b8a9ecdb0552a4c81d6358f9017681bd1ab
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8354,7 +8354,7 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
-  add column availability_as_of timestamptz,
+  add column availability_as_of_at timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
   add column min_purchase_quantity numeric,
@@ -8404,7 +8404,7 @@ begin
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -8429,7 +8429,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
@@ -9022,7 +9022,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:c25792a518a84ce8ea7259b22ffab4dd08518498c1963783cec7b33aafddf13b
+-- @bsb-hash sha256:443042ddd2f2093b8224ea5670aaccc8d2d4b7267ae8d39112b2b227b5216d13
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12763,7 +12763,7 @@ grant execute on function "app_private"."import_party_discount_group"(uuid, json
 
 alter table "app_private"."supplier_items"
   add column available_quantity numeric,
-  add column availability_as_of timestamptz,
+  add column availability_as_of_at timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
   add column min_purchase_quantity numeric,
@@ -12813,7 +12813,7 @@ begin
     if _existing_id is null then
       insert into "app_private"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -12838,7 +12838,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
@@ -13410,7 +13410,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a800bbe358da8abc26fc7440d8486ad0b33e483216871da6395e9823e4fbe11d
+-- @bsb-hash sha256:0516a73dc9c51f318272ac979a319f8d76f4938358fbdebe2da41751f8bdf5cf
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17146,7 +17146,7 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
-  add column availability_as_of timestamptz,
+  add column availability_as_of_at timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
   add column min_purchase_quantity numeric,
@@ -17196,7 +17196,7 @@ begin
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -17221,7 +17221,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
@@ -18520,7 +18520,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a1cb8d212b4206913ef4600b63376829d5dce1a363abdbd4100b101a768c22c8
+-- @bsb-hash sha256:726210f841921fbbea89374951bb2fbba9ce1e8cb7668b58fb2eb49aebeacd71
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22234,7 +22234,7 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
-  add column availability_as_of timestamptz,
+  add column availability_as_of_at timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
   add column min_purchase_quantity numeric,
@@ -22284,7 +22284,7 @@ begin
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -22309,7 +22309,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
@@ -22881,7 +22881,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:fda814f20c1258730512c461952bb0f89d2a0246b1f5eaa7693dc17adcde7732
+-- @bsb-hash sha256:99a18270e92c3dc0fdb66249aa7b563295e6920178a40e3f5e34ccbb774cf876
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26617,7 +26617,7 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 
 alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
-  add column availability_as_of timestamptz,
+  add column availability_as_of_at timestamptz,
   add column lead_days integer,
   add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
   add column min_purchase_quantity numeric,
@@ -26667,7 +26667,7 @@ begin
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
         "org_id", supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -26692,7 +26692,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),

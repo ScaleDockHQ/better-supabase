@@ -31,7 +31,7 @@ create table if not exists ${blockers} (
 );
 alter table ${blockers} enable row level security;
 create index if not exists bsb_${bkName}_tenant_idx on ${blockers} (${tc});
-create unique index if not exists bsb_${bkName}_one_open
+create unique index if not exists bsb_${bkName}_one_open_idx
   on ${blockers} (${bkItem}, kind, subject_type, subject_id)
   where released_at is null;
 create index if not exists bsb_${bkName}_subject_idx
@@ -51,7 +51,7 @@ create table if not exists ${holds} (
 );
 alter table ${holds} enable row level security;
 create index if not exists bsb_${hlName}_tenant_idx on ${holds} (${tc});
-create unique index if not exists bsb_${hlName}_one_open_per_kind
+create unique index if not exists bsb_${hlName}_one_open_per_kind_idx
   on ${holds} (${hlItem}, kind)
   where released_at is null;
 `;

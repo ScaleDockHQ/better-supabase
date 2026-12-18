@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:d4d5d3b2f93a5f5060bca434cc098e4a16527b4493011297bbb386e5311b52aa
+-- @bsb-hash sha256:c7c25fd066796acbf0e03973f7b6bdce719e7985a27af9c829318d7ed772512e
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -490,7 +490,7 @@ create table "better_supabase"."work_item_blockers" (
 );
 alter table "better_supabase"."work_item_blockers" enable row level security;
 create index bsb_work_item_blockers_tenant_idx on "better_supabase"."work_item_blockers" (tenant_id);
-create unique index bsb_work_item_blockers_one_open
+create unique index bsb_work_item_blockers_one_open_idx
   on "better_supabase"."work_item_blockers" ("work_item_id", kind, subject_type, subject_id)
   where released_at is null;
 create index bsb_work_item_blockers_subject_idx
@@ -510,7 +510,7 @@ create table "better_supabase"."work_item_holds" (
 );
 alter table "better_supabase"."work_item_holds" enable row level security;
 create index bsb_work_item_holds_tenant_idx on "better_supabase"."work_item_holds" (tenant_id);
-create unique index bsb_work_item_holds_one_open_per_kind
+create unique index bsb_work_item_holds_one_open_per_kind_idx
   on "better_supabase"."work_item_holds" ("work_item_id", kind)
   where released_at is null;
 

@@ -287,5 +287,32 @@ describe("block SQL extension option branches", () => {
     );
 
     expect(withOutbox.length).toBeGreaterThan(10);
+
+    // Render inventory with optional tables disabled to cover false branches in
+    // inventory-extensions.ts and inventory-extension-tables.ts.
+    const minInventory = renderBlocks(["inventory"], {
+      modules: {
+        inventory: {
+          tables: {
+            purchaseOrders: null,
+            purchaseOrderLines: null,
+            allocations: null,
+            counts: null,
+            countLines: null,
+          },
+          columns: {
+            levels: {
+              homeBin: null,
+              maxLevel: null,
+              reorderSupplierType: null,
+              reorderSupplierId: null,
+            },
+            serials: { asset: null, unitCost: null },
+          },
+        },
+      },
+    });
+
+    expect(minInventory.length).toBeGreaterThan(0);
   });
 });

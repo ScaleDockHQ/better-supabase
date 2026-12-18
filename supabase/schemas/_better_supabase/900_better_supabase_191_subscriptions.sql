@@ -1,6 +1,6 @@
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:9723cf284c9453e47d4d36ff646b2c740656f17b0b3f308d658012d7283c3c1b
+-- @bsb-hash sha256:bf1319f906b38219632c678a312d46293d7b686ffe7f7396d4124c925a7c3de2
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2529,7 +2529,7 @@ alter table "better_supabase"."subscriptions"
   add column origin_line_id uuid,
   add column quantity numeric not null default 1 constraint bsb_subscriptions_quantity_check check (quantity > 0);
 
-create unique index bsb_subscriptions_origin_unique
+create unique index bsb_subscriptions_origin_idx
   on "better_supabase"."subscriptions" ("tenant_id", origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 

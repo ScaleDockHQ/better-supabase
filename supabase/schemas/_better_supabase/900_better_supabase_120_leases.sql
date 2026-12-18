@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:d73529ed94591b356f555d9b53f046ca023c33661beb679d5c4c7554bb411945
+-- @bsb-hash sha256:30547b46cb62c8f9f8e7c53264dd9739218b62d02d481efa301083ba5da27943
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -960,7 +960,7 @@ create table "better_supabase"."lease_indexations" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."lease_indexations" enable row level security;
-create unique index bsb_lease_indexations_effective_uidx on "better_supabase"."lease_indexations" (lease_id, effective_on);
+create unique index bsb_lease_indexations_effective_idx on "better_supabase"."lease_indexations" (lease_id, effective_on);
 create index bsb_lease_indexations_tenant_idx on "better_supabase"."lease_indexations" ("tenant_id");
 
 create table "better_supabase"."lease_parties" (

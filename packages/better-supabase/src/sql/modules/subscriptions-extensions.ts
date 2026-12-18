@@ -25,7 +25,7 @@ alter table ${subs}
   add column if not exists origin_line_id uuid,
   add column if not exists quantity numeric not null default 1 check (quantity > 0);
 
-create unique index if not exists bsb_${ctx.tableName("subscriptions").name}_origin_unique
+create unique index if not exists bsb_${ctx.tableName("subscriptions").name}_origin_idx
   on ${subs} (${tc}, origin_document, origin_id, coalesce(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where origin_document is not null and origin_id is not null;
 

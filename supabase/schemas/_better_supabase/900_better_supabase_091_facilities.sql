@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:8c815f09929ae0d5d0c0c5b39059dcd631e7e15b58e1c81a050ebdc0f27c466c
+-- @bsb-hash sha256:e7b8f8063c61c226ec3e095ea60b37034322aeff05e841d92cd88c38a308d181
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -390,7 +390,7 @@ create table "better_supabase"."maintenance_request_blockers" (
 );
 alter table "better_supabase"."maintenance_request_blockers" enable row level security;
 create index bsb_maintenance_request_blockers_tenant_idx on "better_supabase"."maintenance_request_blockers" (tenant_id);
-create unique index bsb_maintenance_request_blockers_one_open
+create unique index bsb_maintenance_request_blockers_one_open_idx
   on "better_supabase"."maintenance_request_blockers" ("maintenance_request_id", kind, subject_type, subject_id)
   where released_at is null;
 create index bsb_maintenance_request_blockers_subject_idx
@@ -410,7 +410,7 @@ create table "better_supabase"."maintenance_request_holds" (
 );
 alter table "better_supabase"."maintenance_request_holds" enable row level security;
 create index bsb_maintenance_request_holds_tenant_idx on "better_supabase"."maintenance_request_holds" (tenant_id);
-create unique index bsb_maintenance_request_holds_one_open_per_kind
+create unique index bsb_maintenance_request_holds_one_open_per_kind_idx
   on "better_supabase"."maintenance_request_holds" ("maintenance_request_id", kind)
   where released_at is null;
 

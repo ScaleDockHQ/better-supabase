@@ -37,7 +37,7 @@ export function catalogExtensionsSql(ctx: BlockSqlContext): string {
     ? `
 alter table ${supplierItems}
   add column if not exists available_quantity numeric,
-  add column if not exists availability_as_of timestamptz,
+  add column if not exists availability_as_of_at timestamptz,
   add column if not exists lead_days integer,
   add column if not exists pack_size numeric not null default 1 check (pack_size > 0),
   add column if not exists min_purchase_quantity numeric,
@@ -87,7 +87,7 @@ begin
     if _existing_id is null then
       insert into ${supplierItems} (
         ${stc}, supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -112,7 +112,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),

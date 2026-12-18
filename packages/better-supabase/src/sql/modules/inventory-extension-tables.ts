@@ -105,7 +105,7 @@ export function inventoryExtensionTables(ctx: BlockSqlContext): string {
           const al = columns(ctx, "allocations");
 
           return `
-create unique index if not exists bsb_stock_allocations_one_open_per_line
+create unique index if not exists bsb_stock_allocations_one_open_per_line_idx
   on ${ctx.table("allocations")} (${al("tenant")}, ${al("documentType")}, ${al("documentId")}, ${al("line")})
   where ${al("status")} = 'open' and ${al("line")} is not null;`;
         })()
@@ -119,7 +119,7 @@ create unique index if not exists bsb_stock_allocations_one_open_per_line
           const sr = columns(ctx, "serials");
 
           return `
-create unique index if not exists bsb_stock_serials_one_per_asset
+create unique index if not exists bsb_stock_serials_one_per_asset_idx
   on ${ctx.table("serials")} (${sr("asset")})
   where ${sr("asset")} is not null;`;
         })()
@@ -193,7 +193,7 @@ create table if not exists ${origins} (
 alter table ${origins} enable row level security;
 create index if not exists bsb_po_line_origins_line_idx on ${origins} (line_id);
 create index if not exists bsb_po_line_origins_demand_idx on ${origins} (${tc}, document_type, document_id, line_ref);
-create unique index if not exists bsb_po_line_origins_one_open_per_demand
+create unique index if not exists bsb_po_line_origins_one_open_per_demand_idx
   on ${origins} (${tc}, document_type, document_id, coalesce(line_ref, ''))
   where received < quantity;`
     : "";

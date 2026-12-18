@@ -392,7 +392,7 @@ ALTER TABLE "better_supabase"."supplier_items"
   ADD COLUMN "available_quantity" numeric;
 
 ALTER TABLE "better_supabase"."supplier_items"
-  ADD COLUMN "availability_as_of" timestamp WITH time zone;
+  ADD COLUMN "availability_as_of_at" timestamp WITH time zone;
 
 ALTER TABLE "better_supabase"."supplier_items"
   ADD COLUMN "lead_days" integer;
@@ -5425,7 +5425,7 @@ begin
   select * into v_row from "better_supabase"."invoices" x
   where x."id" = v_delivery."invoice_id" and x."tenant_id" = v_delivery."tenant_id";
   if v_row."id" is not null then
-    perform "better_supabase".emit_event('invoice.e_invoice_responded', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_code, 'direction', v_delivery."direction"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.e_invoice_responded:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, ''), 'better-supabase/invoices');
+    perform "better_supabase".emit_event('invoice.e_invoice_responded', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_code, 'direction', v_delivery."direction"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.e_invoice_responded:' || v_delivery."id"::text || ':' || v_code, 'better-supabase/invoices');
   perform better_supabase.audit_event(
     event_type => 'invoice.e_invoice_responded',
     category => 'billing',
@@ -5435,7 +5435,7 @@ begin
     summary => 'invoice e_invoice_responded',
     tenant => (v_row."tenant_id"::text)::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_code, 'direction', v_delivery."direction"),
-    idempotency_key => 'invoice.e_invoice_responded:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, '')
+    idempotency_key => 'invoice.e_invoice_responded:' || v_delivery."id"::text || ':' || v_code
   );
     if v_from is distinct from v_to and v_to = 'delivered' then
       perform "better_supabase".emit_event('invoice.e_invoice_delivered', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'status', v_delivery."state", 'reason', v_delivery."reason"), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.e_invoice_delivered:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, ''), 'better-supabase/invoices');
@@ -9091,7 +9091,7 @@ begin
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
         "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
-        available_quantity, availability_as_of, lead_days, pack_size,
+        available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
       ) values (
@@ -9116,7 +9116,7 @@ begin
         title = coalesce(_item->>'title', title),
         unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
-        availability_as_of = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of),
+        availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
         pack_size = coalesce((_item->>'packSize')::numeric, pack_size),
         min_purchase_quantity = coalesce((_item->>'minOrderQuantity')::numeric, min_purchase_quantity),
@@ -9381,7 +9381,7 @@ CREATE INDEX bsb_coverage_decisions_coverage_idx ON better_supabase.coverage_dec
 
 CREATE INDEX bsb_coverage_decisions_tenant_idx ON better_supabase.coverage_decisions USING btree (tenant_id);
 
-CREATE UNIQUE INDEX bsb_lease_indexations_effective_uidx ON better_supabase.lease_indexations USING btree (lease_id, effective_on);
+CREATE UNIQUE INDEX bsb_lease_indexations_effective_idx ON better_supabase.lease_indexations USING btree (lease_id, effective_on);
 
 CREATE INDEX bsb_lease_indexations_tenant_idx ON better_supabase.lease_indexations USING btree (tenant_id);
 
@@ -9389,7 +9389,7 @@ CREATE INDEX bsb_lease_parties_tenant_idx ON better_supabase.lease_parties USING
 
 CREATE INDEX bsb_lease_rent_free_periods_tenant_idx ON better_supabase.lease_rent_free_periods USING btree (tenant_id);
 
-CREATE UNIQUE INDEX bsb_maintenance_request_blockers_one_open ON better_supabase.maintenance_request_blockers USING btree (maintenance_request_id, kind, subject_type, subject_id)
+CREATE UNIQUE INDEX bsb_maintenance_request_blockers_one_open_idx ON better_supabase.maintenance_request_blockers USING btree (maintenance_request_id, kind, subject_type, subject_id)
   WHERE (released_at IS NULL);
 
 CREATE INDEX bsb_maintenance_request_blockers_subject_idx ON better_supabase.maintenance_request_blockers USING btree (subject_type, subject_id)
@@ -9397,7 +9397,7 @@ CREATE INDEX bsb_maintenance_request_blockers_subject_idx ON better_supabase.mai
 
 CREATE INDEX bsb_maintenance_request_blockers_tenant_idx ON better_supabase.maintenance_request_blockers USING btree (tenant_id);
 
-CREATE UNIQUE INDEX bsb_maintenance_request_holds_one_open_per_kind ON better_supabase.maintenance_request_holds USING btree (maintenance_request_id, kind)
+CREATE UNIQUE INDEX bsb_maintenance_request_holds_one_open_per_kind_idx ON better_supabase.maintenance_request_holds USING btree (maintenance_request_id, kind)
   WHERE (released_at IS NULL);
 
 CREATE INDEX bsb_maintenance_request_holds_tenant_idx ON better_supabase.maintenance_request_holds USING btree (tenant_id);
@@ -9406,7 +9406,7 @@ CREATE INDEX bsb_po_line_origins_demand_idx ON better_supabase.purchase_order_li
 
 CREATE INDEX bsb_po_line_origins_line_idx ON better_supabase.purchase_order_line_origins USING btree (line_id);
 
-CREATE UNIQUE INDEX bsb_po_line_origins_one_open_per_demand ON better_supabase.purchase_order_line_origins
+CREATE UNIQUE INDEX bsb_po_line_origins_one_open_per_demand_idx ON better_supabase.purchase_order_line_origins
   USING btree (tenant_id, document_type, document_id, COALESCE(line_ref, ''::text))
   WHERE (received < quantity);
 
@@ -9422,7 +9422,7 @@ CREATE INDEX bsb_rental_handovers_tenant_idx ON better_supabase.rental_handovers
 
 CREATE INDEX bsb_stock_count_rounds_tenant_idx ON better_supabase.stock_count_rounds USING btree (tenant_id);
 
-CREATE UNIQUE INDEX bsb_subscriptions_origin_unique ON better_supabase.subscriptions
+CREATE UNIQUE INDEX bsb_subscriptions_origin_idx ON better_supabase.subscriptions
   USING btree (tenant_id, origin_document, origin_id, COALESCE(origin_line_id, '00000000-0000-0000-0000-000000000000'::uuid))
   WHERE ((origin_document IS NOT NULL) AND (origin_id IS NOT NULL));
 
@@ -9430,7 +9430,7 @@ CREATE INDEX bsb_supplier_returns_line_idx ON better_supabase.supplier_returns U
 
 CREATE INDEX bsb_supplier_returns_tenant_idx ON better_supabase.supplier_returns USING btree (tenant_id);
 
-CREATE UNIQUE INDEX bsb_work_item_blockers_one_open ON better_supabase.work_item_blockers USING btree (work_item_id, kind, subject_type, subject_id)
+CREATE UNIQUE INDEX bsb_work_item_blockers_one_open_idx ON better_supabase.work_item_blockers USING btree (work_item_id, kind, subject_type, subject_id)
   WHERE (released_at IS NULL);
 
 CREATE INDEX bsb_work_item_blockers_subject_idx ON better_supabase.work_item_blockers USING btree (subject_type, subject_id)
@@ -9438,7 +9438,7 @@ CREATE INDEX bsb_work_item_blockers_subject_idx ON better_supabase.work_item_blo
 
 CREATE INDEX bsb_work_item_blockers_tenant_idx ON better_supabase.work_item_blockers USING btree (tenant_id);
 
-CREATE UNIQUE INDEX bsb_work_item_holds_one_open_per_kind ON better_supabase.work_item_holds USING btree (work_item_id, kind)
+CREATE UNIQUE INDEX bsb_work_item_holds_one_open_per_kind_idx ON better_supabase.work_item_holds USING btree (work_item_id, kind)
   WHERE (released_at IS NULL);
 
 CREATE INDEX bsb_work_item_holds_tenant_idx ON better_supabase.work_item_holds USING btree (tenant_id);
