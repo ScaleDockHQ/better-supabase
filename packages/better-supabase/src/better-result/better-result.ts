@@ -403,8 +403,19 @@ interface DbLike {
 function view(db: DbLike, convert: Convert): object {
   const from = (value: unknown): unknown => convert(coerceAsyncResult(value));
 
-  const wrap = (value: unknown): unknown =>
-    isAsyncResultLike(value) || isSettledDbResult(value) ? from(value) : value;
+  const wrap = (value: unknown): unknown => {
+    if (isAsyncResultLike(value) || isSettledDbResult(value)) {
+      return from(value);
+    }
+
+    if (isThenable(value)) {
+      return Promise.resolve(value).then((settled) =>
+        isSettledDbResult(settled) ? from(settled) : settled,
+      );
+    }
+
+    return value;
+  };
 
   const call = (target: object, method: unknown, name: string): Callable => {
     if (typeof method !== "function") {
