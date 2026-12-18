@@ -82,6 +82,18 @@ one commit series:
   `--pack` rewrites the shard packing from the same files, which moves files
   between shards, so refresh the budget from a cold run after a repack. Commit
   either with the reason.
+- A slow runner's shard times go into the Turbo cache with the blob, so every
+  later run on the same library inputs, re-runs and the release commit
+  included, fails the time budget on the old numbers. Don't raise the budget
+  for that. Dispatch the Release workflow on `main` with `force` (the default),
+  which runs the gate without reading the cache, overwrites the entries, and
+  publishes when it passes: `gh api -X POST
+  repos/ScaleDockHQ/better-supabase/actions/workflows/release.yml/dispatches -f
+  ref=main -F inputs[force]=true`.
+- The Release workflow skips the gate for a version pull request merge when
+  its first parent is the last green Release commit and every changed file,
+  other than changesets and changelogs, matches once version numbers are
+  masked.
 - Coverage counts every file in `packages/better-supabase/src` (except
   `src/cli/bin.ts`), from unit tests only, with a separate threshold set for
   `src/cli/**`. Code that needs a database or the
