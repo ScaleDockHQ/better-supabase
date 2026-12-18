@@ -362,6 +362,7 @@ const SUBJECT_EVENTS = [
   "shift_swap.status_changed",
   "time_rule_run.status_changed",
   "credit_grant.status_changed",
+  "usage_lease.status_changed",
 ] as const satisfies readonly SubjectEventType<AllBlockEvents>[];
 
 /**

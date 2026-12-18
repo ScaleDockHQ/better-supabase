@@ -14,6 +14,7 @@ import type { NotificationsEvents } from "better-supabase/blocks/notifications";
 import type { OrganizationsEvents } from "better-supabase/blocks/organizations";
 import type { SettingsEvents } from "better-supabase/blocks/settings";
 import type { TeamsEvents } from "better-supabase/blocks/teams";
+import type { UsageEvents } from "better-supabase/blocks/usage";
 import type { VersionsEvents } from "better-supabase/blocks/versions";
 import { saasBlock as saasBlockInstance } from "better-supabase/blocks/saas";
 import { permissionsBlock as permissionsBlockInstance } from "better-supabase/blocks/permissions";
@@ -78,7 +79,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AiChatEvents & AiKeysEvents & ApiKeysEvents & AuditEvents & BillingEvents & EnrollmentsEvents & NotificationsEvents & OrganizationsEvents & SettingsEvents & TeamsEvents & VersionsEvents;
+export type BlockEvents = AiChatEvents & AiKeysEvents & ApiKeysEvents & AuditEvents & BillingEvents & EnrollmentsEvents & NotificationsEvents & OrganizationsEvents & SettingsEvents & TeamsEvents & UsageEvents & VersionsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -155,6 +156,7 @@ export const blockEvents: Events<BlockEvents> = {
     "team.updated",
     "team_member.added",
     "team_member.deleted",
+    "usage_lease.status_changed",
     "version.created",
     "version.deleted",
     "version.restored",

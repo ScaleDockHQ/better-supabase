@@ -28,6 +28,11 @@ export function knowledgeRecallSql(
   const document = `t.${ctx.col("chunks", "document")}`;
   const index = `t.${ctx.col("chunks", "index")}`;
   const vector = `t.${ctx.col("chunks", "embedding")}`;
+
+  const chunkModel = ctx.has("chunks", "model")
+    ? `t.${ctx.col("chunks", "model")}`
+    : undefined;
+
   const documentId = `x.${ctx.col("documents", "id")}`;
   const tenant = `x.${ctx.col("documents", "tenant")}`;
   const model = `x.${ctx.col("documents", "model")}`;
@@ -40,7 +45,7 @@ export function knowledgeRecallSql(
     from: `${chunks} t`,
     column: vector,
     query: "$1",
-    where: `${vector} is not null and (${document}, ${index}) <> ($2, $3)
+    where: `${vector} is not null${chunkModel ? ` and ${chunkModel} = $5` : ""} and (${document}, ${index}) <> ($2, $3)
       and ${document} in (${searched})`,
   };
 
@@ -100,7 +105,7 @@ begin
   for v_row in
     select ${document} as document_id, ${index} as idx, ${vector} as embedding, ${model} as model
     from ${chunks} t join ${documents} x on ${documentId} = ${document}
-    where ${vector} is not null and ${model} is not null
+    where ${vector} is not null and ${model} is not null${chunkModel ? ` and ${chunkModel} = ${model}` : ""}
       and (${tenant} = probe_knowledge_recall.tenant or ${tenant} is null)
     order by random()
     limit coalesce(probe_knowledge_recall.sample, 50)

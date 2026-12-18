@@ -226,6 +226,11 @@ export const USAGE_CONTRIBUTES: BlockContributes = {
             function: own.fn("purge_usage_events"),
             every: "1 day",
           },
+          {
+            job: own.fnName("sweep_expired_usage_leases"),
+            function: own.fn("sweep_expired_usage_leases"),
+            every: "5 minutes",
+          },
           ...(usageKindsOf(own).computed.length > 0
             ? [
                 {

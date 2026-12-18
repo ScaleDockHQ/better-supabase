@@ -1649,6 +1649,7 @@ export const CATALOG_EVENTS: Readonly<Record<string, CatalogEvent>> = {
   "transfer.received": {"blocks":["inventory"],"schema":"CommerceEventData","subject":"stock-transfers"},
   "transfer.shipped": {"blocks":["inventory"],"schema":"CommerceEventData","subject":"stock-transfers"},
   "transfer.status_changed": {"blocks":["inventory"],"schema":"StatusChangedEventData","subject":"stock-transfers"},
+  "usage_lease.status_changed": {"blocks":["usage"],"schema":"StatusChangedEventData","subject":"usage-leases"},
   "value_movement.consumed": {"blocks":["stored-value"],"schema":"ValueMovementEventData","subject":"value-wallets"},
   "value_movement.expired": {"blocks":["stored-value"],"schema":"ValueMovementEventData","subject":"value-wallets"},
   "value_movement.issued": {"blocks":["stored-value"],"schema":"ValueMovementEventData","subject":"value-wallets"},

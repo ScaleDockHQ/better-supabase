@@ -2,8 +2,11 @@ import type {
   ElicitResult,
   ElicitationRequest,
   InitializeResult,
+  JSONRPCNotification,
   ListToolsResult,
   MCPClient,
+  MCPSubscription,
+  MCPSubscriptionNotification,
   OAuthClientProvider,
 } from "@ai-sdk/mcp";
 import type { ToolSet } from "ai";
@@ -19,6 +22,7 @@ import { fingerprintTools } from "ai";
 import type {
   ConnectorServer,
   Connectors,
+  FingerprintStatus,
 } from "../../blocks/connectors/connectors.ts";
 import type { DbError } from "../../core/errors.ts";
 import type { CredentialProvider } from "../../credentials/provider.ts";
@@ -26,6 +30,7 @@ import type { VaultCredentials } from "../../credentials/vault.ts";
 import type { McpToolSchemas } from "./supabase.ts";
 
 import { errorText, isRecord, sha256Hex } from "../../core/block-helpers.ts";
+import { DbException } from "../../core/db-exception.ts";
 import { dbError } from "../../core/errors.ts";
 import { importOptionalPeer } from "../../core/optional-peer.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
@@ -86,6 +91,45 @@ export interface ConnectToolsOptions {
    * `toolApproval` (or `agentToolApproval` to merge it).
    */
   readonly askUnlessReadOnly?: boolean;
+  /**
+   * Called with every JSON-RPC notification the server sends, progress and log
+   * messages included. A throw is caught and dropped.
+   */
+  readonly onNotification?: (
+    notification: JSONRPCNotification,
+  ) => void | Promise<void>;
+}
+
+/** A change to the server's tool list, seen by `watch`. */
+export interface McpToolsChange {
+  /** The fingerprint of the new list. */
+  readonly fingerprint: string;
+  /** What the connectors block says about it. */
+  readonly status: FingerprintStatus;
+}
+
+export interface WatchToolsOptions {
+  /** Also pass on `notifications/prompts/list_changed`. */
+  readonly prompts?: boolean;
+  /** Also pass on `notifications/resources/list_changed`. */
+  readonly resources?: boolean;
+  /** Pass on `notifications/resources/updated` for these resource URIs. */
+  readonly resourceUris?: readonly string[];
+  /**
+   * Called once the changed list is checked. The connected tools refuse to run
+   * from then on: connect again with `connectTools` once `status` is
+   * `approved`.
+   */
+  readonly onToolsChanged?: (change: McpToolsChange) => void | Promise<void>;
+  /** Called with the prompt and resource notifications asked for. */
+  readonly onNotification?: (
+    notification: MCPSubscriptionNotification,
+  ) => void | Promise<void>;
+  /**
+   * Called when the changed list can't be read or checked. The tools refuse to
+   * run then too.
+   */
+  readonly onError?: (error: DbError) => void;
 }
 
 /** A `toolApproval` map: the tools that wait for the user. */
@@ -103,6 +147,13 @@ export interface ConnectedTools {
   readonly appTools: ToolSet;
   readonly client: MCPClient;
   readonly fingerprint: string;
+  /**
+   * Opens a `subscriptions/listen` subscription (MCP 2026-07-28) for the
+   * server's tool list. When it changes, the tools refuse to run with
+   * `CONNECTOR_TOOLS_CHANGED` until you connect again, and the new list's
+   * fingerprint goes to the connectors block for an admin to approve.
+   */
+  watch(options?: WatchToolsOptions): AsyncResult<MCPSubscription>;
   close(): Promise<void>;
 }
 
@@ -342,6 +393,172 @@ function prefixedApproval(
   );
 }
 
+/** Whether connected tools may run: `watch` shuts it when the list changes. */
+interface ToolGate {
+  open: boolean;
+  readonly refusal: DbError;
+}
+
+/** Wraps each tool's `execute` so it throws once the gate shuts. */
+function gated(tools: ToolSet, gate: ToolGate): ToolSet {
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, tool]) => {
+      const { execute } = tool;
+
+      if (execute === undefined) {
+        return [name, tool];
+      }
+
+      return [
+        name,
+        {
+          ...tool,
+          execute: (input: unknown, context: unknown): unknown => {
+            if (!gate.open) {
+              return Promise.reject(new DbException(gate.refusal));
+            }
+
+            // SAFETY: `execute` is the tool's own function; the SDK calls the
+            // wrapper with the arguments it would pass to it.
+            return (execute as (input: unknown, context: unknown) => unknown)(
+              input,
+              context,
+            );
+          },
+        },
+      ];
+    }),
+  );
+}
+
+interface ListedTools {
+  readonly split: {
+    readonly modelVisible: ListToolsResult;
+    readonly appVisible: ListToolsResult;
+  };
+  readonly listed: ToolSet;
+  readonly fingerprints: Record<string, string>;
+  readonly fingerprint: string;
+}
+
+/** Lists the server's tools and fingerprints the ones the model sees. */
+async function listTools(
+  client: MCPClient,
+  apps: boolean | undefined,
+): Promise<ListedTools> {
+  const definitions: ListToolsResult = await client.listTools();
+
+  const split =
+    apps === true
+      ? splitMCPAppTools(definitions)
+      : { modelVisible: definitions, appVisible: { tools: [] } };
+
+  const listed = client.toolsFromDefinitions(split.modelVisible);
+  const fingerprints = await fingerprintTools(listed);
+
+  return {
+    split,
+    listed,
+    fingerprints,
+    fingerprint: await digestOf(fingerprints),
+  };
+}
+
+interface WatchContext {
+  readonly client: MCPClient;
+  readonly connectors: Connectors;
+  readonly server: ConnectorServer;
+  readonly apps: boolean | undefined;
+  readonly fingerprint: string;
+  readonly gate: ToolGate;
+}
+
+/** Runs a caller's hook and drops what it throws or rejects with. */
+function quietly<T>(
+  hook: ((value: T) => void | Promise<void>) | undefined,
+  value: T,
+): Promise<void> {
+  if (hook === undefined) {
+    return Promise.resolve();
+  }
+
+  return Promise.resolve()
+    .then(() => hook(value))
+    .catch(() => {});
+}
+
+function watchTools(
+  context: WatchContext,
+  options: WatchToolsOptions,
+): AsyncResult<MCPSubscription> {
+  const { client, connectors, server, gate } = context;
+  // One check at a time, in the order the notifications came.
+  let queue = Promise.resolve();
+
+  const recheck = async (): Promise<void> => {
+    try {
+      const next = await listTools(client, context.apps);
+
+      const status = await connectors.fingerprints.check({
+        serverId: server.id,
+        fingerprint: next.fingerprint,
+        tools: next.fingerprints,
+      });
+
+      // The tools in hand are the ones first listed: only that list may run.
+      gate.open =
+        status.ok &&
+        status.data === "approved" &&
+        next.fingerprint === context.fingerprint;
+
+      if (!status.ok) {
+        options.onError?.(status.error);
+
+        return;
+      }
+
+      if (next.fingerprint !== context.fingerprint) {
+        await quietly(options.onToolsChanged, {
+          fingerprint: next.fingerprint,
+          status: status.data,
+        });
+      }
+    } catch (cause) {
+      gate.open = false;
+      options.onError?.(transportError(cause));
+    }
+  };
+
+  return AsyncResult.from(async () => {
+    try {
+      const subscription = await client.subscribe({
+        notifications: {
+          toolsListChanged: true,
+          ...(options.prompts === true ? { promptsListChanged: true } : {}),
+          ...(options.resources === true ? { resourcesListChanged: true } : {}),
+          ...(options.resourceUris === undefined ||
+          options.resourceUris.length === 0
+            ? {}
+            : { resourceSubscriptions: [...options.resourceUris] }),
+        },
+        onNotification: (notification) => {
+          if (notification.method !== "notifications/tools/list_changed") {
+            return quietly(options.onNotification, notification);
+          }
+
+          queue = queue.then(recheck);
+
+          return queue;
+        },
+      });
+
+      return ok(subscription);
+    } catch (cause) {
+      return err(transportError(cause));
+    }
+  });
+}
+
 function prefixed(tools: ToolSet, prefix: string | undefined): ToolSet {
   if (prefix === undefined || prefix === "") {
     return tools;
@@ -452,14 +669,18 @@ export function connectTools(
         });
       }
 
-      const definitions: ListToolsResult = await client.listTools();
+      if (options.onNotification !== undefined) {
+        const { onNotification } = options;
 
-      const split =
-        options.apps === true
-          ? splitMCPAppTools(definitions)
-          : { modelVisible: definitions, appVisible: { tools: [] } };
+        client.onNotification((notification) =>
+          quietly(onNotification, notification),
+        );
+      }
 
-      const listed = client.toolsFromDefinitions(split.modelVisible);
+      const { split, listed, fingerprints, fingerprint } = await listTools(
+        client,
+        options.apps,
+      );
 
       const modelTools =
         options.schemas === undefined
@@ -472,9 +693,6 @@ export function connectTools(
         options.askUnlessReadOnly === false
           ? {}
           : approvalUnlessReadOnly(modelTools, split.modelVisible);
-
-      const fingerprints = await fingerprintTools(listed);
-      const fingerprint = await digestOf(fingerprints);
 
       const status = await connectors.fingerprints.check({
         serverId: server.id,
@@ -499,15 +717,38 @@ export function connectTools(
         );
       }
 
+      const gate: ToolGate = {
+        open: true,
+        refusal: forbidden(
+          `The tools of ${server.name} changed; connect again to use them`,
+          "CONNECTOR_TOOLS_CHANGED",
+        ),
+      };
+
       return ok({
-        tools: prefixed(modelTools, options.prefix),
+        tools: gated(prefixed(modelTools, options.prefix), gate),
         toolApproval: prefixedApproval(toolApproval, options.prefix),
-        appTools: prefixed(
-          client.toolsFromDefinitions(split.appVisible),
-          options.prefix,
+        appTools: gated(
+          prefixed(
+            client.toolsFromDefinitions(split.appVisible),
+            options.prefix,
+          ),
+          gate,
         ),
         client,
         fingerprint,
+        watch: (watchOptions = {}) =>
+          watchTools(
+            {
+              client,
+              connectors,
+              server,
+              apps: options.apps,
+              fingerprint,
+              gate,
+            },
+            watchOptions,
+          ),
         close,
       });
     } catch (cause) {

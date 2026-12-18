@@ -1,5 +1,115 @@
 # Changelog
 
+## 0.116.0 (2026-12-18)
+
+- `createAgentRuntime({ compact: { summarize } })` summarizes a long agent run with the AI SDK 7.1 compaction helpers. Once a model call's input reaches `maxInputTokens` (read with `tokenUsage`), `splitMessages` keeps the system messages and the recent exchanges, and the older messages become one `createSummaryMessage`. `compactMessages` from `better-supabase/ai-sdk/agents` does the same to a stored history.
+- `createSupabaseState` implements Chat SDK 4.49's `setMax`, which cancellation scopes need. The `chat-sdk-state` SQL module goes to version 3 and adds `chat_state_set_max`, which keeps the greater number under a key and refreshes its TTL. Run `better-supabase upgrade`, then generate the migration. `testChatState` checks `setMax` when the state implements it.
+- Run harness chats on `@ai-sdk/harness` 2 as durable `HarnessAgent` sessions,
+  with the Supabase World as the agent's World.
+
+  **Breaking.** `harnessRoute` needs a durable agent (`id` and a `world`, such
+  as `createSupabaseWorld()`) with a `HarnessV2` adapter, and the
+  `@ai-sdk/harness` peer is now `>=2.0.2 <3`. Sessions stored by the 1.x route
+  do not resume; the next turn starts a new session.
+
+  | Before                                                        | After                                                                                    |
+  | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+  | `harnessRoute({ sandbox, cipher, steerPollMs, ... })`         | `harnessRoute({ sandboxId, ... })`                                                       |
+  | `route.respond`                                               | `route.respond`, plus `route.reconnect` (`useChat({ resume: true })`) and `route.cancel` |
+  | `steerRoute({ steering, authorize })`                         | `route.steer`, which calls `agent.steer`                                                 |
+  | `SteeringMailbox` (`push`, `pending`)                         | `SteeringLog` (`record`)                                                                 |
+  | `harnessStateCipher`, `HarnessStateCipher`, `HarnessStateKey` | removed: the World encrypts sessions                                                     |
+  | `HarnessRouteSession` (`detach`, `experimental_steerTurn`)    | `HarnessRouteSession` (`sessionId`, `sandboxId`, `runId`)                                |
+
+  - The session row keeps the session's ids in `resume_state`; steering reaches
+    the running turn at once, from any instance, instead of a one-second poll.
+  - `vercelSandboxes()` adds `getSandboxSession`, the agent's resolver for
+    background drives, and its `sandboxes` option needs `forChat`.
+  - `createWorkflowAgentRuntime` checks the model it built when a step's model is
+    a `@ai-sdk/workflow` model factory.
+- Add chunk-level embedding model tracking, model-filtered vector search, durable metering-only usage leases, and an append-only enum order warning in Doctor:
+
+  - `knowledge` (module v10): adds optional `embedding_model` to `knowledge_chunks`, enforces both document and chunk models across search, recall probes and `set_knowledge_embeddings` (rejecting late writes after a model switch), adds service-only `knowledge.countEmbeddedByModel` and `knowledge.invalidateEmbeddings`, and allows mapped tables to opt into `invalidateStatus: "stale"` and `invalidateMetadataFlag`.
+  - `vector-search` (module v3): adds optional `vectorSearch.<table>.modelColumn` and `db.$search(..., { model })`, requiring a nonblank `model` on vector queries and filtering candidates before ranking.
+  - `usage` (module v10): adds durable metering-only `usage_leases`, service-only `startLease`, `settleLease` and `sweepExpiredLeases`, and schedules the `sweep_expired_usage_leases` housekeeping job.
+  - `doctor`: adds BS741 to warn when a declarative `create type ... as enum` under pg-delta inserts labels in the middle or reorders/removes existing labels relative to the database baseline.
+- `connectTools` takes `onNotification`, which receives every JSON-RPC notification the server sends. Its result has `watch()`, which opens an MCP 2026-07-28 `subscriptions/listen` subscription: when the server's tool list changes, the new fingerprint goes to the connectors block and the connected tools reject with `CONNECTOR_TOOLS_CHANGED` until you connect again. `watch` also passes on prompt and resource notifications when you ask for them.
+
+  Breaking: `ConnectedTools` has a required `watch` method, so a hand-written implementation of the interface needs one.
+- Move the SDK peers to their newest releases past the release-age window.
+
+  | Peer                                                      | Range          |
+  | --------------------------------------------------------- | -------------- |
+  | `ai`                                                      | `>=7.1.10 <8`  |
+  | `@ai-sdk/react`                                           | `>=4.0.206 <5` |
+  | `@ai-sdk/mcp`                                             | `>=2.0.117 <3` |
+  | `@ai-sdk/workflow`                                        | `>=2.0.132 <3` |
+  | `@ai-sdk/sandbox-vercel`                                  | `>=1.0.214 <2` |
+  | `chat`, `@chat-adapter/catalog`, `@chat-adapter/whatsapp` | `>=4.49.0 <5`  |
+  | `@vercel/schedules`                                       | `>=0.1.0 <0.2` |
+  | `@supabase/supabase-js`                                   | `^2.120.1`     |
+
+  - Durable workflow chats send source parts to the client again:
+    `@ai-sdk/workflow` 2.0.123 turned `sendSources` off by default.
+  - The `@supabase/postgrest-js` dependency floor is `^2.120.1`, where
+    `maxAffected()` and `rollback()` replace a conflicting client `Prefer` key.
+  - eve, Workflow and the Vercel functions, connect and firewall peers move in
+    the World set changeset.
+- Move the Supabase World to `@workflow/world` 5.5.1 and `@workflow/world-postgres` 5.8.0, and eve to 1.18.
+
+  | Peer                       | Before         | After          |
+  | -------------------------- | -------------- | -------------- |
+  | `workflow`                 | `>=5.8.0 <6`   | `>=5.13.0 <6`  |
+  | `@workflow/world`          | `>=5.4.0 <5.5` | `>=5.5.1 <5.6` |
+  | `@workflow/world-postgres` | `>=5.5.0 <5.6` | `>=5.8.0 <5.9` |
+  | `eve`                      | `>=1.6.0 <2`   | `>=1.18.0 <2`  |
+  | `@vercel/functions`        | `>=3.12.0 <5`  | `>=4.0.3 <5`   |
+  | `@vercel/connect`          | `>=2.9.6 <4`   | `>=3.0.3 <4`   |
+  | `@vercel/firewall`         | `>=1.2.6 <3`   | `>=2.0.2 <3`   |
+
+  - The `workflow-sdk` SQL module goes to version 11. Its World tables follow
+    world-postgres 5.8.0: `workflow_events.consumed_through`,
+    `workflow_runs.app_prefix`, two retention indexes, and the
+    `workflow_lock_keys`, `workflow_lock_calls` and `workflow_swept_runs` tables,
+    closed to the API roles. Run `better-supabase upgrade`, then generate the
+    migration.
+  - The World still creates spec 8 runs, and it declares `consumedThrough` and
+    `locks` off with `rateLimits`. `experimental_lock()` and
+    `experimental_rateLimit()` stay unavailable on it.
+  - `queueScheduleProvider` implements eve 1.18's `getPayload` and
+    `validateExpression`, so eve checks an expression before it asks a person to
+    approve a schedule.
+
+## 0.115.1 (2026-12-18)
+
+- Fix block SQL that failed `supabase db lint` and pgTAP over mapped tables.
+
+  - `set_asset_custody`, `release_asset_custody`, `list_asset_custody`,
+    `hold_asset` and `release_asset_holds` qualify their columns, so they no
+    longer fail with 42702 (`column reference "asset_id" is ambiguous`). The
+    stock request guard and `hand_over_asset_unit`, `take_back_asset_unit` and
+    `receive_asset_unit` do the same.
+  - `list_available_rental_assets` matches the app values of every asset status
+    except `retired`, so a status map such as
+    `{ maintenance: null, retired: "archived" }` renders `status in ('active')`
+    instead of a `'retired'` literal the enum lacks (22P02).
+  - `list_subscription_charges_due` and `close_overdue_subscriptions` match every
+    app value of `issued`, so `issued: ["sent", "overdue"]` renders
+    `status in ('sent', 'overdue', 'partially_paid')` instead of `'issued'`.
+  - `receive_asset_unit` no longer calls `upsert_asset`, which the assets block
+    doesn't create (42883). It links the `asset.id` you pass or calls
+    `create_asset`. `serialAssets: { upsertAsset: "schema.name" }` names your own
+    function `(tenant, variant uuid, serial text, asset jsonb)` returning jsonb
+    with an `id`; the receipt still posts one stock movement.
+  - `recount_task_needs` counts open `task_blockers` rows, and a trigger on
+    `task_blockers` recounts, so a blocker inserted or released straight in the
+    table changes `waiting_on`. A canceled or failed prerequisite no longer keeps
+    its dependents blocked; set `needs.canceled: "blocks"` for the old behavior.
+  - `stock_levels.max_level` is `numeric(20, 6)`, like the other stock
+    quantities.
+  - The operations docs name `defineOperation`, the only export; a list of
+    operations is a plain array.
+
 ## 0.115.0 (2026-12-18)
 
 - Serve the assistant to AG-UI front ends and OpenAI-style clients. `createAgUiHandler` and `createResponsesHandler` from the new `better-supabase/ai-sdk/protocols` run the same assistant as the chat route, with the same model checks, quota, budget, storage and usage. The user and the tenant come from the verified session, and the run stops when the client leaves. `assistant.start()` runs an answer without the HTTP layer, for another protocol.

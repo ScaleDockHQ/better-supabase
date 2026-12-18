@@ -1045,14 +1045,20 @@ export function createSupabaseWorld(
     // The queue is a pgmq table that runs any number of a run's messages at
     // once and takes no run delivery lease, so the World declares neither
     // `maxConcurrency` nor `inBandFence` and mints spec 8 runs whatever
-    // `WORKFLOW_SPEC_VERSION` says (ADR 1106). Rate limits need the fence, so
-    // world-postgres's `rateLimits` is turned off with it.
+    // `WORKFLOW_SPEC_VERSION` says (ADR 1106). Rate limits, locks and
+    // `consumedThrough` are fenced in-band writes, so world-postgres's
+    // `rateLimits`, `locks` and `consumedThrough` are turned off with it, and
+    // `experimental_rateLimit()` and `experimental_lock()` stay unavailable.
     capabilities: {
       ...base.capabilities,
       maxConcurrency: false,
       inBandFence: false,
+      consumedThrough: false,
+      batchOutcomeBarrier: false,
       rateLimits: false,
       rateEventsInBatch: false,
+      locks: false,
+      lockTicks: false,
     },
     specVersion: mintedSpecVersion(),
     // Every delivery carries the HMAC that createQueueHandler checks before the

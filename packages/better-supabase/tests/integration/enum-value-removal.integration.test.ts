@@ -17,6 +17,12 @@ create table bsb_enum_test.items (
 
 const REMOVED = BEFORE.replace(", 'archived'", "");
 const ADDED = BEFORE.replace("'archived'", "'archived', 'paused'");
+const INSERTED_MIDDLE = BEFORE.replace("'live'", "'paused', 'live'");
+
+const REORDERED = BEFORE.replace(
+  "'draft', 'live', 'archived'",
+  "'draft', 'archived', 'live'",
+);
 
 const RENAMED = BEFORE.replace("'archived'", "'retired'");
 
@@ -74,5 +80,20 @@ describe.skipIf(!live)("pg-delta and enum values", () => {
     const statements = (await plan(BEFORE, RENAMED)).join("\n");
 
     expect(statements).not.toMatch(/rename value/iu);
+  });
+
+  it("emits add value before for a brand-new middle label", async () => {
+    const statements = (await plan(BEFORE, INSERTED_MIDDLE)).join("\n");
+
+    expect(statements).toMatch(
+      /alter type .*status.* add value 'paused' before 'live'/iu,
+    );
+  });
+
+  it("plans a destructive type rebuild when existing label order changes", async () => {
+    const statements = (await plan(BEFORE, REORDERED)).join("\n");
+
+    expect(statements).not.toMatch(/add value/iu);
+    expect(statements).toMatch(/drop type|create type/iu);
   });
 });

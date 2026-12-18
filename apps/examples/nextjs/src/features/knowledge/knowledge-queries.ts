@@ -9,7 +9,7 @@ import { knowledge } from "./knowledge-server";
 export interface DocumentRow {
   readonly id: string;
   readonly title: string;
-  readonly status: "pending" | "ready" | "failed";
+  readonly status: "pending" | "ready" | "failed" | "stale";
   readonly chunks: number;
   /** ISO 8601. */
   readonly createdAt: string;

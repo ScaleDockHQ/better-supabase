@@ -271,6 +271,41 @@ describe("queueScheduleProvider", () => {
     expect(await provider.get(ctx, created.name)).toEqual(created);
   });
 
+  it("reads a schedule's stored payload apart from its record", async () => {
+    const { provider } = setup();
+    const ctx = context();
+    const payload = stored("Summarize issues");
+
+    const created = await provider.create(ctx, {
+      name: "daily",
+      expression: cron("0 9 * * *"),
+      payload,
+    });
+
+    expect(await provider.getPayload(ctx, created.name)).toEqual(payload);
+    expect(await provider.getPayload(ctx, "missing")).toBeNull();
+  });
+
+  it("checks an expression before eve asks for an approval", () => {
+    const { provider } = setup();
+
+    const hourly = queueScheduleProvider({
+      scheduler: memoryScheduler(),
+      minIntervalMs: 3_600_000,
+      now: () => NOW,
+    });
+
+    expect(() => {
+      provider.validateExpression(cron("0 9 * * *"));
+    }).not.toThrow();
+    expect(() => {
+      provider.validateExpression(cron("not a cron"));
+    }).toThrow(DbException);
+    expect(() => {
+      hourly.validateExpression(cron("* * * * *"));
+    }).toThrow(/more often/);
+  });
+
   it("keeps each collection and namespace apart and pages the list", async () => {
     const { provider } = setup();
     const mine = context();
@@ -441,11 +476,13 @@ describe("queueScheduleProvider", () => {
         "create",
         "list",
         "get",
+        "getPayload",
         "update",
         "enable",
         "disable",
         "invoke",
         "delete",
+        "validateExpression",
       ].toSorted(),
     );
   });

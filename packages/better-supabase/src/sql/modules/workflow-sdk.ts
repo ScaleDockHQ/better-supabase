@@ -727,7 +727,7 @@ export const WORKFLOW_SDK_WORLD: BlockSqlDefinition = {
   providerFunctions: ["idsWithFor"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 10,
+  version: 11,
   names: {
     tables: {},
     options: ["delivery", "queue", "batch", "timeout", "schedule", "retention"],

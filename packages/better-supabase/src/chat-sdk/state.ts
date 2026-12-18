@@ -187,6 +187,14 @@ export function createSupabaseState(
         { key, value: wrap(value), ttl_ms: ms(ttlMs) },
         (result) => result === true,
       ),
+    setMax: (key, value, ttlMs) =>
+      Number.isFinite(value)
+        ? run(
+            "chat_state_set_max",
+            { key, value: wrap(value), ttl_ms: ms(ttlMs) },
+            () => undefined,
+          )
+        : Promise.reject(new RangeError("setMax requires a finite number")),
     delete: (key) => run("chat_state_delete", { key }, () => undefined),
     appendToList: (key, value, listOptions = {}) =>
       run(

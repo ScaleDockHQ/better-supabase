@@ -646,7 +646,7 @@ export interface BlockNameRegistry {
       readonly "queues": "id" | "prefix" | "thread" | "value" | "expiresAt";
       readonly "installations": "id" | "tenant" | "adapter" | "externalId" | "credentialRef" | "metadata" | "installedBy" | "installedAt" | "uninstalledAt";
     };
-    readonly functions: "chat_install" | "chat_installation" | "chat_state_acquire_lock" | "chat_state_append_to_list" | "chat_state_delete" | "chat_state_dequeue" | "chat_state_enqueue" | "chat_state_extend_lock" | "chat_state_force_release_lock" | "chat_state_get" | "chat_state_get_list" | "chat_state_is_subscribed" | "chat_state_queue_depth" | "chat_state_release_lock" | "chat_state_set" | "chat_state_set_if_not_exists" | "chat_state_subscribe" | "chat_state_unsubscribe" | "chat_uninstall" | "list_chat_installations" | "purge_chat_state";
+    readonly functions: "chat_install" | "chat_installation" | "chat_state_acquire_lock" | "chat_state_append_to_list" | "chat_state_delete" | "chat_state_dequeue" | "chat_state_enqueue" | "chat_state_extend_lock" | "chat_state_force_release_lock" | "chat_state_get" | "chat_state_get_list" | "chat_state_is_subscribed" | "chat_state_queue_depth" | "chat_state_release_lock" | "chat_state_set" | "chat_state_set_if_not_exists" | "chat_state_set_max" | "chat_state_subscribe" | "chat_state_unsubscribe" | "chat_uninstall" | "list_chat_installations" | "purge_chat_state";
     readonly actions: never;
     readonly hooks: never;
     readonly entities: {};
@@ -1593,9 +1593,9 @@ export interface BlockNameRegistry {
       readonly "feedback": "document" | "tenant" | "user" | "helpful" | "reason" | "comment" | "createdAt";
       readonly "collections": "id" | "tenant" | "name" | "description" | "visibility" | "priority" | "createdBy" | "createdAt" | "updatedAt";
       readonly "collectionGrants": "collection" | "tenant" | "user" | "team" | "createdAt";
-      readonly "chunks": "id" | "document" | "index" | "content" | "tokens" | "embedding" | "hash" | "metadata" | "tsv";
+      readonly "chunks": "id" | "document" | "index" | "content" | "tokens" | "embedding" | "model" | "hash" | "metadata" | "tsv";
     };
-    readonly functions: "create_knowledge_collection" | "create_knowledge_document" | "delete_knowledge_collection" | "delete_knowledge_document" | "fail_knowledge_document" | "get_knowledge_collection" | "get_knowledge_document" | "knowledge_collection_readable" | "knowledge_document_quality" | "knowledge_search" | "list_knowledge_collection_grants" | "list_knowledge_collections" | "list_knowledge_documents" | "page_knowledge_collections" | "page_knowledge_documents" | "pending_knowledge_chunks" | "pending_knowledge_documents" | "probe_knowledge_recall" | "rate_knowledge_document" | "reembed_knowledge" | "review_knowledge_document" | "set_knowledge_collection_grant" | "set_knowledge_embeddings" | "stale_knowledge_documents" | "update_knowledge_collection" | "write_knowledge_chunks";
+    readonly functions: "count_knowledge_embedded_by_model" | "create_knowledge_collection" | "create_knowledge_document" | "delete_knowledge_collection" | "delete_knowledge_document" | "fail_knowledge_document" | "get_knowledge_collection" | "get_knowledge_document" | "invalidate_knowledge_embeddings" | "knowledge_collection_readable" | "knowledge_document_quality" | "knowledge_search" | "list_knowledge_collection_grants" | "list_knowledge_collections" | "list_knowledge_documents" | "page_knowledge_collections" | "page_knowledge_documents" | "pending_knowledge_chunks" | "pending_knowledge_documents" | "probe_knowledge_recall" | "rate_knowledge_document" | "reembed_knowledge" | "review_knowledge_document" | "set_knowledge_collection_grant" | "set_knowledge_embeddings" | "stale_knowledge_documents" | "update_knowledge_collection" | "write_knowledge_chunks";
     readonly actions: "read" | "write" | "manage";
     readonly hooks: never;
     readonly entities: {
@@ -3048,8 +3048,9 @@ export interface BlockNameRegistry {
       readonly "prices": "meter" | "currency" | "unitAmount" | "included" | "label";
       readonly "billed": "tenant" | "periodStart" | "periodEnd" | "invoice" | "billedAt";
       readonly "quotas": "id" | "tenant" | "plan" | "meter" | "limit" | "period" | "createdAt";
+      readonly "leases": "id" | "tenant" | "meter" | "key" | "cap" | "status" | "settledQuantity" | "startedAt" | "expiresAt" | "settledAt" | "source" | "metadata" | "actor";
     };
-    readonly functions: "consume_quota" | "delete_usage_quota" | "mark_usage_reported" | "mark_usage_reported_batch" | "purge_usage_events" | "purge_usage_history" | "record_usage" | "record_usage_batch" | "reportable_usage" | "set_usage_quota" | "unreported_usage" | "unreported_usage_scope" | "usage_breakdown" | "usage_history" | "usage_meters" | "usage_overview" | "usage_quota" | "usage_quotas_for" | "usage_remaining" | "usage_status" | "usage_used" | "usage_window" | "usage_window_start" | "within_quota";
+    readonly functions: "consume_quota" | "delete_usage_quota" | "mark_usage_reported" | "mark_usage_reported_batch" | "purge_usage_events" | "purge_usage_history" | "record_usage" | "record_usage_batch" | "reportable_usage" | "set_usage_quota" | "settle_usage_lease" | "start_usage_lease" | "sweep_expired_usage_leases" | "unreported_usage" | "unreported_usage_scope" | "usage_breakdown" | "usage_history" | "usage_meters" | "usage_overview" | "usage_quota" | "usage_quotas_for" | "usage_remaining" | "usage_status" | "usage_used" | "usage_window" | "usage_window_start" | "within_quota";
     readonly actions: "read" | "record";
     readonly hooks: "usage_billing_period";
     readonly entities: {};

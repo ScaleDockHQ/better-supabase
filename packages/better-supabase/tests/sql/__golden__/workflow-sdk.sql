@@ -1,12 +1,12 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@10 managed
--- @bsb-hash sha256:d02ed2119cec9e49ba45e35888642052b7d256ae51d5ee68b4bb8a4135c26229
--- The tables of the Workflow SDK World (@workflow/world-postgres 5.5.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
+-- @bsb-block workflow-sdk@11 managed
+-- @bsb-hash sha256:cf3f3f341301a60d2317dc82e3625164632bb35b96e758c3e7e2c6a7ca549da0
+-- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- The Workflow SDK World's tables (@workflow/world-postgres 5.5.0).
+-- The Workflow SDK World's tables (@workflow/world-postgres 5.8.0).
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 create schema if not exists workflow;
@@ -34,6 +34,7 @@ create table workflow.workflow_events (
   "spec_version" integer,
   "resume_id" character varying,
   "resume_payload_digest" character varying,
+  "consumed_through" integer,
   constraint "workflow_events_run_id_id_pk" PRIMARY KEY (run_id, id)
 );
 
@@ -91,6 +92,26 @@ create table workflow.workflow_job_lock_holders (
   constraint "workflow_job_lock_holders_pkey" PRIMARY KEY (worker_id)
 );
 
+create table workflow.workflow_lock_calls (
+  "run_id" character varying not null,
+  "correlation_id" character varying not null,
+  "scope" character varying not null,
+  "key" character varying not null,
+  "concurrency" bigint not null,
+  "lease_ttl_ms" bigint not null,
+  "closed_reason" character varying,
+  "fencing_token" bigint,
+  "closed_at_ms" bigint,
+  constraint "workflow_lock_calls_run_id_correlation_id_pk" PRIMARY KEY (run_id, correlation_id)
+);
+
+create table workflow.workflow_lock_keys (
+  "scope" character varying not null,
+  "key" character varying not null,
+  "state" jsonb not null,
+  constraint "workflow_lock_keys_scope_key_pk" PRIMARY KEY (scope, key)
+);
+
 create table workflow.workflow_rate_limits (
   "scope" character varying not null,
   "key" character varying not null,
@@ -134,10 +155,15 @@ create table workflow.workflow_runs (
   "start_hook_cbor" bytea,
   "job_prefix" character varying,
   "wake_pending" boolean not null default false,
+  "app_prefix" character varying,
   constraint "workflow_runs_pkey" PRIMARY KEY (id)
 );
 
+create index workflow_runs_data_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE ((completed_at IS NOT NULL) AND (expired_at IS NULL));
+
 create index workflow_runs_name_index ON workflow.workflow_runs USING btree (name);
+
+create index workflow_runs_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE (completed_at IS NOT NULL);
 
 create index workflow_runs_status_index ON workflow.workflow_runs USING btree (status);
 
@@ -196,6 +222,12 @@ create table workflow.workflow_stream_chunks (
 );
 
 create index workflow_stream_chunks_run_id_index ON workflow.workflow_stream_chunks USING btree (run_id);
+
+create table workflow.workflow_swept_runs (
+  "run_id" character varying not null,
+  "swept_at" timestamp with time zone not null default now(),
+  constraint "workflow_swept_runs_pkey" PRIMARY KEY (run_id)
+);
 
 create table workflow.workflow_waits (
   "wait_id" character varying not null,
@@ -315,6 +347,12 @@ grant all on workflow.workflow_invocations to service_role;
 alter table workflow.workflow_job_lock_holders enable row level security;
 revoke all on workflow.workflow_job_lock_holders from public, anon, authenticated;
 grant all on workflow.workflow_job_lock_holders to service_role;
+alter table workflow.workflow_lock_calls enable row level security;
+revoke all on workflow.workflow_lock_calls from public, anon, authenticated;
+grant all on workflow.workflow_lock_calls to service_role;
+alter table workflow.workflow_lock_keys enable row level security;
+revoke all on workflow.workflow_lock_keys from public, anon, authenticated;
+grant all on workflow.workflow_lock_keys to service_role;
 alter table workflow.workflow_purge_backstops enable row level security;
 revoke all on workflow.workflow_purge_backstops from public, anon, authenticated;
 grant all on workflow.workflow_purge_backstops to service_role;
@@ -342,6 +380,9 @@ grant all on workflow.workflow_steps to service_role;
 alter table workflow.workflow_stream_chunks enable row level security;
 revoke all on workflow.workflow_stream_chunks from public, anon, authenticated;
 grant all on workflow.workflow_stream_chunks to service_role;
+alter table workflow.workflow_swept_runs enable row level security;
+revoke all on workflow.workflow_swept_runs from public, anon, authenticated;
+grant all on workflow.workflow_swept_runs to service_role;
 alter table workflow.workflow_waits enable row level security;
 revoke all on workflow.workflow_waits from public, anon, authenticated;
 grant all on workflow.workflow_waits to service_role;
@@ -959,7 +1000,7 @@ grant execute on function "better_supabase"."eve_session_mark"(text, text) to se
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:03d035c6cdd294e29651450c06bd849b42260fb91e90c111f01dfc427c4eff9c
+-- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -978,19 +1019,19 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 10, 'managed')
+values ('workflow-sdk', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@10 managed
--- @bsb-hash sha256:d02ed2119cec9e49ba45e35888642052b7d256ae51d5ee68b4bb8a4135c26229
--- The tables of the Workflow SDK World (@workflow/world-postgres 5.5.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
+-- @bsb-block workflow-sdk@11 managed
+-- @bsb-hash sha256:cf3f3f341301a60d2317dc82e3625164632bb35b96e758c3e7e2c6a7ca549da0
+-- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- The Workflow SDK World's tables (@workflow/world-postgres 5.5.0).
+-- The Workflow SDK World's tables (@workflow/world-postgres 5.8.0).
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 create schema if not exists workflow;
@@ -1018,6 +1059,7 @@ create table workflow.workflow_events (
   "spec_version" integer,
   "resume_id" character varying,
   "resume_payload_digest" character varying,
+  "consumed_through" integer,
   constraint "workflow_events_run_id_id_pk" PRIMARY KEY (run_id, id)
 );
 
@@ -1075,6 +1117,26 @@ create table workflow.workflow_job_lock_holders (
   constraint "workflow_job_lock_holders_pkey" PRIMARY KEY (worker_id)
 );
 
+create table workflow.workflow_lock_calls (
+  "run_id" character varying not null,
+  "correlation_id" character varying not null,
+  "scope" character varying not null,
+  "key" character varying not null,
+  "concurrency" bigint not null,
+  "lease_ttl_ms" bigint not null,
+  "closed_reason" character varying,
+  "fencing_token" bigint,
+  "closed_at_ms" bigint,
+  constraint "workflow_lock_calls_run_id_correlation_id_pk" PRIMARY KEY (run_id, correlation_id)
+);
+
+create table workflow.workflow_lock_keys (
+  "scope" character varying not null,
+  "key" character varying not null,
+  "state" jsonb not null,
+  constraint "workflow_lock_keys_scope_key_pk" PRIMARY KEY (scope, key)
+);
+
 create table workflow.workflow_rate_limits (
   "scope" character varying not null,
   "key" character varying not null,
@@ -1118,10 +1180,15 @@ create table workflow.workflow_runs (
   "start_hook_cbor" bytea,
   "job_prefix" character varying,
   "wake_pending" boolean not null default false,
+  "app_prefix" character varying,
   constraint "workflow_runs_pkey" PRIMARY KEY (id)
 );
 
+create index workflow_runs_data_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE ((completed_at IS NOT NULL) AND (expired_at IS NULL));
+
 create index workflow_runs_name_index ON workflow.workflow_runs USING btree (name);
+
+create index workflow_runs_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE (completed_at IS NOT NULL);
 
 create index workflow_runs_status_index ON workflow.workflow_runs USING btree (status);
 
@@ -1180,6 +1247,12 @@ create table workflow.workflow_stream_chunks (
 );
 
 create index workflow_stream_chunks_run_id_index ON workflow.workflow_stream_chunks USING btree (run_id);
+
+create table workflow.workflow_swept_runs (
+  "run_id" character varying not null,
+  "swept_at" timestamp with time zone not null default now(),
+  constraint "workflow_swept_runs_pkey" PRIMARY KEY (run_id)
+);
 
 create table workflow.workflow_waits (
   "wait_id" character varying not null,
@@ -1299,6 +1372,12 @@ grant all on workflow.workflow_invocations to service_role;
 alter table workflow.workflow_job_lock_holders enable row level security;
 revoke all on workflow.workflow_job_lock_holders from public, anon, authenticated;
 grant all on workflow.workflow_job_lock_holders to service_role;
+alter table workflow.workflow_lock_calls enable row level security;
+revoke all on workflow.workflow_lock_calls from public, anon, authenticated;
+grant all on workflow.workflow_lock_calls to service_role;
+alter table workflow.workflow_lock_keys enable row level security;
+revoke all on workflow.workflow_lock_keys from public, anon, authenticated;
+grant all on workflow.workflow_lock_keys to service_role;
 alter table workflow.workflow_purge_backstops enable row level security;
 revoke all on workflow.workflow_purge_backstops from public, anon, authenticated;
 grant all on workflow.workflow_purge_backstops to service_role;
@@ -1326,6 +1405,9 @@ grant all on workflow.workflow_steps to service_role;
 alter table workflow.workflow_stream_chunks enable row level security;
 revoke all on workflow.workflow_stream_chunks from public, anon, authenticated;
 grant all on workflow.workflow_stream_chunks to service_role;
+alter table workflow.workflow_swept_runs enable row level security;
+revoke all on workflow.workflow_swept_runs from public, anon, authenticated;
+grant all on workflow.workflow_swept_runs to service_role;
 alter table workflow.workflow_waits enable row level security;
 revoke all on workflow.workflow_waits from public, anon, authenticated;
 grant all on workflow.workflow_waits to service_role;
@@ -1943,7 +2025,7 @@ grant execute on function "better_supabase"."eve_session_mark"(text, text) to se
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:03d035c6cdd294e29651450c06bd849b42260fb91e90c111f01dfc427c4eff9c
+-- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1962,15 +2044,15 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 10, 'managed')
+values ('workflow-sdk', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@10 managed
--- @bsb-hash sha256:0f27eaf7e5c31397cb74dd112d861bd761e1e3a37e55ffb50ddf8d1cf83f0200
--- The tables of the Workflow SDK World (@workflow/world-postgres 5.5.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
+-- @bsb-block workflow-sdk@11 managed
+-- @bsb-hash sha256:f70edef60d0c6bdeb51874d8f182b2378b33400bc06dc684344634430279ff25
+-- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -1979,7 +2061,7 @@ grant usage on schema "app_private" to anon, authenticated, service_role;
 alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
 alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
 alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
--- The Workflow SDK World's tables (@workflow/world-postgres 5.5.0).
+-- The Workflow SDK World's tables (@workflow/world-postgres 5.8.0).
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 create schema if not exists workflow;
@@ -2007,6 +2089,7 @@ create table workflow.workflow_events (
   "spec_version" integer,
   "resume_id" character varying,
   "resume_payload_digest" character varying,
+  "consumed_through" integer,
   constraint "workflow_events_run_id_id_pk" PRIMARY KEY (run_id, id)
 );
 
@@ -2064,6 +2147,26 @@ create table workflow.workflow_job_lock_holders (
   constraint "workflow_job_lock_holders_pkey" PRIMARY KEY (worker_id)
 );
 
+create table workflow.workflow_lock_calls (
+  "run_id" character varying not null,
+  "correlation_id" character varying not null,
+  "scope" character varying not null,
+  "key" character varying not null,
+  "concurrency" bigint not null,
+  "lease_ttl_ms" bigint not null,
+  "closed_reason" character varying,
+  "fencing_token" bigint,
+  "closed_at_ms" bigint,
+  constraint "workflow_lock_calls_run_id_correlation_id_pk" PRIMARY KEY (run_id, correlation_id)
+);
+
+create table workflow.workflow_lock_keys (
+  "scope" character varying not null,
+  "key" character varying not null,
+  "state" jsonb not null,
+  constraint "workflow_lock_keys_scope_key_pk" PRIMARY KEY (scope, key)
+);
+
 create table workflow.workflow_rate_limits (
   "scope" character varying not null,
   "key" character varying not null,
@@ -2107,10 +2210,15 @@ create table workflow.workflow_runs (
   "start_hook_cbor" bytea,
   "job_prefix" character varying,
   "wake_pending" boolean not null default false,
+  "app_prefix" character varying,
   constraint "workflow_runs_pkey" PRIMARY KEY (id)
 );
 
+create index workflow_runs_data_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE ((completed_at IS NOT NULL) AND (expired_at IS NULL));
+
 create index workflow_runs_name_index ON workflow.workflow_runs USING btree (name);
+
+create index workflow_runs_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE (completed_at IS NOT NULL);
 
 create index workflow_runs_status_index ON workflow.workflow_runs USING btree (status);
 
@@ -2169,6 +2277,12 @@ create table workflow.workflow_stream_chunks (
 );
 
 create index workflow_stream_chunks_run_id_index ON workflow.workflow_stream_chunks USING btree (run_id);
+
+create table workflow.workflow_swept_runs (
+  "run_id" character varying not null,
+  "swept_at" timestamp with time zone not null default now(),
+  constraint "workflow_swept_runs_pkey" PRIMARY KEY (run_id)
+);
 
 create table workflow.workflow_waits (
   "wait_id" character varying not null,
@@ -2288,6 +2402,12 @@ grant all on workflow.workflow_invocations to service_role;
 alter table workflow.workflow_job_lock_holders enable row level security;
 revoke all on workflow.workflow_job_lock_holders from public, anon, authenticated;
 grant all on workflow.workflow_job_lock_holders to service_role;
+alter table workflow.workflow_lock_calls enable row level security;
+revoke all on workflow.workflow_lock_calls from public, anon, authenticated;
+grant all on workflow.workflow_lock_calls to service_role;
+alter table workflow.workflow_lock_keys enable row level security;
+revoke all on workflow.workflow_lock_keys from public, anon, authenticated;
+grant all on workflow.workflow_lock_keys to service_role;
 alter table workflow.workflow_purge_backstops enable row level security;
 revoke all on workflow.workflow_purge_backstops from public, anon, authenticated;
 grant all on workflow.workflow_purge_backstops to service_role;
@@ -2315,6 +2435,9 @@ grant all on workflow.workflow_steps to service_role;
 alter table workflow.workflow_stream_chunks enable row level security;
 revoke all on workflow.workflow_stream_chunks from public, anon, authenticated;
 grant all on workflow.workflow_stream_chunks to service_role;
+alter table workflow.workflow_swept_runs enable row level security;
+revoke all on workflow.workflow_swept_runs from public, anon, authenticated;
+grant all on workflow.workflow_swept_runs to service_role;
 alter table workflow.workflow_waits enable row level security;
 revoke all on workflow.workflow_waits from public, anon, authenticated;
 grant all on workflow.workflow_waits to service_role;
@@ -2932,7 +3055,7 @@ grant execute on function "app_private"."eve_session_mark"(text, text) to servic
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:03d035c6cdd294e29651450c06bd849b42260fb91e90c111f01dfc427c4eff9c
+-- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2951,19 +3074,19 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 10, 'managed')
+values ('workflow-sdk', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@10 managed
--- @bsb-hash sha256:1fd97b4ee878db40fc5d9a6c146ab214c6f392f9d09fc86f419ecf7709ee19a3
--- The tables of the Workflow SDK World (@workflow/world-postgres 5.5.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
+-- @bsb-block workflow-sdk@11 managed
+-- @bsb-hash sha256:11494733baddc7878d2cc656335dfcb632f3c5ee40abd196aaf76dbabbf16b84
+-- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- The Workflow SDK World's tables (@workflow/world-postgres 5.5.0).
+-- The Workflow SDK World's tables (@workflow/world-postgres 5.8.0).
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 create schema if not exists workflow;
@@ -2991,6 +3114,7 @@ create table workflow.workflow_events (
   "spec_version" integer,
   "resume_id" character varying,
   "resume_payload_digest" character varying,
+  "consumed_through" integer,
   constraint "workflow_events_run_id_id_pk" PRIMARY KEY (run_id, id)
 );
 
@@ -3048,6 +3172,26 @@ create table workflow.workflow_job_lock_holders (
   constraint "workflow_job_lock_holders_pkey" PRIMARY KEY (worker_id)
 );
 
+create table workflow.workflow_lock_calls (
+  "run_id" character varying not null,
+  "correlation_id" character varying not null,
+  "scope" character varying not null,
+  "key" character varying not null,
+  "concurrency" bigint not null,
+  "lease_ttl_ms" bigint not null,
+  "closed_reason" character varying,
+  "fencing_token" bigint,
+  "closed_at_ms" bigint,
+  constraint "workflow_lock_calls_run_id_correlation_id_pk" PRIMARY KEY (run_id, correlation_id)
+);
+
+create table workflow.workflow_lock_keys (
+  "scope" character varying not null,
+  "key" character varying not null,
+  "state" jsonb not null,
+  constraint "workflow_lock_keys_scope_key_pk" PRIMARY KEY (scope, key)
+);
+
 create table workflow.workflow_rate_limits (
   "scope" character varying not null,
   "key" character varying not null,
@@ -3091,10 +3235,15 @@ create table workflow.workflow_runs (
   "start_hook_cbor" bytea,
   "job_prefix" character varying,
   "wake_pending" boolean not null default false,
+  "app_prefix" character varying,
   constraint "workflow_runs_pkey" PRIMARY KEY (id)
 );
 
+create index workflow_runs_data_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE ((completed_at IS NOT NULL) AND (expired_at IS NULL));
+
 create index workflow_runs_name_index ON workflow.workflow_runs USING btree (name);
+
+create index workflow_runs_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE (completed_at IS NOT NULL);
 
 create index workflow_runs_status_index ON workflow.workflow_runs USING btree (status);
 
@@ -3153,6 +3302,12 @@ create table workflow.workflow_stream_chunks (
 );
 
 create index workflow_stream_chunks_run_id_index ON workflow.workflow_stream_chunks USING btree (run_id);
+
+create table workflow.workflow_swept_runs (
+  "run_id" character varying not null,
+  "swept_at" timestamp with time zone not null default now(),
+  constraint "workflow_swept_runs_pkey" PRIMARY KEY (run_id)
+);
 
 create table workflow.workflow_waits (
   "wait_id" character varying not null,
@@ -3272,6 +3427,12 @@ grant all on workflow.workflow_invocations to service_role;
 alter table workflow.workflow_job_lock_holders enable row level security;
 revoke all on workflow.workflow_job_lock_holders from public, anon, authenticated;
 grant all on workflow.workflow_job_lock_holders to service_role;
+alter table workflow.workflow_lock_calls enable row level security;
+revoke all on workflow.workflow_lock_calls from public, anon, authenticated;
+grant all on workflow.workflow_lock_calls to service_role;
+alter table workflow.workflow_lock_keys enable row level security;
+revoke all on workflow.workflow_lock_keys from public, anon, authenticated;
+grant all on workflow.workflow_lock_keys to service_role;
 alter table workflow.workflow_purge_backstops enable row level security;
 revoke all on workflow.workflow_purge_backstops from public, anon, authenticated;
 grant all on workflow.workflow_purge_backstops to service_role;
@@ -3299,6 +3460,9 @@ grant all on workflow.workflow_steps to service_role;
 alter table workflow.workflow_stream_chunks enable row level security;
 revoke all on workflow.workflow_stream_chunks from public, anon, authenticated;
 grant all on workflow.workflow_stream_chunks to service_role;
+alter table workflow.workflow_swept_runs enable row level security;
+revoke all on workflow.workflow_swept_runs from public, anon, authenticated;
+grant all on workflow.workflow_swept_runs to service_role;
 alter table workflow.workflow_waits enable row level security;
 revoke all on workflow.workflow_waits from public, anon, authenticated;
 grant all on workflow.workflow_waits to service_role;
@@ -4079,7 +4243,7 @@ grant execute on function "api"."eve_session_mark"(text, text) to service_role;
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
--- @bsb-hash sha256:03d035c6cdd294e29651450c06bd849b42260fb91e90c111f01dfc427c4eff9c
+-- @bsb-hash sha256:0f3d3af9f753158cc91396cfbb0a7b09984465ece2d4a313c63a9ab3add66e9a
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4098,6 +4262,6 @@ end
 $$;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflow-sdk', 10, 'managed')
+values ('workflow-sdk', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

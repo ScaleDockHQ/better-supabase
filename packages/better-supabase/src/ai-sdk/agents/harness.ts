@@ -10,11 +10,14 @@ import { problemResponse } from "../../core/problem.ts";
 import { err, ok } from "../../core/result.ts";
 import { badRequest, getJson } from "../http.ts";
 
-/** The part of a `HarnessAgentSession` the routes use. */
+/**
+ * A durable `HarnessAgent` session: three ids that name it in any process. The
+ * World holds its log and stream, so the route only stores the ids.
+ */
 export interface HarnessRouteSession {
   readonly sessionId: string;
-  detach(): PromiseLike<unknown>;
-  experimental_steerTurn(text: string): PromiseLike<void>;
+  readonly sandboxId: string;
+  readonly runId: string;
 }
 
 /** The part of a `StreamTextResult` the route reads. */
@@ -25,21 +28,20 @@ export interface HarnessRouteResult {
 }
 
 /**
- * The part of a `HarnessAgent` the route calls, so `@ai-sdk/harness` stays an
+ * The part of a durable `HarnessAgent` (`@ai-sdk/harness` 2, a `HarnessV2`
+ * adapter, `world` and `id` set) the route calls, so `@ai-sdk/harness` stays an
  * optional peer. A `HarnessAgent` satisfies it (`tests/ai-sdk/agents`).
  */
 export interface HarnessRouteAgent<
   S extends HarnessRouteSession = HarnessRouteSession,
-  X = unknown,
 > {
+  readonly id: string | undefined;
   readonly harnessId: string;
+  isDurable(): boolean;
   createSession(options: {
     sessionId?: string;
-    // SAFETY at the call site: the SDK validates `resumeFrom` against the
-    // harness's lifecycle schema, so the route passes what `detach()` returned.
-    resumeFrom?: never;
-    /** The sandbox the session runs in; the caller owns its lifecycle. */
-    sandboxSession: X;
+    sandboxId?: string;
+    runId?: string;
     abortSignal?: AbortSignal;
   }): PromiseLike<S>;
   stream(options: {
@@ -47,194 +49,40 @@ export interface HarnessRouteAgent<
     prompt: string;
     abortSignal?: AbortSignal;
   }): PromiseLike<HarnessRouteResult>;
-}
-
-/** A key that seals resume state. `key` is 32 random bytes, base64. */
-export interface HarnessStateKey {
-  readonly id: string;
-  readonly key: string;
-}
-
-export interface HarnessStateCipher {
-  /** Encrypts `state` for one chat and harness; the result is JSON-safe. */
-  seal(
-    state: unknown,
-    binding: { chatId: string; harnessId: string },
-  ): Promise<unknown>;
-  /** Decrypts what `seal` returned; an error result when it was altered. */
-  open(
-    sealed: unknown,
-    binding: { chatId: string; harnessId: string },
-  ): Promise<Result<unknown>>;
-}
-
-const IV_BYTES = 12;
-
-const toBase64 = (bytes: Uint8Array): string => {
-  let text = "";
-
-  for (const byte of bytes) {
-    text += String.fromCodePoint(byte);
-  }
-
-  return btoa(text);
-};
-
-const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => {
-  const raw = atob(text);
-  const bytes = new Uint8Array(raw.length);
-
-  for (let index = 0; index < raw.length; index += 1) {
-    bytes[index] = raw.codePointAt(index) ?? 0;
-  }
-
-  return bytes;
-};
-
-/**
- * AES-256-GCM over the harness's resume state, with a key ring: the first key
- * seals, every key opens, and the sealed value names the key that made it
- * (`kid`), so a rotation keeps old sessions readable. The chat and harness ids
- * are authenticated data, so a sealed value copied to another chat doesn't
- * open. Resume state can hold sandbox ids and harness credentials, so it is
- * never stored plain.
- */
-export function harnessStateCipher(
-  keys: readonly [HarnessStateKey, ...HarnessStateKey[]],
-): HarnessStateCipher {
-  const imported = new Map<string, Promise<CryptoKey>>();
-
-  const keyOf = (id: string): Promise<CryptoKey> | undefined => {
-    const found = keys.find((candidate) => candidate.id === id);
-
-    if (!found) {
-      return undefined;
-    }
-
-    let cached = imported.get(id);
-
-    if (!cached) {
-      cached = crypto.subtle.importKey(
-        "raw",
-        fromBase64(found.key),
-        "AES-GCM",
-        false,
-        ["encrypt", "decrypt"],
-      );
-      imported.set(id, cached);
-    }
-
-    return cached;
-  };
-
-  const aad = (binding: { chatId: string; harnessId: string }) =>
-    new TextEncoder().encode(`${binding.chatId}\n${binding.harnessId}`);
-
-  return {
-    async seal(state, binding) {
-      const [current] = keys;
-      const key = await keyOf(current.id);
-
-      if (!key) {
-        throw new Error("The harness state key could not be imported.");
-      }
-
-      const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-
-      const data = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv, additionalData: aad(binding) },
-        key,
-        new TextEncoder().encode(JSON.stringify(state ?? null)),
-      );
-
-      return {
-        v: 1,
-        kid: current.id,
-        iv: toBase64(iv),
-        ct: toBase64(new Uint8Array(data)),
-      };
-    },
-
-    async open(sealed, binding) {
-      if (
-        !isRecord(sealed) ||
-        sealed["v"] !== 1 ||
-        typeof sealed["kid"] !== "string" ||
-        typeof sealed["iv"] !== "string" ||
-        typeof sealed["ct"] !== "string"
-      ) {
-        return err(dbError("unexpected", "The resume state is not sealed."));
-      }
-
-      const key = await keyOf(sealed["kid"]);
-
-      if (!key) {
-        return err(
-          dbError("unexpected", "No key opens the resume state.", {
-            hint: `The sealing key is ${sealed["kid"]}; add it back to the key ring.`,
-          }),
-        );
-      }
-
-      try {
-        const plain = await crypto.subtle.decrypt(
-          {
-            name: "AES-GCM",
-            iv: fromBase64(sealed["iv"]),
-            additionalData: aad(binding),
-          },
-          key,
-          fromBase64(sealed["ct"]),
-        );
-
-        const value: unknown = JSON.parse(new TextDecoder().decode(plain));
-
-        return ok(value);
-      } catch (error) {
-        return err(
-          dbError("unexpected", "The resume state could not be opened.", {
-            hint: errorText(error),
-          }),
-        );
-      }
-    },
-  };
-}
-
-/** One message a user sent while a turn ran. */
-export interface SteeringMessage {
-  readonly id: string;
-  readonly text: string;
+  readStream(options: {
+    session: S;
+    abortSignal?: AbortSignal;
+  }): PromiseLike<HarnessRouteResult>;
+  steer(options: {
+    session: S;
+    prompt: string;
+  }): PromiseLike<{ readonly submissionId: string }>;
+  cancel(options: {
+    session: S;
+  }): PromiseLike<{ readonly submissionId: string }>;
 }
 
 /**
- * Where a message sent during a turn waits for the turn to read it. The sender
- * and the running turn are separate requests, often on separate instances, so
- * it has to be shared storage.
+ * Where a message sent during a turn is kept, so the chat's transcript has it.
+ * The running turn gets the message from `agent.steer`, not from here.
  */
-export interface SteeringMailbox {
-  push(input: {
+export interface SteeringLog {
+  record(input: {
     chatId: string;
     messageId: string;
     text: string;
   }): Promise<Result<void>>;
-  /** The messages pushed after `afterMessageId`, oldest first. */
-  pending(input: {
-    chatId: string;
-    afterMessageId: string;
-  }): Promise<Result<readonly SteeringMessage[]>>;
 }
 
 /**
- * A mailbox on the chat's own messages: a steering message is a user message on
- * the chat, so it is in the transcript, ordered, and readable only by the
- * people who can read the chat. The running turn reads the user messages after
- * the one that started it. Run it as the user (`createAiChat` with the user's
- * transport).
+ * Keeps steering messages on the chat's own messages: a steering message is a
+ * user message on the chat (`metadata.steering` is `true`), so it is in the
+ * transcript, ordered, and readable only by the people who can read the chat.
+ * Run it as the user (`createAiChat` with the user's transport).
  */
-export function chatSteering(chat: Pick<AiChat, "messages">): SteeringMailbox {
+export function chatSteering(chat: Pick<AiChat, "messages">): SteeringLog {
   return {
-    async push({ chatId, messageId, text }) {
+    async record({ chatId, messageId, text }) {
       const stored = await chat.messages.appendUser({
         chatId,
         message: {
@@ -247,40 +95,6 @@ export function chatSteering(chat: Pick<AiChat, "messages">): SteeringMailbox {
 
       return stored.ok ? ok(undefined) : err(stored.error);
     },
-    async pending({ chatId, afterMessageId }) {
-      const path = await chat.messages.path({ chatId });
-
-      if (!path.ok) {
-        return err(path.error);
-      }
-
-      const at = path.data.findIndex(
-        (message) => message.id === afterMessageId,
-      );
-
-      if (at === -1) {
-        return ok([]);
-      }
-
-      return ok(
-        path.data
-          .slice(at + 1)
-          .flatMap((message) =>
-            message.role === "user"
-              ? [
-                  {
-                    id: message.id,
-                    text: message.parts
-                      .flatMap((part) =>
-                        part.type === "text" ? [part.text] : [],
-                      )
-                      .join("\n"),
-                  },
-                ]
-              : [],
-          ),
-      );
-    },
   };
 }
 
@@ -288,27 +102,25 @@ export function chatSteering(chat: Pick<AiChat, "messages">): SteeringMailbox {
 export interface HarnessContext {
   readonly userId: string;
   readonly organizationId?: string;
-  /** Keeps the function alive until the turn is saved: `after` in Next.js. */
+  /** Keeps the function alive until the turn ends: `after` in Next.js. */
   readonly waitUntil?: (promise: Promise<unknown>) => void;
 }
 
-export interface HarnessRouteOptions<
-  S extends HarnessRouteSession,
-  X = unknown,
-> {
-  readonly agent: HarnessRouteAgent<S, X>;
+export interface HarnessRouteOptions<S extends HarnessRouteSession> {
+  /** A durable agent: `new HarnessAgent({ id, world, harness, ... })`. */
+  readonly agent: HarnessRouteAgent<S>;
   /**
-   * The sandbox for this chat's turn, passed to `createSession` as
-   * `sandboxSession`: a sandbox session, or a `HarnessAgentSandboxCreator` that
-   * creates one on first use. Runs after `authorize`; a throw answers the
-   * request with an error. The route never stops the sandbox.
+   * The id of the chat's sandbox, stored on the session when it is created. The
+   * agent's `getSandboxSession` resolves it in every drive, including the
+   * background ones, so it must name the same sandbox each time: the sandbox
+   * name `vercel.forChat` gives, for instance. Runs after `authorize` on every
+   * turn, so it can also create or wake the sandbox.
    */
-  readonly sandbox: (
+  readonly sandboxId: (
     context: HarnessContext,
     chatId: string,
-  ) => X | PromiseLike<X>;
+  ) => string | PromiseLike<string>;
   readonly sessions: AiHarnessSessions;
-  readonly cipher: HarnessStateCipher;
   /**
    * Whether the caller may drive this chat; the access check. Return an error
    * (`forbidden`, `not_found`) to refuse. Run it as the user so the chat's
@@ -318,20 +130,38 @@ export interface HarnessRouteOptions<
     context: HarnessContext,
     chatId: string,
   ) => Promise<DbError | undefined>;
-  /** Reads the messages sent during the turn; omit to ignore steering. */
-  readonly steering?: SteeringMailbox;
-  /** The id of the message that started the turn; the steering baseline. */
-  readonly messageId?: (body: Readonly<Record<string, unknown>>) => string;
-  /** How often the turn reads the mailbox, in ms. Default 1000. */
-  readonly steerPollMs?: number;
-  /** Seconds the chat's session stays locked to this turn. Default 300. */
+  /** Keeps steering messages in the transcript; omit to keep none. */
+  readonly steering?: SteeringLog;
+  /**
+   * Seconds the chat's session stays locked to one turn when the turn's process
+   * stops answering. Default 300.
+   */
   readonly lockTtlSeconds?: number;
-  /** Receives a failure to save state or steer; the turn goes on. */
+  /** Receives a failure to record a status or a steering message. */
   readonly onError?: (error: unknown) => void;
 }
 
+/** The routes of one durable harness agent's chats. */
 export interface HarnessRoute {
+  /** A turn: the body is `{ chatId, prompt }`; the answer is the UI stream. */
   respond(request: Request, context: HarnessContext): Promise<Response>;
+  /**
+   * Reattaches to the chat's running turn, for `useChat({ resume: true })`: the
+   * UI stream of the turn, or 204 when no turn runs.
+   */
+  reconnect(
+    request: Request,
+    context: HarnessContext,
+    chatId: string,
+  ): Promise<Response>;
+  /**
+   * A message sent while a turn runs: the body is `{ chatId, messageId, text
+   * }`. It reaches the running turn through `agent.steer`, from any instance;
+   * the answer is 202, or 409 when no turn runs.
+   */
+  steer(request: Request, context: HarnessContext): Promise<Response>;
+  /** Cancels the running turn: the body is `{ chatId }`; the answer is 202. */
+  cancel(request: Request, context: HarnessContext): Promise<Response>;
 }
 
 const text = (value: unknown): string | undefined =>
@@ -345,56 +175,151 @@ const settle = async (value: PromiseLike<unknown>): Promise<void> => {
   }
 };
 
-const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
+/** The ids the route stores in the session row's `resume_state`. */
+interface StoredHandle extends HarnessRouteSession {
+  readonly v: 2;
+}
 
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
-  });
+function handleOf(value: unknown): StoredHandle | undefined {
+  if (
+    !isRecord(value) ||
+    value["v"] !== 2 ||
+    typeof value["sessionId"] !== "string" ||
+    typeof value["sandboxId"] !== "string" ||
+    typeof value["runId"] !== "string"
+  ) {
+    return undefined;
+  }
+
+  return {
+    v: 2,
+    sessionId: value["sessionId"],
+    sandboxId: value["sandboxId"],
+    runId: value["runId"],
+  };
+}
+
+const noTurn = (): Response =>
+  problemResponse(
+    dbError("conflict", "This chat has no turn in progress.", {
+      hint: "Send the message as a new turn.",
+    }),
+  );
 
 /**
- * A route for one turn of a `HarnessAgent` chat. It checks access, takes the
- * chat's session lock (a second turn gets 409), resumes the session from the
- * stored state, streams the turn as UI messages, feeds messages the user sent
- * meanwhile to the running turn, and when the turn ends detaches the session
- * and stores its resume state encrypted before it releases the lock. The body
- * is `{ chatId, prompt }`.
+ * The routes of a durable `HarnessAgent` chat. The agent's World holds every
+ * session's log and stream, so a turn survives the request, the function and a
+ * crash: a background drive picks it up. The session row of the `ai-chat` block
+ * keeps only the session's ids, plain, since the World encrypts the session
+ * itself (the Supabase World with its Vault key).
+ *
+ * `respond` checks access, takes the chat's session lock (a second turn gets
+ * 409), creates the session on the first turn and restores it by its run after
+ * that, and streams the turn as UI messages. Closing the request ends the
+ * response, not the turn. `steer` and `cancel` reach the running turn from any
+ * instance through the World.
  */
-export function harnessRoute<S extends HarnessRouteSession, X = unknown>(
-  options: HarnessRouteOptions<S, X>,
+export function harnessRoute<S extends HarnessRouteSession>(
+  options: HarnessRouteOptions<S>,
 ): HarnessRoute {
-  const { agent, sessions, cipher } = options;
+  const { agent, sessions } = options;
+
+  if (!agent.isDurable() || agent.id === undefined) {
+    throw new TypeError(
+      "harnessRoute needs a durable HarnessAgent: pass `id` and a `world`, such as createSupabaseWorld() from better-supabase/workflow-sdk/world.",
+    );
+  }
+
   const { harnessId } = agent;
   const report = (error: unknown) => options.onError?.(error);
 
+  /** The chat's stored session, restored by its run; `undefined` if none. */
+  const restore = async (
+    chatId: string,
+  ): Promise<Result<{ session: S; status: string } | undefined>> => {
+    const stored = await sessions.load({ chatId, harnessId });
+
+    if (!stored.ok) {
+      return err(stored.error);
+    }
+
+    const handle = handleOf(stored.data?.resumeState);
+
+    if (stored.data === undefined || handle === undefined) {
+      return ok(undefined);
+    }
+
+    try {
+      const session = await agent.createSession({
+        sessionId: handle.sessionId,
+        sandboxId: handle.sandboxId,
+        runId: handle.runId,
+      });
+
+      return ok({ session, status: stored.data.status });
+    } catch (error) {
+      return err(dbError("network", errorText(error)));
+    }
+  };
+
+  const setStatus = async (
+    chatId: string,
+    holder: string,
+    status: "active" | "idle",
+  ): Promise<void> => {
+    const saved = await sessions.upsert({
+      chatId,
+      harnessId,
+      holder,
+      patch: { status },
+    });
+
+    if (!saved.ok) {
+      report(saved.error);
+    }
+  };
+
+  /** Parses a JSON body and checks access; a `Response` when it refuses. */
+  const admit = async <const F extends string>(
+    request: Request,
+    context: HarnessContext,
+    fields: readonly F[],
+  ): Promise<Record<F | "chatId", string> | Response> => {
+    const body = await getJson(request);
+
+    if (!isRecord(body)) {
+      return badRequest("Expected a JSON object.");
+    }
+
+    const names = ["chatId", ...fields];
+    const entries: [string, string][] = [];
+
+    for (const field of names) {
+      const value = text(body[field]);
+
+      if (value === undefined) {
+        return badRequest(`Expected ${names.join(", ")}.`);
+      }
+
+      entries.push([field, value]);
+    }
+
+    // SAFETY: the loop above read a string for every name in `names`.
+    const values = Object.fromEntries(entries) as Record<F | "chatId", string>;
+    const refused = await options.authorize(context, values.chatId);
+
+    return refused ? problemResponse(refused) : values;
+  };
+
   return {
     async respond(request, context) {
-      const body = await getJson(request);
+      const input = await admit(request, context, ["prompt"]);
 
-      if (!isRecord(body)) {
-        return badRequest("Expected a JSON object.");
+      if (input instanceof Response) {
+        return input;
       }
 
-      const chatId = text(body["chatId"]);
-      const prompt = text(body["prompt"]);
-
-      if (chatId === undefined || prompt === undefined) {
-        return badRequest("Expected a chatId and a prompt.");
-      }
-
-      const refused = await options.authorize(context, chatId);
-
-      if (refused) {
-        return problemResponse(refused);
-      }
-
+      const { chatId, prompt } = input;
       const holder = crypto.randomUUID();
 
       const locked = await sessions.lock({
@@ -422,58 +347,54 @@ export function harnessRoute<S extends HarnessRouteSession, X = unknown>(
         await sessions.unlock({ chatId, harnessId, holder });
       };
 
-      const stored = await sessions.load({ chatId, harnessId });
-
-      if (!stored.ok) {
-        await release();
-
-        return problemResponse(stored.error);
-      }
-
-      let resumeFrom: unknown;
-
-      if (
-        stored.data?.resumeState !== undefined &&
-        stored.data.resumeState !== null
-      ) {
-        const opened = await cipher.open(stored.data.resumeState, {
-          chatId,
-          harnessId,
-        });
-
-        if (!opened.ok) {
-          await release();
-
-          return problemResponse(opened.error);
-        }
-
-        resumeFrom = opened.data;
-      }
-
-      const abort = new AbortController();
-      request.signal.addEventListener("abort", () => {
-        abort.abort();
-      });
-
       let session: S;
       let result: HarnessRouteResult;
 
       try {
-        session = await agent.createSession({
-          sessionId: await sha256Hex(`${chatId}:${harnessId}`),
-          sandboxSession: await options.sandbox(context, chatId),
-          abortSignal: abort.signal,
-          // SAFETY: `resumeFrom` is what `detach()` returned for this chat and
-          // harness, opened by the AEAD cipher; the SDK validates it again.
-          ...(resumeFrom === undefined
-            ? {}
-            : { resumeFrom: resumeFrom as never }),
-        });
+        const restored = await restore(chatId);
+
+        if (!restored.ok) {
+          await release();
+
+          return problemResponse(restored.error);
+        }
+
+        if (restored.data === undefined) {
+          session = await agent.createSession({
+            sessionId: await sha256Hex(`${chatId}:${harnessId}`),
+            sandboxId: await options.sandboxId(context, chatId),
+          });
+
+          const handle: StoredHandle = {
+            v: 2,
+            sessionId: session.sessionId,
+            sandboxId: session.sandboxId,
+            runId: session.runId,
+          };
+
+          const saved = await sessions.upsert({
+            chatId,
+            harnessId,
+            holder,
+            patch: { resumeState: handle, status: "active" },
+          });
+
+          if (!saved.ok) {
+            await release();
+
+            return problemResponse(saved.error);
+          }
+        } else {
+          session = restored.data.session;
+          // Wakes the chat's sandbox; the stored id stays the session's.
+          await options.sandboxId(context, chatId);
+          await setStatus(chatId, holder, "active");
+        }
 
         result = await agent.stream({
           session,
           prompt,
-          abortSignal: abort.signal,
+          abortSignal: request.signal,
         });
       } catch (error) {
         await release();
@@ -481,131 +402,119 @@ export function harnessRoute<S extends HarnessRouteSession, X = unknown>(
         return problemResponse(dbError("network", errorText(error)));
       }
 
-      const turnDone = new AbortController();
-      const baseline = options.messageId?.(body) ?? text(body["messageId"]);
-
-      const steer = async () => {
-        if (!options.steering || baseline === undefined) {
-          return;
-        }
-
-        const seen = new Set<string>();
-        const interval = options.steerPollMs ?? 1000;
-
-        const isDone = () => turnDone.signal.aborted;
-
-        while (!isDone()) {
-          await sleep(interval, turnDone.signal);
-
-          if (isDone()) {
-            return;
-          }
-
-          const pending = await options.steering.pending({
-            chatId,
-            afterMessageId: baseline,
-          });
-
-          if (!pending.ok) {
-            report(pending.error);
-            continue;
-          }
-
-          for (const message of pending.data) {
-            if (seen.has(message.id) || message.text === "") {
-              continue;
-            }
-
-            seen.add(message.id);
-
-            try {
-              await session.experimental_steerTurn(message.text);
-            } catch (error) {
-              report(error);
-            }
-          }
-        }
-      };
-
       const finish = async () => {
         await settle(result.finishReason);
-        turnDone.abort();
 
         try {
-          const state = await session.detach();
-          const sealed = await cipher.seal(state, { chatId, harnessId });
-
-          const saved = await sessions.upsert({
-            chatId,
-            harnessId,
-            holder,
-            patch: { resumeState: sealed, status: "idle" },
-          });
-
-          if (!saved.ok) {
-            report(saved.error);
-          }
-        } catch (error) {
-          report(error);
+          await setStatus(chatId, holder, "idle");
         } finally {
           await release();
         }
       };
 
-      const work = Promise.all([steer(), finish()]);
-      context.waitUntil?.(work);
+      context.waitUntil?.(finish());
 
       return result.toUIMessageStreamResponse();
     },
-  };
-}
 
-export interface SteerRouteOptions {
-  readonly steering: SteeringMailbox;
-  readonly authorize: HarnessRouteOptions<HarnessRouteSession>["authorize"];
-}
-
-/**
- * The route a user's message goes to while a turn runs. The body is `{ chatId,
- * messageId, text }`; the answer is 202, and the running turn reads the message
- * on its next poll.
- */
-export function steerRoute(options: SteerRouteOptions): HarnessRoute {
-  return {
-    async respond(request, context) {
-      const body = await getJson(request);
-
-      if (!isRecord(body)) {
-        return badRequest("Expected a JSON object.");
-      }
-
-      const chatId = text(body["chatId"]);
-      const messageId = text(body["messageId"]);
-      const message = text(body["text"]);
-
-      if (
-        chatId === undefined ||
-        messageId === undefined ||
-        message === undefined
-      ) {
-        return badRequest("Expected a chatId, a messageId and a text.");
-      }
-
+    async reconnect(request, context, chatId) {
       const refused = await options.authorize(context, chatId);
 
       if (refused) {
         return problemResponse(refused);
       }
 
-      const pushed = await options.steering.push({
+      const restored = await restore(chatId);
+
+      if (!restored.ok) {
+        return problemResponse(restored.error);
+      }
+
+      if (restored.data?.status !== "active") {
+        return new Response(null, { status: 204 });
+      }
+
+      try {
+        const result = await agent.readStream({
+          session: restored.data.session,
+          abortSignal: request.signal,
+        });
+
+        return result.toUIMessageStreamResponse();
+      } catch (error) {
+        return problemResponse(dbError("network", errorText(error)));
+      }
+    },
+
+    async steer(request, context) {
+      const input = await admit(request, context, ["messageId", "text"]);
+
+      if (input instanceof Response) {
+        return input;
+      }
+
+      const { chatId, text: message } = input;
+      const restored = await restore(chatId);
+
+      if (!restored.ok) {
+        return problemResponse(restored.error);
+      }
+
+      if (restored.data === undefined) {
+        return noTurn();
+      }
+
+      let submissionId: string;
+
+      try {
+        ({ submissionId } = await agent.steer({
+          session: restored.data.session,
+          prompt: message,
+        }));
+      } catch {
+        // The harness rejects a steer when the session has no open turn.
+        return noTurn();
+      }
+
+      const recorded = await options.steering?.record({
         chatId,
-        messageId,
+        messageId: input.messageId,
         text: message,
       });
 
-      return pushed.ok
-        ? new Response(null, { status: 202 })
-        : problemResponse(pushed.error);
+      if (recorded?.ok === false) {
+        report(recorded.error);
+      }
+
+      return Response.json({ submissionId }, { status: 202 });
+    },
+
+    async cancel(request, context) {
+      const input = await admit(request, context, []);
+
+      if (input instanceof Response) {
+        return input;
+      }
+
+      const restored = await restore(input.chatId);
+
+      if (!restored.ok) {
+        return problemResponse(restored.error);
+      }
+
+      if (restored.data === undefined) {
+        return noTurn();
+      }
+
+      try {
+        const { submissionId } = await agent.cancel({
+          session: restored.data.session,
+        });
+
+        return Response.json({ submissionId }, { status: 202 });
+      } catch (error) {
+        return problemResponse(dbError("network", errorText(error)));
+      }
     },
   };
 }

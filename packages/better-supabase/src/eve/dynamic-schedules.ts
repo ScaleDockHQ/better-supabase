@@ -4,6 +4,14 @@ import type { Notifier } from "../blocks/ports.ts";
 import type { ScheduleProvider } from "../blocks/queue/backends.ts";
 import type { EveScheduleMirror } from "./schedule-mirror.ts";
 import type {
+  EveScheduleExpression,
+  EveScheduleState,
+  EveScheduleRecord,
+  EveScheduleOccurrence,
+  EveScheduleProviderContext,
+  EveScheduleProvider,
+} from "./schedule-provider-types.ts";
+import type {
   EveQueueDrainer,
   EveQueueJob,
   EveScheduleOptions,
@@ -21,106 +29,14 @@ import { scheduleMirror } from "./schedule-mirror.ts";
 
 export type { EveScheduleMirror } from "./schedule-mirror.ts";
 
-/** Eve's `ScheduleExpression`: a recurring cron or one local date and time. */
-export type EveScheduleExpression =
-  | {
-      readonly type: "cron";
-      readonly cron: string;
-      readonly timezone?: string;
-      readonly jitter?: number;
-    }
-  | {
-      readonly type: "single";
-      /** A `YYYY-MM-DDTHH:mm` local date and time in `timezone`. */
-      readonly at: string;
-      readonly timezone?: string;
-    };
-
-/** Eve's `ScheduleState`. */
-export type EveScheduleState = "active" | "inactive" | "completed";
-
-/** Eve's `ScheduleRecord`: what `get` and `list` return, without payload. */
-export interface EveScheduleRecord {
-  readonly displayName?: string;
-  readonly createdAt: number;
-  readonly expression: EveScheduleExpression;
-  readonly name: string;
-  readonly scheduleId: string;
-  readonly state: EveScheduleState;
-  readonly updatedAt: number;
-}
-
-/** Eve's `ScheduleOccurrence`: one firing of a schedule. */
-export interface EveScheduleOccurrence {
-  readonly executionId: string;
-  readonly name: string;
-  readonly scheduleId: string;
-  readonly scheduledAt: string;
-}
-
-/**
- * Eve's `ScheduleProviderContext`, which addresses one collection and
- * namespace.
- */
-export interface EveScheduleProviderContext {
-  readonly abortSignal: AbortSignal;
-  readonly collection: string;
-  readonly namespace: string;
-  readonly operationId: string;
-  readonly target: {
-    readonly key: string;
-    readonly deliver?: (delivery: {
-      readonly payload: unknown;
-      readonly occurrence: EveScheduleOccurrence;
-    }) => Promise<void>;
-  };
-}
-
-/**
- * Eve's `ScheduleProvider` from `eve/schedules` (the
- * `eve/experimental/schedules` path still exports it). Typed structurally so
- * this entry never imports eve.
- */
-export interface EveScheduleProvider {
-  readonly kind: string;
-  create<TPayload>(
-    context: EveScheduleProviderContext,
-    schedule: {
-      readonly expression: EveScheduleExpression;
-      readonly payload: TPayload;
-      readonly name: string;
-    },
-  ): Promise<EveScheduleRecord>;
-  list(
-    context: EveScheduleProviderContext,
-    query: { readonly cursor?: string; readonly limit?: number },
-  ): Promise<{
-    readonly cursor: string | null;
-    readonly data: readonly EveScheduleRecord[];
-  }>;
-  get(
-    context: EveScheduleProviderContext,
-    name: string,
-  ): Promise<EveScheduleRecord | null>;
-  update<TPayload>(
-    context: EveScheduleProviderContext,
-    name: string,
-    patch: {
-      readonly expression?: EveScheduleExpression;
-      readonly payload?: TPayload;
-    },
-  ): Promise<EveScheduleRecord>;
-  enable(
-    context: EveScheduleProviderContext,
-    name: string,
-  ): Promise<EveScheduleRecord>;
-  disable(
-    context: EveScheduleProviderContext,
-    name: string,
-  ): Promise<EveScheduleRecord>;
-  invoke(context: EveScheduleProviderContext, name: string): Promise<void>;
-  delete(context: EveScheduleProviderContext, name: string): Promise<boolean>;
-}
+export type {
+  EveScheduleExpression,
+  EveScheduleState,
+  EveScheduleRecord,
+  EveScheduleOccurrence,
+  EveScheduleProviderContext,
+  EveScheduleProvider,
+} from "./schedule-provider-types.ts";
 
 /**
  * One eve dynamic schedule as `queueScheduleProvider` stores it: the payload of
@@ -701,6 +617,22 @@ export function queueScheduleProvider(
       const run = await read(context, name);
 
       return run === null ? null : recordOf(run);
+    },
+    async getPayload(context, name) {
+      const run = await read(context, name);
+
+      return run === null ? null : run.payload;
+    },
+    // The scope's rules need the payload, so create and update check those;
+    // this catches the syntax and the global interval before an approval.
+    validateExpression(expression) {
+      validateExpression(expression, {
+        now: now(),
+        allowPast: true,
+        ...(options.minIntervalMs === undefined
+          ? {}
+          : { minIntervalMs: options.minIntervalMs }),
+      });
     },
     async update(context, name, patch) {
       const run = await existing(context, name);

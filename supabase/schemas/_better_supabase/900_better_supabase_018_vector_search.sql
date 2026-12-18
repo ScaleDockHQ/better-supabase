@@ -1,5 +1,5 @@
 -- better-supabase module: vector-search
--- @bsb-block vector-search@2 managed
+-- @bsb-block vector-search@3 managed
 -- @bsb-hash sha256:d82774673c0cf97275cc6409a3c6087fd3a9577a8710d2daff1abce8a16f9ec8
 -- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.

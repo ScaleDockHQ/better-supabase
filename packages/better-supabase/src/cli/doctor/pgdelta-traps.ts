@@ -3,7 +3,7 @@ import type { DoctorContext, FindingInput, Rule, TextFile } from "./rules.ts";
 import { isNoDatabase } from "../config.ts";
 import { errorText } from "../core/errors.ts";
 import { PLATFORM_SCHEMAS } from "../in-stack-diff.ts";
-import { withoutComments } from "../schema-reader/index.ts";
+import { getFileFacts, withoutComments } from "../schema-reader/index.ts";
 import { declarativeSchemasDir } from "../supabase-config.ts";
 import { ident, literal } from "./live.ts";
 import { lineAt, pgdeltaToml } from "./pgdelta.ts";
@@ -250,6 +250,112 @@ const unquote = (name: string): string =>
     : name.toLowerCase();
 
 /**
+ * True when every item of `partial` appears in `full` in the same relative
+ * order.
+ */
+function isSubsequence(
+  partial: readonly string[],
+  full: readonly string[],
+): boolean {
+  let index = 0;
+
+  for (const value of full) {
+    if (index < partial.length && value === partial[index]) {
+      index += 1;
+    }
+  }
+
+  return index === partial.length;
+}
+
+/**
+ * Compares enum declarations in pg-delta schema files against the ordered enum
+ * labels in the doctor snapshot (live or saved). Accepts an unchanged prefix
+ * plus appended labels; flags middle insertions and destructive reorders or
+ * removals.
+ */
+async function enumLabelOrderFindings(
+  context: DoctorContext,
+): Promise<FindingInput[]> {
+  const files = managedFiles(context);
+
+  if (files.length === 0) {
+    return [];
+  }
+
+  const baseline = new Map<string, readonly string[]>();
+
+  for (const type of context.snapshot.generator.types) {
+    if (type.enums.length > 0) {
+      baseline.set(`${type.schema}.${type.name}`, type.enums);
+    }
+  }
+
+  if (baseline.size === 0) {
+    return [];
+  }
+
+  const findings: FindingInput[] = [];
+
+  for (const file of files) {
+    const facts = await getFileFacts(file.text, { path: file.path });
+
+    for (const declared of facts.enums) {
+      const existing = baseline.get(declared.name);
+
+      if (existing === undefined) {
+        continue;
+      }
+
+      const appendedOnly =
+        declared.labels.length >= existing.length &&
+        existing.every((label, index) => declared.labels[index] === label);
+
+      if (appendedOnly) {
+        continue;
+      }
+
+      const firstDiff = existing.findIndex(
+        (label, index) => declared.labels[index] !== label,
+      );
+
+      if (isSubsequence(existing, declared.labels)) {
+        const inserted = declared.labels[firstDiff]!;
+        const before = existing[firstDiff]!;
+
+        findings.push({
+          target: declared.name,
+          location: { file: file.path, line: declared.line },
+          message: `${file.path} inserts enum label '${inserted}' before '${before}' in ${declared.name}. pg-delta plans \`alter type ${declared.name} add value '${inserted}' before '${before}'\`, which changes enum sort order. Append new labels to the end of the \`create type\` list unless the position is intentional.`,
+        });
+      } else {
+        const declaredSet = new Set(declared.labels);
+        const removed = existing.find((label) => !declaredSet.has(label));
+
+        if (removed === undefined) {
+          const expected = existing[firstDiff]!;
+          const actual = declared.labels[firstDiff]!;
+
+          findings.push({
+            target: declared.name,
+            location: { file: file.path, line: declared.line },
+            message: `${file.path} reorders enum ${declared.name} at '${actual}' (expected '${expected}' from the database baseline). pg-delta plans a destructive type rebuild when existing label order changes. Match the database label order in the \`create type\` list (append new labels at the end) without rewriting applied migrations.`,
+          });
+        } else {
+          findings.push({
+            target: declared.name,
+            location: { file: file.path, line: declared.line },
+            message: `${file.path} removes enum label '${removed}' from ${declared.name}. pg-delta plans a destructive type rebuild when an existing label is removed. Follow the three-step enum removal flow (/docs/cli/db#removing-an-enum-value) or keep '${removed}' in the \`create type\` list.`,
+          });
+        }
+      }
+    }
+  }
+
+  return findings;
+}
+
+/**
  * Rules for schema-file statements that pg-delta plans wrong. Each names the
  * supabase/pg-toolbelt issue that tracks the gap; retire the rule once a
  * pg-delta release with the fix is the minimum the CLI supports.
@@ -323,5 +429,13 @@ export const PGDELTA_TRAP_RULES: readonly Rule[] = [
 
         return `${file} makes ${role} the owner of a ${(match[1] ?? "schema").toLowerCase()}. pg-delta plans a non-empty diff after the first apply of an object owned by another role (supabase/pg-toolbelt#628, #631). Keep it owned by postgres, or change the owner in a hand-written migration.`;
       }),
+  },
+  {
+    code: "BS741",
+    severity: "warning",
+    title: "Enum label order changed in a schema file",
+    description:
+      "A declarative schema file under pg-delta declares enum labels in a different order than the database baseline (live or saved snapshot). Appending new labels to the end of `create type ... as enum` keeps existing order. Inserting a new label in the middle emits `alter type ... add value ... before`, changing sort order, while reordering or removing an existing label forces pg-delta to plan a destructive type rebuild (`__pgdelta_replaced`). Align the `create type` list with the database order without rewriting applied migrations.",
+    check: (context) => enumLabelOrderFindings(context),
   },
 ];

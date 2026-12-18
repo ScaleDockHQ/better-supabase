@@ -24,9 +24,9 @@ const sleep = (ms: number): Promise<void> =>
 /**
  * Runs the Chat SDK `StateAdapter` contract against `state`: subscriptions, one
  * lock holder at a time with token-checked release and extension, lock and
- * cache TTLs, `setIfNotExists`, list trimming, and a per-thread queue that
- * keeps the newest entries, reports its depth and drops expired ones, and a
- * delete that clears lists.
+ * cache TTLs, `setIfNotExists`, `setMax` when the state implements it, list
+ * trimming, and a per-thread queue that keeps the newest entries, reports its
+ * depth and drops expired ones, and a delete that clears lists.
  */
 export function testChatState(
   state: StateAdapter,
@@ -142,6 +142,31 @@ export function testChatState(
         expect(
           await state.setIfNotExists(short, "new"),
           "an expired key blocked the set",
+        );
+      },
+    ],
+    [
+      "keeps the greater number with setMax, when the state has it",
+      async () => {
+        const setMax = state.setMax?.bind(state);
+
+        if (setMax === undefined) {
+          return;
+        }
+
+        const key = fresh();
+        await setMax(key, 5);
+        await setMax(key, 3);
+        expect((await state.get(key)) === 5, "a smaller number replaced 5");
+        await setMax(key, 8);
+        expect((await state.get(key)) === 8, "a greater number was dropped");
+        const short = fresh();
+        await setMax(short, 9, ttl);
+        await sleep(ttl + 100);
+        await setMax(short, 2);
+        expect(
+          (await state.get(short)) === 2,
+          "an expired number blocked setMax",
         );
       },
     ],

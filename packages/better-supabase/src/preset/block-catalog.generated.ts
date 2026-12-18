@@ -859,13 +859,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "billing",
         "data-lifecycle",
         "invoices",
+        "state-machine",
         "housekeeping"
       ],
       "modes": [
         "managed",
         "custom"
       ],
-      "events": [],
+      "events": [
+        "usage_lease.status_changed"
+      ],
       "subpath": "better-supabase/blocks/usage",
       "react": {
         "item": "@better-supabase/use-usage",
@@ -881,7 +884,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "distinct",
           "prices",
           "billed",
-          "quotas"
+          "quotas",
+          "leases"
         ]
       }
     },
@@ -1331,7 +1335,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "workflow-sdk",
       "title": "Workflow SDK World",
       "category": "Automation",
-      "description": "The tables of the Workflow SDK World (@workflow/world-postgres 5.4.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs and the purge backstops of zero-retention runs.",
+      "description": "The tables of the Workflow SDK World in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs and the purge backstops of zero-retention runs.",
       "requires": [
         "workflows",
         "queue",
@@ -1402,7 +1406,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "chat-sdk-state",
       "title": "Chat SDK state",
       "category": "Notifications & messaging",
-      "description": "The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.",
+      "description": "The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache with a numeric max, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.",
       "requires": [
         "housekeeping"
       ],

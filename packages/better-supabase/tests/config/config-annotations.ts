@@ -245,6 +245,10 @@ export const CONFIG_ANNOTATIONS: Readonly<Record<string, Annotation>> = {
   "database.vectorSearch.*.order": {
     description: "A SQL order by list over the row t that breaks score ties.",
   },
+  "database.vectorSearch.*.modelColumn": {
+    description:
+      "Column storing the embedding model name; when set, vector queries require a nonblank model and filter to rows matching it before ranking.",
+  },
   recordTypes: {
     description:
       "The app's subject types, keyed by type name: the entities blocks attach tags, comments, fields and ranks to. Subject-bound SQL modules read this registry, and the `subjects` module writes `subject_title`, `subject_url` and `can_subject` from it.",

@@ -24,7 +24,8 @@ Usage counters per tenant, meter and day with idempotent increments, quotas per 
 - Client: `usageBlock` from `better-supabase/blocks/usage`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `housekeeping`
-- Works with: `entitlements`, `billing`, `data-lifecycle`, `invoices`, `housekeeping`
+- Works with: `entitlements`, `billing`, `data-lifecycle`, `invoices`, `state-machine`, `housekeeping`
+- Events (`UsageEvents`): `usage_lease.status_changed`
 - Provides: `meter`
 
 ## billing

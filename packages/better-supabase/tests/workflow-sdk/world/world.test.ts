@@ -404,8 +404,8 @@ describe("createSupabaseWorld", () => {
     expect(queries.map((query) => query.fn)).toContain("complete_job");
   });
 
-  it.each(["9", "10"])(
-    "declares no run serialization or rate limits and mints spec 8 when spec %s is requested",
+  it.each(["9", "10", "11"])(
+    "declares no run serialization, rate limits or locks and mints spec 8 when spec %s is requested",
     async (requested) => {
       vi.stubEnv("WORKFLOW_SPEC_VERSION", requested);
       const world = createSupabaseWorld({ pool: fakePool({}).pool });
@@ -415,8 +415,12 @@ describe("createSupabaseWorld", () => {
       expect(world.capabilities).toMatchObject({
         maxConcurrency: false,
         inBandFence: false,
+        consumedThrough: false,
+        batchOutcomeBarrier: false,
         rateLimits: false,
         rateEventsInBatch: false,
+        locks: false,
+        lockTicks: false,
       });
 
       await world.close();

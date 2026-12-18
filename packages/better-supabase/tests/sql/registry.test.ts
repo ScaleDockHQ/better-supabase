@@ -938,6 +938,54 @@ describe("vector search options", () => {
     expect(sql).toContain("1 - v.distance as score");
   });
 
+  it("filters vector candidates by modelColumn and requires a nonblank model on vector queries", () => {
+    const sql = render({ modelColumn: "embedding_model" });
+
+    expect(sql).toContain(
+      'create or replace function "public"."search_chunks"(query extensions.vector, k integer default 10, ef_search integer default null, model text default null)',
+    );
+    expect(sql).toContain(
+      'create or replace function "public"."search_chunks_scores"(query extensions.vector, k integer default 10, ef_search integer default null, model text default null)',
+    );
+    expect(sql).toContain(
+      `if query is not null and nullif(btrim(model), '') is null then`,
+    );
+    expect(sql).toContain("hint = 'VECTOR_SEARCH_MODEL_REQUIRED'");
+    expect(sql).toContain('and t."embedding_model" = model');
+
+    const rerunnable = renderBlocks(["vector-search"], {
+      ...moduleLayout(
+        resolveConfig(
+          {
+            database: {
+              vectorSearch: {
+                chunks: { column: "embedding", modelColumn: "embedding_model" },
+              },
+            },
+          },
+          "/project",
+        ),
+      ),
+      rerunnable: true,
+    })[0]!.contents;
+
+    expect(rerunnable).toContain(
+      `drop function if exists "public"."search_chunks"(extensions.vector, integer, integer);`,
+    );
+
+    const hybrid = render({
+      hybrid: { tsvector: "tsv" },
+      modelColumn: "embedding_model",
+    });
+
+    expect(hybrid).toContain(
+      "query extensions.vector, k integer default 10, filter jsonb default '{}', text_query text default null, ef_search integer default null, model text default null",
+    );
+    expect(() => render({ modelColumn: "  " })).toThrow(
+      /modelColumn must be a non-empty column name/,
+    );
+  });
+
   it("ranks a bit index's candidates by the stored vector", () => {
     const sql = render({ index: "binary", dimensions: 1536, rescore: 6 });
 

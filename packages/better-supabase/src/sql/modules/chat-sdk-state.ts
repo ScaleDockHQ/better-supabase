@@ -540,6 +540,25 @@ end;
 $$;
 ${serviceGrant(`${fn("chat_state_set_if_not_exists")}(text, text, jsonb, bigint)`)}
 
+-- Keeps the greater of the live number under the key and the new one (chat's
+-- setMax, for cancellation scopes). A write refreshes the TTL; a smaller or
+-- equal number leaves the row as it is. An expired or non-numeric value is
+-- replaced.
+create or replace function ${fn("chat_state_set_max")}(prefix text, key text, value jsonb, ttl_ms bigint default null)
+returns void
+language sql
+set search_path = ''
+as $$
+  insert into ${ca} as c (${cc("prefix")}, ${cc("key")}, ${cc("value")}, ${cc("expiresAt")})
+  values (prefix, key, ${store("value")}, ${ttl("ttl_ms")})
+  on conflict (${cc("prefix")}, ${cc("key")}) do update
+    set ${cc("value")} = excluded.${cc("value")}, ${cc("expiresAt")} = excluded.${cc("expiresAt")}${touched("cache", "clock_timestamp()")}
+    where not ${live(`c.${cc("expiresAt")}`)}
+      or jsonb_typeof(${load(`c.${cc("value")}`)} -> 'v') is distinct from 'number'
+      or (${load(`c.${cc("value")}`)} ->> 'v')::numeric < (${load(`excluded.${cc("value")}`)} ->> 'v')::numeric;
+$$;
+${serviceGrant(`${fn("chat_state_set_max")}(text, text, jsonb, bigint)`)}
+
 -- Deletes the key's value and its list.
 create or replace function ${fn("chat_state_delete")}(prefix text, key text)
 returns void
@@ -737,6 +756,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["text", "text", "jsonb", "bigint"],
       returns: "boolean",
     },
+    {
+      name: "chat_state_set_max",
+      args: ["text", "text", "jsonb", "bigint"],
+      returns: "void",
+    },
     { name: "chat_state_delete", args: pair, returns: "void" },
     {
       name: "chat_state_append_to_list",
@@ -790,11 +814,11 @@ export const CHAT_SDK_STATE: BlockSqlDefinition = {
   name: "chat-sdk-state",
   title: "Chat SDK state",
   description:
-    "The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.",
+    "The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache with a numeric max, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.",
   requires: ["housekeeping"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
   names: NAMES,
   contract,
   build,

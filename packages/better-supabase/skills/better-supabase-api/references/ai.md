@@ -60,6 +60,9 @@ pnpm better-supabase add agents connectors ai-schedules
   then `agents.publish(id, "organization")`.
 - Run a stored agent with `createAgentRuntime({ agent, model, tools, policies, knowledge, instructions })`
   from `better-supabase/ai-sdk/agents`, then `runtime.stream({ messages })`.
+  `compact: { summarize: { maxInputTokens, summarize } }` replaces older
+  messages with one summary message once a step's input gets large;
+  `compactMessages` does the same to a stored history.
   Wrap the model with `moderationMiddleware({ chats, organizationId, chatId, check })`
   to check input and output; a blocked turn throws `ModerationBlockedError`.
 - `createConnectors({ transport, service, credentials })` stores MCP servers
@@ -99,8 +102,9 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   with `includeRuntimeContext`; a `generateText` call you make needs the same.
 - Agents: `createAgentRuntime` takes `settings` (other `ToolLoopAgent`
   settings), `prepareCall`, `prepareStep`, `compact` (`pruneMessages` options),
-  `telemetry` and `toolApprovalSecret`. `connectTools` takes `maxRetries` and
-  `askUnlessReadOnly`.
+  `telemetry` and `toolApprovalSecret`. `connectTools` takes `maxRetries`,
+  `askUnlessReadOnly` and `onNotification`; its `watch()` subscribes to
+  `tools/list_changed` and stops the tools until you connect again.
 - Knowledge: an `Embedder` with `apiVersion: 2` returns `{ embeddings, usage }`
   (`embedWith` does); version 1 still works. `createKnowledge` takes `dimensions`
   and `priorityOrder`, and hits carry `chunkId` and `organizationId`.
@@ -114,7 +118,9 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
 - AI SDK surfaces: `createMediaRoute` (image, speech) and `createVideoRoutes`
   (job row, the webhook only wakes a status check) in `ai-sdk/chat`;
   `mcpResourceTools`, `mcpPrompts` and `mcpEventRoute` in `ai-sdk/mcp`;
-  `harnessRoute`, `steerRoute` and `harnessStateCipher` in `ai-sdk/agents`;
+  `harnessRoute` (a durable `HarnessAgent` v2: `respond`, `reconnect`, `steer`,
+  `cancel`) and `chatSteering` in `ai-sdk/agents`, with
+  `vercel.getSandboxSession` as the agent's `getSandboxSession`;
   `tenantToolsContext` in `ai-sdk`.
 
 ## Files, cache and batches

@@ -412,6 +412,19 @@ second run changes nothing. `--dry-run` prints the rows and elements it would
 change, and the JSON envelope returns `data.rows`, `data.elements`,
 `data.batches` and `data.remaining`.
 
+### Adding and ordering enum values
+
+Under pg-delta, append new enum labels to the end of `create type ... as enum`
+in your declarative schema files. pg-delta emits `alter type ... add value ...
+before` when a brand-new label is inserted in the middle (which changes enum
+sort order), and plans a destructive type rebuild (`__pgdelta_replaced`) if you
+reorder a label that an applied migration already appended. Run
+[`better-supabase doctor`](/docs/cli/doctor#bs741) before syncing to catch
+label-order drift against the database baseline. If an applied migration
+already added a value at the end, place that value at the end of the
+declarative `create type` list to match the database instead of rewriting the
+applied migration.
+
 ### Removing an enum value
 
 Postgres has no `alter type ... drop value`, and a schema diff that removes a

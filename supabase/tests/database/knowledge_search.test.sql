@@ -33,9 +33,10 @@ select is(
 insert into better_supabase.knowledge_documents (id, tenant_id, scope, title, status, embedding_model)
 values ('00000000-0000-4000-8000-0000000000d2', '00000000-0000-4000-8000-000000000001', 'organization',
   'Vectors', 'ready', 'probe-v1');
-insert into better_supabase.knowledge_chunks (document_id, idx, content, embedding)
+insert into better_supabase.knowledge_chunks (document_id, idx, content, embedding, embedding_model)
 select '00000000-0000-4000-8000-0000000000d2', i, 'chunk ' || i,
-  (select array_agg(sin(i * d * 0.37) + cos((i + d) * 1.3) order by d) from generate_series(1, 1536) d)::real[]::extensions.vector
+  (select array_agg(sin(i * d * 0.37) + cos((i + d) * 1.3) order by d) from generate_series(1, 1536) d)::real[]::extensions.vector,
+  'probe-v1'
 from generate_series(0, 59) i;
 
 select is(

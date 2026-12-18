@@ -572,29 +572,73 @@ Apply the migration that `better-supabase upgrade` and your schema diff write
 before you deploy this version's code: the client calls `reportable_usage` and
 `mark_usage_reported_batch`, and has no fallback to the older functions.
 
+## Durable usage leases
+
+For long-lived sessions (such as realtime voice WebSockets) where an in-process
+timer does not survive serverless restarts, open a durable lease with
+`usage.startLease` and settle it on close with `usage.settleLease` (both
+service role). Leases apply only to additive counter meters, and starting a
+lease neither charges nor reserves quota.
+
+```ts
+const lease = await usage
+  .startLease({
+    organizationId,
+    meter: "voice_seconds",
+    capQuantity: 900,
+    expiresAt: Temporal.Now.instant().add({ minutes: 15 }),
+    idempotencyKey: sessionId,
+    source: "realtime:voice",
+  })
+  .orThrow();
+
+// On session close before expiresAt, charge actual elapsed seconds (0..cap).
+await usage
+  .settleLease({ leaseId: lease.id, actualQuantity: elapsedSeconds })
+  .orThrow();
+```
+
+Retrying `startLease` with the same `(organizationId, meter, idempotencyKey)`
+returns the original lease without extending `expiresAt`. `settleLease` locks
+the lease row and checks database time: before `expiresAt` it records
+`actualQuantity` once through `record_usage` (preserving history, credits,
+Stripe reporting and UTC settlement-day accounting), and at or after
+`expiresAt` it charges `capQuantity` even if the background sweep has not run.
+Replaying `settleLease` returns the stored outcome without recording a second
+increment.
+
+The `usage` module registers `sweep_expired_usage_leases` in the
+[housekeeping](/docs/blocks/sql#retention) dispatcher every 5 minutes using
+`FOR UPDATE SKIP LOCKED` so expired unclosed leases settle automatically at
+`capQuantity`. Where `pg_cron` is unavailable, schedule an external cron to
+call `maintenanceTick` (or `usage.sweepExpiredLeases()`).
+
 ## Functions
 
-| Function                                                                   | Granted to                      | Returns                                                                                                                 |
-| -------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `record_usage(tenant, meter, quantity, key, source, metadata, actor)`      | `authenticated`, `service_role` | `{ recorded, used }`                                                                                                    |
-| `consume_quota(tenant, meter, quantity, key, source, metadata, actor)`     | `authenticated`, `service_role` | the same, or raises `BSQ29`                                                                                             |
-| `within_quota(tenant, meter, quantity)`                                    | `authenticated`, `service_role` | whether `quantity` more fits, false outside the tenant                                                                  |
-| `record_usage_batch(tenant, entries, key, check, source, metadata, actor)` | `authenticated`, `service_role` | `{ recorded, used }` with `used` per meter, or raises `BSQ29`                                                           |
-| `usage_status(tenant, meter)`                                              | `authenticated`, `service_role` | `{ meter, used, limit, remaining, unlimited, period, starts_at, resets_at }`, plus the catalog fields, for `usage.read` |
-| `usage_overview(tenant)`                                                   | `authenticated`, `service_role` | `usage_status` of every meter of the tenant, by meter, for `usage.read`                                                 |
-| `usage_meters()`                                                           | everyone                        | the meter catalog                                                                                                       |
-| `usage_history(tenant, meter, max_rows, before_id)`                        | `authenticated`, `service_role` | the history entries, for `usage.read`                                                                                   |
-| `usage_breakdown(tenant, meter)`                                           | `authenticated`, `service_role` | `[{ actor, source, quantity }]` in the current window                                                                   |
-| `set_usage_quota(tenant, plan, meter, quota_limit, period)`                | `service_role`                  | nothing; sets the quota of a tenant or a plan                                                                           |
-| `delete_usage_quota(tenant, plan, meter)`                                  | `service_role`                  | whether the quota existed                                                                                               |
-| `set_usage_price(meter, currency, unit_amount, included, label)`           | `service_role`                  | the price, with `options.history` and `invoices`                                                                        |
-| `bill_usage_period(tenant, period_start, period_end, currency, attrs)`     | `service_role`                  | `{ invoice_id, created, lines }`, with `options.history` and `invoices`                                                 |
-| `usage_window(tenant, period)`                                             | `service_role`                  | the current window's `starts_at` and `ends_at`                                                                          |
-| `reportable_usage(max_rows, meters, tenants, max_age_days)`                | `service_role`                  | `{ rows, skipped, skippedMeters, skippedTenants }`: counters with `value > reported_value` and a customer               |
-| `unreported_usage_scope(max_age_days)`                                     | `service_role`                  | `{ meters, tenants }` with unreported usage                                                                             |
-| `mark_usage_reported_batch(entries)`                                       | `service_role`                  | how many counters it marked                                                                                             |
-| `unreported_usage(max_rows, skip_meters, skip_tenants)`                    | `service_role`                  | deprecated, removed in 0.101: counters with `value > reported_value`                                                    |
-| `mark_usage_reported(tenant, meter, day, value)`                           | `service_role`                  | whether the counter exists                                                                                              |
+| Function                                                                          | Granted to                      | Returns                                                                                                                 |
+| --------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `record_usage(tenant, meter, quantity, key, source, metadata, actor)`             | `authenticated`, `service_role` | `{ recorded, used }`                                                                                                    |
+| `consume_quota(tenant, meter, quantity, key, source, metadata, actor)`            | `authenticated`, `service_role` | the same, or raises `BSQ29`                                                                                             |
+| `within_quota(tenant, meter, quantity)`                                           | `authenticated`, `service_role` | whether `quantity` more fits, false outside the tenant                                                                  |
+| `record_usage_batch(tenant, entries, key, check, source, metadata, actor)`        | `authenticated`, `service_role` | `{ recorded, used }` with `used` per meter, or raises `BSQ29`                                                           |
+| `start_usage_lease(tenant, meter, cap, expires_at, key, source, metadata, actor)` | `service_role`                  | lease row with `created` flag (idempotent per tenant, meter and key)                                                    |
+| `settle_usage_lease(lease_id, actual_quantity)`                                   | `service_role`                  | settled lease row with `settled`, `recorded`, `used` and `today`                                                        |
+| `sweep_expired_usage_leases(batch)`                                               | `service_role`                  | count of expired open leases settled at `cap_quantity`                                                                  |
+| `usage_status(tenant, meter)`                                                     | `authenticated`, `service_role` | `{ meter, used, limit, remaining, unlimited, period, starts_at, resets_at }`, plus the catalog fields, for `usage.read` |
+| `usage_overview(tenant)`                                                          | `authenticated`, `service_role` | `usage_status` of every meter of the tenant, by meter, for `usage.read`                                                 |
+| `usage_meters()`                                                                  | everyone                        | the meter catalog                                                                                                       |
+| `usage_history(tenant, meter, max_rows, before_id)`                               | `authenticated`, `service_role` | the history entries, for `usage.read`                                                                                   |
+| `usage_breakdown(tenant, meter)`                                                  | `authenticated`, `service_role` | `[{ actor, source, quantity }]` in the current window                                                                   |
+| `set_usage_quota(tenant, plan, meter, quota_limit, period)`                       | `service_role`                  | nothing; sets the quota of a tenant or a plan                                                                           |
+| `delete_usage_quota(tenant, plan, meter)`                                         | `service_role`                  | whether the quota existed                                                                                               |
+| `set_usage_price(meter, currency, unit_amount, included, label)`                  | `service_role`                  | the price, with `options.history` and `invoices`                                                                        |
+| `bill_usage_period(tenant, period_start, period_end, currency, attrs)`            | `service_role`                  | `{ invoice_id, created, lines }`, with `options.history` and `invoices`                                                 |
+| `usage_window(tenant, period)`                                                    | `service_role`                  | the current window's `starts_at` and `ends_at`                                                                          |
+| `reportable_usage(max_rows, meters, tenants, max_age_days)`                       | `service_role`                  | `{ rows, skipped, skippedMeters, skippedTenants }`: counters with `value > reported_value` and a customer               |
+| `unreported_usage_scope(max_age_days)`                                            | `service_role`                  | `{ meters, tenants }` with unreported usage                                                                             |
+| `mark_usage_reported_batch(entries)`                                              | `service_role`                  | how many counters it marked                                                                                             |
+| `unreported_usage(max_rows, skip_meters, skip_tenants)`                           | `service_role`                  | deprecated, removed in 0.101: counters with `value > reported_value`                                                    |
+| `mark_usage_reported(tenant, meter, day, value)`                                  | `service_role`                  | whether the counter exists                                                                                              |
 
 ## Plan limits and meters declared by blocks
 

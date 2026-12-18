@@ -856,6 +856,10 @@
                   "order": {
                     "type": "string",
                     "description": "A SQL order by list over the row t that breaks score ties."
+                  },
+                  "modelColumn": {
+                    "type": "string",
+                    "description": "Column storing the embedding model name; when set, vector queries require a nonblank model and filter to rows matching it before ranking."
                   }
                 },
                 "required": ["column"],
@@ -7836,6 +7840,13 @@
               "driveNodes": {
                 "type": "boolean",
                 "default": false
+              },
+              "invalidateStatus": {
+                "type": "string",
+                "default": "pending"
+              },
+              "invalidateMetadataFlag": {
+                "type": "string"
               }
             }
           }

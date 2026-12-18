@@ -1,4 +1,4 @@
-# 1457: Model outbound payments with payable kinds, routes and rails
+# 1459: Model outbound payments with payable kinds, routes and rails
 
 - Status: proposed
 - Date: 2026-12-18

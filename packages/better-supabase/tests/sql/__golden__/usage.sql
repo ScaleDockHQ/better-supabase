@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
--- @bsb-block usage@9 managed
--- @bsb-hash sha256:ab37c89fcda278f25c9fca536881dd6a6376c2f0994c83ead39364e8899b27fc
+-- @bsb-block usage@10 managed
+-- @bsb-hash sha256:a1d115c6e7013417066c719c70862c3e36cc82155cf00cbfbb0c390a2c794b19
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -935,6 +935,215 @@ as $$
   select count(*)::integer from gone
 $$;
 
+-- Durable metering leases: start records a positive cap and expiry without
+-- charging or reserving quota; settle or the expiry sweep records once via
+-- record_usage.
+create table "better_supabase"."usage_leases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "meter" text not null constraint bsb_usage_leases_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
+  "idempotency_key" text not null constraint bsb_usage_leases_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "cap_quantity" bigint not null constraint bsb_usage_leases_cap_quantity_check check ("cap_quantity" > 0),
+  "status" text not null default 'open' constraint bsb_usage_leases_status_check check ("status" in ('open', 'settled', 'expired')),
+  "settled_quantity" bigint constraint bsb_usage_leases_settled_quantity_check check ("settled_quantity" is null or "settled_quantity" >= 0),
+  "started_at" timestamptz not null default now(),
+  "expires_at" timestamptz not null constraint bsb_usage_leases_check check ("expires_at" > "started_at"),
+  "settled_at" timestamptz,
+  "source" text,
+  "metadata" jsonb not null default '{}'::jsonb constraint bsb_usage_leases_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "actor_id" uuid references auth.users (id) on delete set null,
+  unique ("tenant_id", "meter", "idempotency_key")
+);
+create index usage_leases_open_expires_idx on "better_supabase"."usage_leases" ("expires_at") where "status" = 'open';
+create index usage_leases_actor_idx on "better_supabase"."usage_leases" ("actor_id") where "actor_id" is not null;
+alter table "better_supabase"."usage_leases" enable row level security;
+revoke all on "better_supabase"."usage_leases" from public, anon, authenticated;
+grant all on "better_supabase"."usage_leases" to service_role;
+
+-- Opens a durable metering lease for an additive counter meter (service role).
+-- Does not charge or reserve quota. Retrying with the same (tenant, meter,
+-- idempotency_key) returns the original lease without extending its expiry.
+create or replace function "better_supabase"."start_usage_lease"(
+  tenant uuid,
+  meter text,
+  cap_quantity bigint,
+  expires_at timestamptz,
+  idempotency_key text,
+  source text default null,
+  metadata jsonb default null,
+  actor uuid default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_created boolean := false;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may start usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  if cap_quantity is null or cap_quantity <= 0 then
+    raise exception 'cap_quantity must be greater than zero' using errcode = '22023', hint = 'USAGE_LEASE_CAP';
+  end if;
+  if expires_at is null or expires_at <= now() then
+    raise exception 'expires_at must be in the future' using errcode = '22023', hint = 'USAGE_LEASE_EXPIRY';
+  end if;
+  if idempotency_key is null or length(btrim(idempotency_key)) = 0 or length(idempotency_key) > 255 then
+    raise exception 'idempotency_key must be between 1 and 255 characters' using errcode = '22023', hint = 'USAGE_LEASE_KEY';
+  end if;
+  if coalesce("better_supabase"."usage_meters"() -> meter ->> 'kind', 'counter') <> 'counter' then
+    raise exception 'Usage leases apply only to additive counter meters' using errcode = '22023', hint = 'USAGE_LEASE_METER_KIND';
+  end if;
+  insert into "better_supabase"."usage_leases" ("tenant_id", "meter", "idempotency_key", "cap_quantity", "expires_at", "source", "metadata", "actor_id")
+  values (tenant, meter, idempotency_key, cap_quantity, expires_at, source, coalesce(metadata, '{}'::jsonb), actor)
+  on conflict ("tenant_id", "meter", "idempotency_key") do nothing
+  returning * into v_row;
+  if found then
+    v_created := true;
+  else
+    select * into v_row from "better_supabase"."usage_leases" x
+    where x."tenant_id" = start_usage_lease.tenant
+      and x."meter" = start_usage_lease.meter
+      and x."idempotency_key" = start_usage_lease.idempotency_key;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'created', v_created
+  );
+end;
+$$;
+
+-- Settles an open usage lease in one transaction (service role). Locks the
+-- lease first, then checks database time: before expires_at it records
+-- actual_quantity (0..cap_quantity); at or after expires_at it records
+-- cap_quantity even if the sweep has not run. Replays return the stored outcome.
+create or replace function "better_supabase"."settle_usage_lease"(
+  lease_id uuid,
+  actual_quantity bigint default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_now timestamptz;
+  v_charge bigint;
+  v_status text;
+  v_recorded jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may settle usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."usage_leases" x where x."id" = settle_usage_lease.lease_id for update;
+  if not found then
+    raise exception 'Usage lease not found' using errcode = 'P0002', hint = 'USAGE_LEASE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'open' then
+    return jsonb_build_object(
+      'id', v_row."id",
+      'organization_id', v_row."tenant_id",
+      'meter', v_row."meter",
+      'idempotency_key', v_row."idempotency_key",
+      'cap_quantity', v_row."cap_quantity",
+      'status', v_row."status",
+      'settled_quantity', v_row."settled_quantity",
+      'started_at', v_row."started_at",
+      'expires_at', v_row."expires_at",
+      'settled_at', v_row."settled_at",
+      'settled', false
+    );
+  end if;
+  v_now := now();
+  if v_now >= v_row."expires_at" then
+    v_charge := v_row."cap_quantity";
+    v_status := 'expired';
+  else
+    if settle_usage_lease.actual_quantity is null or settle_usage_lease.actual_quantity < 0 or settle_usage_lease.actual_quantity > v_row."cap_quantity" then
+      raise exception 'actual_quantity must be between 0 and cap_quantity' using errcode = '22023', hint = 'USAGE_LEASE_QUANTITY';
+    end if;
+    v_charge := settle_usage_lease.actual_quantity;
+    v_status := 'settled';
+  end if;
+  v_recorded := "better_supabase"."record_usage"(
+    v_row."tenant_id",
+    v_row."meter",
+    v_charge,
+    'lease:' || v_row."id"::text,
+    v_row."source",
+    v_row."metadata" || jsonb_build_object('lease_id', v_row."id", 'lease_status', v_status),
+    v_row."actor_id"
+  );
+  update "better_supabase"."usage_leases" x set
+    "status" = v_status,
+    "settled_quantity" = v_charge,
+    "settled_at" = v_now
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'settled', true,
+    'recorded', (v_recorded ->> 'recorded')::boolean,
+    'used', v_recorded -> 'used',
+    'today', v_recorded -> 'today'
+  );
+end;
+$$;
+
+-- Settles up to batch expired open leases at their cap_quantity (service role).
+create or replace function "better_supabase"."sweep_expired_usage_leases"(batch integer default 500)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may sweep usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  for v_id in
+    select x."id"
+    from "better_supabase"."usage_leases" x
+    where x."status" = 'open' and x."expires_at" <= now()
+    order by x."expires_at"
+    limit least(greatest(coalesce(sweep_expired_usage_leases.batch, 500), 1), 5000)
+    for update skip locked
+  loop
+    perform "better_supabase"."settle_usage_lease"(v_id, null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
 revoke execute on function "better_supabase"."usage_history"(uuid, text, integer, bigint) from public, anon;
 revoke execute on function "better_supabase"."usage_breakdown"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."purge_usage_history"(interval, integer) from public, anon, authenticated;
@@ -983,6 +1192,46 @@ revoke execute on function "better_supabase"."unreported_usage_scope"(integer) f
 grant execute on function "better_supabase"."unreported_usage_scope"(integer) to service_role;
 revoke execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) to service_role;
+revoke execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+revoke execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+grant execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) to service_role;
+revoke execute on function "better_supabase"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."sweep_expired_usage_leases"(integer) to service_role;
+
+-- The usage_lease status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_usage_lease_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the usage lease can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_usage_lease_status"() from public, anon, authenticated;
+create trigger "bsb_usage_lease_status_guard" after update on "better_supabase"."usage_leases"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_usage_lease_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1027,21 +1276,21 @@ create trigger bsb_updated_at before update on "better_supabase"."usage_counters
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
--- @bsb-hash sha256:2bad93932de201d0d82ba7831cdf46c648d52e408261b7beb300813cad68c95c
+-- @bsb-hash sha256:4f7db4e12589eae056d7c2d87fffcecf261708657af45f5542c82ced5efc2da9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('usage', 9, 'managed')
+values ('usage', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
--- @bsb-block usage@9 managed
--- @bsb-hash sha256:6ad064cffa74202a46e24aab97b511b2879d7435d5bec2d0ff9be551ffede586
+-- @bsb-block usage@10 managed
+-- @bsb-hash sha256:e2f56aeef093e1ba38d2a446b4064096fb06f60540f91380cb5b97391a5ff02d
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2033,6 +2282,215 @@ as $$
   select count(*)::integer from gone
 $$;
 
+-- Durable metering leases: start records a positive cap and expiry without
+-- charging or reserving quota; settle or the expiry sweep records once via
+-- record_usage.
+create table "better_supabase"."usage_leases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "meter" text not null constraint bsb_usage_leases_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
+  "idempotency_key" text not null constraint bsb_usage_leases_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "cap_quantity" bigint not null constraint bsb_usage_leases_cap_quantity_check check ("cap_quantity" > 0),
+  "status" text not null default 'open' constraint bsb_usage_leases_status_check check ("status" in ('open', 'settled', 'expired')),
+  "settled_quantity" bigint constraint bsb_usage_leases_settled_quantity_check check ("settled_quantity" is null or "settled_quantity" >= 0),
+  "started_at" timestamptz not null default now(),
+  "expires_at" timestamptz not null constraint bsb_usage_leases_check check ("expires_at" > "started_at"),
+  "settled_at" timestamptz,
+  "source" text,
+  "metadata" jsonb not null default '{}'::jsonb constraint bsb_usage_leases_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "actor_id" uuid references auth.users (id) on delete set null,
+  unique ("tenant_id", "meter", "idempotency_key")
+);
+create index usage_leases_open_expires_idx on "better_supabase"."usage_leases" ("expires_at") where "status" = 'open';
+create index usage_leases_actor_idx on "better_supabase"."usage_leases" ("actor_id") where "actor_id" is not null;
+alter table "better_supabase"."usage_leases" enable row level security;
+revoke all on "better_supabase"."usage_leases" from public, anon, authenticated;
+grant all on "better_supabase"."usage_leases" to service_role;
+
+-- Opens a durable metering lease for an additive counter meter (service role).
+-- Does not charge or reserve quota. Retrying with the same (tenant, meter,
+-- idempotency_key) returns the original lease without extending its expiry.
+create or replace function "better_supabase"."start_usage_lease"(
+  tenant uuid,
+  meter text,
+  cap_quantity bigint,
+  expires_at timestamptz,
+  idempotency_key text,
+  source text default null,
+  metadata jsonb default null,
+  actor uuid default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_created boolean := false;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may start usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  if cap_quantity is null or cap_quantity <= 0 then
+    raise exception 'cap_quantity must be greater than zero' using errcode = '22023', hint = 'USAGE_LEASE_CAP';
+  end if;
+  if expires_at is null or expires_at <= now() then
+    raise exception 'expires_at must be in the future' using errcode = '22023', hint = 'USAGE_LEASE_EXPIRY';
+  end if;
+  if idempotency_key is null or length(btrim(idempotency_key)) = 0 or length(idempotency_key) > 255 then
+    raise exception 'idempotency_key must be between 1 and 255 characters' using errcode = '22023', hint = 'USAGE_LEASE_KEY';
+  end if;
+  if coalesce("better_supabase"."usage_meters"() -> meter ->> 'kind', 'counter') <> 'counter' then
+    raise exception 'Usage leases apply only to additive counter meters' using errcode = '22023', hint = 'USAGE_LEASE_METER_KIND';
+  end if;
+  insert into "better_supabase"."usage_leases" ("tenant_id", "meter", "idempotency_key", "cap_quantity", "expires_at", "source", "metadata", "actor_id")
+  values (tenant, meter, idempotency_key, cap_quantity, expires_at, source, coalesce(metadata, '{}'::jsonb), actor)
+  on conflict ("tenant_id", "meter", "idempotency_key") do nothing
+  returning * into v_row;
+  if found then
+    v_created := true;
+  else
+    select * into v_row from "better_supabase"."usage_leases" x
+    where x."tenant_id" = start_usage_lease.tenant
+      and x."meter" = start_usage_lease.meter
+      and x."idempotency_key" = start_usage_lease.idempotency_key;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'created', v_created
+  );
+end;
+$$;
+
+-- Settles an open usage lease in one transaction (service role). Locks the
+-- lease first, then checks database time: before expires_at it records
+-- actual_quantity (0..cap_quantity); at or after expires_at it records
+-- cap_quantity even if the sweep has not run. Replays return the stored outcome.
+create or replace function "better_supabase"."settle_usage_lease"(
+  lease_id uuid,
+  actual_quantity bigint default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_now timestamptz;
+  v_charge bigint;
+  v_status text;
+  v_recorded jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may settle usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."usage_leases" x where x."id" = settle_usage_lease.lease_id for update;
+  if not found then
+    raise exception 'Usage lease not found' using errcode = 'P0002', hint = 'USAGE_LEASE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'open' then
+    return jsonb_build_object(
+      'id', v_row."id",
+      'organization_id', v_row."tenant_id",
+      'meter', v_row."meter",
+      'idempotency_key', v_row."idempotency_key",
+      'cap_quantity', v_row."cap_quantity",
+      'status', v_row."status",
+      'settled_quantity', v_row."settled_quantity",
+      'started_at', v_row."started_at",
+      'expires_at', v_row."expires_at",
+      'settled_at', v_row."settled_at",
+      'settled', false
+    );
+  end if;
+  v_now := now();
+  if v_now >= v_row."expires_at" then
+    v_charge := v_row."cap_quantity";
+    v_status := 'expired';
+  else
+    if settle_usage_lease.actual_quantity is null or settle_usage_lease.actual_quantity < 0 or settle_usage_lease.actual_quantity > v_row."cap_quantity" then
+      raise exception 'actual_quantity must be between 0 and cap_quantity' using errcode = '22023', hint = 'USAGE_LEASE_QUANTITY';
+    end if;
+    v_charge := settle_usage_lease.actual_quantity;
+    v_status := 'settled';
+  end if;
+  v_recorded := "better_supabase"."record_usage"(
+    v_row."tenant_id",
+    v_row."meter",
+    v_charge,
+    'lease:' || v_row."id"::text,
+    v_row."source",
+    v_row."metadata" || jsonb_build_object('lease_id', v_row."id", 'lease_status', v_status),
+    v_row."actor_id"
+  );
+  update "better_supabase"."usage_leases" x set
+    "status" = v_status,
+    "settled_quantity" = v_charge,
+    "settled_at" = v_now
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'settled', true,
+    'recorded', (v_recorded ->> 'recorded')::boolean,
+    'used', v_recorded -> 'used',
+    'today', v_recorded -> 'today'
+  );
+end;
+$$;
+
+-- Settles up to batch expired open leases at their cap_quantity (service role).
+create or replace function "better_supabase"."sweep_expired_usage_leases"(batch integer default 500)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may sweep usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  for v_id in
+    select x."id"
+    from "better_supabase"."usage_leases" x
+    where x."status" = 'open' and x."expires_at" <= now()
+    order by x."expires_at"
+    limit least(greatest(coalesce(sweep_expired_usage_leases.batch, 500), 1), 5000)
+    for update skip locked
+  loop
+    perform "better_supabase"."settle_usage_lease"(v_id, null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
 revoke execute on function "better_supabase"."usage_history"(uuid, text, integer, bigint) from public, anon;
 revoke execute on function "better_supabase"."usage_breakdown"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."purge_usage_history"(interval, integer) from public, anon, authenticated;
@@ -2081,6 +2539,12 @@ revoke execute on function "better_supabase"."unreported_usage_scope"(integer) f
 grant execute on function "better_supabase"."unreported_usage_scope"(integer) to service_role;
 revoke execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) to service_role;
+revoke execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+revoke execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+grant execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) to service_role;
+revoke execute on function "better_supabase"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."sweep_expired_usage_leases"(integer) to service_role;
 
 -- What one unit of a meter costs: unit_amount in minor units of currency
 -- (ADR 0024), and how many units each billing period includes for free.
@@ -2202,6 +2666,64 @@ grant execute on function "better_supabase"."set_usage_price"(text, text, bigint
 revoke execute on function "better_supabase"."bill_usage_period"(uuid, date, date, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."bill_usage_period"(uuid, date, date, text, jsonb) to service_role;
 
+-- The usage_lease status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_usage_lease_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the usage lease can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_usage_lease_status"() from public, anon, authenticated;
+create trigger "bsb_usage_lease_status_guard" after update on "better_supabase"."usage_leases"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_usage_lease_status"();
+-- Records each usage_lease status change. An import records none.
+create or replace function "better_supabase"."record_usage_lease_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('usage_lease.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'usage_lease', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'usage-leases/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/usage');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'usage_lease', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_usage_lease_status"() from public, anon, authenticated;
+create trigger "bsb_usage_lease_status_record" after update on "better_supabase"."usage_leases"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_usage_lease_status"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2261,21 +2783,21 @@ create trigger bsb_updated_at before update on "better_supabase"."usage_counters
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
--- @bsb-hash sha256:2bad93932de201d0d82ba7831cdf46c648d52e408261b7beb300813cad68c95c
+-- @bsb-hash sha256:4f7db4e12589eae056d7c2d87fffcecf261708657af45f5542c82ced5efc2da9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('usage', 9, 'managed')
+values ('usage', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
--- @bsb-block usage@9 managed
--- @bsb-hash sha256:7be825ecf80c5d879e3ce0108fe0b8865d66c12fafdadf3d66bdb6a752f98035
+-- @bsb-block usage@10 managed
+-- @bsb-hash sha256:f6174c274bb5cf2d00ad851236bac0c1170bf3b7dec8071f8fb8981721de9d02
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3214,6 +3736,215 @@ as $$
   select count(*)::integer from gone
 $$;
 
+-- Durable metering leases: start records a positive cap and expiry without
+-- charging or reserving quota; settle or the expiry sweep records once via
+-- record_usage.
+create table "app_private"."usage_leases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "meter" text not null constraint bsb_usage_leases_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
+  "idempotency_key" text not null constraint bsb_usage_leases_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "cap_quantity" bigint not null constraint bsb_usage_leases_cap_quantity_check check ("cap_quantity" > 0),
+  "status" text not null default 'open' constraint bsb_usage_leases_status_check check ("status" in ('open', 'settled', 'expired')),
+  "settled_quantity" bigint constraint bsb_usage_leases_settled_quantity_check check ("settled_quantity" is null or "settled_quantity" >= 0),
+  "started_at" timestamptz not null default now(),
+  "expires_at" timestamptz not null constraint bsb_usage_leases_check check ("expires_at" > "started_at"),
+  "settled_at" timestamptz,
+  "source" text,
+  "metadata" jsonb not null default '{}'::jsonb constraint bsb_usage_leases_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "actor_id" uuid references auth.users (id) on delete set null,
+  unique ("tenant_id", "meter", "idempotency_key")
+);
+create index usage_leases_open_expires_idx on "app_private"."usage_leases" ("expires_at") where "status" = 'open';
+create index usage_leases_actor_idx on "app_private"."usage_leases" ("actor_id") where "actor_id" is not null;
+alter table "app_private"."usage_leases" enable row level security;
+revoke all on "app_private"."usage_leases" from public, anon, authenticated;
+grant all on "app_private"."usage_leases" to service_role;
+
+-- Opens a durable metering lease for an additive counter meter (service role).
+-- Does not charge or reserve quota. Retrying with the same (tenant, meter,
+-- idempotency_key) returns the original lease without extending its expiry.
+create or replace function "app_private"."start_usage_lease"(
+  tenant uuid,
+  meter text,
+  cap_quantity bigint,
+  expires_at timestamptz,
+  idempotency_key text,
+  source text default null,
+  metadata jsonb default null,
+  actor uuid default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."usage_leases"%rowtype;
+  v_created boolean := false;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may start usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  if cap_quantity is null or cap_quantity <= 0 then
+    raise exception 'cap_quantity must be greater than zero' using errcode = '22023', hint = 'USAGE_LEASE_CAP';
+  end if;
+  if expires_at is null or expires_at <= now() then
+    raise exception 'expires_at must be in the future' using errcode = '22023', hint = 'USAGE_LEASE_EXPIRY';
+  end if;
+  if idempotency_key is null or length(btrim(idempotency_key)) = 0 or length(idempotency_key) > 255 then
+    raise exception 'idempotency_key must be between 1 and 255 characters' using errcode = '22023', hint = 'USAGE_LEASE_KEY';
+  end if;
+  if coalesce("app_private"."usage_meters"() -> meter ->> 'kind', 'counter') <> 'counter' then
+    raise exception 'Usage leases apply only to additive counter meters' using errcode = '22023', hint = 'USAGE_LEASE_METER_KIND';
+  end if;
+  insert into "app_private"."usage_leases" ("tenant_id", "meter", "idempotency_key", "cap_quantity", "expires_at", "source", "metadata", "actor_id")
+  values (tenant, meter, idempotency_key, cap_quantity, expires_at, source, coalesce(metadata, '{}'::jsonb), actor)
+  on conflict ("tenant_id", "meter", "idempotency_key") do nothing
+  returning * into v_row;
+  if found then
+    v_created := true;
+  else
+    select * into v_row from "app_private"."usage_leases" x
+    where x."tenant_id" = start_usage_lease.tenant
+      and x."meter" = start_usage_lease.meter
+      and x."idempotency_key" = start_usage_lease.idempotency_key;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'created', v_created
+  );
+end;
+$$;
+
+-- Settles an open usage lease in one transaction (service role). Locks the
+-- lease first, then checks database time: before expires_at it records
+-- actual_quantity (0..cap_quantity); at or after expires_at it records
+-- cap_quantity even if the sweep has not run. Replays return the stored outcome.
+create or replace function "app_private"."settle_usage_lease"(
+  lease_id uuid,
+  actual_quantity bigint default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."usage_leases"%rowtype;
+  v_now timestamptz;
+  v_charge bigint;
+  v_status text;
+  v_recorded jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may settle usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  select * into v_row from "app_private"."usage_leases" x where x."id" = settle_usage_lease.lease_id for update;
+  if not found then
+    raise exception 'Usage lease not found' using errcode = 'P0002', hint = 'USAGE_LEASE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'open' then
+    return jsonb_build_object(
+      'id', v_row."id",
+      'organization_id', v_row."tenant_id",
+      'meter', v_row."meter",
+      'idempotency_key', v_row."idempotency_key",
+      'cap_quantity', v_row."cap_quantity",
+      'status', v_row."status",
+      'settled_quantity', v_row."settled_quantity",
+      'started_at', v_row."started_at",
+      'expires_at', v_row."expires_at",
+      'settled_at', v_row."settled_at",
+      'settled', false
+    );
+  end if;
+  v_now := now();
+  if v_now >= v_row."expires_at" then
+    v_charge := v_row."cap_quantity";
+    v_status := 'expired';
+  else
+    if settle_usage_lease.actual_quantity is null or settle_usage_lease.actual_quantity < 0 or settle_usage_lease.actual_quantity > v_row."cap_quantity" then
+      raise exception 'actual_quantity must be between 0 and cap_quantity' using errcode = '22023', hint = 'USAGE_LEASE_QUANTITY';
+    end if;
+    v_charge := settle_usage_lease.actual_quantity;
+    v_status := 'settled';
+  end if;
+  v_recorded := "app_private"."record_usage"(
+    v_row."tenant_id",
+    v_row."meter",
+    v_charge,
+    'lease:' || v_row."id"::text,
+    v_row."source",
+    v_row."metadata" || jsonb_build_object('lease_id', v_row."id", 'lease_status', v_status),
+    v_row."actor_id"
+  );
+  update "app_private"."usage_leases" x set
+    "status" = v_status,
+    "settled_quantity" = v_charge,
+    "settled_at" = v_now
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'settled', true,
+    'recorded', (v_recorded ->> 'recorded')::boolean,
+    'used', v_recorded -> 'used',
+    'today', v_recorded -> 'today'
+  );
+end;
+$$;
+
+-- Settles up to batch expired open leases at their cap_quantity (service role).
+create or replace function "app_private"."sweep_expired_usage_leases"(batch integer default 500)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may sweep usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  for v_id in
+    select x."id"
+    from "app_private"."usage_leases" x
+    where x."status" = 'open' and x."expires_at" <= now()
+    order by x."expires_at"
+    limit least(greatest(coalesce(sweep_expired_usage_leases.batch, 500), 1), 5000)
+    for update skip locked
+  loop
+    perform "app_private"."settle_usage_lease"(v_id, null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
 revoke execute on function "app_private"."usage_history"(uuid, text, integer, bigint) from public, anon;
 revoke execute on function "app_private"."usage_breakdown"(uuid, text) from public, anon;
 revoke execute on function "app_private"."purge_usage_history"(interval, integer) from public, anon, authenticated;
@@ -3262,6 +3993,46 @@ revoke execute on function "app_private"."unreported_usage_scope"(integer) from 
 grant execute on function "app_private"."unreported_usage_scope"(integer) to service_role;
 revoke execute on function "app_private"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
 grant execute on function "app_private"."mark_usage_reported_batch"(jsonb) to service_role;
+revoke execute on function "app_private"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+revoke execute on function "app_private"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+grant execute on function "app_private"."settle_usage_lease"(uuid, bigint) to service_role;
+revoke execute on function "app_private"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+grant execute on function "app_private"."sweep_expired_usage_leases"(integer) to service_role;
+
+-- The usage_lease status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "app_private"."guard_usage_lease_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the usage lease can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."guard_usage_lease_status"() from public, anon, authenticated;
+create trigger "bsb_usage_lease_status_guard" after update on "app_private"."usage_leases"
+for each row when (old."status" is distinct from new."status")
+execute function "app_private"."guard_usage_lease_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -3306,21 +4077,21 @@ create trigger bsb_updated_at before update on "app_private"."usage_counters"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
--- @bsb-hash sha256:2bad93932de201d0d82ba7831cdf46c648d52e408261b7beb300813cad68c95c
+-- @bsb-hash sha256:4f7db4e12589eae056d7c2d87fffcecf261708657af45f5542c82ced5efc2da9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('usage', 9, 'managed')
+values ('usage', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
--- @bsb-block usage@9 managed
--- @bsb-hash sha256:a2f90a4013c304f9f3669a439a24719be368dd24d132cb01799dd2ea3bdd83b1
+-- @bsb-block usage@10 managed
+-- @bsb-hash sha256:f0aca2ab6196ec26f5899b7d4e7a09219e91ac1e4bf812a81d53dcb78270f845
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4254,6 +5025,215 @@ as $$
   select count(*)::integer from gone
 $$;
 
+-- Durable metering leases: start records a positive cap and expiry without
+-- charging or reserving quota; settle or the expiry sweep records once via
+-- record_usage.
+create table "better_supabase"."usage_leases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "meter" text not null constraint bsb_usage_leases_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
+  "idempotency_key" text not null constraint bsb_usage_leases_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "cap_quantity" bigint not null constraint bsb_usage_leases_cap_quantity_check check ("cap_quantity" > 0),
+  "status" text not null default 'open' constraint bsb_usage_leases_status_check check ("status" in ('open', 'settled', 'expired')),
+  "settled_quantity" bigint constraint bsb_usage_leases_settled_quantity_check check ("settled_quantity" is null or "settled_quantity" >= 0),
+  "started_at" timestamptz not null default now(),
+  "expires_at" timestamptz not null constraint bsb_usage_leases_check check ("expires_at" > "started_at"),
+  "settled_at" timestamptz,
+  "source" text,
+  "metadata" jsonb not null default '{}'::jsonb constraint bsb_usage_leases_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "actor_id" uuid references auth.users (id) on delete set null,
+  unique ("tenant_id", "meter", "idempotency_key")
+);
+create index usage_leases_open_expires_idx on "better_supabase"."usage_leases" ("expires_at") where "status" = 'open';
+create index usage_leases_actor_idx on "better_supabase"."usage_leases" ("actor_id") where "actor_id" is not null;
+alter table "better_supabase"."usage_leases" enable row level security;
+revoke all on "better_supabase"."usage_leases" from public, anon, authenticated;
+grant all on "better_supabase"."usage_leases" to service_role;
+
+-- Opens a durable metering lease for an additive counter meter (service role).
+-- Does not charge or reserve quota. Retrying with the same (tenant, meter,
+-- idempotency_key) returns the original lease without extending its expiry.
+create or replace function "better_supabase"."start_usage_lease"(
+  tenant uuid,
+  meter text,
+  cap_quantity bigint,
+  expires_at timestamptz,
+  idempotency_key text,
+  source text default null,
+  metadata jsonb default null,
+  actor uuid default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_created boolean := false;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may start usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  if cap_quantity is null or cap_quantity <= 0 then
+    raise exception 'cap_quantity must be greater than zero' using errcode = '22023', hint = 'USAGE_LEASE_CAP';
+  end if;
+  if expires_at is null or expires_at <= now() then
+    raise exception 'expires_at must be in the future' using errcode = '22023', hint = 'USAGE_LEASE_EXPIRY';
+  end if;
+  if idempotency_key is null or length(btrim(idempotency_key)) = 0 or length(idempotency_key) > 255 then
+    raise exception 'idempotency_key must be between 1 and 255 characters' using errcode = '22023', hint = 'USAGE_LEASE_KEY';
+  end if;
+  if coalesce("better_supabase"."usage_meters"() -> meter ->> 'kind', 'counter') <> 'counter' then
+    raise exception 'Usage leases apply only to additive counter meters' using errcode = '22023', hint = 'USAGE_LEASE_METER_KIND';
+  end if;
+  insert into "better_supabase"."usage_leases" ("tenant_id", "meter", "idempotency_key", "cap_quantity", "expires_at", "source", "metadata", "actor_id")
+  values (tenant, meter, idempotency_key, cap_quantity, expires_at, source, coalesce(metadata, '{}'::jsonb), actor)
+  on conflict ("tenant_id", "meter", "idempotency_key") do nothing
+  returning * into v_row;
+  if found then
+    v_created := true;
+  else
+    select * into v_row from "better_supabase"."usage_leases" x
+    where x."tenant_id" = start_usage_lease.tenant
+      and x."meter" = start_usage_lease.meter
+      and x."idempotency_key" = start_usage_lease.idempotency_key;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'created', v_created
+  );
+end;
+$$;
+
+-- Settles an open usage lease in one transaction (service role). Locks the
+-- lease first, then checks database time: before expires_at it records
+-- actual_quantity (0..cap_quantity); at or after expires_at it records
+-- cap_quantity even if the sweep has not run. Replays return the stored outcome.
+create or replace function "better_supabase"."settle_usage_lease"(
+  lease_id uuid,
+  actual_quantity bigint default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_now timestamptz;
+  v_charge bigint;
+  v_status text;
+  v_recorded jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may settle usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."usage_leases" x where x."id" = settle_usage_lease.lease_id for update;
+  if not found then
+    raise exception 'Usage lease not found' using errcode = 'P0002', hint = 'USAGE_LEASE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'open' then
+    return jsonb_build_object(
+      'id', v_row."id",
+      'organization_id', v_row."tenant_id",
+      'meter', v_row."meter",
+      'idempotency_key', v_row."idempotency_key",
+      'cap_quantity', v_row."cap_quantity",
+      'status', v_row."status",
+      'settled_quantity', v_row."settled_quantity",
+      'started_at', v_row."started_at",
+      'expires_at', v_row."expires_at",
+      'settled_at', v_row."settled_at",
+      'settled', false
+    );
+  end if;
+  v_now := now();
+  if v_now >= v_row."expires_at" then
+    v_charge := v_row."cap_quantity";
+    v_status := 'expired';
+  else
+    if settle_usage_lease.actual_quantity is null or settle_usage_lease.actual_quantity < 0 or settle_usage_lease.actual_quantity > v_row."cap_quantity" then
+      raise exception 'actual_quantity must be between 0 and cap_quantity' using errcode = '22023', hint = 'USAGE_LEASE_QUANTITY';
+    end if;
+    v_charge := settle_usage_lease.actual_quantity;
+    v_status := 'settled';
+  end if;
+  v_recorded := "better_supabase"."record_usage"(
+    v_row."tenant_id",
+    v_row."meter",
+    v_charge,
+    'lease:' || v_row."id"::text,
+    v_row."source",
+    v_row."metadata" || jsonb_build_object('lease_id', v_row."id", 'lease_status', v_status),
+    v_row."actor_id"
+  );
+  update "better_supabase"."usage_leases" x set
+    "status" = v_status,
+    "settled_quantity" = v_charge,
+    "settled_at" = v_now
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'settled', true,
+    'recorded', (v_recorded ->> 'recorded')::boolean,
+    'used', v_recorded -> 'used',
+    'today', v_recorded -> 'today'
+  );
+end;
+$$;
+
+-- Settles up to batch expired open leases at their cap_quantity (service role).
+create or replace function "better_supabase"."sweep_expired_usage_leases"(batch integer default 500)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may sweep usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  for v_id in
+    select x."id"
+    from "better_supabase"."usage_leases" x
+    where x."status" = 'open' and x."expires_at" <= now()
+    order by x."expires_at"
+    limit least(greatest(coalesce(sweep_expired_usage_leases.batch, 500), 1), 5000)
+    for update skip locked
+  loop
+    perform "better_supabase"."settle_usage_lease"(v_id, null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
 revoke execute on function "better_supabase"."usage_history"(uuid, text, integer, bigint) from public, anon;
 revoke execute on function "better_supabase"."usage_breakdown"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."purge_usage_history"(interval, integer) from public, anon, authenticated;
@@ -4302,6 +5282,46 @@ revoke execute on function "better_supabase"."unreported_usage_scope"(integer) f
 grant execute on function "better_supabase"."unreported_usage_scope"(integer) to service_role;
 revoke execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) to service_role;
+revoke execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+revoke execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+grant execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) to service_role;
+revoke execute on function "better_supabase"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."sweep_expired_usage_leases"(integer) to service_role;
+
+-- The usage_lease status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_usage_lease_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the usage lease can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_usage_lease_status"() from public, anon, authenticated;
+create trigger "bsb_usage_lease_status_guard" after update on "better_supabase"."usage_leases"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_usage_lease_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -4578,24 +5598,51 @@ as $$ select "better_supabase"."mark_usage_reported_batch"($1) $$;
 revoke execute on function "api"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
 grant execute on function "api"."mark_usage_reported_batch"(jsonb) to service_role;
 
+create or replace function "api"."start_usage_lease"(tenant uuid, meter text, cap_quantity bigint, expires_at timestamptz, idempotency_key text, source text default null, metadata jsonb default null, actor uuid default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."start_usage_lease"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "api"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+
+create or replace function "api"."settle_usage_lease"(lease_id uuid, actual_quantity bigint default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."settle_usage_lease"($1, $2) $$;
+revoke execute on function "api"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+grant execute on function "api"."settle_usage_lease"(uuid, bigint) to service_role;
+
+create or replace function "api"."sweep_expired_usage_leases"(batch integer default 500)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."sweep_expired_usage_leases"($1) $$;
+revoke execute on function "api"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+grant execute on function "api"."sweep_expired_usage_leases"(integer) to service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
--- @bsb-hash sha256:2bad93932de201d0d82ba7831cdf46c648d52e408261b7beb300813cad68c95c
+-- @bsb-hash sha256:4f7db4e12589eae056d7c2d87fffcecf261708657af45f5542c82ced5efc2da9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('usage', 9, 'managed')
+values ('usage', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
--- @bsb-block usage@9 managed
--- @bsb-hash sha256:563ea4996e7a7cc17f8098f8b48c5370b0217438936551d7d331f18400ff00d6
+-- @bsb-block usage@10 managed
+-- @bsb-hash sha256:46c2f589e96a16d8ccebafad2fe65a62fd5b4b8c37e0b3ee0eb8f9a8f8450bf6
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5519,6 +6566,214 @@ as $$
   select count(*)::integer from gone
 $$;
 
+-- Durable metering leases: start records a positive cap and expiry without
+-- charging or reserving quota; settle or the expiry sweep records once via
+-- record_usage.
+-- better_supabase.usage_leases is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."usage_leases" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."usage_leases" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."usage_leases" add column if not exists "meter" text constraint bsb_usage_leases_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$');
+alter table "better_supabase"."usage_leases" add column if not exists "idempotency_key" text constraint bsb_usage_leases_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255);
+alter table "better_supabase"."usage_leases" add column if not exists "cap_quantity" bigint constraint bsb_usage_leases_cap_quantity_check check ("cap_quantity" > 0);
+alter table "better_supabase"."usage_leases" add column if not exists "status" text not null default 'open' constraint bsb_usage_leases_status_check check ("status" in ('open', 'settled', 'expired'));
+alter table "better_supabase"."usage_leases" add column if not exists "settled_quantity" bigint constraint bsb_usage_leases_settled_quantity_check check ("settled_quantity" is null or "settled_quantity" >= 0);
+alter table "better_supabase"."usage_leases" add column if not exists "started_at" timestamptz not null default now();
+alter table "better_supabase"."usage_leases" add column if not exists "expires_at" timestamptz constraint bsb_usage_leases_check check ("expires_at" > "started_at");
+alter table "better_supabase"."usage_leases" add column if not exists "settled_at" timestamptz;
+alter table "better_supabase"."usage_leases" add column if not exists "source" text;
+alter table "better_supabase"."usage_leases" add column if not exists "metadata" jsonb not null default '{}'::jsonb constraint bsb_usage_leases_metadata_check check (jsonb_typeof("metadata") = 'object');
+alter table "better_supabase"."usage_leases" add column if not exists "actor_id" uuid references auth.users (id) on delete set null;
+create index if not exists "usage_leases_id_idx" on "better_supabase"."usage_leases" ("id");
+create unique index if not exists "bsb_usage_leases_key_key" on "better_supabase"."usage_leases" ("tenant_id", "meter", "idempotency_key");
+create index if not exists usage_leases_open_expires_idx on "better_supabase"."usage_leases" ("expires_at") where "status" = 'open';
+create index if not exists usage_leases_actor_idx on "better_supabase"."usage_leases" ("actor_id") where "actor_id" is not null;
+alter table "better_supabase"."usage_leases" enable row level security;
+grant all on "better_supabase"."usage_leases" to service_role;
+
+-- Opens a durable metering lease for an additive counter meter (service role).
+-- Does not charge or reserve quota. Retrying with the same (tenant, meter,
+-- idempotency_key) returns the original lease without extending its expiry.
+create or replace function "better_supabase"."start_usage_lease"(
+  tenant uuid,
+  meter text,
+  cap_quantity bigint,
+  expires_at timestamptz,
+  idempotency_key text,
+  source text default null,
+  metadata jsonb default null,
+  actor uuid default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_created boolean := false;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may start usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  if cap_quantity is null or cap_quantity <= 0 then
+    raise exception 'cap_quantity must be greater than zero' using errcode = '22023', hint = 'USAGE_LEASE_CAP';
+  end if;
+  if expires_at is null or expires_at <= now() then
+    raise exception 'expires_at must be in the future' using errcode = '22023', hint = 'USAGE_LEASE_EXPIRY';
+  end if;
+  if idempotency_key is null or length(btrim(idempotency_key)) = 0 or length(idempotency_key) > 255 then
+    raise exception 'idempotency_key must be between 1 and 255 characters' using errcode = '22023', hint = 'USAGE_LEASE_KEY';
+  end if;
+  if coalesce("better_supabase"."usage_meters"() -> meter ->> 'kind', 'counter') <> 'counter' then
+    raise exception 'Usage leases apply only to additive counter meters' using errcode = '22023', hint = 'USAGE_LEASE_METER_KIND';
+  end if;
+  insert into "better_supabase"."usage_leases" ("tenant_id", "meter", "idempotency_key", "cap_quantity", "expires_at", "source", "metadata", "actor_id")
+  values (tenant, meter, idempotency_key, cap_quantity, expires_at, source, coalesce(metadata, '{}'::jsonb), actor)
+  on conflict ("tenant_id", "meter", "idempotency_key") do nothing
+  returning * into v_row;
+  if found then
+    v_created := true;
+  else
+    select * into v_row from "better_supabase"."usage_leases" x
+    where x."tenant_id" = start_usage_lease.tenant
+      and x."meter" = start_usage_lease.meter
+      and x."idempotency_key" = start_usage_lease.idempotency_key;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'created', v_created
+  );
+end;
+$$;
+
+-- Settles an open usage lease in one transaction (service role). Locks the
+-- lease first, then checks database time: before expires_at it records
+-- actual_quantity (0..cap_quantity); at or after expires_at it records
+-- cap_quantity even if the sweep has not run. Replays return the stored outcome.
+create or replace function "better_supabase"."settle_usage_lease"(
+  lease_id uuid,
+  actual_quantity bigint default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_now timestamptz;
+  v_charge bigint;
+  v_status text;
+  v_recorded jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may settle usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."usage_leases" x where x."id" = settle_usage_lease.lease_id for update;
+  if not found then
+    raise exception 'Usage lease not found' using errcode = 'P0002', hint = 'USAGE_LEASE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'open' then
+    return jsonb_build_object(
+      'id', v_row."id",
+      'organization_id', v_row."tenant_id",
+      'meter', v_row."meter",
+      'idempotency_key', v_row."idempotency_key",
+      'cap_quantity', v_row."cap_quantity",
+      'status', v_row."status",
+      'settled_quantity', v_row."settled_quantity",
+      'started_at', v_row."started_at",
+      'expires_at', v_row."expires_at",
+      'settled_at', v_row."settled_at",
+      'settled', false
+    );
+  end if;
+  v_now := now();
+  if v_now >= v_row."expires_at" then
+    v_charge := v_row."cap_quantity";
+    v_status := 'expired';
+  else
+    if settle_usage_lease.actual_quantity is null or settle_usage_lease.actual_quantity < 0 or settle_usage_lease.actual_quantity > v_row."cap_quantity" then
+      raise exception 'actual_quantity must be between 0 and cap_quantity' using errcode = '22023', hint = 'USAGE_LEASE_QUANTITY';
+    end if;
+    v_charge := settle_usage_lease.actual_quantity;
+    v_status := 'settled';
+  end if;
+  v_recorded := "better_supabase"."record_usage"(
+    v_row."tenant_id",
+    v_row."meter",
+    v_charge,
+    'lease:' || v_row."id"::text,
+    v_row."source",
+    v_row."metadata" || jsonb_build_object('lease_id', v_row."id", 'lease_status', v_status),
+    v_row."actor_id"
+  );
+  update "better_supabase"."usage_leases" x set
+    "status" = v_status,
+    "settled_quantity" = v_charge,
+    "settled_at" = v_now
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."tenant_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'settled', true,
+    'recorded', (v_recorded ->> 'recorded')::boolean,
+    'used', v_recorded -> 'used',
+    'today', v_recorded -> 'today'
+  );
+end;
+$$;
+
+-- Settles up to batch expired open leases at their cap_quantity (service role).
+create or replace function "better_supabase"."sweep_expired_usage_leases"(batch integer default 500)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may sweep usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  for v_id in
+    select x."id"
+    from "better_supabase"."usage_leases" x
+    where x."status" = 'open' and x."expires_at" <= now()
+    order by x."expires_at"
+    limit least(greatest(coalesce(sweep_expired_usage_leases.batch, 500), 1), 5000)
+    for update skip locked
+  loop
+    perform "better_supabase"."settle_usage_lease"(v_id, null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
 revoke execute on function "better_supabase"."usage_history"(uuid, text, integer, bigint) from public, anon;
 revoke execute on function "better_supabase"."usage_breakdown"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."purge_usage_history"(interval, integer) from public, anon, authenticated;
@@ -5567,6 +6822,12 @@ revoke execute on function "better_supabase"."unreported_usage_scope"(integer) f
 grant execute on function "better_supabase"."unreported_usage_scope"(integer) to service_role;
 revoke execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) to service_role;
+revoke execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+revoke execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+grant execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) to service_role;
+revoke execute on function "better_supabase"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."sweep_expired_usage_leases"(integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -5611,21 +6872,21 @@ create trigger bsb_updated_at before update on "better_supabase"."usage_counters
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
--- @bsb-hash sha256:2bad93932de201d0d82ba7831cdf46c648d52e408261b7beb300813cad68c95c
+-- @bsb-hash sha256:4f7db4e12589eae056d7c2d87fffcecf261708657af45f5542c82ced5efc2da9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('usage', 9, 'managed')
+values ('usage', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
--- @bsb-block usage@9 managed
--- @bsb-hash sha256:96df942ef2a4a2ef486d862910d6e85f96a706dec505b2c75287701406095629
+-- @bsb-block usage@10 managed
+-- @bsb-hash sha256:ff8a39efd5b756187e50a754c68201f99490785888c0cd5ca0761f57dd0d1723
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6559,6 +7820,215 @@ as $$
   select count(*)::integer from gone
 $$;
 
+-- Durable metering leases: start records a positive cap and expiry without
+-- charging or reserving quota; settle or the expiry sweep records once via
+-- record_usage.
+create table "better_supabase"."usage_leases" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "meter" text not null constraint bsb_usage_leases_meter_check check ("meter" ~ '^[a-z][a-z0-9_.:-]{0,63}$'),
+  "idempotency_key" text not null constraint bsb_usage_leases_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "cap_quantity" bigint not null constraint bsb_usage_leases_cap_quantity_check check ("cap_quantity" > 0),
+  "status" text not null default 'open' constraint bsb_usage_leases_status_check check ("status" in ('open', 'settled', 'expired')),
+  "settled_quantity" bigint constraint bsb_usage_leases_settled_quantity_check check ("settled_quantity" is null or "settled_quantity" >= 0),
+  "started_at" timestamptz not null default now(),
+  "expires_at" timestamptz not null constraint bsb_usage_leases_check check ("expires_at" > "started_at"),
+  "settled_at" timestamptz,
+  "source" text,
+  "metadata" jsonb not null default '{}'::jsonb constraint bsb_usage_leases_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "actor_id" uuid references auth.users (id) on delete set null,
+  unique ("org_id", "meter", "idempotency_key")
+);
+create index usage_leases_open_expires_idx on "better_supabase"."usage_leases" ("expires_at") where "status" = 'open';
+create index usage_leases_actor_idx on "better_supabase"."usage_leases" ("actor_id") where "actor_id" is not null;
+alter table "better_supabase"."usage_leases" enable row level security;
+revoke all on "better_supabase"."usage_leases" from public, anon, authenticated;
+grant all on "better_supabase"."usage_leases" to service_role;
+
+-- Opens a durable metering lease for an additive counter meter (service role).
+-- Does not charge or reserve quota. Retrying with the same (tenant, meter,
+-- idempotency_key) returns the original lease without extending its expiry.
+create or replace function "better_supabase"."start_usage_lease"(
+  tenant uuid,
+  meter text,
+  cap_quantity bigint,
+  expires_at timestamptz,
+  idempotency_key text,
+  source text default null,
+  metadata jsonb default null,
+  actor uuid default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_created boolean := false;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may start usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  if cap_quantity is null or cap_quantity <= 0 then
+    raise exception 'cap_quantity must be greater than zero' using errcode = '22023', hint = 'USAGE_LEASE_CAP';
+  end if;
+  if expires_at is null or expires_at <= now() then
+    raise exception 'expires_at must be in the future' using errcode = '22023', hint = 'USAGE_LEASE_EXPIRY';
+  end if;
+  if idempotency_key is null or length(btrim(idempotency_key)) = 0 or length(idempotency_key) > 255 then
+    raise exception 'idempotency_key must be between 1 and 255 characters' using errcode = '22023', hint = 'USAGE_LEASE_KEY';
+  end if;
+  if coalesce("better_supabase"."usage_meters"() -> meter ->> 'kind', 'counter') <> 'counter' then
+    raise exception 'Usage leases apply only to additive counter meters' using errcode = '22023', hint = 'USAGE_LEASE_METER_KIND';
+  end if;
+  insert into "better_supabase"."usage_leases" ("org_id", "meter", "idempotency_key", "cap_quantity", "expires_at", "source", "metadata", "actor_id")
+  values (tenant, meter, idempotency_key, cap_quantity, expires_at, source, coalesce(metadata, '{}'::jsonb), actor)
+  on conflict ("org_id", "meter", "idempotency_key") do nothing
+  returning * into v_row;
+  if found then
+    v_created := true;
+  else
+    select * into v_row from "better_supabase"."usage_leases" x
+    where x."org_id" = start_usage_lease.tenant
+      and x."meter" = start_usage_lease.meter
+      and x."idempotency_key" = start_usage_lease.idempotency_key;
+  end if;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."org_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'created', v_created
+  );
+end;
+$$;
+
+-- Settles an open usage lease in one transaction (service role). Locks the
+-- lease first, then checks database time: before expires_at it records
+-- actual_quantity (0..cap_quantity); at or after expires_at it records
+-- cap_quantity even if the sweep has not run. Replays return the stored outcome.
+create or replace function "better_supabase"."settle_usage_lease"(
+  lease_id uuid,
+  actual_quantity bigint default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."usage_leases"%rowtype;
+  v_now timestamptz;
+  v_charge bigint;
+  v_status text;
+  v_recorded jsonb;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may settle usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."usage_leases" x where x."id" = settle_usage_lease.lease_id for update;
+  if not found then
+    raise exception 'Usage lease not found' using errcode = 'P0002', hint = 'USAGE_LEASE_NOT_FOUND';
+  end if;
+  if v_row."status" <> 'open' then
+    return jsonb_build_object(
+      'id', v_row."id",
+      'organization_id', v_row."org_id",
+      'meter', v_row."meter",
+      'idempotency_key', v_row."idempotency_key",
+      'cap_quantity', v_row."cap_quantity",
+      'status', v_row."status",
+      'settled_quantity', v_row."settled_quantity",
+      'started_at', v_row."started_at",
+      'expires_at', v_row."expires_at",
+      'settled_at', v_row."settled_at",
+      'settled', false
+    );
+  end if;
+  v_now := now();
+  if v_now >= v_row."expires_at" then
+    v_charge := v_row."cap_quantity";
+    v_status := 'expired';
+  else
+    if settle_usage_lease.actual_quantity is null or settle_usage_lease.actual_quantity < 0 or settle_usage_lease.actual_quantity > v_row."cap_quantity" then
+      raise exception 'actual_quantity must be between 0 and cap_quantity' using errcode = '22023', hint = 'USAGE_LEASE_QUANTITY';
+    end if;
+    v_charge := settle_usage_lease.actual_quantity;
+    v_status := 'settled';
+  end if;
+  v_recorded := "better_supabase"."record_usage"(
+    v_row."org_id",
+    v_row."meter",
+    v_charge,
+    'lease:' || v_row."id"::text,
+    v_row."source",
+    v_row."metadata" || jsonb_build_object('lease_id', v_row."id", 'lease_status', v_status),
+    v_row."actor_id"
+  );
+  update "better_supabase"."usage_leases" x set
+    "status" = v_status,
+    "settled_quantity" = v_charge,
+    "settled_at" = v_now
+  where x."id" = v_row."id"
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row."id",
+    'organization_id', v_row."org_id",
+    'meter', v_row."meter",
+    'idempotency_key', v_row."idempotency_key",
+    'cap_quantity', v_row."cap_quantity",
+    'status', v_row."status",
+    'settled_quantity', v_row."settled_quantity",
+    'started_at', v_row."started_at",
+    'expires_at', v_row."expires_at",
+    'settled_at', v_row."settled_at",
+    'settled', true,
+    'recorded', (v_recorded ->> 'recorded')::boolean,
+    'used', v_recorded -> 'used',
+    'today', v_recorded -> 'today'
+  );
+end;
+$$;
+
+-- Settles up to batch expired open leases at their cap_quantity (service role).
+create or replace function "better_supabase"."sweep_expired_usage_leases"(batch integer default 500)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the service role may sweep usage leases' using errcode = '42501', hint = 'USAGE_FORBIDDEN';
+  end if;
+  for v_id in
+    select x."id"
+    from "better_supabase"."usage_leases" x
+    where x."status" = 'open' and x."expires_at" <= now()
+    order by x."expires_at"
+    limit least(greatest(coalesce(sweep_expired_usage_leases.batch, 500), 1), 5000)
+    for update skip locked
+  loop
+    perform "better_supabase"."settle_usage_lease"(v_id, null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
 revoke execute on function "better_supabase"."usage_history"(uuid, text, integer, bigint) from public, anon;
 revoke execute on function "better_supabase"."usage_breakdown"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."purge_usage_history"(interval, integer) from public, anon, authenticated;
@@ -6607,6 +8077,46 @@ revoke execute on function "better_supabase"."unreported_usage_scope"(integer) f
 grant execute on function "better_supabase"."unreported_usage_scope"(integer) to service_role;
 revoke execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."mark_usage_reported_batch"(jsonb) to service_role;
+revoke execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."start_usage_lease"(uuid, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+revoke execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;
+grant execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) to service_role;
+revoke execute on function "better_supabase"."sweep_expired_usage_leases"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."sweep_expired_usage_leases"(integer) to service_role;
+
+-- The usage_lease status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_usage_lease_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the usage lease can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_usage_lease_status"() from public, anon, authenticated;
+create trigger "bsb_usage_lease_status_guard" after update on "better_supabase"."usage_leases"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_usage_lease_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -6651,13 +8161,13 @@ create trigger bsb_updated_at before update on "better_supabase"."usage_counters
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
--- @bsb-hash sha256:2bad93932de201d0d82ba7831cdf46c648d52e408261b7beb300813cad68c95c
+-- @bsb-hash sha256:4f7db4e12589eae056d7c2d87fffcecf261708657af45f5542c82ced5efc2da9
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('usage', 9, 'managed')
+values ('usage', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
