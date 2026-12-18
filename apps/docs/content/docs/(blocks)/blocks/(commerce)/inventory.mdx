@@ -483,12 +483,13 @@ unit out of stock and back. Each posts one stock movement and takes an
 
 When your assets table has its own create function, name it instead:
 
-```ts
-blocks: {
-  inventory: {
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "inventory",
     options: { serialAssets: { upsertAsset: "public.upsert_unit_asset" } },
   },
-},
+],
 ```
 
 `receive_asset_unit` then calls `public.upsert_unit_asset(tenant, variant
