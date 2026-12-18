@@ -1256,6 +1256,7 @@ describe.skipIf(!live)("billing a usage period", () => {
     const s = await BlockSession.open(pool);
 
     try {
+      await s.install(["organizations", "usage"]);
       const owner = await s.user("owner");
       const organization = await s.organization(owner);
       const usage = createUsage({ transport: sqlTransport(s.sql) });

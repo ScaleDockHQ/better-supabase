@@ -483,6 +483,7 @@ describe.skipIf(!live)("knowledge module", () => {
     const s = await BlockSession.open(pool);
 
     try {
+      await s.install(["organizations", "knowledge"]);
       const ownerA = await s.user("owner-a");
       const ownerB = await s.user("owner-b");
       const tenantA = await s.organization(ownerA);
@@ -491,7 +492,7 @@ describe.skipIf(!live)("knowledge module", () => {
       const vecA = `[${Array.from({ length: 1536 }, (_, i) => (i === 0 ? 1 : 0)).join(",")}]`;
       const vecB = `[${Array.from({ length: 1536 }, (_, i) => (i === 1 ? 1 : 0)).join(",")}]`;
 
-      await s.as(ownerA);
+      await s.asRole(ownerA);
 
       const docA = await s.value<string>(
         "(better_supabase.create_knowledge_document($1, 'Alpha', 'organization') ->> 'id')",
@@ -503,7 +504,7 @@ describe.skipIf(!live)("knowledge module", () => {
         JSON.stringify([{ content: "alpha handbook" }]),
       ]);
 
-      await s.as(ownerB);
+      await s.asRole(ownerB);
 
       const docB = await s.value<string>(
         "(better_supabase.create_knowledge_document($1, 'Beta', 'organization') ->> 'id')",

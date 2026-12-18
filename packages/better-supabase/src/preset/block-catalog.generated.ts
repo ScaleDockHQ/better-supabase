@@ -859,13 +859,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "billing",
         "data-lifecycle",
         "invoices",
+        "state-machine",
         "housekeeping"
       ],
       "modes": [
         "managed",
         "custom"
       ],
-      "events": [],
+      "events": [
+        "usage_lease.status_changed"
+      ],
       "subpath": "better-supabase/blocks/usage",
       "react": {
         "item": "@better-supabase/use-usage",

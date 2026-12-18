@@ -1,6 +1,6 @@
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:1311cd08b8c74fa0645867b76a9a67d715619223e8048a547b48cd614df184c3
+-- @bsb-hash sha256:950d4be84a556de9a6680fc917b04d8cba1d69c5b9c70213edd0ed867eaebc4d
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1012,6 +1012,7 @@ create table "better_supabase"."usage_leases" (
   unique ("tenant_id", "meter", "idempotency_key")
 );
 create index usage_leases_open_expires_idx on "better_supabase"."usage_leases" ("expires_at") where "status" = 'open';
+create index usage_leases_actor_idx on "better_supabase"."usage_leases" ("actor_id") where "actor_id" is not null;
 alter table "better_supabase"."usage_leases" enable row level security;
 revoke all on "better_supabase"."usage_leases" from public, anon, authenticated;
 grant all on "better_supabase"."usage_leases" to service_role;
@@ -1374,6 +1375,64 @@ revoke execute on function "better_supabase"."set_usage_price"(text, text, bigin
 grant execute on function "better_supabase"."set_usage_price"(text, text, bigint, numeric, text) to service_role;
 revoke execute on function "better_supabase"."bill_usage_period"(uuid, date, date, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."bill_usage_period"(uuid, date, date, text, jsonb) to service_role;
+
+-- The usage_lease status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_usage_lease_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the usage lease can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_usage_lease_status"() from public, anon, authenticated;
+create trigger "bsb_usage_lease_status_guard" after update on "better_supabase"."usage_leases"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_usage_lease_status"();
+-- Records each usage_lease status change. An import records none.
+create or replace function "better_supabase"."record_usage_lease_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('usage_lease.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'usage_lease', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'usage-leases/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/usage');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'usage_lease', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_usage_lease_status"() from public, anon, authenticated;
+create trigger "bsb_usage_lease_status_record" after update on "better_supabase"."usage_leases"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_usage_lease_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

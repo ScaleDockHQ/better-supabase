@@ -3,12 +3,18 @@ import type {
   BlockSqlContractFunction,
   BlockSqlNames,
 } from "../context.ts";
+import type { BlockMachine } from "../machines.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { statesCheck } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { requireTouched, whenUntouched } from "../record-guard.ts";
+import {
+  loadRecordUnguarded,
+  requireTouched,
+  whenUntouched,
+} from "../record-guard.ts";
 import {
   defaultPartition,
   defaultPartitionName,
@@ -1343,7 +1349,7 @@ create table if not exists ${leases} (
   ${lc("meter")} text not null check (${lc("meter")} ~ ${METER}),
   ${lc("key")} text not null check (length(${lc("key")}) between 1 and 255),
   ${lc("cap")} bigint not null check (${lc("cap")} > 0),
-  ${lc("status")} text not null default 'open' check (${lc("status")} in ('open', 'settled', 'expired')),
+  ${lc("status")} text not null default 'open' check (${statesCheck(ctx, USAGE_MACHINES, "leases")}),
   ${lc("settledQuantity")} bigint check (${lc("settledQuantity")} is null or ${lc("settledQuantity")} >= 0),
   ${lc("startedAt")} timestamptz not null default now(),
   ${lc("expiresAt")} timestamptz not null check (${lc("expiresAt")} > ${lc("startedAt")}),
@@ -1353,10 +1359,13 @@ create table if not exists ${leases} (
   ${lc("actor")} uuid references auth.users (id) on delete set null,
   unique (${lc("tenant")}, ${lc("meter")}, ${lc("key")})
 );
-create index if not exists usage_leases_open_expires_idx on ${leases} (${lc("expiresAt")}) where ${lc("status")} = 'open';
-alter table ${leases} enable row level security;
-${revokeTable(leases)}
-grant all on ${leases} to service_role;
+${
+  ctx.owns("leases")
+    ? ""
+    : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("leases").name}_key_key`)} on ${leases} (${lc("tenant")}, ${lc("meter")}, ${lc("key")});\n`
+}create index if not exists usage_leases_open_expires_idx on ${leases} (${lc("expiresAt")}) where ${lc("status")} = 'open';
+create index if not exists usage_leases_actor_idx on ${leases} (${lc("actor")}) where ${lc("actor")} is not null;
+${lockTable(leases)}
 
 -- Opens a durable metering lease for an additive counter meter (service role).
 -- Does not charge or reserve quota. Retrying with the same (tenant, meter,
@@ -1448,10 +1457,11 @@ begin
   if not ${SERVICE_CALLER} then
     ${fail("USAGE_FORBIDDEN", "Only the service role may settle usage leases")}
   end if;
-  select * into v_row from ${leases} x where x.${lc("id")} = settle_usage_lease.lease_id for update;
-  if not found then
-    ${fail("USAGE_LEASE_NOT_FOUND", "Usage lease not found", "P0002")}
-  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${leases} x where x.${lc("id")} = settle_usage_lease.lease_id for update;`,
+    fail("USAGE_LEASE_NOT_FOUND", "Usage lease not found", "P0002"),
+    "service caller",
+  )}
   if v_row.${lc("status")} <> 'open' then
     return jsonb_build_object(
       'id', v_row.${lc("id")},
@@ -1694,6 +1704,23 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ];
 }
 
+const USAGE_LEASE_STATES: readonly string[] = ["open", "settled", "expired"];
+
+const USAGE_MACHINES: readonly BlockMachine[] = [
+  {
+    entity: "usage_lease",
+    subject: "usage-leases",
+    table: "leases",
+    states: USAGE_LEASE_STATES,
+    initial: ["open"],
+    final: ["settled", "expired"],
+    transitions: {
+      settle: { from: ["open"], to: "settled" },
+      expire: { from: ["open"], to: "expired" },
+    },
+  },
+];
+
 export const USAGE: BlockSqlDefinition = {
   contributes: USAGE_CONTRIBUTES,
   name: "usage",
@@ -1717,6 +1744,7 @@ export const USAGE: BlockSqlDefinition = {
   ],
   names: NAMES,
   contract,
+  machines: USAGE_MACHINES,
   build,
   data,
 };

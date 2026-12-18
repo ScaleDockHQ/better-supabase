@@ -216,7 +216,11 @@ export function searchTable(
       error.code === "PGRST202" || error.code === "42883"
         ? {
             ...error,
-            hint: `Add "${table.schema}.${table.name}" to vectorSearch in better-supabase.config.ts (with prefilter, hybrid or modelColumn as needed) and run \`better-supabase upgrade\`.`,
+            hint: `Add "${table.schema}.${table.name}" to vectorSearch in better-supabase.config.ts (${
+              args.model === undefined
+                ? "with prefilter or hybrid for filter and text"
+                : "with modelColumn for model filtering"
+            }) and run \`better-supabase upgrade\`.`,
           }
         : error;
 
