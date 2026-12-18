@@ -146,8 +146,8 @@ function errorsAsText(
 }
 
 /**
- * Sources go to the client, as they did before `@ai-sdk/workflow` 2.0.123
- * made `sendSources` default to `false`. Every transform here takes the same
+ * Sources go to the client, as they did before `@ai-sdk/workflow` 2.0.123 made
+ * `sendSources` default to `false`. Every transform here takes the same
  * options, so `uiStartIndex` counts the chunks the client holds.
  */
 const CHUNK_OPTIONS: { readonly sendSources: boolean } = { sendSources: true };

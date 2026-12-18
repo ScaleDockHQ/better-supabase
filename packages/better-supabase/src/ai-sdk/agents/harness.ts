@@ -57,7 +57,9 @@ export interface HarnessRouteAgent<
     session: S;
     prompt: string;
   }): PromiseLike<{ readonly submissionId: string }>;
-  cancel(options: { session: S }): PromiseLike<{ readonly submissionId: string }>;
+  cancel(options: {
+    session: S;
+  }): PromiseLike<{ readonly submissionId: string }>;
 }
 
 /**
@@ -108,11 +110,11 @@ export interface HarnessRouteOptions<S extends HarnessRouteSession> {
   /** A durable agent: `new HarnessAgent({ id, world, harness, ... })`. */
   readonly agent: HarnessRouteAgent<S>;
   /**
-   * The id of the chat's sandbox, stored on the session when it is created.
-   * The agent's `getSandboxSession` resolves it in every drive, including the
+   * The id of the chat's sandbox, stored on the session when it is created. The
+   * agent's `getSandboxSession` resolves it in every drive, including the
    * background ones, so it must name the same sandbox each time: the sandbox
-   * name `vercel.forChat` gives, for instance. Runs after `authorize` on
-   * every turn, so it can also create or wake the sandbox.
+   * name `vercel.forChat` gives, for instance. Runs after `authorize` on every
+   * turn, so it can also create or wake the sandbox.
    */
   readonly sandboxId: (
     context: HarnessContext,
@@ -131,8 +133,8 @@ export interface HarnessRouteOptions<S extends HarnessRouteSession> {
   /** Keeps steering messages in the transcript; omit to keep none. */
   readonly steering?: SteeringLog;
   /**
-   * Seconds the chat's session stays locked to one turn when the turn's
-   * process stops answering. Default 300.
+   * Seconds the chat's session stays locked to one turn when the turn's process
+   * stops answering. Default 300.
    */
   readonly lockTtlSeconds?: number;
   /** Receives a failure to record a status or a steering message. */
@@ -144,8 +146,8 @@ export interface HarnessRoute {
   /** A turn: the body is `{ chatId, prompt }`; the answer is the UI stream. */
   respond(request: Request, context: HarnessContext): Promise<Response>;
   /**
-   * Reattaches to the chat's running turn, for `useChat({ resume: true })`:
-   * the UI stream of the turn, or 204 when no turn runs.
+   * Reattaches to the chat's running turn, for `useChat({ resume: true })`: the
+   * UI stream of the turn, or 204 when no turn runs.
    */
   reconnect(
     request: Request,
@@ -206,10 +208,10 @@ const noTurn = (): Response =>
 
 /**
  * The routes of a durable `HarnessAgent` chat. The agent's World holds every
- * session's log and stream, so a turn survives the request, the function and
- * a crash: a background drive picks it up. The session row of the `ai-chat`
- * block keeps only the session's ids, plain, since the World encrypts the
- * session itself (the Supabase World with its Vault key).
+ * session's log and stream, so a turn survives the request, the function and a
+ * crash: a background drive picks it up. The session row of the `ai-chat` block
+ * keeps only the session's ids, plain, since the World encrypts the session
+ * itself (the Supabase World with its Vault key).
  *
  * `respond` checks access, takes the chat's session lock (a second turn gets
  * 409), creates the session on the first turn and restores it by its run after
@@ -234,9 +236,7 @@ export function harnessRoute<S extends HarnessRouteSession>(
   /** The chat's stored session, restored by its run; `undefined` if none. */
   const restore = async (
     chatId: string,
-  ): Promise<
-    Result<{ session: S; status: string } | undefined>
-  > => {
+  ): Promise<Result<{ session: S; status: string } | undefined>> => {
     const stored = await sessions.load({ chatId, harnessId });
 
     if (!stored.ok) {
@@ -429,7 +429,7 @@ export function harnessRoute<S extends HarnessRouteSession>(
         return problemResponse(restored.error);
       }
 
-      if (restored.data === undefined || restored.data.status !== "active") {
+      if (restored.data?.status !== "active") {
         return new Response(null, { status: 204 });
       }
 
@@ -486,7 +486,7 @@ export function harnessRoute<S extends HarnessRouteSession>(
         text: message,
       });
 
-      if (recorded !== undefined && !recorded.ok) {
+      if (recorded?.ok === false) {
         report(recorded.error);
       }
 

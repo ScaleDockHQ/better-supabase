@@ -435,12 +435,12 @@ export const harness = harnessRoute({
 
 The route has four handlers:
 
-| Handler | Body | Does |
-| --- | --- | --- |
-| `respond` | `{ chatId, prompt }` | Locks the chat (a second turn answers 409), creates the session on the first turn or restores it by its run, and streams the turn. Closing the request ends the response, not the turn. |
-| `reconnect` | the chat id as an argument | Streams the running turn again with `agent.readStream`, or answers 204, for `useChat({ resume: true })`. |
-| `steer` | `{ chatId, messageId, text }` | Passes the message to the running turn with `agent.steer`, from any instance, and saves it as a chat message through `steering`. Answers 202, or 409 when no turn runs. |
-| `cancel` | `{ chatId }` | Cancels the running turn with `agent.cancel`. |
+| Handler     | Body                          | Does                                                                                                                                                                                    |
+| ----------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `respond`   | `{ chatId, prompt }`          | Locks the chat (a second turn answers 409), creates the session on the first turn or restores it by its run, and streams the turn. Closing the request ends the response, not the turn. |
+| `reconnect` | the chat id as an argument    | Streams the running turn again with `agent.readStream`, or answers 204, for `useChat({ resume: true })`.                                                                                |
+| `steer`     | `{ chatId, messageId, text }` | Passes the message to the running turn with `agent.steer`, from any instance, and saves it as a chat message through `steering`. Answers 202, or 409 when no turn runs.                 |
+| `cancel`    | `{ chatId }`                  | Cancels the running turn with `agent.cancel`.                                                                                                                                           |
 
 The session row of the `ai-chat` block stores only the session's ids (`sessionId`, `sandboxId`,
 `runId`). `sandboxId` runs on every turn, so it can create or wake the chat's sandbox, and must

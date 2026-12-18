@@ -553,8 +553,11 @@ describe("vercelSandboxes.getSandboxSession", () => {
       loadSession: async () => sessions,
     });
 
-    const session = await vercel.getSandboxSession({ sandboxId: "chat-chat_1" });
-    await session.run({ command: "true" } as never);
+    const session = await vercel.getSandboxSession({
+      sandboxId: "chat-chat_1",
+    });
+
+    await session.run({ command: "true" });
 
     expect(sdk.calls[0]).toEqual([
       "getOrCreate",
@@ -588,6 +591,6 @@ describe("vercelSandboxes.getSandboxSession", () => {
 
     await expect(
       vercel.getSandboxSession({ sandboxId: "chat-chat_1" }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("HTTP 500");
   });
 });

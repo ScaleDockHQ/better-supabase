@@ -116,12 +116,7 @@ function fakes(
   return { sessions, agent, calls, row: () => row };
 }
 
-const STORED = {
-  v: 2,
-  sessionId: "s1",
-  sandboxId: "chat-c1",
-  runId: "wrun_9",
-};
+const STORED = { v: 2, sessionId: "s1", sandboxId: "chat-c1", runId: "wrun_9" };
 
 const post = (body: unknown) =>
   new Request("https://x.test/turn", {
