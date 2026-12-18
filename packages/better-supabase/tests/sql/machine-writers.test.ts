@@ -39,6 +39,7 @@ const WRITERS: Readonly<Record<string, readonly string[]>> = {
     "recompute_invoice_status",
     "record_invoice_payment",
   ],
+  "invoices.standaloneApprovals": ["issue_invoice_row"],
   "quotes.resend": ["send_quote"],
   "quotes.workingCopy": [
     "decide_quote",

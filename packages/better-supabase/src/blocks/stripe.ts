@@ -1,4 +1,5 @@
 import { importOptionalPeer } from "../core/optional-peer.ts";
+import { VERSION } from "../core/version.ts";
 
 /**
  * The part of the Stripe SDK (`stripe`, an optional peer) the billing and usage
@@ -178,7 +179,15 @@ interface StripeModule {
   readonly default: {
     new (
       key: string,
-      options: { readonly httpClient: unknown; readonly apiVersion?: string },
+      options: {
+        readonly httpClient: unknown;
+        readonly apiVersion?: string;
+        readonly appInfo?: {
+          readonly name: string;
+          readonly version?: string;
+          readonly url?: string;
+        };
+      },
     ): object;
     createFetchHttpClient(): unknown;
   };
@@ -228,6 +237,11 @@ export async function stripeClient<C extends object = StripeClient>(
   // as C (tests/blocks/stripe.test.ts and the commerce tests check each one).
   return new Stripe(source.secretKey, {
     httpClient: Stripe.createFetchHttpClient(),
+    appInfo: {
+      name: "better-supabase",
+      version: VERSION,
+      url: "https://bettersupabase.com",
+    },
     ...(source.apiVersion === undefined
       ? {}
       : { apiVersion: source.apiVersion }),

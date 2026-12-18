@@ -721,6 +721,25 @@ ${indent}end if;`;
     )
     .join("");
 
+  const contributedExpire = contributed
+    .flatMap((each) =>
+      each.expire === undefined
+        ? []
+        : [
+            when(
+              each.subject,
+              each.expire({
+                id: `v_req.${c("id")}`,
+                subjectId: subjectId(""),
+                comment: "null",
+                approver: "null::uuid",
+              }),
+              "    ",
+            ),
+          ],
+    )
+    .join("");
+
   const linkedEligible = linked
     .flatMap((each) =>
       each.approvable === undefined
@@ -1480,6 +1499,16 @@ ${approvalsTenantSql(ctx, {
   blockFiled: contributed
     .filter((each) => each.filedBy === "block")
     .map((each) => each.subject),
+  blockPolicies: contributed
+    .filter(
+      (each): each is typeof each & { readonly policy: string } =>
+        each.filedBy === "block" && each.policy !== undefined,
+    )
+    .map((each) => ({
+      subject: each.subject,
+      action: each.action ?? "approve",
+      policy: each.policy,
+    })),
 })}
 
 ${decideSql(ctx, kit)}
@@ -1772,7 +1801,7 @@ begin${
     returning r.*
   loop
     ${record("approval.expired", "v_req", false)}
-    perform ${fn("approval_notify")}(v_req.${c("id")}, 'expired');
+    perform ${fn("approval_notify")}(v_req.${c("id")}, 'expired');${contributedExpire}
     v_count := v_count + 1;
   end loop;`
       : ""

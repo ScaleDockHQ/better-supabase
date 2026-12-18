@@ -1,6 +1,6 @@
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:2350a9963bc66f46d1ae44b21711b54da0a2e5144072a1b4bb08150670796407
+-- @bsb-hash sha256:2ed15a968bcc19e632bbea0fe01e4253cfa0ede7d99fa557ffea66dd4e4bddd8
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -844,6 +844,8 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_violations jsonb;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -869,10 +871,11 @@ begin
   if jsonb_array_length(v_violations) > 0 then
     raise exception 'the report breaks the spend policy: %', v_violations::text using errcode = '22023', hint = 'EXPENSE_POLICY_VIOLATION';
   end if;
+  v_payload := jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency");
+  v_policy := "better_supabase"."approval_block_policy"(v_row."tenant_id", 'expense_report', 'approve', v_payload, '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true);
   v_request := "better_supabase"."open_approval"(
     v_row."tenant_id", 'expense_report', v_row."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-    jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency")
+    v_policy, v_row."note", v_payload
   );
   update "better_supabase"."expense_reports" x set "approval_id" = (v_request ->> 'id')::uuid, "submitted_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"

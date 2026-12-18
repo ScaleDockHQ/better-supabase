@@ -1263,10 +1263,10 @@ describe("createDonations", () => {
         payments: {
           ...fakePayments().provider,
           // SAFETY: a provider for a future API, to reach the version check.
-          apiVersion: 3 as 1,
+          apiVersion: 4 as 1,
         },
       }),
-    ).toThrow("payment provider API 3");
+    ).toThrow("payment provider API 4");
   });
 
   it("runs hooks with the logger it gets", async () => {

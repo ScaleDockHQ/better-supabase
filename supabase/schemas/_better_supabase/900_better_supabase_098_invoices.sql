@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
--- @bsb-block invoices@7 managed
--- @bsb-hash sha256:17b7d9263b7dcae870f81d77775c4b10bd71fc729a62a85ee2c2af43e72f9c43
+-- @bsb-block invoices@8 managed
+-- @bsb-hash sha256:46541dc6bbcda0a228e236dfeff8c5429d96b0bb506f4c85abf4484e404b2bbf
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -53,6 +53,12 @@ create table "better_supabase"."invoices" (
   "collection_status" text constraint bsb_invoices_collection_status_check check ("collection_status" in ('handed_over')),
   "collection_agency_id" text,
   "collection_handed_at" timestamptz,
+  "approval_id" uuid,
+  "submitted_at" timestamptz,
+  "submitted_by" uuid,
+  "submitted_issued_on" date,
+  "submitted_due_on" date,
+  "rejection_reason" text constraint bsb_invoices_rejection_reason_check check (length("rejection_reason") <= 2000),
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -241,45 +247,6 @@ revoke all on "better_supabase"."invoice_line_sources" from public, anon, authen
 grant select on "better_supabase"."invoice_line_sources" to authenticated;
 grant all on "better_supabase"."invoice_line_sources" to service_role;
 create policy bsb_invoice_line_sources_read on "better_supabase"."invoice_line_sources"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
-
-create table "better_supabase"."invoice_approval_levels" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  -- Null: the level counts for every legal entity without levels of its own.
-  "legal_entity_id" uuid,
-  "level" integer not null constraint bsb_invoice_approval_levels_level_check check ("level" >= 1),
-  "min_amount" bigint not null constraint bsb_invoice_approval_levels_min_amount_check check ("min_amount" >= 0),
-  "currency" text constraint bsb_invoice_approval_levels_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
-  "approver_id" uuid not null,
-  "created_at" timestamptz not null default now()
-);
-create unique index invoice_approval_levels_level_key on "better_supabase"."invoice_approval_levels" ("tenant_id", coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid), "level");
-alter table "better_supabase"."invoice_approval_levels" enable row level security;
-revoke all on "better_supabase"."invoice_approval_levels" from public, anon, authenticated;
-grant select on "better_supabase"."invoice_approval_levels" to authenticated;
-grant all on "better_supabase"."invoice_approval_levels" to service_role;
-create policy bsb_invoice_approval_levels_read on "better_supabase"."invoice_approval_levels"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
-
-create table "better_supabase"."invoice_approvals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "invoice_id" uuid not null references "better_supabase"."invoices" ("id") on delete cascade,
-  "level" integer not null constraint bsb_invoice_approvals_level_check check ("level" >= 1),
-  "approver_id" uuid not null,
-  "comment" text constraint bsb_invoice_approvals_comment_check check ("comment" is null or length("comment") <= 2000),
-  "decided_at" timestamptz not null default now(),
-  unique ("invoice_id", "level")
-);
-create index invoice_approvals_tenant_idx on "better_supabase"."invoice_approvals" ("tenant_id", "invoice_id");
-alter table "better_supabase"."invoice_approvals" enable row level security;
-revoke all on "better_supabase"."invoice_approvals" from public, anon, authenticated;
-grant select on "better_supabase"."invoice_approvals" to authenticated;
-grant all on "better_supabase"."invoice_approvals" to service_role;
-create policy bsb_invoice_approvals_read on "better_supabase"."invoice_approvals"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
@@ -3589,247 +3556,6 @@ $$;
 revoke execute on function "better_supabase"."hand_over_to_collection"(uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."hand_over_to_collection"(uuid[], text, text) to authenticated, service_role;
 
--- The approval a purchase bill needs: the levels of its legal entity (or the
--- organization's, when the entity has none) whose minimum amount the bill's
--- total reaches in the level's currency. Every such level needs its approver.
--- Returns { status, required, approved, pending }; status is not_required,
--- pending or approved. Internal: payment batches call it.
-create or replace function "better_supabase"."invoice_approval_state"(invoice uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."invoices";
-  v_entity uuid;
-  v_scoped boolean;
-  v_required jsonb;
-  v_approved jsonb;
-  v_pending jsonb;
-  v_status text;
-begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = invoice_approval_state.invoice;
-  if not found then
-    return null;
-  end if;
-  if v_row."direction" <> 'purchase' or v_row."kind" <> 'invoice' then
-    return jsonb_build_object('status', 'not_required', 'required', '[]'::jsonb, 'approved', '[]'::jsonb, 'pending', '[]'::jsonb);
-  end if;
-  v_entity := v_row.legal_entity_id;
-  v_scoped := v_entity is not null and exists (
-    select 1 from "better_supabase"."invoice_approval_levels" l where l."tenant_id" = v_row."tenant_id" and l."legal_entity_id" = v_entity
-  );
-  select coalesce(jsonb_agg(l."level" order by l."level"), '[]'::jsonb),
-    coalesce(jsonb_agg(l."level" order by l."level") filter (where a."id" is not null), '[]'::jsonb),
-    coalesce(jsonb_agg(jsonb_build_object('level', l."level", 'approverId', l."approver_id", 'minAmount', l."min_amount"::text) order by l."level") filter (where a."id" is null), '[]'::jsonb)
-  into v_required, v_approved, v_pending
-  from "better_supabase"."invoice_approval_levels" l
-  left join "better_supabase"."invoice_approvals" a on a."invoice_id" = v_row."id" and a."level" = l."level"
-  where l."tenant_id" = v_row."tenant_id"
-    and l."legal_entity_id" is not distinct from (case when v_scoped then v_entity end)
-    and l."min_amount" <= v_row."total"
-    and (l."currency" is null or l."currency" = v_row."currency"::text);
-  v_status := case when jsonb_array_length(v_required) = 0 then 'not_required'
-    when jsonb_array_length(v_pending) = 0 then 'approved' else 'pending' end;
-  return jsonb_build_object('status', v_status, 'required', v_required, 'approved', v_approved, 'pending', v_pending);
-end;
-$$;
-revoke execute on function "better_supabase"."invoice_approval_state"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."invoice_approval_state"(uuid) to service_role;
-revoke execute on function "better_supabase"."invoice_approval_state"(uuid) from public, anon, authenticated;
-
--- Replaces the approval levels of an organization, or of one legal entity.
--- levels: [{ minAmount, currency?, approverId }]; they are numbered from 1 in
--- order of minAmount. A bill needs every level its total reaches, so a
--- bigger bill needs more approvers. Approvals already given keep their level
--- number. Needs invoices.manage.
-create or replace function "better_supabase"."set_invoice_approval_levels"(tenant uuid, levels jsonb, legal_entity_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', set_invoice_approval_levels.tenant, 'invoices.manage'), false)) then
-    raise exception 'not allowed to manage invoices in this organization' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
-  end if;
-  if jsonb_typeof(set_invoice_approval_levels.levels) is distinct from 'array'
-    or jsonb_array_length(set_invoice_approval_levels.levels) > 20
-    or exists (
-      select 1 from jsonb_array_elements(set_invoice_approval_levels.levels) x
-      where jsonb_typeof(x.value) <> 'object'
-        or coalesce(x.value ->> 'minAmount', '') !~ '^[0-9]{1,18}$'
-        or coalesce(x.value ->> 'approverId', '') !~ '^[0-9a-fA-F-]{36}$'
-        or (x.value ->> 'currency' is not null and upper(x.value ->> 'currency') !~ '^[A-Z]{3}$')
-    ) then
-    raise exception 'levels is an array of at most 20 { minAmount, currency?, approverId }' using errcode = '22023', hint = 'INVOICE_APPROVAL_LEVELS_INVALID';
-  end if;
-  delete from "better_supabase"."invoice_approval_levels" l
-  where l."tenant_id" = set_invoice_approval_levels.tenant
-    and l."legal_entity_id" is not distinct from set_invoice_approval_levels.legal_entity_id;
-  insert into "better_supabase"."invoice_approval_levels" ("tenant_id", "legal_entity_id", "level", "min_amount", "currency", "approver_id")
-  select set_invoice_approval_levels.tenant, set_invoice_approval_levels.legal_entity_id,
-    (row_number() over (order by (x.value ->> 'minAmount')::bigint, x.ordinality))::integer,
-    (x.value ->> 'minAmount')::bigint, upper(nullif(x.value ->> 'currency', '')), (x.value ->> 'approverId')::uuid
-  from jsonb_array_elements(set_invoice_approval_levels.levels) with ordinality x;
-  return "better_supabase"."list_invoice_approval_levels"(set_invoice_approval_levels.tenant);
-end;
-$$;
-revoke execute on function "better_supabase"."set_invoice_approval_levels"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."set_invoice_approval_levels"(uuid, jsonb, uuid) to authenticated, service_role;
-
-create or replace function "better_supabase"."list_invoice_approval_levels"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_invoice_approval_levels.tenant, 'invoices.read'), false)) then
-    raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
-  end if;
-  return coalesce((
-    select jsonb_agg(jsonb_build_object('legalEntityId', l."legal_entity_id", 'level', l."level",
-        'minAmount', l."min_amount"::text, 'currency', l."currency", 'approverId', l."approver_id")
-      order by l."legal_entity_id" nulls first, l."level")
-    from "better_supabase"."invoice_approval_levels" l where l."tenant_id" = list_invoice_approval_levels.tenant
-  ), '[]'::jsonb);
-end;
-$$;
-revoke execute on function "better_supabase"."list_invoice_approval_levels"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_invoice_approval_levels"(uuid) to authenticated, service_role;
-
--- The approval of a purchase bill: its status and the levels required,
--- approved and pending.
-create or replace function "better_supabase"."purchase_invoice_approval_status"(invoice uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."invoices";
-begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = purchase_invoice_approval_status.invoice and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.read'), false));
-  if v_row."id" is null then
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  return "better_supabase"."invoice_approval_state"(v_row."id");
-end;
-$$;
-revoke execute on function "better_supabase"."purchase_invoice_approval_status"(uuid) from public, anon;
-grant execute on function "better_supabase"."purchase_invoice_approval_status"(uuid) to authenticated, service_role;
-
--- The approval of many purchase invoices in one read, keyed by invoice id. An
--- invoice the caller cannot read has no key.
-create or replace function "better_supabase"."purchase_invoice_approval_statuses"(invoice_ids uuid[])
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  return (
-    select coalesce(jsonb_object_agg(x."id", "better_supabase"."invoice_approval_state"(x."id")), '{}'::jsonb)
-    from "better_supabase"."invoices" x
-    where x."id" = any (purchase_invoice_approval_statuses.invoice_ids) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.read'), false))
-  );
-end;
-$$;
-revoke execute on function "better_supabase"."purchase_invoice_approval_statuses"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."purchase_invoice_approval_statuses"(uuid[]) to authenticated, service_role;
-
--- Approves a purchase bill at every pending level the caller is the approver
--- of; the service role approves the lowest pending level for its approver.
--- Needs invoices.approve and an open bill. Returns the bill with its approval.
-create or replace function "better_supabase"."approve_purchase_invoice"(invoice uuid, comment text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."invoices";
-  v_state jsonb;
-  v_level record;
-  v_actor uuid := auth.uid();
-  v_done integer := 0;
-  v_last integer;
-begin
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
-    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
-  end if;
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  select * into v_row from "better_supabase"."invoices" x
-  where x."id" = approve_purchase_invoice.invoice and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.approve'), false)) for update;
-  if v_row."id" is null then
-    raise exception 'no such invoice you can approve' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  if v_row."direction" <> 'purchase' or v_row."kind" <> 'invoice' or v_row."status" not in ('issued', 'partially_paid') then
-    raise exception 'only an open purchase bill is approved' using errcode = '55000', hint = 'INVOICE_NOT_APPROVABLE';
-  end if;
-  if length(approve_purchase_invoice.comment) > 2000 then
-    raise exception 'a comment has at most 2000 characters' using errcode = '22023', hint = 'INVOICE_APPROVAL_INVALID';
-  end if;
-  v_state := "better_supabase"."invoice_approval_state"(v_row."id");
-  if v_state ->> 'status' = 'not_required' then
-    raise exception 'no approval level applies to this bill' using errcode = '55000', hint = 'INVOICE_APPROVAL_NOT_REQUIRED';
-  end if;
-  if v_state ->> 'status' = 'approved' then
-    raise exception 'the bill has every approval it needs' using errcode = 'PT409', hint = 'INVOICE_ALREADY_APPROVED';
-  end if;
-  for v_level in
-    select (p.value ->> 'level')::integer as level, (p.value ->> 'approverId')::uuid as approver
-    from jsonb_array_elements(v_state -> 'pending') p
-    order by 1
-  loop
-    if (v_actor is null and v_done = 0) or v_level.approver = v_actor then
-      insert into "better_supabase"."invoice_approvals" ("tenant_id", "invoice_id", "level", "approver_id", "comment")
-      values (v_row."tenant_id", v_row."id", v_level.level, v_level.approver, nullif(trim(approve_purchase_invoice.comment), ''));
-      v_done := v_done + 1;
-      v_last := v_level.level;
-    end if;
-  end loop;
-  if v_done = 0 then
-    raise exception 'the caller is not the approver of a pending level' using errcode = '42501', hint = 'INVOICE_APPROVER_FORBIDDEN';
-  end if;
-  v_state := "better_supabase"."invoice_approval_state"(v_row."id");
-  perform "better_supabase".emit_event('invoice.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'level', v_last, 'approvalStatus', v_state ->> 'status'), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.approved:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, ''), 'better-supabase/invoices');
-  perform better_supabase.audit_event(
-    event_type => 'invoice.approved',
-    category => 'billing',
-    target_type => 'invoice',
-    record_id => v_row."id"::text,
-    target_label => v_row."identifier",
-    summary => 'invoice approved',
-    tenant => (v_row."tenant_id"::text)::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'level', v_last, 'approvalStatus', v_state ->> 'status'),
-    idempotency_key => 'invoice.approved:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, '')
-  );
-  return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'deposit_amount', v_row."deposit_amount"::text, 'discount_amount', v_row."discount_amount"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
-      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
-      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
-      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
-      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
-      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
-      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
-        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
-        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb)) || jsonb_build_object('approval', v_state);
-end;
-$$;
-revoke execute on function "better_supabase"."approve_purchase_invoice"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."approve_purchase_invoice"(uuid, text) to authenticated, service_role;
-
 -- Sets the Peppol participant id of an organization ('organization' with the
 -- organization id), a legal entity or a company. A null scheme and endpoint
 -- remove it. Needs invoices.manage.
@@ -4914,7 +4640,7 @@ begin
               when case when e."due_on" is null then 0 else v_as_of - e."due_on" end <= 0 then 'current'
               when case when e."due_on" is null then 0 else v_as_of - e."due_on" end <= 30 then 'days1To30' when case when e."due_on" is null then 0 else v_as_of - e."due_on" end <= 60 then 'days31To60'
               when case when e."due_on" is null then 0 else v_as_of - e."due_on" end <= 90 then 'days61To90' else 'over90' end)
-            || coalesce(case when x."id" is null then null else jsonb_build_object('identifier', x."identifier"::text, 'discountDueOn', x."discount_due_on", 'discountAmount', coalesce(x."discount_amount_early", 0)::bigint::text, 'legalEntityId', x.legal_entity_id, 'approvalStatus', case when x."direction" = 'purchase' then "better_supabase"."invoice_approval_state"(x."id") ->> 'status' end) end, '{}'::jsonb) as item,
+            || coalesce(case when x."id" is null then null else jsonb_build_object('identifier', x."identifier"::text, 'discountDueOn', x."discount_due_on", 'discountAmount', coalesce(x."discount_amount_early", 0)::bigint::text, 'legalEntityId', x.legal_entity_id) end, '{}'::jsonb) as item,
           e."side" as ord_side, e."party_id" as ord_party, e."due_on" as ord_due, e."document_id" as ord_document
         from "better_supabase"."invoice_open_items" e
         left join "better_supabase"."invoices" x on e."document_type" = 'invoice' and x."id" = e."document_id"
@@ -4935,7 +4661,7 @@ begin
           when e.days <= 0 then 'current' when e.days <= 30 then 'days1To30' when e.days <= 60 then 'days31To60'
           when e.days <= 90 then 'days61To90' else 'over90' end,
         'discountDueOn', e.discount_due_on, 'discountAmount', e.discount_amount::text,
-        'legalEntityId', e.entity, 'approvalStatus', e.approval)
+        'legalEntityId', e.entity)
       order by e.side, e.party, e.due_on nulls last, e.id)
     from (
       select d.*, case when d.due_on is null then 0 else v_as_of - d.due_on end as days
@@ -4953,8 +4679,7 @@ begin
           end as balance,
           x."discount_due_on" as discount_due_on,
           coalesce(x."discount_amount_early", 0)::bigint as discount_amount,
-          x.legal_entity_id as entity,
-          case when x."direction" = 'purchase' then "better_supabase"."invoice_approval_state"(x."id") ->> 'status' end as approval
+          x.legal_entity_id as entity
         from "better_supabase"."invoices" x
         where x."tenant_id" = open_items_for_party.tenant
           and x."kind" = 'invoice'
@@ -4963,7 +4688,7 @@ begin
           and (open_items_for_party.party_id is null or (x."company_id"::text = open_items_for_party.party_id or x."contact_id"::text = open_items_for_party.party_id))
         union all
         select 'unallocated_payment'::text, a."id", 'customer'::text, a."holder_id", null::text, a."unit"::text,
-          null::date, null::date, (-c.amount)::bigint, (-c.amount)::bigint, null::date, 0::bigint, null::uuid, null::text
+          null::date, null::date, (-c.amount)::bigint, (-c.amount)::bigint, null::date, 0::bigint, null::uuid
         from "better_supabase"."ledger_accounts" a
         cross join lateral (
           select coalesce(-sum(e."amount"), 0)::bigint as amount from "better_supabase"."ledger_entries" e
@@ -7271,38 +6996,6 @@ create policy bsb_tenant_scope_update on "better_supabase"."invoice_line_sources
 create policy bsb_tenant_scope_delete on "better_supabase"."invoice_line_sources" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_approval_levels" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_approval_levels" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_approval_levels" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_approval_levels" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_approvals" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_approvals" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_approvals" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_approvals" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."e_invoice_endpoints" as restrictive
   for select to public
   using (
@@ -7676,64 +7369,6 @@ set search_path = ''
 as $$ select "better_supabase"."hand_over_to_collection"($1, $2, $3) $$;
 revoke execute on function "api"."hand_over_to_collection"(uuid[], text, text) from public, anon;
 grant execute on function "api"."hand_over_to_collection"(uuid[], text, text) to authenticated, service_role;
-
-create or replace function "api"."invoice_approval_state"(invoice uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_approval_state"($1) $$;
-revoke execute on function "api"."invoice_approval_state"(uuid) from public, anon, authenticated;
-grant execute on function "api"."invoice_approval_state"(uuid) to service_role;
-
-create or replace function "api"."set_invoice_approval_levels"(tenant uuid, levels jsonb, legal_entity_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_invoice_approval_levels"($1, $2, $3) $$;
-revoke execute on function "api"."set_invoice_approval_levels"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "api"."set_invoice_approval_levels"(uuid, jsonb, uuid) to authenticated, service_role;
-
-create or replace function "api"."list_invoice_approval_levels"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invoice_approval_levels"($1) $$;
-revoke execute on function "api"."list_invoice_approval_levels"(uuid) from public, anon;
-grant execute on function "api"."list_invoice_approval_levels"(uuid) to authenticated, service_role;
-
-create or replace function "api"."purchase_invoice_approval_status"(invoice uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purchase_invoice_approval_status"($1) $$;
-revoke execute on function "api"."purchase_invoice_approval_status"(uuid) from public, anon;
-grant execute on function "api"."purchase_invoice_approval_status"(uuid) to authenticated, service_role;
-
-create or replace function "api"."purchase_invoice_approval_statuses"(invoice_ids uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purchase_invoice_approval_statuses"($1) $$;
-revoke execute on function "api"."purchase_invoice_approval_statuses"(uuid[]) from public, anon;
-grant execute on function "api"."purchase_invoice_approval_statuses"(uuid[]) to authenticated, service_role;
-
-create or replace function "api"."approve_purchase_invoice"(invoice uuid, comment text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."approve_purchase_invoice"($1, $2) $$;
-revoke execute on function "api"."approve_purchase_invoice"(uuid, text) from public, anon;
-grant execute on function "api"."approve_purchase_invoice"(uuid, text) to authenticated, service_role;
 
 create or replace function "api"."set_invoice_e_endpoint"(tenant uuid, party_kind text, party_id text, scheme text default null, endpoint_id text default null)
 returns jsonb

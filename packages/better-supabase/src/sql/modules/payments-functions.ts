@@ -13,7 +13,6 @@ import {
   branchOnFound,
   loadRecordUnguarded,
   requireTouched,
-  whenAbsent,
 } from "../record-guard.ts";
 import {
   conflict,
@@ -27,6 +26,11 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { activateMandate } from "./payments-mandates.ts";
+import {
+  paymentListingsSql,
+  paymentMethodReadDeleteSql,
+  payoutEventBranchSql,
+} from "./payments-payouts-sql.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The keys the payment reads return next to the extra columns. */
@@ -45,12 +49,14 @@ export function paymentsFunctions(ctx: BlockSqlContext): string {
   const refunds = ctx.table("refunds");
   const disputes = ctx.table("disputes");
   const methods = ctx.table("methods");
+  const payouts = ctx.table("payouts");
   const events = ctx.table("providerEvents");
   const a = (column: string): string => ctx.col("accounts", column);
   const p = (column: string): string => ctx.col("payments", column);
   const r = (column: string): string => ctx.col("refunds", column);
   const d = (column: string): string => ctx.col("disputes", column);
   const m = (column: string): string => ctx.col("methods", column);
+  const po = (column: string): string => ctx.col("payouts", column);
   const e = (column: string): string => ctx.col("providerEvents", column);
   const fn = (name: string): string => ctx.fn(name);
 
@@ -182,6 +188,18 @@ export function paymentsFunctions(ctx: BlockSqlContext): string {
       audit: false,
     });
 
+  const payoutJson = (row: string): string =>
+    `jsonb_build_object('id', ${row}.${po("id")}, 'tenantId', ${row}.${po("tenant")}, 'accountId', ${row}.${po("account")}, 'provider', ${row}.${po("provider")}, 'reference', ${row}.${po("reference")}, 'amount', ${row}.${po("amount")}, 'currency', ${row}.${po("currency")}, 'status', ${row}.${po("status")}, 'arrivalDate', ${row}.${po("arrivalDate")}, 'failureCode', ${row}.${po("failureCode")}, 'failureReason', ${row}.${po("failureReason")}, 'createdAt', ${row}.${po("createdAt")}, 'updatedAt', ${row}.${po("updatedAt")})`;
+
+  const payoutRecord = (type: string, row: string): string =>
+    ctx.record({
+      type,
+      payload: `jsonb_build_object('organizationId', ${row}.${po("tenant")}, 'id', ${row}.${po("id")}, 'accountId', ${row}.${po("account")}, 'provider', ${row}.${po("provider")}, 'reference', ${row}.${po("reference")}, 'amount', ${row}.${po("amount")}::text, 'currency', ${row}.${po("currency")}, 'status', ${row}.${po("status")})`,
+      subject: `'payment-payouts/' || ${row}.${po("id")}::text`,
+      tenant: `${row}.${po("tenant")}`,
+      audit: false,
+    });
+
   const accountRecord = (type: string, row: string): string =>
     ctx.record({
       type,
@@ -298,6 +316,28 @@ export function paymentsFunctions(ctx: BlockSqlContext): string {
     maxLimit: 1000,
     invalid: (message: string) => fail("PAYMENT_INVALID", message, "22023"),
   } as const;
+
+  const payoutCtx = {
+    idType,
+    fn,
+    can,
+    read,
+    write,
+    forbidden,
+    accounts,
+    payouts,
+    disputes,
+    methods,
+    a,
+    d,
+    m,
+    po,
+    disputeJson,
+    methodJson,
+    methodRecord,
+    payoutJson,
+    payoutRecord,
+  };
 
   return `
 -- Connects or updates a tenant's provider account, such as a Stripe Connect
@@ -747,24 +787,7 @@ end;
 $$;
 ${userGrant(`${fn("list_payment_refunds")}(uuid)`)}
 
--- The tenant's disputes, newest first, optionally of one status.
-create or replace function ${fn("list_payment_disputes")}(tenant ${idType}, status text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
-begin
-  if not ${can("list_payment_disputes.tenant", read)} then
-    ${forbidden("not allowed to read payments")}
-  end if;
-  return coalesce((select jsonb_agg(${disputeJson("x")} order by x.${d("createdAt")} desc, x.${d("id")})
-    from ${disputes} x where x.${d("tenant")} = list_payment_disputes.tenant
-      and (list_payment_disputes.status is null or x.${d("status")} = list_payment_disputes.status)), '[]'::jsonb);
-end;
-$$;
-${userGrant(`${fn("list_payment_disputes")}(${idType}, text)`)}
+${paymentListingsSql(payoutCtx)}
 
 -- Saves a payment method the provider holds for a payer (a registered
 -- subject). method: { reference, type, customer, brand, last4, expires
@@ -829,47 +852,7 @@ end;
 $$;
 ${userGrant(`${fn("save_payment_method")}(${idType}, text, text, text, jsonb)`)}
 
--- A tenant's saved methods, of one payer when payer_type and payer_id are set.
-create or replace function ${fn("list_payment_methods")}(tenant ${idType}, payer_type text default null, payer_id text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
-begin
-  if not ${can("list_payment_methods.tenant", read)} then
-    ${forbidden("not allowed to read payments")}
-  end if;
-  return coalesce((select jsonb_agg(${methodJson("x")} order by x.${m("isDefault")} desc, x.${m("createdAt")}, x.${m("id")})
-    from ${methods} x where x.${m("tenant")} = list_payment_methods.tenant
-      and (list_payment_methods.payer_type is null or x.${m("payerType")} = list_payment_methods.payer_type)
-      and (list_payment_methods.payer_id is null or x.${m("payerId")} = list_payment_methods.payer_id)), '[]'::jsonb);
-end;
-$$;
-${userGrant(`${fn("list_payment_methods")}(${idType}, text, text)`)}
-
--- Forgets a saved method. Detaching it at the provider is the caller's step.
-create or replace function ${fn("delete_payment_method")}(method_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
-declare
-  v_row ${methods}%rowtype;
-begin
-  select * into v_row from ${methods} x where x.${m("id")} = delete_payment_method.method_id for update;
-  if not found or not ${can(`v_row.${m("tenant")}`, write)} then
-    ${fail("PAYMENT_METHOD_NOT_FOUND", "no such payment method you can change", "P0002")}
-  end if;
-  delete from ${methods} x where x.${m("id")} = v_row.${m("id")};
-  ${methodRecord("payment_method.deleted", "v_row")}
-  return ${methodJson("v_row")};
-end;
-$$;
-${userGrant(`${fn("delete_payment_method")}(uuid)`)}
+${paymentMethodReadDeleteSql(payoutCtx)}
 
 -- Applies one provider webhook event, once per provider and event id: a
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
@@ -897,6 +880,9 @@ declare
   v_old_dispute ${disputes}%rowtype;
   v_account ${accounts}%rowtype;
   v_old_account ${accounts}%rowtype;
+  v_method ${methods}%rowtype;
+  v_payout ${payouts}%rowtype;
+  v_account_ref text := nullif(trim(apply_payment_event.event ->> 'accountId'), '');
   v_amount bigint;
   v_outcome text := 'applied';
   v_result jsonb;
@@ -941,13 +927,37 @@ begin
     end if;`,
       4,
     )}
+  elsif v_type = 'mandate.updated' and coalesce(apply_payment_event.event -> 'mandate' ->> 'status', '') in ('pending', 'active', 'inactive') then
+    if v_account_ref is not null then
+      select * into v_account from ${accounts} x
+        where x.${a("provider")} = apply_payment_event.provider and x.${a("reference")} = v_account_ref;
+    end if;
+    update ${methods} x set
+      ${m("mandateReference")} = coalesce(nullif(trim(apply_payment_event.event -> 'mandate' ->> 'reference'), ''), x.${m("mandateReference")}),
+      ${m("mandateStatus")} = apply_payment_event.event -> 'mandate' ->> 'status',
+      ${m("updatedAt")} = now()
+    where x.${m("provider")} = apply_payment_event.provider
+      and (v_account_ref is null or x.${m("tenant")} = v_account.${a("tenant")})
+      and (
+        (coalesce(apply_payment_event.event -> 'mandate' ->> 'reference', '') <> '' and x.${m("mandateReference")} = apply_payment_event.event -> 'mandate' ->> 'reference')
+        or (coalesce(apply_payment_event.event -> 'mandate' ->> 'paymentMethodId', '') <> '' and x.${m("reference")} = apply_payment_event.event -> 'mandate' ->> 'paymentMethodId')
+      )
+    returning * into v_method;
+    if found then
+      v_result := ${methodJson("v_method")};
+    else
+      v_outcome := 'ignored';
+    end if;
+  ${payoutEventBranchSql(payoutCtx)}
   else
     select * into v_row from ${payments} x
-      where x.${p("provider")} = apply_payment_event.provider and x.${p("reference")} = apply_payment_event.event ->> 'paymentId';
+      where x.${p("provider")} = apply_payment_event.provider and x.${p("reference")} = apply_payment_event.event ->> 'paymentId'
+        and (v_account_ref is null or exists (select 1 from ${accounts} a where a.${a("id")} = x.${p("account")} and a.${a("reference")} = v_account_ref));
     if not found and coalesce(apply_payment_event.event ->> 'reference', '') ~ ${UUID} then
       select * into v_row from ${payments} x
         where x.${p("id")} = (apply_payment_event.event ->> 'reference')::uuid and x.${p("provider")} = apply_payment_event.provider
-          and (x.${p("reference")} is null or x.${p("reference")} = apply_payment_event.event ->> 'paymentId');
+          and (x.${p("reference")} is null or x.${p("reference")} = apply_payment_event.event ->> 'paymentId')
+          and (v_account_ref is null or exists (select 1 from ${accounts} a where a.${a("id")} = x.${p("account")} and a.${a("reference")} = v_account_ref));
     end if;
     if v_row.${p("id")} is null then
       v_outcome := 'ignored';
@@ -955,11 +965,20 @@ begin
       v_result := ${fn("payment_apply")}(v_row.${p("id")}, apply_payment_event.event ->> 'paymentId', substr(v_type, 9),
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
-    elsif v_type in ('refund.succeeded', 'refund.failed') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
-      ${whenAbsent(
-        `select * into v_refund from ${refunds} x
-        where x.${r("payment")} = v_row.${p("id")} and x.${r("reference")} = apply_payment_event.event ->> 'refundId';`,
-        `-- A refund made at the provider, such as from its dashboard.
+    elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+      v_refund := null;
+      select * into v_refund from ${refunds} x
+        where x.${r("payment")} = v_row.${p("id")} and x.${r("reference")} = apply_payment_event.event ->> 'refundId' for update;
+      if v_refund.${r("id")} is null then
+        -- Reconcile webhook-before-response races: bind an open pending refund
+        -- row that has not stored its provider reference yet.
+        select * into v_refund from ${refunds} x
+          where x.${r("payment")} = v_row.${p("id")} and x.${r("reference")} is null
+            and x.${r("status")} = 'pending' and (v_amount is null or x.${r("amount")} = v_amount)
+          order by x.${r("createdAt")}, x.${r("id")} limit 1 for update;
+      end if;
+      if v_refund.${r("id")} is null then
+        -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
           v_outcome := 'ignored';
         else
@@ -968,9 +987,8 @@ begin
             left(apply_payment_event.provider || ':' || (apply_payment_event.event ->> 'refundId'), 255), v_amount, v_row.${p("currency")})
           returning * into v_refund;
           ${refundRecord("payment_refund.created", "v_refund", false)}
-        end if;`,
-        6,
-      )}
+        end if;
+      end if;
       if v_outcome = 'applied' then
         v_result := ${fn("payment_refund_apply")}(v_refund.${r("id")}, apply_payment_event.event ->> 'refundId', substr(v_type, 8));
       end if;

@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
--- @bsb-hash sha256:3ad3d8e72a97943be748f206fc769f842fee958662b865ecfeef135524430664
+-- @bsb-hash sha256:f381b498d106a05b8610839a5f37fdfb9bfd20f0cf6ed5e115dc158b0bdaaaa4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -19,6 +19,6 @@ values ('invoices.order_to_invoice', 'invoices', 'order', 'order.fulfilled', 'In
 on conflict ("key") do update set "subject_type" = excluded."subject_type", "trigger" = excluded."trigger", "name" = excluded."name", "description" = excluded."description", "actions" = excluded."actions", "enabled" = excluded."enabled", "block" = excluded."block", "updated_at" = now();
 
 insert into better_supabase.blocks (name, version, mode)
-values ('invoices', 7, 'managed')
+values ('invoices', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

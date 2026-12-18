@@ -164,16 +164,23 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
   const pending = `exists (select 1 from ${ar} x where x.${a("subjectType")} = ${sqlString(EXPENSE_SUBJECT)} and x.${a("subjectId")} = v_row.${e("id")}::text and x.${a("status")} = 'pending')`;
 
   // `exclude` adds to the policy snapshot, such as the users to leave out.
-  const openApprovalWith = (exclude: string): string =>
+  const openApprovalWith = (exclude: string, includeOwn: string): string =>
     linked === undefined
       ? ""
       : `
-  perform ${linked.fn("open_approval")}(
-    v_row.${e("tenant")}, ${sqlString(EXPENSE_SUBJECT)}, v_row.${e("id")}::text, 'approve',
-    ${sqlString(standalonePolicy(ctx))}::jsonb${employee ? ` || jsonb_build_object('managerOf', v_row.${e("employee")}::text)` : ""}${exclude}, null,
-    jsonb_build_object('userId', ${owner.requester("v_row")}${employee ? `, 'employeeId', v_row.${e("employee")}` : ""}, 'amount', v_row.${e("amount")}::text, 'currency', v_row.${e("currency")}, 'spentOn', v_row.${e("spentOn")}),
-    ${owner.requester("v_row")}, true
-  );`;
+  v_payload := jsonb_build_object('userId', ${owner.requester("v_row")}${employee ? `, 'employeeId', v_row.${e("employee")}` : ""}, 'amount', v_row.${e("amount")}::text, 'currency', v_row.${e("currency")}, 'spentOn', v_row.${e("spentOn")});
+  v_policy := ${linked.fn("approval_block_policy")}(
+    v_row.${e("tenant")}, ${sqlString(EXPENSE_SUBJECT)}, 'approve', v_payload,
+    ${sqlString(standalonePolicy(ctx))}::jsonb${employee ? ` || jsonb_build_object('managerOf', v_row.${e("employee")}::text)` : ""}${exclude},
+    ${includeOwn}
+  );
+  if v_policy is not null then
+    perform ${linked.fn("open_approval")}(
+      v_row.${e("tenant")}, ${sqlString(EXPENSE_SUBJECT)}, v_row.${e("id")}::text, 'approve',
+      v_policy, null, v_payload,
+      ${owner.requester("v_row")}, true
+    );
+  end if;`;
 
   const cancelApproval =
     linked === undefined
@@ -388,16 +395,8 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
   // The approvals queue leaves the creator out while someone else can decide.
   const cb = has("createdBy") ? `v_row.${e("createdBy")}` : "";
 
-  // Without a policy column the snapshot can't carry the list; the creator
-  // still can't decide (expense_approval_decided).
-  const filing = openApprovalWith(
-    has("createdBy") && linked?.has("requests", "policy") === true
-      ? ` || case when ${cb} is not null and ${cb} is distinct from ${owner.requester("v_row")} and not ${nobodyElse("v_row", cb)} then jsonb_build_object('excludedUserIds', jsonb_build_array(${cb}::text)) else '{}'::jsonb end`
-      : "",
-  );
-
   // options.approvalRequired: an app function whose false approves the
-  // submitted expense at once, without an approval request.
+  // submitted expense at once, unless a tenant approval policy matches.
   const required =
     linked === undefined
       ? undefined
@@ -411,22 +410,22 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
 
   const needed = `coalesce(${required ?? ""}(v_row.${e("tenant")}, v_row.${e("id")}), true)`;
 
-  // The app function runs once per submit: its answer decides both whether a
-  // request is filed and whether the expense is approved at once.
-  const openApproval =
-    required === undefined
-      ? filing
-      : `
-  v_needed := ${needed};
-  if v_needed then${filing.replaceAll("\n  ", "\n    ")}
-  end if;`;
+  // Without a policy column the snapshot can't carry the list; the creator
+  // still can't decide (expense_approval_decided).
+  const openApproval = openApprovalWith(
+    has("createdBy") && linked?.has("requests", "policy") === true
+      ? ` || case when ${cb} is not null and ${cb} is distinct from ${owner.requester("v_row")} and not ${nobodyElse("v_row", cb)} then jsonb_build_object('excludedUserIds', jsonb_build_array(${cb}::text)) else '{}'::jsonb end`
+      : "",
+    required === undefined ? "true" : needed,
+  );
 
-  // Approves the expense at once when options.approvalRequired answers false.
+  // Approves the expense at once when neither approvalRequired nor any tenant
+  // approval policy required a request.
   const approvedAtOnce =
     required === undefined
       ? ""
       : `
-  if not v_needed then
+  if v_policy is null then
     perform ${fn("expense_approval_decided")}(v_row.${e("id")}, true, null, null);
     select * into v_row from ${table} x where x.${e("id")} = v_row.${e("id")};
   end if;`;
@@ -644,7 +643,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row ${table}%rowtype;${required === undefined ? "" : "\n  v_needed boolean;"}
+  v_row ${table}%rowtype;${linked === undefined ? "" : "\n  v_payload jsonb;\n  v_policy jsonb;"}
 begin${load("submit_expense.expense_id")}${ownerOrManager(updateOthers)}
   if ${status("v_row")} = 'submitted' then
     ${conflict("EXPENSE_ALREADY_SUBMITTED", "this expense is already submitted")}
@@ -858,7 +857,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_row ${table}%rowtype;${required === undefined ? "" : "\n  v_needed boolean;"}
+  v_row ${table}%rowtype;${linked === undefined ? "" : "\n  v_payload jsonb;\n  v_policy jsonb;"}
 begin${load("reopen_expense.expense_id")}
   if not (${SERVICE_CALLER} or (${decides("v_row")} and (not ${selfOf("v_row", "auth.uid()")} or ${nobodyElse("v_row", creatorOf("v_row"))} or ${topSelf("v_row")}))) then
     ${forbidden("not allowed to reopen this expense")}

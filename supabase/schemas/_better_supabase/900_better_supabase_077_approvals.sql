@@ -1,6 +1,6 @@
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:d5bc5fcde4608231e6a83684543656144085d77b2d7c5e0aa6b7a5c5e23b4209
+-- @bsb-hash sha256:3576ae5f9228de68a608bba6d5c4be36df692012f090b9d5188863c17f611c5a
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -853,7 +853,7 @@ begin
         and (v_type = '*' or split_part(f.subject, ':', 1) in (v_type, '*'))
         and (v_action = '*' or split_part(f.subject, ':', 2) in (v_action, '*'))
         and (v_effect is null or f.value -> 'effects' ? v_effect)
-    )) then
+    ) or (v_type in ('timesheet', 'leave_request', 'expense_report') and v_action in ('approve', '*') and v_effect is null)) then
     raise exception 'a tenant policy tightens an options.policies entry, and there is none for this subject type, action and effect' using errcode = '22023', hint = 'APPROVAL_POLICY_UNKNOWN';
   end if;
   v_conditions := case when upsert_approval_policy.policy ? 'conditions' then nullif(upsert_approval_policy.policy -> 'conditions', 'null'::jsonb) else v_old."conditions" end;
@@ -1048,9 +1048,14 @@ declare
   v_fields jsonb;
   v_effects jsonb;
   v_matched boolean := true;
+  v_block_subject boolean := approval_effective_policy.subject_type in ('timesheet', 'leave_request', 'expense_report');
 begin
   if v_floor is null then
-    return null;
+    if not v_block_subject then
+      return null;
+    end if;
+    v_floor := '{"steps": [], "selfApproval": true, "expiresIn": null, "run": null}'::jsonb;
+    v_matched := false;
   end if;
   v_effects := coalesce(v_floor -> 'effects', '[]'::jsonb);
   v_steps := coalesce(v_floor -> 'steps', '[]'::jsonb);
@@ -1092,6 +1097,57 @@ end;
 $$;
 revoke execute on function "better_supabase"."approval_effective_policy"(uuid, text, text, jsonb) from public, anon, authenticated;
 
+-- Resolves the policy snapshot for a block-filed request: tightens the block's
+-- own policy with every matching tenant policy (steps append, stricter mode,
+-- stricter selfApproval, shorter expiry, matched policy ids kept). When
+-- include_own is false (for example an app approvalRequired function answered
+-- false), a matching tenant policy still wins; returns null only when nothing
+-- requires approval.
+create or replace function "better_supabase"."approval_block_policy"(tenant uuid, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_tenant jsonb := "better_supabase"."approval_effective_policy"(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
+  v_own_steps jsonb;
+  v_tenant_steps jsonb;
+  v_level integer;
+  v_extra jsonb := '{}'::jsonb;
+begin
+  if approval_block_policy.own ? 'managerOf' then
+    v_extra := v_extra || jsonb_build_object('managerOf', approval_block_policy.own -> 'managerOf');
+  end if;
+  if approval_block_policy.own ? 'excludedUserIds' then
+    v_extra := v_extra || jsonb_build_object('excludedUserIds', approval_block_policy.own -> 'excludedUserIds');
+  end if;
+  if not approval_block_policy.include_own then
+    if v_tenant is null or not (coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_tenant -> 'steps', '[]'::jsonb)) > 0) then
+      return null;
+    end if;
+    return v_tenant || v_extra;
+  end if;
+  if v_tenant is null then
+    return approval_block_policy.own;
+  end if;
+  v_own_steps := coalesce(approval_block_policy.own -> 'steps', '[]'::jsonb);
+  v_tenant_steps := coalesce(v_tenant -> 'steps', '[]'::jsonb);
+  v_level := greatest(
+    case when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_own_steps) > 0 then 2 when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end,
+    case when coalesce(v_tenant ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_tenant_steps) > 0 then 2 when coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end
+  );
+  return v_tenant || approval_block_policy.own || jsonb_build_object(
+    'steps', v_own_steps || v_tenant_steps,
+    'selfApproval', coalesce((approval_block_policy.own ->> 'selfApproval')::boolean, false) and coalesce((v_tenant ->> 'selfApproval')::boolean, false),
+    'expiresIn', least((approval_block_policy.own ->> 'expiresIn')::interval, (v_tenant ->> 'expiresIn')::interval)::text,
+    'mode', case when v_level = 1 then 'confirm' else 'authorize' end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
+
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null
 -- when nothing is required.
@@ -1104,11 +1160,21 @@ set search_path = ''
 as $$
 declare
   v_policy jsonb;
+  v_block jsonb := case
+    when approval_requirement.subject_type = 'timesheet' and approval_requirement.action = 'approve' then '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb
+    when approval_requirement.subject_type = 'leave_request' and approval_requirement.action = 'approve' then '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb
+    when approval_requirement.subject_type = 'expense_report' and approval_requirement.action = 'approve' then '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb
+    else null
+  end;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approval_requirement.tenant, 'approvals.request'), false)) then
     raise exception 'checking an approval requirement needs approvals.request' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
   end if;
-  v_policy := "better_supabase"."approval_effective_policy"(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject);
+  if v_block is not null then
+    v_policy := "better_supabase"."approval_block_policy"(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject, v_block, true);
+  else
+    v_policy := "better_supabase"."approval_effective_policy"(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject);
+  end if;
   if v_policy is null or not (coalesce(v_policy ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_policy -> 'steps', '[]'::jsonb)) > 0) then
     return null;
   end if;
@@ -1220,7 +1286,7 @@ begin
   if request_approval.policy is not null and not v_service then
     raise exception 'only the service role files a request under its own policy' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
   end if;
-  if not v_service and request_approval.subject_type in ('timesheet', 'leave_request') then
+  if not v_service and request_approval.subject_type in ('timesheet', 'leave_request', 'expense_report') then
     raise exception 'the block that owns this subject type files its approval requests' using errcode = '42501', hint = 'APPROVAL_SUBJECT_BLOCK_FILED';
   end if;
   if request_approval.requested_by is not null and not v_service and request_approval.requested_by is distinct from auth.uid() then

@@ -258,9 +258,6 @@ export function batchFunctions(ctx: BlockSqlContext): string {
   const batches = ctx.table("batches");
   const items = ctx.table("batchItems");
 
-  const approval =
-    invoices.hasTable("approvals") && invoices.hasTable("approvalLevels");
-
   const invalid = (message: string): string =>
     `raise exception '${message}' using errcode = '22023', hint = 'PAYMENT_BATCH_INVALID';`;
 
@@ -309,27 +306,13 @@ export function batchFunctions(ctx: BlockSqlContext): string {
     invalid: (message: string) => invalid(message),
   } as const;
 
-  const approvalGate = approval
-    ? `
-    if coalesce(${invoices.fn("invoice_approval_state")}(v_item.invoice_id) ->> 'status', 'not_required') = 'pending' then
-      raise exception 'a bill in the batch still needs approval' using errcode = '55000', hint = 'PAYMENT_BATCH_APPROVAL_REQUIRED',
-        detail = jsonb_build_object('invoiceId', v_item.invoice_id)::text;
-    end if;`
-    : "";
-
-  const eligible = approval
-    ? `
-      and (v_ids is not null or coalesce(r."approvalStatus", 'not_required') <> 'pending')`
-    : "";
-
   return `
--- Selects the approved open supplier bills due by a date and writes them as a
+-- Selects the open supplier bills due by a date and writes them as a
 -- draft payment batch of one bank account. input: { accountId, dueBy,
 -- executionOn (default today), reference, invoiceIds (only these bills),
 -- creditors: { "<partyId>": { name, iban, bic? } } }. A bill with an early
 -- payment discount still open on the execution date is paid less the discount,
 -- and is selected when its discount date falls by dueBy even if it is due later.
--- Bills that wait for approval are left out; naming one refuses the batch.
 create or replace function ${fn("create_payment_batch")}(tenant ${idType}, input jsonb)
 returns jsonb
 language plpgsql
@@ -389,13 +372,13 @@ begin
       r."discountDueOn" as discount_due_on, coalesce(r."discountAmount", 0)::bigint as discount_amount
     from jsonb_to_recordset(${invoices.fn("open_items_for_party")}(create_payment_batch.tenant, null, current_date, 'supplier'))
       as r("documentType" text, "documentId" uuid, "partyId" text, identifier text, currency text, "dueOn" date, balance bigint,
-        "discountDueOn" date, "discountAmount" bigint, "approvalStatus" text)
+        "discountDueOn" date, "discountAmount" bigint)
     where r."documentType" = 'invoice' and r.currency = v_account.${a("currency")} and r.balance > 0
-      and (v_ids is null or r."documentId" = any (v_ids))${eligible}
+      and (v_ids is null or r."documentId" = any (v_ids))
       and (r."dueOn" <= v_due or (r."discountDueOn" is not null and r."discountDueOn" >= v_exec and r."discountDueOn" <= v_due and r."discountAmount" > 0))
       and not exists (select 1 from ${items} y where y.${p("invoice")} = r."documentId" and y.${p("status")} in ('open', 'posted'))
     order by r."partyId", r."dueOn", r."documentId"
-  loop${approvalGate}
+  loop
     v_creditor := create_payment_batch.input -> 'creditors' -> v_item.party;
     if jsonb_typeof(v_creditor) is distinct from 'object' or coalesce(trim(v_creditor ->> 'name'), '') = '' then
       raise exception 'a creditor is missing for a supplier in the batch' using errcode = '22023', hint = 'PAYMENT_BATCH_CREDITOR_MISSING',
@@ -506,7 +489,6 @@ set search_path = ''
 as $$
 declare
   v_batch ${batches}%rowtype;
-  v_item record;
 begin
   select * into v_batch from ${batches} x where x.${b("id")} = post_payment_batch.batch_id for update;
   if not found or not ${q.allowed(`v_batch.${b("tenant")}`, q.batch.post)} then
@@ -516,8 +498,6 @@ begin
     raise exception 'only a draft batch is posted' using errcode = '55000', hint = 'PAYMENT_BATCH_STATUS_INVALID',
       detail = jsonb_build_object('status', v_batch.${b("status")})::text;
   end if;
-  for v_item in select y.${p("invoice")} as invoice_id from ${items} y where y.${p("batch")} = v_batch.${b("id")} loop${approvalGate}
-  end loop;
   update ${items} y set ${p("status")} = 'posted' where y.${p("batch")} = v_batch.${b("id")} and y.${p("status")} = 'open';
   update ${batches} y set ${b("status")} = 'posted', ${b("postedAt")} = now() where y.${b("id")} = v_batch.${b("id")} returning * into v_batch;
   ${recordBatch(ctx, b, "posted")}

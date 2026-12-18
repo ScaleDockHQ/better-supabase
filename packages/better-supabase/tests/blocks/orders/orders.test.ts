@@ -1574,9 +1574,9 @@ describe("orders block", () => {
     expect(() =>
       createOrders({
         transport,
-        payments: { ...fakePayments(), apiVersion: 3 as never },
+        payments: { ...fakePayments(), apiVersion: 4 as never },
       }),
-    ).toThrow(/payment provider API 3/);
+    ).toThrow(/payment provider API 4/);
     expect(() =>
       createOrders({ transport, tax: { ...TAX, apiVersion: 2 as never } }),
     ).toThrow(/tax provider API 2/);

@@ -1,5 +1,6 @@
 import type {
   PaymentProviderV2,
+  PaymentProviderV3,
   RetrySchedule,
   SavedCharge,
 } from "../../commerce/payments.ts";
@@ -105,7 +106,7 @@ export function createSubscriptions<
     rowOf: subscriptionOf,
   });
 
-  const saved = (): Result<PaymentProviderV2> => {
+  const saved = (): Result<PaymentProviderV2 | PaymentProviderV3> => {
     if (!payments) {
       return err(
         failure("SUBSCRIPTIONS_NO_PAYMENTS", "this needs a payments provider"),
@@ -147,7 +148,7 @@ export function createSubscriptions<
   };
 
   const charge = async (
-    provider: PaymentProviderV2,
+    provider: PaymentProviderV2 | PaymentProviderV3,
     due: SubscriptionChargeDue,
   ): Promise<SubscriptionCollectOutcome> => {
     if (due.customerRef === undefined) {

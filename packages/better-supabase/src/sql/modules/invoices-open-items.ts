@@ -18,7 +18,7 @@ import {
   transitionActorSql,
   userGrant,
 } from "../shared.ts";
-import { approvalSql, approvalStatusSql } from "./invoices-approval.ts";
+import { approvalSql } from "./invoices-approval.ts";
 import {
   creditCode,
   hasPartyCredit,
@@ -217,7 +217,6 @@ function openItemsSql(
   ctx: BlockSqlContext,
   n: InvoiceNames,
   h: CollectionHelpers,
-  approval: (alias: string) => string,
 ): string {
   if (!hasOpenItems(ctx)) {
     return "";
@@ -390,7 +389,7 @@ begin
     table: t("invoices"),
     id: i("id"),
     fields: (alias) =>
-      `case when ${alias}.${i("id")} is null then null else jsonb_build_object('identifier', ${alias}.${i("identifier")}::text, 'discountDueOn', ${early ? `${alias}.${i("discountDueOn")}` : "null::date"}, 'discountAmount', ${early ? `coalesce(${alias}.${i("discountAmountEarly")}, 0)::bigint` : "0::bigint"}::text, 'legalEntityId', ${hasLegalEntityColumn(ctx, "invoices") ? `${alias}.legal_entity_id` : "null::uuid"}, 'approvalStatus', ${approval(alias)}) end`,
+      `case when ${alias}.${i("id")} is null then null else jsonb_build_object('identifier', ${alias}.${i("identifier")}::text, 'discountDueOn', ${early ? `${alias}.${i("discountDueOn")}` : "null::date"}, 'discountAmount', ${early ? `coalesce(${alias}.${i("discountAmountEarly")}, 0)::bigint` : "0::bigint"}::text, 'legalEntityId', ${hasLegalEntityColumn(ctx, "invoices") ? `${alias}.legal_entity_id` : "null::uuid"}) end`,
   })}
   return coalesce((
     select jsonb_agg(jsonb_build_object(
@@ -401,7 +400,7 @@ begin
           when e.days <= 0 then 'current' when e.days <= 30 then 'days1To30' when e.days <= 60 then 'days31To60'
           when e.days <= 90 then 'days61To90' else 'over90' end,
         'discountDueOn', e.discount_due_on, 'discountAmount', e.discount_amount::text,
-        'legalEntityId', e.entity, 'approvalStatus', e.approval)
+        'legalEntityId', e.entity)
       order by e.side, e.party, e.due_on nulls last, e.id)
     from (
       select d.*, case when d.due_on is null then 0 else v_as_of - d.due_on end as days
@@ -415,8 +414,7 @@ begin
           end as balance,
           ${early ? `x.${i("discountDueOn")}` : "null::date"} as discount_due_on,
           ${early ? `coalesce(x.${i("discountAmountEarly")}, 0)::bigint` : "0::bigint"} as discount_amount,
-          ${entity} as entity,
-          ${approval("x")} as approval
+          ${entity} as entity
         from ${t("invoices")} x
         where x.${i("tenant")} = open_items_for_party.tenant
           and ${h.kd(`x.${i("kind")}`, ["invoice"])}
@@ -425,7 +423,7 @@ begin
           and (open_items_for_party.party_id is null or ${ofParty("x", "open_items_for_party.party_id")})
         union all
         select 'unallocated_payment'::text, a.${la("id")}, 'customer'::text, a.${la("holderId")}, null::text, a.${la("unit")}::text,
-          null::date, null::date, (-c.amount)::bigint, (-c.amount)::bigint, null::date, 0::bigint, null::uuid, null::text
+          null::date, null::date, (-c.amount)::bigint, (-c.amount)::bigint, null::date, 0::bigint, null::uuid
         from ${accounts} a
         cross join lateral (
           select coalesce(-sum(e.${le("amount")}), 0)::bigint as amount from ${entries} e
@@ -888,5 +886,5 @@ export function invoiceCollectionsAndOpenItems(
   n: InvoiceNames,
   h: CollectionHelpers,
 ): string {
-  return `${invoiceCollections(ctx, n, h)}${approvalSql(ctx, n, h)}${eDeliverySql(ctx, n, h)}${openItemsSql(ctx, n, h, (alias) => approvalStatusSql(ctx, n, alias))}${invoiceRepairSql(ctx, n, h)}`;
+  return `${invoiceCollections(ctx, n, h)}${approvalSql(ctx, n, h)}${eDeliverySql(ctx, n, h)}${openItemsSql(ctx, n, h)}${invoiceRepairSql(ctx, n, h)}`;
 }

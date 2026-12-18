@@ -44,7 +44,7 @@ const expenseCategoryExtras = (ctx: BlockSqlContext): readonly ExtraColumn[] =>
   ctx.extraColumns("categories", ["fields"]);
 
 /** One approver step: anyone with the approve permission. */
-function expensePolicy(ctx: BlockSqlContext): string {
+export function expensePolicy(ctx: BlockSqlContext): string {
   const policy = policyOf(
     EXPENSE_REPORT_SUBJECT,
     "approve",
@@ -873,7 +873,7 @@ set search_path = ''
 as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
-  v_violations jsonb;${approvals === undefined ? "" : "\n  v_request jsonb;"}
+  v_violations jsonb;${approvals === undefined ? "" : "\n  v_request jsonb;\n  v_payload jsonb;\n  v_policy jsonb;"}
 begin${getReport("submit_expense_report.report_id", true)}${ownerOnly()}${editable}
   if not exists (select 1 from ${lines} l where l.${x("report")} = v_row.${r("id")}) then
     ${invalid("EXPENSE_REPORT_EMPTY", "a report needs at least one line")}
@@ -888,10 +888,11 @@ begin${getReport("submit_expense_report.report_id", true)}${ownerOnly()}${editab
     where x.${r("id")} = v_row.${r("id")}
     returning * into v_row;`
       : `
+  v_payload := jsonb_build_object('userId', v_row.${r("user")}, 'title', v_row.${r("title")}, 'total', ${total("v_row")}::text, 'currency', v_row.${r("currency")});
+  v_policy := ${approvals.fn("approval_block_policy")}(v_row.${r("tenant")}, ${sqlString(EXPENSE_REPORT_SUBJECT)}, 'approve', v_payload, ${sqlString(policy)}::jsonb, true);
   v_request := ${approvals.fn("open_approval")}(
     v_row.${r("tenant")}, ${sqlString(EXPENSE_REPORT_SUBJECT)}, v_row.${r("id")}::text, 'approve',
-    ${sqlString(policy)}::jsonb, ${or("reports", "v_row", "note")},
-    jsonb_build_object('userId', v_row.${r("user")}, 'title', v_row.${r("title")}, 'total', ${total("v_row")}::text, 'currency', v_row.${r("currency")})
+    v_policy, ${or("reports", "v_row", "note")}, v_payload
   );
   update ${reports} x set ${r("approval")} = (v_request ->> 'id')::uuid, ${r("submittedAt")} = now(), ${r("updatedAt")} = now()
     where x.${r("id")} = v_row.${r("id")}

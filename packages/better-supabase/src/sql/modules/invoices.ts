@@ -38,11 +38,10 @@ import { invoiceDocuments } from "./document-contributions.ts";
 import { invoiceAccountingSources } from "./invoices-accounting.ts";
 import {
   APPROVAL_EVENTS,
-  APPROVAL_LEVELS_TABLE,
-  APPROVALS_TABLE,
+  PURCHASE_APPROVAL_COLUMNS,
   approvalContract,
   approvalNames,
-  approvalTablesSql,
+  purchaseApprovalContributions,
 } from "./invoices-approval.ts";
 import {
   COLLECTION_COLUMNS,
@@ -110,7 +109,10 @@ import {
   sourceFunctions,
 } from "./invoices-sources.ts";
 import { taskMaterialsContract } from "./invoices-task-materials.ts";
-import { invoiceTemplatesOn } from "./invoices-templates.ts";
+import {
+  invoiceTemplateContributions,
+  invoiceTemplatesOn,
+} from "./invoices-templates.ts";
 import {
   HANDOVER_COLUMNS,
   TERMS_COLUMNS,
@@ -280,6 +282,9 @@ const NAMES: BlockSqlNames = {
     "templates",
     "requireParty",
     "dunningEvidence",
+    "standaloneApprovals",
+    "approvalRequired",
+    "policy",
   ],
   tables: {
     invoices: {
@@ -290,6 +295,7 @@ const NAMES: BlockSqlNames = {
             "writeOffReason",
             ...OPT_IN,
             ...PURCHASE_COLUMNS,
+            ...PURCHASE_APPROVAL_COLUMNS,
             ...COLLECTION_COLUMNS,
             "buyer",
             "buyerReference",
@@ -364,6 +370,12 @@ const NAMES: BlockSqlNames = {
         collectionHandedAt: "collection_handed_at",
         template: "template_id",
         sourceTemplate: "source_template_id",
+        approval: "approval_id",
+        submittedAt: "submitted_at",
+        submittedBy: "submitted_by",
+        submittedIssuedOn: "submitted_issued_on",
+        submittedDueOn: "submitted_due_on",
+        rejectionReason: "rejection_reason",
         createdBy: "created_by",
         createdAt: "created_at",
         updatedAt: "updated_at",
@@ -389,6 +401,7 @@ const NAMES: BlockSqlNames = {
         "template",
         "sourceTemplate",
         ...PURCHASE_COLUMNS,
+        ...PURCHASE_APPROVAL_COLUMNS,
         ...COLLECTION_COLUMNS,
         "buyer",
         "buyerReference",
@@ -440,8 +453,6 @@ const NAMES: BlockSqlNames = {
     allocations: ALLOCATIONS_TABLE,
     openItems: OPEN_ITEMS_TABLE,
     lineSources: LINE_SOURCES_TABLE,
-    approvalLevels: APPROVAL_LEVELS_TABLE,
-    approvals: APPROVALS_TABLE,
     eEndpoints: E_ENDPOINTS_TABLE,
     eDeliveries: E_DELIVERIES_TABLE,
     purchaseOrders: PURCHASE_ORDERS_TABLE,
@@ -591,7 +602,7 @@ create table if not exists ${t("invoices")} (
   ${i("paidTotal")} bigint not null default 0,
   ${i("creditedTotal")} bigint not null default 0,
   ${i("paidAt")} timestamptz,
-  ${i("voidedAt")} timestamptz,${column("voidReason", "text")}${column("note", "text")}${column("originType", "text")}${column("originId", "text")}${ctx.has("invoices", "depositBps") ? `\n  ${i("depositBps")} integer check (${i("depositBps")} > 0 and ${i("depositBps")} < 10000),` : ""}${column("pricesIncludeTax", "boolean not null default false")}${column("direction", (name) => `text not null default 'sales' check (${name} in ('sales', 'purchase'))`)}${column("supplierReference", (name) => `text check (length(${name}) <= 200)`)}${column("buyerReference", (name) => `text check (length(${name}) between 1 and 200)`)}${column("orderReference", (name) => `text check (length(${name}) between 1 and 200)`)}${column("purchaseOrder", "uuid")}${column("dimensions", (name) => `jsonb not null default '{}'::jsonb check (jsonb_typeof(${name}) = 'object')`)}${collectionColumnsSql(column)}${column("buyer", "jsonb")}${termsColumnsSql(column)}${column("createdBy", "uuid")}
+  ${i("voidedAt")} timestamptz,${column("voidReason", "text")}${column("note", "text")}${column("originType", "text")}${column("originId", "text")}${ctx.has("invoices", "depositBps") ? `\n  ${i("depositBps")} integer check (${i("depositBps")} > 0 and ${i("depositBps")} < 10000),` : ""}${column("pricesIncludeTax", "boolean not null default false")}${column("direction", (name) => `text not null default 'sales' check (${name} in ('sales', 'purchase'))`)}${column("supplierReference", (name) => `text check (length(${name}) <= 200)`)}${column("buyerReference", (name) => `text check (length(${name}) between 1 and 200)`)}${column("orderReference", (name) => `text check (length(${name}) between 1 and 200)`)}${column("purchaseOrder", "uuid")}${column("dimensions", (name) => `jsonb not null default '{}'::jsonb check (jsonb_typeof(${name}) = 'object')`)}${collectionColumnsSql(column)}${column("buyer", "jsonb")}${termsColumnsSql(column)}${column("approval", "uuid")}${column("submittedAt", "timestamptz")}${column("submittedBy", "uuid")}${column("submittedIssuedOn", "date")}${column("submittedDueOn", "date")}${column("rejectionReason", (name) => `text check (length(${name}) <= 2000)`)}${column("createdBy", "uuid")}
   ${i("createdAt")} timestamptz not null default now(),
   ${i("updatedAt")} timestamptz not null default now(),
   ${totalColumnsSql(ctx, "invoices")},
@@ -638,7 +649,7 @@ ${renderPolicy(
   }),
   { target: t("invoices") },
 )}
-${charges}${dunningTableSql(ctx, n.read)}${dunningRunTablesSql(ctx, t("invoices"), i("id"), n.read)}${allocationTableSql(ctx, t("invoices"), i("id"), n.read)}${lineSourcesTableSql(ctx, t("invoices"), i("id"), n.read)}${approvalTablesSql(ctx, t("invoices"), i("id"), n.read)}${eDeliveryTablesSql(ctx, t("invoices"), i("id"), n.read)}
+${charges}${dunningTableSql(ctx, n.read)}${dunningRunTablesSql(ctx, t("invoices"), i("id"), n.read)}${allocationTableSql(ctx, t("invoices"), i("id"), n.read)}${lineSourcesTableSql(ctx, t("invoices"), i("id"), n.read)}${eDeliveryTablesSql(ctx, t("invoices"), i("id"), n.read)}
 `;
 }
 
@@ -992,11 +1003,19 @@ export const INVOICES: BlockSqlDefinition = {
     "time-entries",
     "templates",
     "tasks",
+    "approvals",
+    "employees",
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 7,
+  version: 8,
   upgrades: [
+    {
+      from: 7,
+      description:
+        "Purchase invoice approval levels (invoice_approval_levels and invoice_approvals) are removed and replaced by locked-draft approval through the approvals block (options.standaloneApprovals, submit_purchase_invoice, withdraw_purchase_invoice). Complete pending post-issue bill approvals, archive legacy signatures and levels, and convert levels to tenant approval policies before running the cutover.",
+      sql: () => "",
+    },
     openItemCurrencyUpgrade,
     {
       from: 6,
@@ -1020,36 +1039,12 @@ export const INVOICES: BlockSqlDefinition = {
       .join("\n\n"),
   names: NAMES,
   contributes: {
+    approvals: purchaseApprovalContributions,
     "document-links": invoiceDocuments,
     accounting: (own) =>
       accountingContributions(own, invoiceAccountingSources(own)),
     imports: invoiceImportTargets,
-    templates: (own) => {
-      if (!invoiceTemplatesOn(own)) {
-        return [];
-      }
-
-      const { schema, name } = own.tableName("invoices");
-
-      return [
-        {
-          type: "invoice",
-          storage: "rows" as const,
-          subject: "invoice",
-          clone: own.fn("clone_invoice"),
-          table: `${schema}.${name}`,
-          templateColumn: own.colName("invoices", "template"),
-          idColumn: own.colName("invoices", "id"),
-          tenantColumn: own.colName("invoices", "tenant"),
-          children: [
-            {
-              table: `${schema}.${own.tableName("lines").name}`,
-              parent: own.colName("lines", "parent"),
-            },
-          ],
-        },
-      ];
-    },
+    templates: invoiceTemplateContributions,
   },
   contract,
   machines: INVOICE_MACHINES,

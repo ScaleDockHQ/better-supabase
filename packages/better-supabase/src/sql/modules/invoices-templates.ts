@@ -1,4 +1,5 @@
 import type { BlockSqlContext } from "../context.ts";
+import type { TemplateContribution } from "../contributions.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 
 import { sqlString } from "../../core/template.ts";
@@ -24,6 +25,36 @@ export function invoiceTemplatesOn(ctx: BlockSqlContext): boolean {
   }
 
   return ctx.has("invoices", "template");
+}
+
+/** Templates contribution for invoice rows and lines. */
+export function invoiceTemplateContributions(
+  own: BlockSqlContext,
+): readonly TemplateContribution[] {
+  if (!invoiceTemplatesOn(own)) {
+    return [];
+  }
+
+  const { schema, name } = own.tableName("invoices");
+
+  return [
+    {
+      type: "invoice",
+      storage: "rows" as const,
+      subject: "invoice",
+      clone: own.fn("clone_invoice"),
+      table: `${schema}.${name}`,
+      templateColumn: own.colName("invoices", "template"),
+      idColumn: own.colName("invoices", "id"),
+      tenantColumn: own.colName("invoices", "tenant"),
+      children: [
+        {
+          table: `${schema}.${own.tableName("lines").name}`,
+          parent: own.colName("lines", "parent"),
+        },
+      ],
+    },
+  ];
 }
 
 /** `clone_invoice`: a new invoice from an invoice or a template, with its lines. */

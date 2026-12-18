@@ -314,8 +314,12 @@ export interface InvoiceEventData extends SubjectEventData {
    * discount, in minor units.
    */
   readonly discount?: string;
-  /** For `invoice.approved`: the status after the approval. */
+  /** Deprecated legacy field retained on `invoice.*.v1` schemas. */
   readonly approvalStatus?: string;
+  /** For `purchase_invoice.*`: the approval request id, when filed. */
+  readonly approvalId?: string | null;
+  /** For `purchase_invoice.submitted`: the requested issue date. */
+  readonly issuedOn?: string | null;
   /** For the `invoice.e_invoice_*` events: the channel's key. */
   readonly channel?: string;
   /** For the `invoice.e_invoice_*` events: the channel's id for the document. */

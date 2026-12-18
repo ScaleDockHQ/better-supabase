@@ -105,6 +105,11 @@ const OPTIONAL = new Set([
   "purchase_order.closed",
   // Recorded only with blocks.invoices.options.dunningEvidence.
   "invoice.reminder_sent",
+  // Recorded only with blocks.invoices.options.standaloneApprovals.
+  "purchase_invoice.submitted",
+  "purchase_invoice.approved",
+  "purchase_invoice.rejected",
+  "purchase_invoice.withdrawn",
   // Recorded only with blocks.imports.options.mappingProfiles.
   "import_mapping.created",
   "import_mapping.updated",

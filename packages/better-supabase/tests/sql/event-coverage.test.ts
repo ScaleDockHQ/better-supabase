@@ -78,6 +78,11 @@ const NOT_LITERAL = [
   "invoices: invoice.restored",
   // Recorded only with blocks.invoices.options.dunningEvidence.
   "invoices: invoice.reminder_sent",
+  // Recorded only with blocks.invoices.options.standaloneApprovals.
+  "invoices: purchase_invoice.submitted",
+  "invoices: purchase_invoice.approved",
+  "invoices: purchase_invoice.rejected",
+  "invoices: purchase_invoice.withdrawn",
   "assets: asset.custody_changed",
   "assets: asset.hold_placed",
   "assets: asset.hold_started",

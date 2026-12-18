@@ -28,16 +28,14 @@ describe("invoices of another organization", BOOT, () => {
       invoice: [
         "list_invoice_dunning_history($id)",
         "clone_invoice($id)",
-        "approve_purchase_invoice($id)",
         "set_invoice_lines($id, '[]'::jsonb)",
       ],
       run: ["list_invoice_dunning_run_items($id)"],
     },
-    // A reader may list the dunning history, and finds no invoice to approve.
+    // A reader may list the dunning history.
     reads: new Set([
       "list_invoice_dunning_history",
       "list_invoice_dunning_run_items",
-      "approve_purchase_invoice",
     ]),
     // The shared line-items setter answers a missing id with its own hint.
     missing: { set_invoice_lines: "P0002 LINES_RECORD_INVALID %" },

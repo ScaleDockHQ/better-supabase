@@ -32,7 +32,7 @@ import { closeAccountingPeriod } from "@/features/composites/composites-actions"
 import { toast } from "@/lib/toast";
 
 import {
-  approvePayable,
+  submitPayable,
   archiveLegalEntity,
   createBankAccount,
   createLegalEntity,
@@ -328,7 +328,7 @@ export function InvoiceActions({
   );
 }
 
-/** Approves a purchase bill at the caller's approval level. */
+/** Submits a draft purchase bill for approval. */
 export function PayableActions({
   invoiceId,
   status,
@@ -340,12 +340,12 @@ export function PayableActions({
 }) {
   const t = useExtracted("finance");
 
-  return canApprove && (status === "issued" || status === "partially_paid") ? (
+  return canApprove && status === "draft" ? (
     <RunButton
-      action={approvePayable}
+      action={submitPayable}
       input={{ invoiceId }}
-      label={t("Approve for payment")}
-      done={t("Bill approved")}
+      label={t("Submit for approval")}
+      done={t("Bill submitted")}
       variant="default"
     />
   ) : null;

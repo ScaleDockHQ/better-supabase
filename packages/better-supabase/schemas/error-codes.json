@@ -3919,28 +3919,20 @@
     "message": "an allocation is more than the invoice"
   },
   {
-    "code": "INVOICE_ALREADY_APPROVED",
-    "message": "the bill has every approval it needs"
-  },
-  {
     "code": "INVOICE_ALREADY_HANDED_OVER",
     "message": "the invoice was handed over to collection already"
   },
   {
-    "code": "INVOICE_APPROVAL_INVALID",
-    "message": "a comment has at most 2000 characters"
+    "code": "INVOICE_ALREADY_SUBMITTED",
+    "message": "this purchase invoice is already waiting for approval"
   },
   {
-    "code": "INVOICE_APPROVAL_LEVELS_INVALID",
-    "message": "levels is an array of at most 20 { minAmount, currency?, approverId }"
+    "code": "INVOICE_APPROVAL_LOCKED",
+    "message": "this purchase invoice is waiting for approval; withdraw it before changing it"
   },
   {
-    "code": "INVOICE_APPROVAL_NOT_REQUIRED",
-    "message": "no approval level applies to this bill"
-  },
-  {
-    "code": "INVOICE_APPROVER_FORBIDDEN",
-    "message": "the caller is not the approver of a pending level"
+    "code": "INVOICE_APPROVAL_REQUIRED",
+    "message": "submit this purchase invoice for approval instead of issuing it directly"
   },
   {
     "code": "INVOICE_ARCHIVE_UNSUPPORTED",
@@ -4020,11 +4012,11 @@
   },
   {
     "code": "INVOICE_EMPTY",
-    "message": "an invoice needs a line before it is issued"
+    "message": "a purchase invoice needs a line before it is submitted"
   },
   {
     "code": "INVOICE_FORBIDDEN",
-    "message": "not allowed to manage invoices in this organization"
+    "message": "only the submitter or an invoice manager can withdraw this submission"
   },
   {
     "code": "INVOICE_HAND_OVER_INVALID",
@@ -4039,10 +4031,6 @@
     "message": "materials are billed on a sales invoice"
   },
   {
-    "code": "INVOICE_NOT_APPROVABLE",
-    "message": "only an open purchase bill is approved"
-  },
-  {
     "code": "INVOICE_NOT_CHARGEABLE",
     "message": "only an issued invoice takes charges"
   },
@@ -4052,7 +4040,7 @@
   },
   {
     "code": "INVOICE_NOT_DRAFT",
-    "message": "only a draft changes"
+    "message": "only a draft purchase invoice can be submitted"
   },
   {
     "code": "INVOICE_NOT_FOUND",
@@ -4068,7 +4056,11 @@
   },
   {
     "code": "INVOICE_NOT_PURCHASE_BILL",
-    "message": "only a purchase bill is matched"
+    "message": "only a purchase invoice can be submitted for approval"
+  },
+  {
+    "code": "INVOICE_NOT_SUBMITTED",
+    "message": "this purchase invoice is not waiting for approval"
   },
   {
     "code": "INVOICE_NOT_VOIDABLE",
@@ -4139,6 +4131,10 @@
     "message": "a refund can"
   },
   {
+    "code": "INVOICE_REJECTION_REASON_REQUIRED",
+    "message": "a rejection reason is required when rejecting a purchase invoice"
+  },
+  {
     "code": "INVOICE_REMINDER_INVALID",
     "message": "evidence is an object of a recipient, subject and provider message id (text), attachments (an array) and metadata (an object)"
   },
@@ -4176,7 +4172,7 @@
   },
   {
     "code": "INVOICE_TEMPLATE",
-    "message": "a template invoice cannot be issued"
+    "message": "a template invoice cannot be submitted"
   },
   {
     "code": "JOB_OPENING_INVALID",
@@ -5354,9 +5350,6 @@
   {
     "code": "PAYMENT_ACCOUNT_TAKEN",
     "message": "this provider account belongs to another organization"
-  },
-  {
-    "code": "PAYMENT_BATCH_APPROVAL_REQUIRED"
   },
   {
     "code": "PAYMENT_BATCH_CREDITOR_INVALID"

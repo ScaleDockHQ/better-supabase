@@ -241,6 +241,14 @@ export interface Invoice<F extends object = Record<never, never>> {
    * with a `soft` credit block went over their limit.
    */
   readonly warnings?: readonly InvoiceWarning[];
+  /** Pending or approved request id when `standaloneApprovals` is on. */
+  readonly approvalId?: string;
+  readonly submittedAt?: Temporal.Instant;
+  readonly submittedBy?: string;
+  readonly submittedIssuedOn?: Temporal.PlainDate;
+  readonly submittedDueOn?: Temporal.PlainDate;
+  /** Reason from the last rejection, cleared on resubmission. */
+  readonly rejectionReason?: string;
   readonly lines: readonly Line[];
   readonly payments: readonly InvoicePayment[];
   readonly totals: Totals;
@@ -355,7 +363,7 @@ const actorArg = (
 export interface Invoices<F extends object = Record<never, never>>
   extends
     InvoiceCollections<Invoice<F>>,
-    InvoiceOpenItems<Invoice<F>>,
+    InvoiceOpenItems,
     InvoiceEDelivery<Invoice<F>>,
     InvoiceConversions<Invoice<F>>,
     InvoiceSources {
@@ -391,6 +399,21 @@ export interface Invoices<F extends object = Record<never, never>>
       readonly actor?: TransitionActor;
     },
   ): AsyncResult<Invoice<F>>;
+  /**
+   * Submits a draft purchase invoice for approval when `standaloneApprovals` is
+   * on. Locks the draft while pending and issues it once approved (or at once
+   * when no policy applies).
+   */
+  submitPurchaseInvoice(
+    input: { invoiceId: string; issuedOn?: Temporal.PlainDate | undefined } & {
+      readonly dueOn?: Temporal.PlainDate;
+    },
+  ): AsyncResult<Invoice<F>>;
+  /**
+   * Withdraws a pending purchase invoice submission and unlocks the draft for
+   * editing. Allowed for the submitter or a holder of `invoices.manage`.
+   */
+  withdrawPurchaseInvoice(invoiceId: string): AsyncResult<Invoice<F>>;
   /** Records a payment; a negative amount is a refund. */
   recordPayment(input: {
     invoiceId: string;
@@ -590,6 +613,12 @@ export interface InvoicesOptions<
 }
 
 const KNOWN = new Set([
+  "approval_id",
+  "submitted_at",
+  "submitted_by",
+  "submitted_issued_on",
+  "submitted_due_on",
+  "rejection_reason",
   "id",
   "tenant_id",
   "kind",
@@ -818,6 +847,12 @@ function invoiceOf(value: unknown): Invoice {
     paymentTerms: paymentTermsOf(row, currency),
     collection: collectionOf(row),
     warnings: warningsOf(row["warnings"]),
+    approvalId: optionalText(row["approval_id"]),
+    submittedAt: optionalInstant(row["submitted_at"]),
+    submittedBy: optionalText(row["submitted_by"]),
+    submittedIssuedOn: optionalPlainDateOf(row["submitted_issued_on"]),
+    submittedDueOn: optionalPlainDateOf(row["submitted_due_on"]),
+    rejectionReason: optionalText(row["rejection_reason"]),
     lines: recordsOf(row["lines"], "invoice lines").map((line) =>
       lineOf(line, currency),
     ),
@@ -982,6 +1017,17 @@ export function createInvoices<
           ? {}
           : { actor: issueOptions.actor }),
       }),
+    submitPurchaseInvoice: ({ invoiceId, issuedOn, ...submitOptions }) =>
+      invoice("submit_purchase_invoice", {
+        invoice: invoiceId,
+        issued_on: issuedOn === undefined ? null : issuedOn.toString(),
+        due_on:
+          submitOptions.dueOn === undefined
+            ? null
+            : submitOptions.dueOn.toString(),
+      }),
+    withdrawPurchaseInvoice: (invoiceId) =>
+      invoice("withdraw_purchase_invoice", { invoice: invoiceId }),
     recordPayment: ({ invoiceId, payment }) =>
       invoice("record_invoice_payment", {
         invoice: invoiceId,
@@ -1132,7 +1178,7 @@ export function createInvoices<
             .map((delivery) => ({ invoice: issued, delivery })),
         ),
     ...invoiceCollections(call, invoice),
-    ...invoiceOpenItems(call, invoice),
+    ...invoiceOpenItems(call),
     ...invoiceEDelivery(
       call,
       (input) => client.create(input),

@@ -31,26 +31,30 @@ import type { MandateRetryPolicy, PaymentMandates } from "./mandates.ts";
 import {
   invalidPaymentAmount,
   paymentProviderOf,
+  supportsConnectPayments,
 } from "../../commerce/payments.ts";
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
-import { isRecord } from "../../core/guards.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
-import { amountText, moneyOf } from "../money-codec.ts";
-import {
-  applyTemporal,
-  blockCall,
-  optionalText,
-  recordOf,
-  recordsOf,
-  requiredInstant,
-  textOf,
-} from "../shared.ts";
+import { amountText } from "../money-codec.ts";
+import { applyTemporal, blockCall, recordsOf } from "../shared.ts";
 import { paymentListSurface } from "./lists.ts";
 import { mandateMethods } from "./mandates.ts";
+import {
+  accountOf,
+  disputeOf,
+  eventArg,
+  methodOf,
+  optional,
+  outcomeOf,
+  paymentOf,
+  payoutOf,
+  refundOf,
+  statusArg,
+} from "./payments-parsers.ts";
 import { stripePaymentsEvents } from "./stripe.ts";
 
 export type PaymentStatus =
@@ -78,6 +82,29 @@ export type PaymentAccountStatus =
   | "active"
   | "restricted"
   | "disabled";
+
+export type PaymentPayoutStatus =
+  | "pending"
+  | "in_transit"
+  | "paid"
+  | "failed"
+  | "cancelled";
+
+/** A provider payout to a tenant's bank account (stored for reconciliation). */
+export interface PaymentPayout {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly accountId?: string;
+  readonly provider: string;
+  readonly reference: string;
+  readonly amount: Money;
+  readonly status: PaymentPayoutStatus;
+  readonly arrivalDate?: Temporal.PlainDate;
+  readonly failureCode?: string;
+  readonly failureReason?: string;
+  readonly createdAt: Temporal.Instant;
+  readonly updatedAt: Temporal.Instant;
+}
 
 /** A tenant's account with a payment provider, such as a Stripe Connect account. */
 export interface PaymentAccount {
@@ -157,6 +184,11 @@ export interface PayInput<F extends object = Record<never, never>> {
   readonly description?: string;
   readonly returnUrl?: string;
   readonly metadata?: Readonly<Record<string, string>>;
+  /**
+   * Platform application fee (Connect direct charges; needs
+   * `PaymentProviderV3`).
+   */
+  readonly applicationFeeAmount?: Money;
   /** The extra columns to set. */
   readonly fields?: Partial<F>;
 }
@@ -190,6 +222,8 @@ export interface RefundPaymentInput {
   /** Default: what is left to refund. */
   readonly amount?: Money;
   readonly reason?: string;
+  /** Whether to also refund the platform application fee (Connect). */
+  readonly refundApplicationFee?: boolean;
   /** The same key returns the refund it made first. */
   readonly idempotencyKey?: string;
 }
@@ -261,6 +295,7 @@ export type PaymentsWebhookEvent =
       readonly paymentId: string;
       readonly disputeId: string;
       readonly status: PaymentDisputeStatus;
+      readonly accountId?: string;
       readonly reason?: string;
       readonly amount?: Money;
       readonly evidenceDueAt?: Temporal.Instant;
@@ -272,6 +307,32 @@ export type PaymentsWebhookEvent =
       readonly accountId: string;
       readonly status: PaymentAccountStatus;
       readonly capabilities?: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly kind: "mandate";
+      readonly id: string;
+      readonly mandateId: string;
+      readonly reference: string;
+      readonly status: "pending" | "active" | "inactive";
+      readonly accountId?: string;
+      readonly paymentMethodId?: string;
+    }
+  | {
+      readonly kind: "payout";
+      readonly id: string;
+      readonly type:
+        | "payout.created"
+        | "payout.updated"
+        | "payout.paid"
+        | "payout.failed"
+        | "payout.canceled";
+      readonly payoutId: string;
+      readonly status: PaymentPayoutStatus;
+      readonly amount: Money;
+      readonly accountId?: string;
+      readonly arrivalDate?: Temporal.PlainDate;
+      readonly failureCode?: string;
+      readonly failureMessage?: string;
     };
 
 /** What `applyEvent` did with one event. */
@@ -363,6 +424,10 @@ export interface Payments<
   disputes(options?: {
     readonly status?: PaymentDisputeStatus;
   }): AsyncResult<readonly PaymentDispute[]>;
+  /** Provider payouts stored from `payout.*` webhooks for this organization. */
+  payouts(options?: {
+    readonly status?: PaymentPayoutStatus;
+  }): AsyncResult<readonly PaymentPayout[]>;
   saveMethod(input: SavePaymentMethodInput): AsyncResult<SavedPaymentMethod>;
   methods(options?: {
     readonly payer?: RecordRef;
@@ -384,223 +449,6 @@ export interface Payments<
 
 const failure = (hint: string, message: string): DbError =>
   dbError("invalid_request", message, { hint });
-
-function optional<K extends string, V>(
-  key: K,
-  value: V | undefined,
-): { readonly [P in K]?: V } {
-  // SAFETY: a one-key object literal for the key the caller names.
-  return (value === undefined ? {} : { [key]: value }) as {
-    readonly [P in K]?: V;
-  };
-}
-
-function optionalInstant(
-  value: unknown,
-  field: string,
-): Temporal.Instant | undefined {
-  return value === null || value === undefined
-    ? undefined
-    : requiredInstant(value, field);
-}
-
-const objectOf = (value: unknown): Readonly<Record<string, unknown>> =>
-  isRecord(value) ? value : {};
-
-function accountOf(value: unknown, fn: string): PaymentAccount {
-  const row = recordOf(value, fn);
-
-  return {
-    id: textOf(row["id"]),
-    organizationId: textOf(row["organizationId"]),
-    provider: textOf(row["provider"]),
-    reference: textOf(row["reference"]),
-    // SAFETY: the SQL check constraint limits status to these values.
-    status: textOf(row["status"]) as PaymentAccountStatus,
-    capabilities: objectOf(row["capabilities"]),
-    isDefault: row["isDefault"] === true,
-    ...optional("credentialRef", optionalText(row["credentialRef"])),
-    createdAt: requiredInstant(row["createdAt"], "createdAt"),
-    updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
-  };
-}
-
-function paymentOf(value: unknown, fn: string): Payment {
-  const row = recordOf(value, fn);
-  const currency = row["currency"];
-  const amount = (field: string): Money => moneyOf(row[field], currency, field);
-
-  return {
-    id: textOf(row["id"]),
-    organizationId: textOf(row["organizationId"]),
-    payable: { type: textOf(row["subjectType"]), id: textOf(row["subjectId"]) },
-    ...optional("accountId", optionalText(row["accountId"])),
-    ...optional("accountReference", optionalText(row["accountReference"])),
-    provider: textOf(row["provider"]),
-    ...optional("reference", optionalText(row["reference"])),
-    idempotencyKey: textOf(row["idempotencyKey"]),
-    amount: amount("amount"),
-    captured: amount("captured"),
-    refunded: amount("refunded"),
-    // SAFETY: the SQL check constraint limits status to these values.
-    status: textOf(row["status"]) as PaymentStatus,
-    captureMethod: row["captureMethod"] === "manual" ? "manual" : "automatic",
-    ...optional("customer", optionalText(row["customer"])),
-    ...optional("failureCode", optionalText(row["failureCode"])),
-    ...optional("failureReason", optionalText(row["failureReason"])),
-    ...optional("description", optionalText(row["description"])),
-    metadata: objectOf(row["metadata"]),
-    ...optional("settledAt", optionalInstant(row["settledAt"], "settledAt")),
-    ...optional("createdBy", optionalText(row["createdBy"])),
-    createdAt: requiredInstant(row["createdAt"], "createdAt"),
-    updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
-    fields: objectOf(row["fields"]),
-  };
-}
-
-function refundOf(value: unknown, fn: string): PaymentRefund {
-  const row = recordOf(value, fn);
-
-  return {
-    id: textOf(row["id"]),
-    organizationId: textOf(row["organizationId"]),
-    paymentId: textOf(row["paymentId"]),
-    ...optional("reference", optionalText(row["reference"])),
-    idempotencyKey: textOf(row["idempotencyKey"]),
-    amount: moneyOf(row["amount"], row["currency"], "amount"),
-    // SAFETY: the SQL check constraint limits status to these values.
-    status: textOf(row["status"]) as PaymentRefundStatus,
-    ...optional("reason", optionalText(row["reason"])),
-    ...optional("settledAt", optionalInstant(row["settledAt"], "settledAt")),
-    createdAt: requiredInstant(row["createdAt"], "createdAt"),
-    updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
-  };
-}
-
-function disputeOf(value: unknown, fn: string): PaymentDispute {
-  const row = recordOf(value, fn);
-
-  return {
-    id: textOf(row["id"]),
-    organizationId: textOf(row["organizationId"]),
-    paymentId: textOf(row["paymentId"]),
-    reference: textOf(row["reference"]),
-    amount: moneyOf(row["amount"], row["currency"], "amount"),
-    // SAFETY: the SQL check constraint limits status to these values.
-    status: textOf(row["status"]) as PaymentDisputeStatus,
-    ...optional("reason", optionalText(row["reason"])),
-    ...optional(
-      "evidenceDueAt",
-      optionalInstant(row["evidenceDueAt"], "evidenceDueAt"),
-    ),
-    ...optional("closedAt", optionalInstant(row["closedAt"], "closedAt")),
-    createdAt: requiredInstant(row["createdAt"], "createdAt"),
-    updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
-  };
-}
-
-function methodOf(value: unknown, fn: string): SavedPaymentMethod {
-  const row = recordOf(value, fn);
-  const mandate = optionalText(row["mandateStatus"]);
-
-  return {
-    id: textOf(row["id"]),
-    organizationId: textOf(row["organizationId"]),
-    payer: { type: textOf(row["payerType"]), id: textOf(row["payerId"]) },
-    provider: textOf(row["provider"]),
-    ...optional("customer", optionalText(row["customer"])),
-    reference: textOf(row["reference"]),
-    type: textOf(row["type"]),
-    ...optional("brand", optionalText(row["brand"])),
-    ...optional("last4", optionalText(row["last4"])),
-    ...optional("expires", optionalText(row["expires"])),
-    ...optional("mandateReference", optionalText(row["mandateReference"])),
-    // SAFETY: the SQL check constraint limits mandate_status to these values.
-    ...optional(
-      "mandateStatus",
-      mandate as SavedPaymentMethod["mandateStatus"],
-    ),
-    isDefault: row["isDefault"] === true,
-    createdAt: requiredInstant(row["createdAt"], "createdAt"),
-    updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
-  };
-}
-
-function outcomeOf(value: unknown, fn: string): PaymentEventOutcome {
-  const row = recordOf(value, fn);
-  const outcome = row["outcome"];
-
-  return {
-    eventId: textOf(row["eventId"]),
-    type: textOf(row["type"]),
-    outcome:
-      outcome === "duplicate" || outcome === "ignored" ? outcome : "applied",
-    ...optional("paymentId", optionalText(row["paymentId"])),
-  };
-}
-
-/** The `event` argument of `apply_payment_event`. */
-function eventArg(event: PaymentsWebhookEvent): Record<string, unknown> {
-  switch (event.kind) {
-    case "payment": {
-      const { event: shared } = event;
-
-      return {
-        id: shared.id,
-        type: shared.type,
-        paymentId: shared.paymentId,
-        ...optional("reference", shared.reference),
-        ...optional(
-          "amount",
-          shared.amount ? amountText(shared.amount) : undefined,
-        ),
-        ...optional("refundId", shared.refundId),
-        ...optional("failureCode", shared.failure?.code),
-        ...optional("failureReason", shared.failure?.reason),
-      };
-    }
-
-    case "dispute": {
-      return {
-        id: event.id,
-        type: event.type,
-        paymentId: event.paymentId,
-        ...optional(
-          "amount",
-          event.amount ? amountText(event.amount) : undefined,
-        ),
-        dispute: {
-          id: event.disputeId,
-          status: event.status,
-          ...optional("reason", event.reason),
-          ...optional("evidenceDueAt", event.evidenceDueAt?.toString()),
-        },
-      };
-    }
-
-    case "account": {
-      return {
-        id: event.id,
-        type: "account.updated",
-        account: {
-          id: event.accountId,
-          status: event.status,
-          ...optional("capabilities", event.capabilities),
-        },
-      };
-    }
-
-    default: {
-      const never: never = event;
-
-      return never;
-    }
-  }
-}
-
-/** The provider's status, in the block's spelling. */
-const statusArg = (status: ProviderPayment["status"]): string =>
-  status === "canceled" ? "cancelled" : status;
 
 /** The `payments` SQL module as typed calls, with the provider around it. */
 export function createPayments<
@@ -650,14 +498,29 @@ export function createPayments<
           )
         : provider;
 
-    return chosen.name === stored.provider
-      ? ok(chosen)
-      : err(
-          failure(
-            "PAYMENTS_NO_PROVIDER",
-            `this payment is taken by ${stored.provider}, not ${chosen.name}`,
-          ),
-        );
+    if (chosen.name !== stored.provider) {
+      return err(
+        failure(
+          "PAYMENTS_NO_PROVIDER",
+          `this payment is taken by ${stored.provider}, not ${chosen.name}`,
+        ),
+      );
+    }
+
+    if (
+      stored.accountReference !== undefined &&
+      supportsConnectPayments(chosen) &&
+      chosen.accountId !== stored.accountReference
+    ) {
+      return err(
+        failure(
+          "PAYMENT_ACCOUNT_SCOPE_MISMATCH",
+          `connected payment requires provider bound to ${stored.accountReference}, got ${chosen.accountId ?? "none"}`,
+        ),
+      );
+    }
+
+    return ok(chosen);
   };
 
   const getPayment = (paymentId: string): AsyncResult<Payment> =>
@@ -799,18 +662,35 @@ export function createPayments<
                 return chosen;
               }
 
-              const made = await chosen.data.createPayment(
-                {
-                  amount: opened.amount,
-                  reference: opened.id,
-                  capture: opened.captureMethod,
-                  ...optional("customer", input.customer),
-                  ...optional("description", input.description),
-                  ...optional("returnUrl", input.returnUrl),
-                  ...optional("metadata", input.metadata),
-                },
-                { idempotencyKey: `payment:${opened.id}` },
-              );
+              const made = await (supportsConnectPayments(chosen.data)
+                ? chosen.data.createPayment(
+                    {
+                      amount: opened.amount,
+                      reference: opened.id,
+                      capture: opened.captureMethod,
+                      ...optional("customer", input.customer),
+                      ...optional("description", input.description),
+                      ...optional("returnUrl", input.returnUrl),
+                      ...optional("metadata", input.metadata),
+                      ...optional(
+                        "applicationFeeAmount",
+                        input.applicationFeeAmount,
+                      ),
+                    },
+                    { idempotencyKey: `payment:${opened.id}` },
+                  )
+                : chosen.data.createPayment(
+                    {
+                      amount: opened.amount,
+                      reference: opened.id,
+                      capture: opened.captureMethod,
+                      ...optional("customer", input.customer),
+                      ...optional("description", input.description),
+                      ...optional("returnUrl", input.returnUrl),
+                      ...optional("metadata", input.metadata),
+                    },
+                    { idempotencyKey: `payment:${opened.id}` },
+                  ));
 
               if (!made.ok) {
                 return made;
@@ -938,11 +818,27 @@ export function createPayments<
             return opened;
           }
 
-          const made = await chosen.data.refund(
-            stored.reference,
-            { amount: opened.data.amount, ...optional("reason", input.reason) },
-            { idempotencyKey: `refund:${opened.data.id}` },
-          );
+          const made = await (supportsConnectPayments(chosen.data)
+            ? chosen.data.refund(
+                stored.reference,
+                {
+                  amount: opened.data.amount,
+                  ...optional("reason", input.reason),
+                  ...optional(
+                    "refundApplicationFee",
+                    input.refundApplicationFee,
+                  ),
+                },
+                { idempotencyKey: `refund:${opened.data.id}` },
+              )
+            : chosen.data.refund(
+                stored.reference,
+                {
+                  amount: opened.data.amount,
+                  ...optional("reason", input.reason),
+                },
+                { idempotencyKey: `refund:${opened.data.id}` },
+              ));
 
           if (!made.ok) {
             return made;
@@ -1010,6 +906,17 @@ export function createPayments<
             ),
         ),
       ),
+    payouts: (options = {}) =>
+      tenant().andThen((organizationId) =>
+        call(
+          "list_payment_payouts",
+          { tenant: organizationId, status: options.status ?? null },
+          (value) =>
+            recordsOf(value, "list_payment_payouts").map((row) =>
+              payoutOf(row, "list_payment_payouts"),
+            ),
+        ),
+      ),
     saveMethod: (input) => {
       const name = input.provider ?? provider?.name;
 
@@ -1070,9 +977,34 @@ export function createPayments<
       return AsyncResult.from(async () => {
         const parsed = await provider.parseWebhook(input);
 
-        return parsed.ok
-          ? applyAll(parsed.data.map((event) => ({ kind: "payment", event })))
-          : parsed;
+        if (!parsed.ok) {
+          return parsed;
+        }
+
+        // Unify direct webhook processing with inbox `handleWebhook`: once
+        // verified by `provider.parseWebhook`, map disputes, accounts, mandates
+        // and payouts through `events` too, falling back to `parsed.data`.
+        try {
+          const textBody =
+            typeof input.body === "string"
+              ? input.body
+              : input.body instanceof Uint8Array ||
+                  input.body instanceof ArrayBuffer
+                ? new TextDecoder().decode(input.body)
+                : "";
+
+          const unified = textBody ? events(JSON.parse(textBody)) : [];
+
+          if (unified.length > 0) {
+            return await applyAll(unified);
+          }
+        } catch {
+          // Non-JSON or non-Stripe payloads fall back to provider.parseWebhook.
+        }
+
+        return applyAll(
+          parsed.data.map((event) => ({ kind: "payment", event })),
+        );
       });
     },
   };

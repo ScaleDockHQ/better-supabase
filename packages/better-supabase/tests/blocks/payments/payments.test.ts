@@ -900,4 +900,107 @@ describe("createPayments reads and edge paths", () => {
     });
     expect(provider.calls).toEqual([]);
   });
+
+  it("lists payouts across statuses and applies payout, mandate and account webhook events", async () => {
+    const payoutRow = (
+      id: string,
+      status: string,
+      extra: Readonly<Record<string, unknown>> = {},
+    ) => ({
+      id,
+      organizationId: "org-1",
+      provider: "stripe",
+      reference: `po_${id}`,
+      amount: "12500",
+      currency: "EUR",
+      status,
+      createdAt: "2026-10-01T10:00:00Z",
+      updatedAt: "2026-10-01T10:00:00Z",
+      ...extra,
+    });
+
+    const transport = fieldsTransport({
+      list_payment_payouts: () => [
+        payoutRow("1", "pending"),
+        payoutRow("2", "in_transit", {
+          accountId: "acct-1",
+          arrivalDate: "2026-10-03",
+        }),
+        payoutRow("3", "paid"),
+        payoutRow("4", "failed", {
+          failureCode: "account_closed",
+          failureReason: "Closed",
+        }),
+        payoutRow("5", "cancelled"),
+        payoutRow("6", "canceled"),
+      ],
+      apply_payment_event: (args) => {
+        const payload = args["event"] as
+          | { readonly id?: string; readonly type?: string }
+          | undefined;
+
+        return {
+          outcome: "applied",
+          eventId: payload?.id ?? "evt",
+          type: payload?.type ?? "unknown",
+          result: null,
+        };
+      },
+    });
+
+    const payments = createPayments({ transport, tenant: "org-1" });
+    const payouts = await payments.payouts({ status: "paid" }).orThrow();
+
+    expect(payouts.map((row) => row.status)).toEqual([
+      "pending",
+      "in_transit",
+      "paid",
+      "failed",
+      "cancelled",
+      "cancelled",
+    ]);
+    expect(payouts[1]?.accountId).toBe("acct-1");
+    expect(payouts[1]?.arrivalDate?.toString()).toBe("2026-10-03");
+    expect(payouts[3]?.failureCode).toBe("account_closed");
+
+    await payments
+      .applyEvent({
+        kind: "payout",
+        id: "evt_po",
+        type: "payout.failed",
+        accountId: "acct_1",
+        payoutId: "po_1",
+        status: "failed",
+        amount: money(12_500n, "EUR"),
+        failureCode: "account_closed",
+        failureMessage: "Closed",
+      })
+      .orThrow();
+
+    await payments
+      .applyEvent({
+        kind: "mandate",
+        id: "evt_m",
+        accountId: "acct_1",
+        mandateId: "mandate_1",
+        reference: "MDT-1",
+        status: "active",
+        paymentMethodId: "pm_1",
+      })
+      .orThrow();
+
+    await payments
+      .applyEvent({
+        kind: "account",
+        id: "evt_a",
+        accountId: "acct_1",
+        status: "active",
+        capabilities: { card_payments: "active" },
+      })
+      .orThrow();
+
+    expect(
+      transport.calls.filter(([fn]) => fn === "apply_payment_event"),
+    ).toHaveLength(3);
+  });
 });

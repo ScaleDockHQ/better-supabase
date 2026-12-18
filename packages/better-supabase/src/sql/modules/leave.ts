@@ -779,27 +779,31 @@ ${
   const decideAtOnce =
     atOnce === "" ? "" : `\n  v_at_once := coalesce(${atOnce}, false);`;
 
-  // Opens the approval of v_row for v_type, unless the type needs none.
+  // Opens the approval of v_row for v_type, unless neither the block nor any
+  // tenant approval policy requires one.
   const openApproval = (tenant: string): string => {
     if (approvals === undefined) {
       return decideAtOnce;
     }
 
-    const open = `
-  v_request := ${approvals.fn("open_approval")}(
-    ${tenant}, ${sqlString(leaveApprovalSubject(ctx))}, v_row.${q("id")}::text, 'approve',
-    ${sqlString(policy)}::jsonb${byEmployee ? " || jsonb_build_object('managerOf', v_owner::text)" : ""}, ${or("requests", "v_row", "note")},
-    jsonb_build_object('userId', ${owner.employee ? "v_user, 'employeeId', v_owner" : "v_me"}, 'typeId', v_type.${ty("id")}, 'type', v_type.${ty("name")}, 'startsOn', v_row.${q("startsOn")}, 'endsOn', v_row.${q("endsOn")}, 'amount', v_amount::text, 'unit', v_type.${ty("unit")})${byEmployee ? ",\n    v_user, true" : ""}
+    const resolve = `
+  v_payload := jsonb_build_object('userId', ${owner.employee ? "v_user, 'employeeId', v_owner" : "v_me"}, 'typeId', v_type.${ty("id")}, 'type', v_type.${ty("name")}, 'startsOn', v_row.${q("startsOn")}, 'endsOn', v_row.${q("endsOn")}, 'amount', v_amount::text, 'unit', v_type.${ty("unit")});
+  v_policy := ${approvals.fn("approval_block_policy")}(
+    ${tenant}, ${sqlString(leaveApprovalSubject(ctx))}, 'approve', v_payload,
+    ${sqlString(policy)}::jsonb${byEmployee ? " || jsonb_build_object('managerOf', v_owner::text)" : ""},
+    ${atOnce === "" ? "true" : "not v_at_once"}
   );
-  update ${requests} x set ${q("approval")} = (v_request ->> 'id')::uuid
-    where x.${q("id")} = v_row.${q("id")}
-    returning * into v_row;${loadApproval}`;
-
-    return atOnce === ""
-      ? open
-      : `${decideAtOnce}
-  if not v_at_once then${open.replaceAll("\n  ", "\n    ")}
+  if v_policy is not null then${atOnce === "" ? "" : "\n    v_at_once := false;"}
+    v_request := ${approvals.fn("open_approval")}(
+      ${tenant}, ${sqlString(leaveApprovalSubject(ctx))}, v_row.${q("id")}::text, 'approve',
+      v_policy, ${or("requests", "v_row", "note")}, v_payload${byEmployee ? ",\n      v_user, true" : ""}
+    );
+    update ${requests} x set ${q("approval")} = (v_request ->> 'id')::uuid
+      where x.${q("id")} = v_row.${q("id")}
+      returning * into v_row;${loadApproval.replaceAll("\n  ", "\n    ")}
   end if;`;
+
+    return atOnce === "" ? resolve : `${decideAtOnce}${resolve}`;
   };
 
   // Books v_row at once when it needs no approval.
@@ -870,7 +874,7 @@ declare
   v_manager boolean;${reapproves ? "\n  v_holder boolean;\n  v_reapprove boolean;" : ""}
   v_status text;
   v_starts date;
-  v_ends date;${approvalVar}${approvals === undefined ? "" : "\n  v_request jsonb;"}${atOnceVar}
+  v_ends date;${approvalVar}${approvals === undefined ? "" : "\n  v_request jsonb;\n  v_payload jsonb;\n  v_policy jsonb;"}${atOnceVar}
 begin
   ${loadRecord(`select * into v_row from ${requests} x where x.${q("id")} = update_leave_request.request_id for update;`, fail("LEAVE_REQUEST_NOT_FOUND", "leave request not found", "P0002"), `${hideRequest("v_row")}${loadApproval}`)}
   v_old := v_row;
@@ -1207,7 +1211,7 @@ declare
   v_type ${types}%rowtype;
   v_partial text := coalesce(request_leave.partial, 'full');${parts ? "\n  v_start text;\n  v_end text;" : ""}${owner.declare}
   v_amount numeric;
-  v_row ${requests}%rowtype;${approvalVar}${approvals === undefined ? "" : "\n  v_request jsonb;"}${atOnceVar}
+  v_row ${requests}%rowtype;${approvalVar}${approvals === undefined ? "" : "\n  v_request jsonb;\n  v_payload jsonb;\n  v_policy jsonb;"}${atOnceVar}
 begin
 ${
   owner.employee

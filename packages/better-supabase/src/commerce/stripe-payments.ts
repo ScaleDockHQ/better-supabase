@@ -4,12 +4,8 @@ import type { Money } from "./money.ts";
 import type {
   Mandate,
   Payment,
-  PaymentEvent,
-  PaymentEventType,
-  PaymentDecline,
   PaymentMethod,
-  PaymentProviderV2,
-  PaymentReversal,
+  PaymentProviderV3,
   PaymentStatus,
   Refund,
   RefundStatus,
@@ -24,15 +20,32 @@ import { temporal } from "../core/temporal-required.ts";
 import { invalidPaymentAmount, retryAfter } from "./payments.ts";
 import { SEPA_PRE_NOTIFICATION_DAYS } from "./sepa.ts";
 import {
+  REFERENCE,
+  stripeChargeRefundEvents,
+  stripeFailure,
+  stripePaymentEvents,
+  stripeReversal,
+} from "./stripe-payments-events.ts";
+import {
   fromStripeAmount,
   idempotency,
   stripeResult,
   toStripeAmount,
 } from "./stripe-shared.ts";
 
+export {
+  stripeChargeRefundEvents,
+  stripeFailure,
+  stripePaymentEvents,
+  stripeReversal,
+};
+
 type Params = Readonly<Record<string, unknown>>;
 
-type RequestOptions = { readonly idempotencyKey?: string };
+type RequestOptions = {
+  readonly idempotencyKey?: string;
+  readonly stripeAccount?: string;
+};
 
 /** A PaymentIntent, as far as the adapter reads it. */
 export interface StripePaymentIntent {
@@ -41,6 +54,7 @@ export interface StripePaymentIntent {
   readonly amount: number;
   readonly amount_received?: number;
   readonly currency: string;
+  readonly customer?: string | { readonly id: string } | null;
   readonly client_secret?: string | null;
   readonly metadata?: Readonly<Record<string, string>> | null;
   readonly next_action?: {
@@ -48,7 +62,21 @@ export interface StripePaymentIntent {
   } | null;
   readonly latest_charge?:
     | string
-    | { readonly amount_refunded?: number }
+    | {
+        readonly amount_refunded?: number;
+        readonly payment_method_details?: {
+          readonly ideal?: {
+            readonly generated_sepa_debit?:
+              | string
+              | { readonly id: string }
+              | null;
+            readonly generated_sepa_debit_mandate?:
+              | string
+              | { readonly id: string }
+              | null;
+          } | null;
+        } | null;
+      }
     | null;
   readonly last_payment_error?: StripePaymentError | null;
 }
@@ -130,7 +158,11 @@ export interface StripePaymentsClient {
       },
       options?: RequestOptions,
     ): Promise<StripePaymentIntent>;
-    retrieve(id: string, params?: Params): Promise<StripePaymentIntent>;
+    retrieve(
+      id: string,
+      params?: Params,
+      options?: RequestOptions,
+    ): Promise<StripePaymentIntent>;
     capture(
       id: string,
       params?: Params,
@@ -144,6 +176,13 @@ export interface StripePaymentsClient {
   };
   readonly refunds: {
     create(params: Params, options?: RequestOptions): Promise<StripeRefund>;
+    list?(
+      params: Params,
+      options?: RequestOptions,
+    ): Promise<{
+      readonly data: readonly StripeRefund[];
+      readonly has_more?: boolean;
+    }>;
   };
   readonly setupIntents: {
     create(
@@ -152,16 +191,29 @@ export interface StripePaymentsClient {
     ): Promise<StripeSetupIntent>;
   };
   readonly mandates: {
-    retrieve(id: string, params?: Params): Promise<StripeMandate>;
+    retrieve(
+      id: string,
+      params?: Params,
+      options?: RequestOptions,
+    ): Promise<StripeMandate>;
   };
   readonly paymentMethods: {
-    retrieve(id: string, params?: Params): Promise<StripePaymentMethod>;
+    retrieve(
+      id: string,
+      params?: Params,
+      options?: RequestOptions,
+    ): Promise<StripePaymentMethod>;
     list(
       params: Params,
+      options?: RequestOptions,
     ): Promise<{ readonly data: readonly StripePaymentMethod[] }>;
   };
   readonly customers: {
-    retrieve(id: string, params?: Params): Promise<StripeCustomer>;
+    retrieve(
+      id: string,
+      params?: Params,
+      options?: RequestOptions,
+    ): Promise<StripeCustomer>;
     update(
       id: string,
       params: Params,
@@ -181,6 +233,11 @@ export interface StripePaymentsOptions {
   readonly webhookSecret: string | readonly string[];
   /** Defaults to `stripe`. */
   readonly name?: string;
+  /**
+   * Connected account id (`acct_...`) sent as `stripeAccount` on every Stripe
+   * read and write (direct charges on a Connect account).
+   */
+  readonly stripeAccount?: string;
   /**
    * Extra PaymentIntent parameters, such as `{ automatic_payment_methods: {
    * enabled: true } }` (the default) or `allowed_payment_method_types`.
@@ -209,125 +266,6 @@ const REFUND_STATUS: Readonly<Record<string, RefundStatus>> = {
   failed: "failed",
   canceled: "canceled",
 };
-
-const EVENTS: Readonly<Record<string, PaymentEventType>> = {
-  "payment_intent.requires_action": "payment.requires_action",
-  "payment_intent.processing": "payment.processing",
-  "payment_intent.amount_capturable_updated": "payment.authorized",
-  "payment_intent.succeeded": "payment.succeeded",
-  "payment_intent.payment_failed": "payment.failed",
-  "payment_intent.canceled": "payment.canceled",
-};
-
-const REFERENCE = "better_supabase_reference";
-
-const HARD_DECLINES = new Set([
-  "stolen_card",
-  "lost_card",
-  "pickup_card",
-  "fraudulent",
-  "restricted_card",
-  "invalid_account",
-  "card_not_supported",
-]);
-
-/**
- * A Stripe payment error as the shared failure: `insufficient_funds` and
- * generic declines can work later; an expired card, a closed account, a revoked
- * mandate, a lost card or a 3-D Secure request can't without the customer.
- */
-export function stripeFailure(error: StripePaymentError): PaymentDecline {
-  const code = error.decline_code ?? error.code ?? undefined;
-
-  const base = {
-    ...(code === undefined ? {} : { code }),
-    ...(error.message ? { message: error.message } : {}),
-  };
-
-  const known = (
-    reason: PaymentDecline["reason"],
-    retryable: boolean,
-  ): PaymentDecline => ({ reason, ...base, retryable });
-
-  if (code === "insufficient_funds") {
-    return known("insufficient_funds", true);
-  }
-
-  if (code === "expired_card") {
-    return known("expired_method", false);
-  }
-
-  if (
-    code === "authentication_required" ||
-    code === "authentication_not_supported" ||
-    code === "payment_intent_authentication_failure"
-  ) {
-    return known("authentication_required", false);
-  }
-
-  if (code === "account_closed" || code === "bank_account_closed") {
-    return known("account_closed", false);
-  }
-
-  if (
-    code === "debit_not_authorized" ||
-    code === "mandate_not_found" ||
-    code === "payment_method_not_available"
-  ) {
-    return known("mandate_invalid", false);
-  }
-
-  if (
-    code === "invalid_account_number" ||
-    code === "invalid_iban" ||
-    code === "incorrect_number" ||
-    code === "invalid_number" ||
-    code === "bank_account_unusable"
-  ) {
-    return known("invalid_account", false);
-  }
-
-  if (code === "processing_error" || code === "try_again_later") {
-    return known("processing_error", true);
-  }
-
-  if (code === undefined) {
-    return known("other", false);
-  }
-
-  return known("card_declined", !HARD_DECLINES.has(code));
-}
-
-/**
- * A Stripe dispute reason as the shared reversal reason: `debit_not_authorized`
- * and `fraudulent` are unauthorized debits (SEPA MD01 and MD06 land here as a
- * refund request).
- */
-export function stripeReversal(
-  reason: string | undefined,
-  message?: string,
-): PaymentReversal {
-  const code = reason ?? undefined;
-
-  const shared: PaymentReversal["reason"] =
-    code === "debit_not_authorized" || code === "fraudulent"
-      ? "unauthorized"
-      : code === "insufficient_funds"
-        ? "insufficient_funds"
-        : code === "bank_cannot_process"
-          ? "account_closed"
-          : code === "customer_initiated"
-            ? "refund_requested"
-            : code === undefined
-              ? "other"
-              : "disputed";
-
-  return {
-    reason: shared,
-    ...(code === undefined ? {} : { code }),
-    ...(message === undefined ? {} : { message }),
-  };
-}
 
 function paymentOf(name: string, intent: StripePaymentIntent): Result<Payment> {
   const charge = intent.latest_charge;
@@ -408,136 +346,57 @@ const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.length > 0 ? value : undefined;
 
 /**
- * The payment events in a verified Stripe event, such as one the webhook inbox
- * stored with `stripeInboxVerify`. Event types the contract doesn't cover give
- * none. Needs `Temporal`.
- */
-export function stripePaymentEvents(event: unknown): readonly PaymentEvent[] {
-  const envelope = objectOf(event);
-  const id = text(envelope["id"]);
-  const type = text(envelope["type"]);
-  const object = objectOf(objectOf(envelope["data"])["object"]);
-  const created = envelope["created"];
-
-  if (id === undefined || type === undefined || typeof created !== "number") {
-    return [];
-  }
-
-  const occurredAt = temporal().Instant.fromEpochMilliseconds(created * 1000);
-  const currency = text(object["currency"]);
-
-  const amountOf = (key: string): Money | undefined => {
-    const value = object[key];
-
-    if (currency === undefined || typeof value !== "number") {
-      return undefined;
-    }
-
-    const parsed = fromStripeAmount(value, currency);
-
-    return parsed.ok ? parsed.data : undefined;
-  };
-
-  const mapped = EVENTS[type];
-
-  if (mapped !== undefined) {
-    const paymentId = text(object["id"]);
-
-    if (paymentId === undefined) {
-      return [];
-    }
-
-    const reference = text(objectOf(object["metadata"])[REFERENCE]);
-
-    const amount = amountOf(
-      mapped === "payment.succeeded" ? "amount_received" : "amount",
-    );
-
-    const error = objectOf(object["last_payment_error"]);
-
-    const failure =
-      mapped === "payment.failed"
-        ? stripeFailure({
-            code: text(error["code"]) ?? null,
-            decline_code: text(error["decline_code"]) ?? null,
-            message: text(error["message"]) ?? null,
-          })
-        : undefined;
-
-    return [
-      {
-        id,
-        type: mapped,
-        paymentId,
-        occurredAt,
-        ...(reference === undefined ? {} : { reference }),
-        ...(amount === undefined ? {} : { amount }),
-        ...(failure === undefined ? {} : { failure }),
-      },
-    ];
-  }
-
-  if (type === "charge.dispute.created") {
-    const paymentId = text(object["payment_intent"]);
-
-    if (paymentId === undefined) {
-      return [];
-    }
-
-    const amount = amountOf("amount");
-
-    return [
-      {
-        id,
-        type: "payment.reversed",
-        paymentId,
-        occurredAt,
-        reversal: stripeReversal(text(object["reason"])),
-        ...(amount === undefined ? {} : { amount }),
-      },
-    ];
-  }
-
-  if (type.startsWith("refund.")) {
-    const status = object["status"];
-    const intent = object["payment_intent"];
-    const paymentId = text(intent) ?? text(objectOf(intent)["id"]);
-    const refundId = text(object["id"]);
-    const amount = amountOf("amount");
-
-    if (
-      paymentId === undefined ||
-      refundId === undefined ||
-      (status !== "succeeded" && status !== "failed")
-    ) {
-      return [];
-    }
-
-    return [
-      {
-        id,
-        type: status === "succeeded" ? "refund.succeeded" : "refund.failed",
-        paymentId,
-        refundId,
-        occurredAt,
-        ...(amount === undefined ? {} : { amount }),
-      },
-    ];
-  }
-
-  return [];
-}
-
-/**
  * A `PaymentProvider` on Stripe PaymentIntents. `stripe` is an optional peer,
  * loaded on first use when `stripe` is `{ secretKey }`; webhooks are verified
  * with WebCrypto, without it.
  */
 export function stripePayments(
   options: StripePaymentsOptions,
-): PaymentProviderV2 {
+): PaymentProviderV3 {
   const name = options.name ?? "stripe";
+  const accountId = options.stripeAccount;
   const client = lazyStripe<StripePaymentsClient>(options.stripe);
+
+  const reqOptions = (idempotencyKey?: string): RequestOptions | undefined => {
+    const base = idempotency(idempotencyKey);
+
+    if (accountId === undefined) {
+      return base;
+    }
+
+    return { ...base, stripeAccount: accountId };
+  };
+
+  const feeAmountOf = (
+    fee: Money | undefined,
+    amount: Money,
+  ): Result<number | undefined> => {
+    if (fee === undefined) {
+      return ok(undefined);
+    }
+
+    if (fee.currency !== amount.currency) {
+      return err(
+        dbError(
+          "invalid_input",
+          `Application fee currency ${fee.currency} does not match payment currency ${amount.currency}`,
+          { hint: "PAYMENT_CURRENCY_MISMATCH" },
+        ),
+      );
+    }
+
+    if (fee.amount < 0n || fee.amount > amount.amount) {
+      return err(
+        dbError(
+          "invalid_input",
+          "Application fee must be between 0 and the payment amount",
+          { hint: "PAYMENT_FEE_INVALID" },
+        ),
+      );
+    }
+
+    return fee.amount === 0n ? ok(0) : toStripeAmount(fee);
+  };
 
   const extra = options.paymentIntent ?? {
     automatic_payment_methods: { enabled: true },
@@ -557,7 +416,9 @@ export function stripePayments(
       return err(problem);
     }
 
-    const intent = await (await client()).paymentIntents.retrieve(paymentId);
+    const intent = await (
+      await client()
+    ).paymentIntents.retrieve(paymentId, undefined, reqOptions());
 
     if (intent.currency.toUpperCase() !== value.currency) {
       return err(
@@ -616,8 +477,11 @@ export function stripePayments(
 
   const defaultOf = async (customer: string): Promise<string | undefined> =>
     idOf(
-      (await (await client()).customers.retrieve(customer)).invoice_settings
-        ?.default_payment_method,
+      (
+        await (
+          await client()
+        ).customers.retrieve(customer, undefined, reqOptions())
+      ).invoice_settings?.default_payment_method,
     );
 
   const failedPayment = (intent: StripePaymentIntent): Result<Payment> => {
@@ -627,8 +491,9 @@ export function stripePayments(
   };
 
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     name,
+    ...(accountId === undefined ? {} : { accountId }),
     createPayment: (input, call = {}) =>
       stripeResult(async () => {
         const problem = invalidPaymentAmount(input.amount);
@@ -643,6 +508,12 @@ export function stripePayments(
           return amount;
         }
 
+        const fee = feeAmountOf(input.applicationFeeAmount, input.amount);
+
+        if (!fee.ok) {
+          return fee;
+        }
+
         const stripe = await client();
 
         const intent = await stripe.paymentIntents.create(
@@ -652,6 +523,9 @@ export function stripePayments(
             currency: input.amount.currency.toLowerCase(),
             capture_method: input.capture === "manual" ? "manual" : "automatic",
             metadata: { ...input.metadata, [REFERENCE]: input.reference },
+            ...(fee.data === undefined
+              ? {}
+              : { application_fee_amount: fee.data }),
             ...(input.customer === undefined
               ? {}
               : { customer: input.customer }),
@@ -660,7 +534,7 @@ export function stripePayments(
               : { description: input.description }),
             ...EXPAND,
           },
-          idempotency(call.idempotencyKey),
+          reqOptions(call.idempotencyKey),
         );
 
         return paymentOf(name, intent);
@@ -683,7 +557,7 @@ export function stripePayments(
               : { amount_to_capture: amount.data }),
             ...EXPAND,
           },
-          idempotency(call.idempotencyKey),
+          reqOptions(call.idempotencyKey),
         );
 
         return paymentOf(name, intent);
@@ -702,11 +576,14 @@ export function stripePayments(
           {
             payment_intent: paymentId,
             ...(amount.data === undefined ? {} : { amount: amount.data }),
+            ...(input.refundApplicationFee === undefined
+              ? {}
+              : { refund_application_fee: input.refundApplicationFee }),
             ...(input.reason === undefined
               ? {}
               : { metadata: { reason: input.reason } }),
           },
-          idempotency(call.idempotencyKey),
+          reqOptions(call.idempotencyKey),
         );
 
         return refundOf(refund, paymentId);
@@ -718,7 +595,7 @@ export function stripePayments(
         ).paymentIntents.cancel(
           paymentId,
           { ...EXPAND },
-          idempotency(call.idempotencyKey),
+          reqOptions(call.idempotencyKey),
         );
 
         return paymentOf(name, intent);
@@ -729,7 +606,7 @@ export function stripePayments(
           name,
           await (
             await client()
-          ).paymentIntents.retrieve(paymentId, { ...EXPAND }),
+          ).paymentIntents.retrieve(paymentId, { ...EXPAND }, reqOptions()),
         ),
       ),
     createMandate: (input, call = {}) =>
@@ -744,6 +621,104 @@ export function stripePayments(
           );
         }
 
+        const acceptedAt = (
+          input.acceptance.acceptedAt ?? temporal().Now.instant()
+        ).epochMilliseconds;
+
+        const days = input.preNotificationDays ?? SEPA_PRE_NOTIFICATION_DAYS;
+        const stripe = await client();
+
+        if (input.setupMethod === "ideal") {
+          if (input.setupAmount === undefined) {
+            return err(
+              dbError(
+                "invalid_input",
+                "An iDEAL mandate setup needs a positive EUR setupAmount",
+                { hint: "MANDATE_AMOUNT_REQUIRED" },
+              ),
+            );
+          }
+
+          const problem = invalidPaymentAmount(input.setupAmount);
+
+          if (problem) {
+            return err(problem);
+          }
+
+          if (input.setupAmount.currency !== "EUR") {
+            return err(
+              dbError(
+                "invalid_input",
+                "iDEAL mandate setup only supports EUR",
+                { hint: "PAYMENT_CURRENCY_MISMATCH" },
+              ),
+            );
+          }
+
+          const amount = toStripeAmount(input.setupAmount);
+
+          if (!amount.ok) {
+            return amount;
+          }
+
+          const intent = await stripe.paymentIntents.create(
+            {
+              amount: amount.data,
+              currency: "eur",
+              customer: input.customer,
+              setup_future_usage: "off_session",
+              allowed_payment_method_types: ["ideal"],
+              ...(input.returnUrl === undefined
+                ? {}
+                : { return_url: input.returnUrl }),
+              mandate_data: {
+                customer_acceptance: {
+                  type: "online",
+                  accepted_at: Math.floor(acceptedAt / 1000),
+                  online: {
+                    ip_address: input.acceptance.ipAddress,
+                    user_agent: input.acceptance.userAgent,
+                  },
+                },
+              },
+              metadata: {
+                pre_notification_days: String(days),
+                ...(input.reference === undefined
+                  ? {}
+                  : { [REFERENCE]: input.reference }),
+              },
+              ...EXPAND,
+            },
+            reqOptions(call.idempotencyKey),
+          );
+
+          const signed = temporal()
+            .Instant.fromEpochMilliseconds(acceptedAt)
+            .toZonedDateTimeISO("UTC")
+            .toPlainDate();
+
+          const redirectUrl =
+            intent.next_action?.redirect_to_url?.url ?? undefined;
+
+          return ok({
+            id: intent.id,
+            provider: name,
+            scheme: "sepa_core",
+            status: "pending",
+            reference: intent.id,
+            customer: input.customer,
+            paymentMethodId: "",
+            signedOn: signed,
+            sequence: "FRST",
+            preNotificationDays: days,
+            setupPaymentId: intent.id,
+            ...(intent.client_secret
+              ? { clientSecret: intent.client_secret }
+              : {}),
+            ...(redirectUrl === undefined ? {} : { redirectUrl }),
+          });
+        }
+
         if (input.iban === undefined && input.paymentMethod === undefined) {
           return err(
             dbError(
@@ -753,13 +728,6 @@ export function stripePayments(
             ),
           );
         }
-
-        const acceptedAt = (
-          input.acceptance.acceptedAt ?? temporal().Now.instant()
-        ).epochMilliseconds;
-
-        const days = input.preNotificationDays ?? SEPA_PRE_NOTIFICATION_DAYS;
-        const stripe = await client();
 
         const setup = await stripe.setupIntents.create(
           {
@@ -788,7 +756,7 @@ export function stripePayments(
             },
             metadata: { pre_notification_days: String(days) },
           },
-          idempotency(call.idempotencyKey),
+          reqOptions(call.idempotencyKey),
         );
 
         const mandateId = idOf(setup.mandate);
@@ -809,7 +777,11 @@ export function stripePayments(
           );
         }
 
-        const mandate = await stripe.mandates.retrieve(mandateId);
+        const mandate = await stripe.mandates.retrieve(
+          mandateId,
+          undefined,
+          reqOptions(),
+        );
 
         const signed = temporal()
           .Instant.fromEpochMilliseconds(
@@ -838,6 +810,90 @@ export function stripePayments(
 
         return ok(result);
       }),
+    completeMandateSetup: (setupPaymentId) =>
+      stripeResult(async () => {
+        const stripe = await client();
+
+        const intent = await stripe.paymentIntents.retrieve(
+          setupPaymentId,
+          { ...EXPAND },
+          reqOptions(),
+        );
+
+        if (intent.status !== "succeeded") {
+          return err(
+            dbError(
+              "raised",
+              `The iDEAL setup payment has not succeeded yet (${intent.status})`,
+              { hint: "MANDATE_SETUP_INCOMPLETE" },
+            ),
+          );
+        }
+
+        const charge =
+          typeof intent.latest_charge === "object" &&
+          intent.latest_charge !== null
+            ? intent.latest_charge
+            : undefined;
+
+        const ideal = charge?.payment_method_details?.ideal;
+        const methodId = idOf(ideal?.generated_sepa_debit);
+        const mandateId = idOf(ideal?.generated_sepa_debit_mandate);
+        const customerId = idOf(intent.customer);
+
+        if (
+          methodId === undefined ||
+          mandateId === undefined ||
+          customerId === undefined
+        ) {
+          return err(
+            dbError(
+              "raised",
+              "The succeeded iDEAL payment did not generate a SEPA Direct Debit method and mandate",
+              { hint: "MANDATE_NOT_GENERATED" },
+            ),
+          );
+        }
+
+        const mandate = await stripe.mandates.retrieve(
+          mandateId,
+          undefined,
+          reqOptions(),
+        );
+
+        const signed = temporal()
+          .Instant.fromEpochMilliseconds(
+            (mandate.customer_acceptance?.accepted_at ??
+              Math.floor(Date.now() / 1000)) * 1000,
+          )
+          .toZonedDateTimeISO("UTC")
+          .toPlainDate();
+
+        const rawDays = Number(intent.metadata?.["pre_notification_days"]);
+
+        const days =
+          Number.isInteger(rawDays) && rawDays > 0
+            ? rawDays
+            : SEPA_PRE_NOTIFICATION_DAYS;
+
+        const status = mandate.status;
+
+        return ok({
+          id: mandate.id,
+          provider: name,
+          scheme: "sepa_core",
+          status:
+            status === "active" || status === "inactive" ? status : "pending",
+          reference:
+            mandate.payment_method_details?.sepa_debit?.reference ?? mandate.id,
+          customer: customerId,
+          paymentMethodId: methodId,
+          signedOn: signed,
+          sequence: "RCUR",
+          preNotificationDays: days,
+          setupPaymentId: intent.id,
+        });
+      }),
     listPaymentMethods: (customer) =>
       stripeResult(async () => {
         const stripe = await client();
@@ -845,7 +901,10 @@ export function stripePayments(
         const methods: PaymentMethod[] = [];
 
         for (const type of ["card", "sepa_debit"] as const) {
-          const listed = await stripe.paymentMethods.list({ customer, type });
+          const listed = await stripe.paymentMethods.list(
+            { customer, type },
+            reqOptions(),
+          );
 
           for (const method of listed.data) {
             const mapped = methodOf(method, customer, defaultId);
@@ -861,7 +920,12 @@ export function stripePayments(
     setDefaultMethod: (customer, paymentMethod, call = {}) =>
       stripeResult(async () => {
         const stripe = await client();
-        const method = await stripe.paymentMethods.retrieve(paymentMethod);
+
+        const method = await stripe.paymentMethods.retrieve(
+          paymentMethod,
+          undefined,
+          reqOptions(),
+        );
 
         if (idOf(method.customer) !== customer) {
           return err(
@@ -876,7 +940,7 @@ export function stripePayments(
         await stripe.customers.update(
           customer,
           { invoice_settings: { default_payment_method: paymentMethod } },
-          idempotency(call.idempotencyKey),
+          reqOptions(call.idempotencyKey),
         );
 
         const mapped = methodOf(method, customer, paymentMethod);
@@ -903,6 +967,12 @@ export function stripePayments(
 
         if (!amount.ok) {
           return amount;
+        }
+
+        const fee = feeAmountOf(input.applicationFeeAmount, input.amount);
+
+        if (!fee.ok) {
+          return fee;
         }
 
         const method = input.paymentMethod ?? (await defaultOf(input.customer));
@@ -962,12 +1032,15 @@ export function stripePayments(
                 allow_redirects: "never",
               },
               metadata: { ...input.metadata, [REFERENCE]: input.reference },
+              ...(fee.data === undefined
+                ? {}
+                : { application_fee_amount: fee.data }),
               ...(input.description === undefined
                 ? {}
                 : { description: input.description }),
               ...EXPAND,
             },
-            idempotency(call.idempotencyKey),
+            reqOptions(call.idempotencyKey),
           );
 
           return finish(

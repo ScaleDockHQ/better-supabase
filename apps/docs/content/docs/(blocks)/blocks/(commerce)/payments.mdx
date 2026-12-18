@@ -336,3 +336,32 @@ option changes.
 `lost`, and record `payment_dispute.created`, `payment_dispute.updated` and
 `payment_dispute.closed`. `disputes` lists them. A lost dispute does not
 reverse the invoice payment; handle `payment_dispute.closed` for that.
+
+## Stripe Connect, Accounts v2, Payouts and iDEAL Mandates
+
+`stripePayments()` implements `PaymentProviderV3` (`apiVersion: 3`). Pass
+`stripeAccount` (or resolve one per tenant with `accountProvider`) to scope
+every Stripe read and write to that connected account; mismatched or missing
+account scope is rejected with `PAYMENT_ACCOUNT_SCOPE_MISMATCH`.
+
+- **Platform fees**: pass `applicationFeeAmount` on `createPayment` or
+  `chargeSavedMethod` and `refundApplicationFee` on `refund`.
+- **Accounts v2 thin webhooks**: verify `v2.core.account*` thin destinations
+  with `verifyStripeThinWebhook` using a separate `whsec_` secret, then call
+  `stripeAccountsV2Event` to retrieve `configuration.merchant`,
+  `configuration.customer` and `requirements` without reading v1 flags.
+- **Refunds, mandates and payouts**: `apply_payment_event` scopes payment
+  lookups by `accountId`, reconciles webhook-before-response refund races,
+  applies `mandate.updated`, and stores `payout.created`, `payout.updated`,
+  `payout.paid`, `payout.failed` and `payout.canceled` in `payment_payouts`
+  (`payouts()` / `list_payment_payouts`). `payment_intent.partially_funded` is
+  never treated as settlement.
+- **iDEAL mandate setup**: call `createMandate` with `setupMethod: "ideal"`,
+  `setupAmount` in `EUR`, `returnUrl` and customer `acceptance`, then call
+  `completeMandateSetup(setupPaymentId)` after verified success to persist the
+  generated SEPA Direct Debit method and mandate.
+- **Restricted API keys (`rk_`)**: grant write access to `PaymentIntents`,
+  `SetupIntents`, `Refunds`, `PaymentMethods`, `Customers` (and `v2.core.accounts`
+  when using Connect or `customerAccounts`), and read access to `Mandates`,
+  `Charges`, `Disputes` and `Payouts` (plus `Billing Meter Events` write when
+  using `usage`).

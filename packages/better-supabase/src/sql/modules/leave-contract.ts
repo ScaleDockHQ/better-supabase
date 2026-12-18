@@ -276,6 +276,7 @@ export const LEAVE_CONTRIBUTES: BlockContributes = {
             subject: leaveApprovalSubject(own),
             access: "declared",
             filedBy: "block",
+            policy: leavePolicy(own),
             approve: (request) => leaveDecided(own, request, "'approved'"),
             reject: (request) => leaveDecided(own, request, "'rejected'"),
             cancel: (request) =>

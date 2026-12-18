@@ -997,6 +997,7 @@ ${
           : {
               approvals: {
                 open: linked.fn("open_approval"),
+                blockPolicy: linked.fn("approval_block_policy"),
                 requests: linked.table("requests"),
                 a: (column: string) => linked.col("requests", column),
                 subject: TIMESHEET_SUBJECT,
@@ -1015,6 +1016,7 @@ ${
         track,
         manage,
         openApproval: approvals?.fn("open_approval") ?? "",
+        blockPolicy: approvals?.fn("approval_block_policy") ?? "",
         subject: TIMESHEET_SUBJECT,
         policy,
         entryJson,

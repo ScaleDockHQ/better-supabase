@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:57db2dfaa010772aeda54ae3ece6bb8dd383e4cfea23dae7a59ae46a3a14887e
+-- @bsb-hash sha256:220e45e8fad90ab809f19e2aa8bf7444b21f2a3f96f08fd5fa6e5e893f17744a
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1138,6 +1138,8 @@ declare
   v_sheet "better_supabase"."timesheets"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_seconds bigint;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1179,11 +1181,17 @@ begin
     from "better_supabase"."time_entries" x
     where x."tenant_id" = submit_timesheet.tenant and x."user_id" = v_me
       and "better_supabase"."time_week"(x."started_at") = v_week and x."archived_at" is null;
-  v_request := "better_supabase"."open_approval"(
-    submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, submit_timesheet.note,
-    jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds)
+  v_payload := jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds);
+  v_policy := "better_supabase"."approval_block_policy"(
+    submit_timesheet.tenant, 'timesheet', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true
   );
+  if v_policy is not null then
+    v_request := "better_supabase"."open_approval"(
+      submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
+      v_policy, submit_timesheet.note, v_payload
+    );
+  end if;
   update "better_supabase"."timesheets" s
   set "approval_id" = (v_request ->> 'id')::uuid, "note" = submit_timesheet.note, "submitted_at" = now()
   where s."id" = v_sheet."id"
@@ -1402,7 +1410,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:60ced11be227558403a3a933b46326a1000d83b33b564106b2da516a9e5f3e3d
+-- @bsb-hash sha256:23d31ff583a7db4e4709c8dda9cf3fedb9281ba71aa036f29b04c536f31b3b16
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2539,6 +2547,8 @@ declare
   v_sheet "better_supabase"."timesheets"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_seconds bigint;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -2580,11 +2590,17 @@ begin
     from "better_supabase"."time_entries" x
     where x."tenant_id" = submit_timesheet.tenant and x."user_id" = v_me
       and "better_supabase"."time_week"(x."started_at") = v_week and x."archived_at" is null;
-  v_request := "better_supabase"."open_approval"(
-    submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, submit_timesheet.note,
-    jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds)
+  v_payload := jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds);
+  v_policy := "better_supabase"."approval_block_policy"(
+    submit_timesheet.tenant, 'timesheet', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true
   );
+  if v_policy is not null then
+    v_request := "better_supabase"."open_approval"(
+      submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
+      v_policy, submit_timesheet.note, v_payload
+    );
+  end if;
   update "better_supabase"."timesheets" s
   set "approval_id" = (v_request ->> 'id')::uuid, "note" = submit_timesheet.note, "submitted_at" = now()
   where s."id" = v_sheet."id"
@@ -2843,7 +2859,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:415cff069576427b34b46064aa9951671648c71773254d0502948e53ad04c3ad
+-- @bsb-hash sha256:1219bf82a31118f5b00ad8926970a25d035d64afa29a4dc90b42999a3604a9af
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3985,6 +4001,8 @@ declare
   v_sheet "app_private"."timesheets"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_seconds bigint;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -4026,11 +4044,17 @@ begin
     from "app_private"."time_entries" x
     where x."tenant_id" = submit_timesheet.tenant and x."user_id" = v_me
       and "app_private"."time_week"(x."started_at") = v_week and x."archived_at" is null;
-  v_request := "better_supabase"."open_approval"(
-    submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, submit_timesheet.note,
-    jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds)
+  v_payload := jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds);
+  v_policy := "better_supabase"."approval_block_policy"(
+    submit_timesheet.tenant, 'timesheet', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true
   );
+  if v_policy is not null then
+    v_request := "better_supabase"."open_approval"(
+      submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
+      v_policy, submit_timesheet.note, v_payload
+    );
+  end if;
   update "app_private"."timesheets" s
   set "approval_id" = (v_request ->> 'id')::uuid, "note" = submit_timesheet.note, "submitted_at" = now()
   where s."id" = v_sheet."id"
@@ -4249,7 +4273,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:2757d9b64f900eabefdae16d8335fe5823717832f16c5b839131b53c6fd16a51
+-- @bsb-hash sha256:fc43402c0385f14640d390a7785544a90ec05403b5391d7ecc45631e2690643c
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5386,6 +5410,8 @@ declare
   v_sheet "better_supabase"."timesheets"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_seconds bigint;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -5427,11 +5453,17 @@ begin
     from "better_supabase"."time_entries" x
     where x."tenant_id" = submit_timesheet.tenant and x."user_id" = v_me
       and "better_supabase"."time_week"(x."started_at") = v_week and x."archived_at" is null;
-  v_request := "better_supabase"."open_approval"(
-    submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, submit_timesheet.note,
-    jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds)
+  v_payload := jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds);
+  v_policy := "better_supabase"."approval_block_policy"(
+    submit_timesheet.tenant, 'timesheet', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true
   );
+  if v_policy is not null then
+    v_request := "better_supabase"."open_approval"(
+      submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
+      v_policy, submit_timesheet.note, v_payload
+    );
+  end if;
   update "better_supabase"."timesheets" s
   set "approval_id" = (v_request ->> 'id')::uuid, "note" = submit_timesheet.note, "submitted_at" = now()
   where s."id" = v_sheet."id"
@@ -5824,7 +5856,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:b4dc04c5313e5dc46f4fb3458f0b8b247fecc328391f01aaa8e28b2e4383da58
+-- @bsb-hash sha256:5694799da524c044666c9ff1a1bd27bec98db4b1f4e907baf9bbc285483456a4
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6945,6 +6977,8 @@ declare
   v_sheet "better_supabase"."timesheets"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_seconds bigint;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -6986,11 +7020,17 @@ begin
     from "better_supabase"."time_entries" x
     where x."tenant_id" = submit_timesheet.tenant and x."user_id" = v_me
       and "better_supabase"."time_week"(x."started_at") = v_week and x."archived_at" is null;
-  v_request := "better_supabase"."open_approval"(
-    submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, submit_timesheet.note,
-    jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds)
+  v_payload := jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds);
+  v_policy := "better_supabase"."approval_block_policy"(
+    submit_timesheet.tenant, 'timesheet', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true
   );
+  if v_policy is not null then
+    v_request := "better_supabase"."open_approval"(
+      submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
+      v_policy, submit_timesheet.note, v_payload
+    );
+  end if;
   update "better_supabase"."timesheets" s
   set "approval_id" = (v_request ->> 'id')::uuid, "note" = submit_timesheet.note, "submitted_at" = now()
   where s."id" = v_sheet."id"
@@ -7209,7 +7249,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:4c6b35f82b71aed72ba725dbe212baccf76911a59cbe6a77150e88a56b0bc215
+-- @bsb-hash sha256:2a39a112fc81e5f0b1a614cea3cc2c12137e8dc6d6db54343d22838a86c7a8de
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8346,6 +8386,8 @@ declare
   v_sheet "better_supabase"."timesheets"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_seconds bigint;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -8387,11 +8429,17 @@ begin
     from "better_supabase"."time_entries" x
     where x."org_id" = submit_timesheet.tenant and x."user_id" = v_me
       and "better_supabase"."time_week"(x."started_at") = v_week and x."archived_at" is null;
-  v_request := "better_supabase"."open_approval"(
-    submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, submit_timesheet.note,
-    jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds)
+  v_payload := jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds);
+  v_policy := "better_supabase"."approval_block_policy"(
+    submit_timesheet.tenant, 'timesheet', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true
   );
+  if v_policy is not null then
+    v_request := "better_supabase"."open_approval"(
+      submit_timesheet.tenant, 'timesheet', v_sheet."id"::text, 'approve',
+      v_policy, submit_timesheet.note, v_payload
+    );
+  end if;
   update "better_supabase"."timesheets" s
   set "approval_id" = (v_request ->> 'id')::uuid, "note" = submit_timesheet.note, "submitted_at" = now()
   where s."id" = v_sheet."id"

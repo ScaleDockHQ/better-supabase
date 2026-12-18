@@ -86,4 +86,18 @@ export const PAYMENT_MACHINES: readonly BlockMachine[] = [
       complete: { from: ["active"], to: "completed" },
     },
   },
+  {
+    entity: "payment_payout",
+    subject: "payment-payouts",
+    table: "payouts",
+    states: ["pending", "in_transit", "paid", "failed", "cancelled"],
+    initial: ["pending", "in_transit", "paid", "failed", "cancelled"],
+    final: ["paid", "failed", "cancelled"],
+    transitions: {
+      transit: { from: ["pending"], to: "in_transit" },
+      pay: { from: ["pending", "in_transit"], to: "paid" },
+      fail: { from: ["pending", "in_transit"], to: "failed" },
+      cancel: { from: ["pending", "in_transit"], to: "cancelled" },
+    },
+  },
 ];

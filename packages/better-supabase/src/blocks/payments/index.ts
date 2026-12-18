@@ -9,6 +9,8 @@ export {
   type PaymentDisputeStatus,
   type PaymentEventOutcome,
   type PaymentListOptions,
+  type PaymentPayout,
+  type PaymentPayoutStatus,
   type PaymentRefund,
   type PaymentRefundStatus,
   type Payments,
@@ -37,7 +39,14 @@ export {
   type SavePaymentMandateInput,
 } from "./mandates.ts";
 
-export { stripePaymentsEvents } from "./stripe.ts";
+export {
+  STRIPE_ACCOUNTS_V2_THIN_EVENTS,
+  stripeAccountsV2Event,
+  stripePaymentsEvents,
+  verifyStripeThinWebhook,
+  type StripeAccountsV2Client,
+  type StripeThinEvent,
+} from "./stripe.ts";
 
 export {
   extendBlock,
@@ -68,6 +77,7 @@ export type {
   PaymentEventData,
   PaymentMandateEventData,
   PaymentMethodEventData,
+  PaymentPayoutEventData,
   PaymentRefundEventData,
   PaymentsEvents,
 } from "./events.ts";

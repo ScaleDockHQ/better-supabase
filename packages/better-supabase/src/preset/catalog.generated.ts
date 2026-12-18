@@ -4961,6 +4961,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "time-entries",
         "templates",
         "tasks",
+        "approvals",
+        "employees",
         "state-machine",
         "imports"
       ],
@@ -4969,6 +4971,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tenant"
       ],
       "contributes": [
+        "approvals",
         "document-links",
         "accounting",
         "imports",
@@ -5101,6 +5104,12 @@ export const PRESET_CATALOG: PresetCatalog = {
               "collectionHandedAt": "collection_handed_at",
               "template": "template_id",
               "sourceTemplate": "source_template_id",
+              "approval": "approval_id",
+              "submittedAt": "submitted_at",
+              "submittedBy": "submitted_by",
+              "submittedIssuedOn": "submitted_issued_on",
+              "submittedDueOn": "submitted_due_on",
+              "rejectionReason": "rejection_reason",
               "createdBy": "created_by",
               "createdAt": "created_at",
               "updatedAt": "updated_at",
@@ -14976,6 +14985,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "payment_mandate": {
             "table": "mandates",
             "singular": "payment_mandate"
+          },
+          "payment_payout": {
+            "table": "payouts",
+            "singular": "payment_payout"
           }
         },
         "tables": {
@@ -15109,6 +15122,24 @@ export const PRESET_CATALOG: PresetCatalog = {
               "nextRetryOn": "next_retry_on",
               "requestDue": "request_due",
               "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "payouts": {
+            "name": "payment_payouts",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "account": "account_id",
+              "provider": "provider",
+              "reference": "reference",
+              "amount": "amount",
+              "currency": "currency",
+              "status": "status",
+              "arrivalDate": "arrival_date",
+              "failureCode": "failure_code",
+              "failureReason": "failure_reason",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
@@ -23567,6 +23598,15 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "PaymentMethodEventData"
         },
         {
+          "name": "PaymentPayout"
+        },
+        {
+          "name": "PaymentPayoutEventData"
+        },
+        {
+          "name": "PaymentPayoutStatus"
+        },
+        {
           "name": "PaymentRefund"
         },
         {
@@ -23627,10 +23667,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "payment_mandate.revoked",
           "payment_mandate.collected",
           "payment_mandate.reversed",
+          "payment_payout.created",
+          "payment_payout.updated",
+          "payment_payout.paid",
+          "payment_payout.failed",
+          "payment_payout.cancelled",
           "payment.status_changed",
           "payment_refund.status_changed",
           "payment_dispute.status_changed",
-          "payment_mandate.status_changed"
+          "payment_mandate.status_changed",
+          "payment_payout.status_changed"
         ]
       },
       "entityPermissions": {
@@ -39483,18 +39529,6 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "InvoiceAllocation"
         },
         {
-          "name": "InvoiceApproval"
-        },
-        {
-          "name": "InvoiceApprovalLevel"
-        },
-        {
-          "name": "InvoiceApprovalLevelInput"
-        },
-        {
-          "name": "InvoiceApprovalStatus"
-        },
-        {
           "name": "InvoiceCharge"
         },
         {
@@ -39640,7 +39674,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.allocated",
           "invoice.unallocated",
           "invoice.discount_applied",
-          "invoice.approved",
+          "purchase_invoice.submitted",
+          "purchase_invoice.approved",
+          "purchase_invoice.rejected",
+          "purchase_invoice.withdrawn",
           "invoice.e_invoice_sent",
           "invoice.e_invoice_delivered",
           "invoice.e_invoice_rejected",

@@ -38,12 +38,31 @@ describe("stripeClient", () => {
 
     expect(created).toBeInstanceOf(Stripe);
     expect(made).toEqual([
-      ["sk_test", { httpClient: "fetch", apiVersion: "2026-09-30" }],
+      [
+        "sk_test",
+        {
+          httpClient: "fetch",
+          apiVersion: "2026-09-30",
+          appInfo: expect.objectContaining({
+            name: "better-supabase",
+            url: "https://bettersupabase.com",
+          }),
+        },
+      ],
     ]);
     await stripeClient({ secretKey: "sk_2" }, () =>
       Promise.resolve({ default: Stripe }),
     );
-    expect(made[1]).toEqual(["sk_2", { httpClient: "fetch" }]);
+    expect(made[1]).toEqual([
+      "sk_2",
+      {
+        httpClient: "fetch",
+        appInfo: expect.objectContaining({
+          name: "better-supabase",
+          url: "https://bettersupabase.com",
+        }),
+      },
+    ]);
   });
 
   it("explains how to install it when it is missing", async () => {
