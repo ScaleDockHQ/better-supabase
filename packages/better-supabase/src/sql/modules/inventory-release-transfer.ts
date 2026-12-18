@@ -36,6 +36,8 @@ export interface AllocationMoveOptions {
   readonly unchecked: boolean;
   /** `releasedAllocations: "delete"`: a released allocation's row goes. */
   readonly deleteReleased: boolean;
+  /** `partialRelease: "held-only"`: partial release only frees held stock. */
+  readonly heldOnlyPartialRelease: boolean;
   /** `transferBackorders`: a transfer moves backorder too, not only held stock. */
   readonly transferBackorders: boolean;
   /** `mergeTransfers`: a transfer adds to the target line's open allocation. */
@@ -43,6 +45,11 @@ export interface AllocationMoveOptions {
 }
 
 const RELEASED: ReadonlySet<string> = new Set(["keep", "delete"]);
+
+const PARTIAL_RELEASE: ReadonlySet<string> = new Set([
+  "backorder-first",
+  "held-only",
+]);
 
 /** Reads and checks the allocation options of `blocks.inventory.options`. */
 export function allocationMoveOptions(
@@ -56,9 +63,21 @@ export function allocationMoveOptions(
     );
   }
 
+  const partialRelease = ctx.option("partialRelease") ?? "backorder-first";
+
+  if (
+    typeof partialRelease !== "string" ||
+    !PARTIAL_RELEASE.has(partialRelease)
+  ) {
+    throw new TypeError(
+      'blocks.inventory.options.partialRelease must be "backorder-first" or "held-only"',
+    );
+  }
+
   return {
     unchecked: ctx.flag("uncheckedAllocations", false),
     deleteReleased: released === "delete",
+    heldOnlyPartialRelease: partialRelease === "held-only",
     transferBackorders: ctx.flag("transferBackorders", true),
     mergeTransfers: ctx.flag("mergeTransfers", false),
   };
@@ -162,6 +181,26 @@ function releaseFunction(
 -- app's own security definer function after it checked that the caller may
 -- change the document that holds the stock. Service role only.`;
 
+  const partialBranch = options.heldOnlyPartialRelease
+    ? `if ${name}.quantity > v_row.allocated then
+      ${fail("INVENTORY_QUANTITY_INVALID", "cannot release more held stock than the allocation holds", "22023")}
+    end if;
+    v_held := ${name}.quantity;
+    if v_held > 0 then
+      ${h.reserve("v_row.variant", "v_row.location", "-v_held")}
+    end if;
+    update ${allocations} x set ${a("allocated")} = x.${a("allocated")} - v_held,
+      ${a("quantity")} = x.${a("quantity")} - ${name}.quantity, ${a("updatedAt")} = now()
+    where x.${a("id")} = v_row.id;`
+    : `v_backorder := v_left - v_row.allocated;
+    v_held := greatest(${name}.quantity - v_backorder, 0);
+    if v_held > 0 then
+      ${h.reserve("v_row.variant", "v_row.location", "-v_held")}
+    end if;
+    update ${allocations} x set ${a("allocated")} = x.${a("allocated")} - v_held,
+      ${a("quantity")} = x.${a("quantity")} - ${name}.quantity, ${a("updatedAt")} = now()
+    where x.${a("id")} = v_row.id;`;
+
   return `
 ${intro}
 create or replace function ${fn}(allocation uuid, quantity numeric default null)
@@ -173,8 +212,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row record;
-  v_left numeric;
-  v_backorder numeric;
+  v_left numeric;${options.heldOnlyPartialRelease ? "" : "\n  v_backorder numeric;"}
   v_held numeric;${options.deleteReleased ? "\n  v_result jsonb;" : ""}
 begin
   ${loadRow(ctx, names, name, checked)}
@@ -193,14 +231,7 @@ begin
     end if;
     ${closeAllocation(ctx, "v_row")}
   else
-    v_backorder := v_left - v_row.allocated;
-    v_held := greatest(${name}.quantity - v_backorder, 0);
-    if v_held > 0 then
-      ${h.reserve("v_row.variant", "v_row.location", "-v_held")}
-    end if;
-    update ${allocations} x set ${a("allocated")} = x.${a("allocated")} - v_held,
-      ${a("quantity")} = x.${a("quantity")} - ${name}.quantity, ${a("updatedAt")} = now()
-    where x.${a("id")} = v_row.id;
+    ${partialBranch}
   end if;
   ${h.event("allocation.released", "v_row", `, 'released', coalesce(${name}.quantity, v_left)::text`)}
   if v_held > 0 then
@@ -369,6 +400,7 @@ function lineRows(
 function releaseLineFunction(
   ctx: BlockSqlContext,
   names: InventoryNames,
+  options: AllocationMoveOptions,
   checked: boolean,
 ): string {
   const name = checked
@@ -393,6 +425,10 @@ function releaseLineFunction(
     : `-- release_line_allocations through release_allocation_unchecked, for the
 -- app's own privileged functions. Service role only.`;
 
+  const available = options.heldOnlyPartialRelease
+    ? "v_row.allocated"
+    : "v_row.open_quantity";
+
   return `
 ${intro}
 create or replace function ${fn}(tenant ${ctx.idType}, document_type text, line_id text, quantity numeric default null)
@@ -414,7 +450,7 @@ begin
     ${lineRows(ctx, name, "document_type", "line_id", "newest", false)}
   loop
     exit when v_left is not null and v_left <= 0;
-    v_part := case when v_left is null then v_row.open_quantity else least(v_row.open_quantity, v_left) end;
+    v_part := case when v_left is null then v_row.open_quantity else least(${available}, v_left) end;
     continue when v_part <= 0;
     perform ${one}(v_row.id, case when v_part = v_row.open_quantity then null else v_part end);
     v_released := v_released + v_part;
@@ -504,8 +540,8 @@ export function allocationMoveFunctions(
   const options = allocationMoveOptions(ctx);
 
   const unchecked = options.unchecked
-    ? `${releaseFunction(ctx, names, h, options, false)}${transferFunction(ctx, names, h, options, false)}${releaseLineFunction(ctx, names, false)}${transferLineFunction(ctx, names, false)}`
+    ? `${releaseFunction(ctx, names, h, options, false)}${transferFunction(ctx, names, h, options, false)}${releaseLineFunction(ctx, names, options, false)}${transferLineFunction(ctx, names, false)}`
     : "";
 
-  return `${releaseFunction(ctx, names, h, options, true)}${transferFunction(ctx, names, h, options, true)}${releaseLineFunction(ctx, names, true)}${transferLineFunction(ctx, names, true)}${unchecked}`;
+  return `${releaseFunction(ctx, names, h, options, true)}${transferFunction(ctx, names, h, options, true)}${releaseLineFunction(ctx, names, options, true)}${transferLineFunction(ctx, names, true)}${unchecked}`;
 }

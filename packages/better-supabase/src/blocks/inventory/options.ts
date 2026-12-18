@@ -81,6 +81,14 @@ export type InventorySqlOptions = {
    */
   readonly releasedAllocations?: "keep" | "delete";
   /**
+   * How a partial release (a non-null quantity below what is open) treats held
+   * stock vs backorders: `"backorder-first"` (the default) reduces backorder
+   * before held stock; `"held-only"` releases held stock only (newest-first on
+   * `release_line_allocations`) while a full release (`quantity` null) still
+   * closes backorders too.
+   */
+  readonly partialRelease?: "backorder-first" | "held-only";
+  /**
    * `false` makes `transfer_allocation` move held stock only: the backorder
    * stays with the old document, and an allocation that holds nothing fails
    * with `INVENTORY_QUANTITY_INVALID`. Default `true`.
@@ -160,6 +168,9 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     }>(),
     uncheckedAllocations: option.boolean({ default: false }),
     releasedAllocations: option.string({ default: "keep" }),
+    partialRelease: option.string<"backorder-first" | "held-only">({
+      default: "backorder-first",
+    }),
     transferBackorders: option.boolean({ default: true }),
     mergeTransfers: option.boolean({ default: false }),
     reorderChecks: option.boolean({ default: false }),
