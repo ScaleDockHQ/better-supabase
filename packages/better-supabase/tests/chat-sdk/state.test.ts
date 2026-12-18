@@ -1,3 +1,5 @@
+import type { StateAdapter } from "chat";
+
 import { createTestMessage } from "@chat-adapter/tests";
 import { describe, expect, it } from "vitest";
 
@@ -313,5 +315,17 @@ describe("testChatState", () => {
         { message, ttlMs: 20 },
       ),
     ).rejects.toThrow(/stores values with a TTL/);
+  });
+
+  it("skips the setMax check for a state without setMax", async () => {
+    const state: StateAdapter = {
+      ...createSupabaseState({ transport: memoryTransport() }),
+    };
+
+    delete state.setMax;
+
+    const report = await testChatState(state, { message, ttlMs: 60 });
+
+    expect(report.checks.filter((check) => !check.ok)).toEqual([]);
   });
 });

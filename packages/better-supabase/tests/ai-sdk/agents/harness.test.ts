@@ -124,6 +124,20 @@ const post = (body: unknown) =>
     body: JSON.stringify(body),
   });
 
+const DOWN = dbError("network", "down");
+
+/** The fakes with `load` failing, `upsert` failing, or both. */
+function failing(f: Fakes, fail: { load?: boolean; upsert?: boolean }): Fakes {
+  return {
+    ...f,
+    sessions: {
+      ...f.sessions,
+      ...(fail.load ? { load: () => AsyncResult.err(DOWN) } : {}),
+      ...(fail.upsert ? { upsert: () => AsyncResult.err(DOWN) } : {}),
+    },
+  };
+}
+
 function route(f: Fakes, extra: { steering?: SteeringLog } = {}) {
   return harnessRoute({
     agent: f.agent,
@@ -244,6 +258,57 @@ describe("harnessRoute", () => {
     expect(f.calls.at(-1)).toEqual(["unlock"]);
   });
 
+  it("unlocks and answers an error when the session can't be loaded", async () => {
+    const f = failing(fakes({ stored: STORED }), { load: true });
+
+    const response = await route(f).respond(
+      post({ chatId: "c1", prompt: "hi" }),
+      { userId: "u" },
+    );
+
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(f.calls.at(-1)).toEqual(["unlock"]);
+    expect(f.calls).not.toContainEqual(expect.arrayContaining(["stream"]));
+  });
+
+  it("unlocks and answers an error when a new session can't be saved", async () => {
+    const f = failing(fakes(), { upsert: true });
+
+    const response = await route(f).respond(
+      post({ chatId: "c1", prompt: "hi" }),
+      { userId: "u" },
+    );
+
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(f.calls.at(-1)).toEqual(["unlock"]);
+  });
+
+  it("reports a status it can't save and still streams the turn", async () => {
+    const f = failing(fakes({ stored: STORED, finish: Promise.resolve() }), {
+      upsert: true,
+    });
+
+    const errors: unknown[] = [];
+    const pending: Promise<unknown>[] = [];
+
+    const response = await harnessRoute({
+      agent: f.agent,
+      sessions: f.sessions,
+      sandboxId: () => "sbx",
+      authorize: async () => undefined,
+      onError: (error) => errors.push(error),
+    }).respond(post({ chatId: "c1", prompt: "hi" }), {
+      userId: "u",
+      waitUntil: (promise) => pending.push(promise),
+    });
+
+    await Promise.all(pending);
+
+    expect(response.status).toBe(200);
+    expect(errors).toEqual([DOWN, DOWN]);
+    expect(f.calls.at(-1)).toEqual(["unlock"]);
+  });
+
   it("answers with the error when locking fails", async () => {
     const f = fakes();
 
@@ -292,6 +357,39 @@ describe("harnessRoute.reconnect", () => {
       );
 
       expect(response.status).toBe(204);
+    }
+  });
+
+  it("answers the refusal of authorize", async () => {
+    const f = fakes({ stored: STORED, status: "active" });
+
+    const response = await harnessRoute({
+      agent: f.agent,
+      sessions: f.sessions,
+      sandboxId: () => "sbx",
+      authorize: async () => dbError("forbidden", "Not your chat."),
+    }).reconnect(
+      new Request("https://x.test/c1/stream"),
+      { userId: "u" },
+      "c1",
+    );
+
+    expect(response.status).toBe(403);
+    expect(f.calls).toEqual([]);
+  });
+
+  it("answers an error when the session can't be loaded or restored", async () => {
+    for (const f of [
+      failing(fakes({ stored: STORED, status: "active" }), { load: true }),
+      fakes({ stored: STORED, status: "active", createFails: true }),
+    ]) {
+      const response = await route(f).reconnect(
+        new Request("https://x.test/c1/stream"),
+        { userId: "u" },
+        "c1",
+      );
+
+      expect(response.status).toBeGreaterThanOrEqual(500);
     }
   });
 });
@@ -344,6 +442,37 @@ describe("harnessRoute.steer", () => {
     expect(recorded).toEqual([]);
   });
 
+  it("answers an error when the session can't be loaded", async () => {
+    const f = failing(fakes({ stored: STORED }), { load: true });
+
+    const response = await route(f).steer(
+      post({ chatId: "c1", messageId: "m2", text: "x" }),
+      { userId: "u" },
+    );
+
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(f.calls).toEqual([]);
+  });
+
+  it("reports a steering message it can't record and still answers 202", async () => {
+    const f = fakes({ stored: STORED, status: "active" });
+    const errors: unknown[] = [];
+
+    const response = await harnessRoute({
+      agent: f.agent,
+      sessions: f.sessions,
+      sandboxId: () => "sbx",
+      authorize: async () => undefined,
+      steering: { record: async () => AsyncResult.err(DOWN) },
+      onError: (error) => errors.push(error),
+    }).steer(post({ chatId: "c1", messageId: "m2", text: "x" }), {
+      userId: "u",
+    });
+
+    expect(response.status).toBe(202);
+    expect(errors).toEqual([DOWN]);
+  });
+
   it("answers 400 without a messageId", async () => {
     const response = await route(fakes({ stored: STORED })).steer(
       post({ chatId: "c1", text: "x" }),
@@ -372,6 +501,24 @@ describe("harnessRoute.cancel", () => {
     });
 
     expect(response.status).toBe(409);
+  });
+
+  it("answers an error when the session can't be loaded", async () => {
+    const f = failing(fakes({ stored: STORED }), { load: true });
+
+    const response = await route(f).cancel(post({ chatId: "c1" }), {
+      userId: "u",
+    });
+
+    expect(response.status).toBeGreaterThanOrEqual(500);
+  });
+
+  it("answers 400 without a chatId", async () => {
+    const response = await route(fakes({ stored: STORED })).cancel(post({}), {
+      userId: "u",
+    });
+
+    expect(response.status).toBe(400);
   });
 });
 

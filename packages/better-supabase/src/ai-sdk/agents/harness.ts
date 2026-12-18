@@ -280,45 +280,46 @@ export function harnessRoute<S extends HarnessRouteSession>(
   };
 
   /** Parses a JSON body and checks access; a `Response` when it refuses. */
-  const admit = async (
+  const admit = async <const F extends string>(
     request: Request,
     context: HarnessContext,
-    fields: readonly string[],
-  ): Promise<Record<string, string> | Response> => {
+    fields: readonly F[],
+  ): Promise<Record<F | "chatId", string> | Response> => {
     const body = await getJson(request);
 
     if (!isRecord(body)) {
       return badRequest("Expected a JSON object.");
     }
 
-    const values: Record<string, string> = {};
+    const names = ["chatId", ...fields];
+    const entries: [string, string][] = [];
 
-    for (const field of fields) {
+    for (const field of names) {
       const value = text(body[field]);
 
       if (value === undefined) {
-        return badRequest(`Expected ${fields.join(", ")}.`);
+        return badRequest(`Expected ${names.join(", ")}.`);
       }
 
-      values[field] = value;
+      entries.push([field, value]);
     }
 
-    const chatId = values["chatId"] ?? "";
-    const refused = await options.authorize(context, chatId);
+    // SAFETY: the loop above read a string for every name in `names`.
+    const values = Object.fromEntries(entries) as Record<F | "chatId", string>;
+    const refused = await options.authorize(context, values.chatId);
 
     return refused ? problemResponse(refused) : values;
   };
 
   return {
     async respond(request, context) {
-      const input = await admit(request, context, ["chatId", "prompt"]);
+      const input = await admit(request, context, ["prompt"]);
 
       if (input instanceof Response) {
         return input;
       }
 
-      const chatId = input["chatId"] ?? "";
-      const prompt = input["prompt"] ?? "";
+      const { chatId, prompt } = input;
       const holder = crypto.randomUUID();
 
       const locked = await sessions.lock({
@@ -446,18 +447,13 @@ export function harnessRoute<S extends HarnessRouteSession>(
     },
 
     async steer(request, context) {
-      const input = await admit(request, context, [
-        "chatId",
-        "messageId",
-        "text",
-      ]);
+      const input = await admit(request, context, ["messageId", "text"]);
 
       if (input instanceof Response) {
         return input;
       }
 
-      const chatId = input["chatId"] ?? "";
-      const message = input["text"] ?? "";
+      const { chatId, text: message } = input;
       const restored = await restore(chatId);
 
       if (!restored.ok) {
@@ -482,7 +478,7 @@ export function harnessRoute<S extends HarnessRouteSession>(
 
       const recorded = await options.steering?.record({
         chatId,
-        messageId: input["messageId"] ?? "",
+        messageId: input.messageId,
         text: message,
       });
 
@@ -494,13 +490,13 @@ export function harnessRoute<S extends HarnessRouteSession>(
     },
 
     async cancel(request, context) {
-      const input = await admit(request, context, ["chatId"]);
+      const input = await admit(request, context, []);
 
       if (input instanceof Response) {
         return input;
       }
 
-      const restored = await restore(input["chatId"] ?? "");
+      const restored = await restore(input.chatId);
 
       if (!restored.ok) {
         return problemResponse(restored.error);

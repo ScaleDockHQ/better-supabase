@@ -74,34 +74,43 @@ describe("eve dev keeps its sessions in memory", () => {
 });
 
 describe("eve start on the Supabase World keeps its state in Postgres", () => {
-  it("never writes the local file world", async () => {
+  let server: EveServer | undefined;
+
+  // The build is setup; the next describe's servers reuse it.
+  beforeAll(async () => {
     rmSync(LOCAL_WORLD_DIR, { recursive: true, force: true });
-    const server = await startServer({ command: "start", delivery: "poll" });
+    server = await startServer({ command: "start", delivery: "poll" });
+  });
 
-    try {
-      const client = new Client(server.url);
-      const title = unique("hello");
-      const id = await client.create(title);
-      await client.waitFor(id, "turn.settled");
+  afterAll(async () => {
+    await server?.stop();
+  });
 
-      const runs = await runsOf(pool, id, title);
-
-      expect(runs).toHaveLength(1);
-
-      // `$eve.session` is not on the run at start. The title is, and it is
-      // how runsOf finds this row.
-      const stamped = await pool.query<{ version: string | null }>(
-        `select attributes->>'$eve.stream_version' as version
-         from workflow.workflow_runs
-         where id = $1`,
-        [runs[0]?.id],
-      );
-      expect(stamped.rows[0]?.version).toEqual(expect.any(String));
-      expect(stamped.rows[0]?.version).not.toBe("");
-      expect(existsSync(LOCAL_WORLD_DIR)).toBe(false);
-    } finally {
-      await server.stop();
+  it("never writes the local file world", async () => {
+    if (server === undefined) {
+      throw new Error("the server did not start");
     }
+
+    const client = new Client(server.url);
+    const title = unique("hello");
+    const id = await client.create(title);
+    await client.waitFor(id, "turn.settled");
+
+    const runs = await runsOf(pool, id, title);
+
+    expect(runs).toHaveLength(1);
+
+    // `$eve.session` is not on the run at start. The title is, and it is
+    // how runsOf finds this row.
+    const stamped = await pool.query<{ version: string | null }>(
+      `select attributes->>'$eve.stream_version' as version
+       from workflow.workflow_runs
+       where id = $1`,
+      [runs[0]?.id],
+    );
+    expect(stamped.rows[0]?.version).toEqual(expect.any(String));
+    expect(stamped.rows[0]?.version).not.toBe("");
+    expect(existsSync(LOCAL_WORLD_DIR)).toBe(false);
   });
 });
 

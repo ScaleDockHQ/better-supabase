@@ -235,4 +235,32 @@ describe("createAgentRuntime compact.summarize", () => {
     expect(result.text).toBe("Done");
     expect(onError).toHaveBeenCalledWith(new Error("model down"));
   });
+
+  it("needs no onError and keeps the default exchanges", async () => {
+    const mock = twoSteps();
+    const summarize = vi.fn(() => Promise.reject(new Error("model down")));
+
+    const runtime = createAgentRuntime({
+      authorizeModel: false,
+      agent,
+      model: () => mock,
+      tools: { look },
+      policies: { look: "auto" },
+      compact: { summarize: { maxInputTokens: 1000, summarize } },
+    });
+
+    // Four exchanges stay by default, so the first of five is older.
+    const result = await runtime.generate({
+      messages: [
+        ...["one", "two", "three", "four"].flatMap((text) => [
+          user(text),
+          assistant(text),
+        ]),
+        user("five"),
+      ],
+    });
+
+    expect(result.text).toBe("Done");
+    expect(summarize).toHaveBeenCalledOnce();
+  });
 });

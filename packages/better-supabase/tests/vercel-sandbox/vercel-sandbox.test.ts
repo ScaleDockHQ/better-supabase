@@ -582,6 +582,51 @@ describe("vercelSandboxes.getSandboxSession", () => {
     expect(registry.touched).toEqual([]);
   });
 
+  it("passes the abort signal on to the SDK", async () => {
+    const sdk = fakeSdk({ exists: true });
+    const { signal } = new AbortController();
+
+    const vercel = vercelSandboxes({
+      sandboxes: fakeRegistry().sandboxes,
+      load: async () => sdk.module,
+      loadSession: async () => sessions,
+    });
+
+    await vercel.getSandboxSession({
+      sandboxId: "other-box",
+      abortSignal: signal,
+    });
+
+    expect(sdk.calls[0]).toEqual([
+      "getOrCreate",
+      { name: "other-box", signal },
+    ]);
+  });
+
+  it("rejects without @vercel/sandbox or @ai-sdk/sandbox-vercel", async () => {
+    const noSdk = vercelSandboxes({
+      sandboxes: fakeRegistry().sandboxes,
+      load: async () => null,
+      loadSession: async () => sessions,
+    });
+
+    await expect(
+      noSdk.getSandboxSession({ sandboxId: "chat-chat_1" }),
+    ).rejects.toThrow("@vercel/sandbox");
+
+    const noSessions = vercelSandboxes({
+      sandboxes: fakeRegistry().sandboxes,
+      load: async () => fakeSdk({ exists: true }).module,
+      loadSession: async () => null,
+    });
+
+    for (const sandboxId of ["chat-chat_1", "other-box"]) {
+      await expect(noSessions.getSandboxSession({ sandboxId })).rejects.toThrow(
+        "@ai-sdk/sandbox-vercel",
+      );
+    }
+  });
+
   it("rejects when the sandbox can't be reached", async () => {
     const vercel = vercelSandboxes({
       sandboxes: fakeRegistry().sandboxes,

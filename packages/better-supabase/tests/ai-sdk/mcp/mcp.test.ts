@@ -1,4 +1,5 @@
 import type * as McpModule from "@ai-sdk/mcp";
+import type { ToolSet } from "ai";
 
 import { jsonSchema, tool } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -222,7 +223,7 @@ function fakeClient(sessionId: string | null = "sess-1") {
     toolsFromDefinitions: (
       definitions: { tools: { name: string }[] },
       options?: { schemas?: Record<string, unknown> },
-    ) =>
+    ): ToolSet =>
       Object.fromEntries(
         definitions.tools
           .filter(
@@ -1068,6 +1069,37 @@ describe("watch", () => {
 
     await notify.listen?.(changed);
     expect(await run(connected)).toBe("ok");
+  });
+
+  it("leaves a tool without execute as it is, and needs no hooks", async () => {
+    const { client, notify } = fakeClient();
+
+    const plain: ToolSet[string] = {
+      description: "plain",
+      inputSchema: jsonSchema({ type: "object" }),
+    };
+
+    client.toolsFromDefinitions = (definitions) => ({
+      ...Object.fromEntries(definitions.tools.map(({ name }) => [name, echo])),
+      plain,
+    });
+
+    const connected = await connectTools({
+      connectors: fakeConnectors().connectors,
+      server: server(),
+      userId: "u1",
+    }).orThrow();
+
+    expect(connected.tools["plain"]).toBe(plain);
+
+    await connected.watch().orThrow();
+    client.listTools.mockResolvedValueOnce(renamed);
+    await notify.listen?.(changed);
+    await notify.listen?.({ method: "notifications/message" });
+
+    await expect(run(connected)).rejects.toMatchObject({
+      hint: "CONNECTOR_TOOLS_CHANGED",
+    });
   });
 
   it("returns the transport error when the server can't subscribe", async () => {
