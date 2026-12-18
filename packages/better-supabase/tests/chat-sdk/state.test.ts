@@ -127,6 +127,26 @@ function memoryTransport(): BlockTransport & { readonly calls: string[] } {
 
       return true;
     },
+    chat_state_set_max: (args) => {
+      const hit = cache.get(key(args));
+      // SAFETY: setMax sends a number, which the adapter wraps as { v }.
+      const next = args["value"] as { v: number };
+      const stored = hit && live(hit.expiresAt) ? hit.value : undefined;
+
+      const current =
+        typeof stored === "object" && stored !== null && "v" in stored
+          ? stored.v
+          : undefined;
+
+      if (typeof current !== "number" || current < next.v) {
+        cache.set(key(args), {
+          value: args["value"],
+          expiresAt: expiry(args["ttl_ms"]),
+        });
+      }
+
+      return null;
+    },
     chat_state_delete: (args) => {
       cache.delete(key(args));
       lists.delete(key(args));
@@ -210,6 +230,14 @@ describe("createSupabaseState", () => {
     const state = createSupabaseState({ transport: memoryTransport() });
     const report = await testChatState(state, { message, ttlMs: 60 });
     expect(report.checks.filter((check) => !check.ok)).toEqual([]);
+  });
+
+  it("rejects a setMax value that isn't a finite number", async () => {
+    const state = createSupabaseState({ transport: memoryTransport() });
+    await expect(state.setMax?.("k", Number.NaN)).rejects.toThrow("finite");
+    await expect(state.setMax?.("k", Infinity)).rejects.toBeInstanceOf(
+      RangeError,
+    );
   });
 
   it("fails connect with a pointer when the module is missing", async () => {

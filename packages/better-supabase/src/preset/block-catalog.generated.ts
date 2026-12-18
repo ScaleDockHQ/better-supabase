@@ -1402,7 +1402,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "chat-sdk-state",
       "title": "Chat SDK state",
       "category": "Notifications & messaging",
-      "description": "The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.",
+      "description": "The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache with a numeric max, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.",
       "requires": [
         "housekeeping"
       ],
