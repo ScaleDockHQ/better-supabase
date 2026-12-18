@@ -64,7 +64,8 @@ const allowed = new Set([
 const files = execFileSync(
   "git",
   ["ls-files", "--cached", "--others", "--exclude-standard", "--", ...roots],
-  { encoding: "utf-8" },
+  // The list can outgrow execFileSync's 1 MiB default output buffer.
+  { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
 )
   .split("\n")
   .filter((file) => file !== "" && existsSync(file));
