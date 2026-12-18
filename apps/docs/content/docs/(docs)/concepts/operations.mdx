@@ -1,36 +1,42 @@
 ---
 title: Operations
-description: Define an application operation once with input, output, permission, raised errors and idempotency, then project it to Next.js Server Actions, Route Handlers, MCP tools and AI SDK tools.
+description: Define an application operation once with input, output, permission, raised errors and idempotency, then project it to Next.js Route Handlers, HTTP resource actions, MCP tools and AI SDK tools.
 ---
 
 `better-supabase/operations` lets an application declare each action once with
-`defineOperation(...)` and project the same registry to every boundary:
+`defineOperation(...)` and project the same definition to every boundary:
 
-- `toServerActions(registry)` from `better-supabase/next` for Next.js Server Actions
-- `toRouteHandlers(registry)` from `better-supabase/server` for HTTP handlers
-- `toMcpTools(registry)` from `better-supabase/mcp` for MCP servers
-- `toAiSdkTools(registry)` from `better-supabase/ai-sdk` for AI SDK tool sets
+- `operationRoute(operation)` from `better-supabase/next` for a Next.js Route Handler
+- `operationAction(operation)` from `better-supabase/server` for an HTTP resource action
+- `operationTool(operation)` from `better-supabase/mcp` for an MCP tool
+- `operationTools(operations)` from `better-supabase/ai-sdk` for an AI SDK tool set
 - `blockOperations(config)` from `better-supabase/operations` for generated block operations
+
+`runOperation` runs a definition directly, and `operationAuthorization` and
+`operationActionSpec` derive its authorization entry and automation action. The
+subpath exports `defineOperation` only; a list of definitions is a plain array.
 
 ## Defining an operation
 
 ```ts
-import { defineOperation, defineOperations } from "better-supabase/operations";
+import { defineOperation } from "better-supabase/operations";
+import { operationRoute } from "better-supabase/next";
 
-const approveOrder = defineOperation({
+export const approveOrder = defineOperation({
   name: "order.approve",
   title: "Approve order",
+  description: "Approves a submitted order.",
   input: approveOrderInputSchema,
   output: orderSchema,
   permission: "orders.approve",
   idempotent: true,
-  raises: ["ORDER_NOT_FOUND", "ORDER_ALREADY_APPROVED"],
-  handler: async (ctx, input) => {
-    return await ctx.blocks.orders.approve(input.orderId);
-  },
+  errors: ["ORDER_NOT_FOUND", "ORDER_ALREADY_APPROVED"],
+  handler: (input, ctx) => approveOrderRecord(ctx, input.orderId),
 });
 
-export const operations = defineOperations([approveOrder]);
+export const operations = [approveOrder];
+
+export const POST = operationRoute(approveOrder);
 ```
 
 ## Record actions and `status_state`
