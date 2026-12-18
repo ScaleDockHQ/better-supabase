@@ -61,6 +61,10 @@ function fakeRegistry(): {
       sandbox: NewAiSandbox;
     }) => AsyncResult<AiSandbox>;
     touch: (id: string) => AsyncResult<boolean>;
+    forChat: (input: {
+      chatId: string;
+      provider: string;
+    }) => AsyncResult<AiSandbox | undefined>;
   };
   registered: [string, NewAiSandbox][];
   touched: string[];
@@ -82,6 +86,10 @@ function fakeRegistry(): {
 
         return AsyncResult.ok(true);
       },
+      forChat: ({ chatId }) =>
+        AsyncResult.ok(
+          chatId === "chat_1" ? row({ sandboxId: "chat-chat_1" }) : undefined,
+        ),
     },
   };
 }
@@ -530,5 +538,56 @@ describe("sandboxErrorToDbError", () => {
     expect(asked).toEqual([
       { subject: { type: "user", id: "user_1" }, scopes: ["repo"] },
     ]);
+  });
+});
+
+describe("vercelSandboxes.getSandboxSession", () => {
+  it("resolves a chat's sandbox by name and tracks it", async () => {
+    const registry = fakeRegistry();
+    const sdk = fakeSdk({ exists: true });
+
+    const vercel = vercelSandboxes({
+      sandboxes: registry.sandboxes,
+      defaults: { persistent: true },
+      load: async () => sdk.module,
+      loadSession: async () => sessions,
+    });
+
+    const session = await vercel.getSandboxSession({ sandboxId: "chat-chat_1" });
+    await session.run({ command: "true" } as never);
+
+    expect(sdk.calls[0]).toEqual([
+      "getOrCreate",
+      { persistent: true, name: "chat-chat_1" },
+    ]);
+    expect(registry.touched).toEqual(["row_1"]);
+    expect(registry.registered).toEqual([]);
+  });
+
+  it("returns an untracked session for a sandbox without a running row", async () => {
+    const registry = fakeRegistry();
+
+    const vercel = vercelSandboxes({
+      sandboxes: registry.sandboxes,
+      load: async () => fakeSdk({ exists: true }).module,
+      loadSession: async () => sessions,
+    });
+
+    const session = await vercel.getSandboxSession({ sandboxId: "other-box" });
+
+    expect(session).toBeInstanceOf(FakeSession);
+    expect(registry.touched).toEqual([]);
+  });
+
+  it("rejects when the sandbox can't be reached", async () => {
+    const vercel = vercelSandboxes({
+      sandboxes: fakeRegistry().sandboxes,
+      load: async () => fakeSdk({ fail: apiError(500) }).module,
+      loadSession: async () => sessions,
+    });
+
+    await expect(
+      vercel.getSandboxSession({ sandboxId: "chat-chat_1" }),
+    ).rejects.toThrow();
   });
 });

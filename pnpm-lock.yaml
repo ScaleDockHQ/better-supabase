@@ -184,23 +184,23 @@ settings:
 catalogs:
   default:
     '@ai-sdk/anthropic':
-      specifier: 4.0.114
-      version: 4.0.114
+      specifier: 4.0.123
+      version: 4.0.123
     '@ai-sdk/harness':
-      specifier: 1.0.202
-      version: 1.0.202
+      specifier: 2.0.2
+      version: 2.0.2
     '@ai-sdk/mcp':
-      specifier: 2.0.110
-      version: 2.0.110
+      specifier: 2.0.117
+      version: 2.0.117
     '@ai-sdk/react':
-      specifier: 4.0.195
-      version: 4.0.195
+      specifier: 4.0.206
+      version: 4.0.206
     '@ai-sdk/sandbox-vercel':
-      specifier: 1.0.202
-      version: 1.0.202
+      specifier: 1.0.214
+      version: 1.0.214
     '@ai-sdk/workflow':
-      specifier: 2.0.122
-      version: 2.0.122
+      specifier: 2.0.132
+      version: 2.0.132
     '@axe-core/playwright':
       specifier: 4.14.1
       version: 4.14.1
@@ -499,8 +499,8 @@ catalogs:
       specifier: 13.0.3
       version: 13.0.3
     ai:
-      specifier: 7.1.0
-      version: 7.1.0
+      specifier: 7.1.10
+      version: 7.1.10
     ajv:
       specifier: 8.20.0
       version: 8.20.0
@@ -991,7 +991,7 @@ importers:
     dependencies:
       '@ai-sdk/react':
         specifier: 'catalog:'
-        version: 4.0.195(react@19.3.1)(zod@4.6.7)
+        version: 4.0.206(react@19.3.1)(zod@4.6.7)
       '@modelcontextprotocol/server':
         specifier: 'catalog:'
         version: 2.5.0
@@ -1009,7 +1009,7 @@ importers:
         version: 2.1.1(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(nuxt@4.7.1(570c0e1afae1e77bec7610987d4ac8b7))(react@19.3.1)(svelte@5.60.2(@typescript-eslint/types@8.73.0))(vue@3.5.47(typescript@7.0.2))
       ai:
         specifier: 'catalog:'
-        version: 7.1.0(zod@4.6.7)
+        version: 7.1.10(zod@4.6.7)
       better-supabase:
         specifier: workspace:*
         version: link:../../packages/better-supabase
@@ -1184,16 +1184,16 @@ importers:
         version: 5.5.0(@electric-sql/pglite@0.4.5)(@op-engineering/op-sqlite@18.2.5(react-native@0.88.1(@babel/core@7.29.13(supports-color@11.0.0))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@11.0.0))(supports-color@11.0.0))(@types/react@19.3.3)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1))(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.28.20)(supports-color@11.0.0)(typescript@7.0.2)
       ai:
         specifier: 'catalog:'
-        version: 7.1.0(zod@4.6.7)
+        version: 7.1.10(zod@4.6.7)
       better-supabase:
         specifier: workspace:*
         version: link:../../../packages/better-supabase
       chat:
         specifier: 'catalog:'
-        version: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+        version: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       eve:
         specifier: 'catalog:'
-        version: 1.6.0(cc2210bdf558f64c85106666baf55f50)
+        version: 1.6.0(2ecaaaf057f8ecdce2ddb0507c7d35ce)
       next:
         specifier: 16.5.1
         version: 16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1530,13 +1530,13 @@ importers:
     dependencies:
       '@ai-sdk/react':
         specifier: 'catalog:'
-        version: 4.0.195(react@19.3.1)(zod@4.6.7)
+        version: 4.0.206(react@19.3.1)(zod@4.6.7)
       '@ai-sdk/sandbox-vercel':
         specifier: 'catalog:'
-        version: 1.0.202(ws@8.23.0)(zod@4.6.7)
+        version: 1.0.214(@opentelemetry/api@1.9.1)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(ws@8.23.0)(zod@4.6.7)
       '@ai-sdk/workflow':
         specifier: 'catalog:'
-        version: 2.0.122(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+        version: 2.0.132(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       '@base-ui/react':
         specifier: 'catalog:'
         version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1608,7 +1608,7 @@ importers:
         version: 13.0.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       ai:
         specifier: 'catalog:'
-        version: 7.1.0(zod@4.6.7)
+        version: 7.1.10(zod@4.6.7)
       better-result:
         specifier: 'catalog:'
         version: 3.0.1
@@ -1620,7 +1620,7 @@ importers:
         version: 1.5.14(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       chat:
         specifier: 'catalog:'
-        version: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+        version: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -1720,7 +1720,7 @@ importers:
         version: 1.65.2
       '@shadcn/helpers':
         specifier: 'catalog:'
-        version: 0.3.0(ai@7.1.0(zod@4.6.7))
+        version: 0.3.0(ai@7.1.10(zod@4.6.7))
       '@supabase/middleware':
         specifier: 'catalog:'
         version: 1.0.0(typescript@7.0.2)
@@ -1979,22 +1979,22 @@ importers:
     devDependencies:
       '@ai-sdk/anthropic':
         specifier: 'catalog:'
-        version: 4.0.114(zod@4.6.7)
+        version: 4.0.123(zod@4.6.7)
       '@ai-sdk/harness':
         specifier: 'catalog:'
-        version: 1.0.202(ws@8.23.0)(zod@4.6.7)
+        version: 2.0.2(@opentelemetry/api@1.9.1)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(ws@8.23.0)(zod@4.6.7)
       '@ai-sdk/mcp':
         specifier: 'catalog:'
-        version: 2.0.110(zod@4.6.7)
+        version: 2.0.117(zod@4.6.7)
       '@ai-sdk/react':
         specifier: 'catalog:'
-        version: 4.0.195(react@19.3.1)(zod@4.6.7)
+        version: 4.0.206(react@19.3.1)(zod@4.6.7)
       '@ai-sdk/sandbox-vercel':
         specifier: 'catalog:'
-        version: 1.0.202(ws@8.23.0)(zod@4.6.7)
+        version: 1.0.214(@opentelemetry/api@1.9.1)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(ws@8.23.0)(zod@4.6.7)
       '@ai-sdk/workflow':
         specifier: 'catalog:'
-        version: 2.0.122(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+        version: 2.0.132(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       '@babel/core':
         specifier: 'catalog:'
         version: 7.29.13(supports-color@11.0.0)
@@ -2006,13 +2006,13 @@ importers:
         version: 4.48.0
       '@chat-adapter/state-pg':
         specifier: 'catalog:'
-        version: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+        version: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       '@chat-adapter/tests':
         specifier: 'catalog:'
-        version: 4.48.0(chat@4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7))(vitest@5.1.2)
+        version: 4.48.0(chat@4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7))(vitest@5.1.2)
       '@chat-adapter/whatsapp':
         specifier: 'catalog:'
-        version: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+        version: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       '@clack/prompts':
         specifier: 'catalog:'
         version: 1.9.0
@@ -2120,7 +2120,7 @@ importers:
         version: 2.9.0
       '@vercel/connect':
         specifier: 'catalog:'
-        version: 3.0.0(@ai-sdk/mcp@2.0.110(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(eve@1.6.0(cc2210bdf558f64c85106666baf55f50))
+        version: 3.0.0(@ai-sdk/mcp@2.0.117(zod@4.6.7))(ai@7.1.10(zod@4.6.7))(eve@1.6.0(2ecaaaf057f8ecdce2ddb0507c7d35ce))
       '@vercel/detect-agent':
         specifier: 'catalog:'
         version: 2.0.0
@@ -2165,7 +2165,7 @@ importers:
         version: 5.1.6(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(vitest@5.1.2)(ws@8.23.0)
       ai:
         specifier: 'catalog:'
-        version: 7.1.0(zod@4.6.7)
+        version: 7.1.10(zod@4.6.7)
       ajv:
         specifier: 'catalog:'
         version: 8.20.0
@@ -2189,7 +2189,7 @@ importers:
         version: 4.0.0-rc.4(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)
       chat:
         specifier: 'catalog:'
-        version: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+        version: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       citty:
         specifier: 'catalog:'
         version: 0.2.2
@@ -2207,7 +2207,7 @@ importers:
         version: 1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2)
       eve:
         specifier: 'catalog:'
-        version: 1.6.0(cc2210bdf558f64c85106666baf55f50)
+        version: 1.6.0(2ecaaaf057f8ecdce2ddb0507c7d35ce)
       expo-server:
         specifier: 'catalog:'
         version: 58.1.1
@@ -2508,7 +2508,7 @@ importers:
         version: 1.8.1(valibot@1.6.0(typescript@7.0.2))
       ai:
         specifier: 'catalog:'
-        version: 7.1.0(zod@4.6.7)
+        version: 7.1.10(zod@4.6.7)
       better-supabase:
         specifier: workspace:*
         version: link:../better-supabase
@@ -2639,13 +2639,13 @@ importers:
         version: 5.5.0(@electric-sql/pglite@0.4.5)(@op-engineering/op-sqlite@18.2.5(react-native@0.88.1(@babel/core@7.29.13(supports-color@11.0.0))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@11.0.0))(supports-color@11.0.0))(@types/react@19.3.3)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1))(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.28.20)(supports-color@11.0.0)(typescript@7.0.2)
       ai:
         specifier: 'catalog:'
-        version: 7.1.0(zod@4.6.7)
+        version: 7.1.10(zod@4.6.7)
       better-supabase:
         specifier: workspace:*
         version: link:../../packages/better-supabase
       eve:
         specifier: 'catalog:'
-        version: 1.6.0(cc2210bdf558f64c85106666baf55f50)
+        version: 1.6.0(2ecaaaf057f8ecdce2ddb0507c7d35ce)
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -3191,56 +3191,59 @@ packages:
       typescript:
         optional: true
 
-  '@ai-sdk/anthropic@4.0.114':
-    resolution: {integrity: sha512-wf71DEEAthS4dtg8uKZZtBeTHNEhy7F1OpsLvYqnKU8dSDiYZDenODDorGCek+Vz6SZNU7XnqNKhCbhzPERWAA==}
+  '@ai-sdk/anthropic@4.0.123':
+    resolution: {integrity: sha512-nMZKTk5w9FuZtLBQuSrudUFlka48soZ/n9VIED86AygLcsGIDp+jlzlP+sJKhTUVzUvmlJYgXqu13MOVrUOKWg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/gateway@4.0.162':
-    resolution: {integrity: sha512-sc3uGTL44wH06gV2MmfyAS0C6XCx1zQVSNsRXNkkbkztGf5exIdazxhAW0qmZLgEoDz0KP+n3PM+1O1jCCCCdA==}
+  '@ai-sdk/gateway@4.0.172':
+    resolution: {integrity: sha512-vYiZJE92ZOJUB9F5s5sCN8UpWeBKhGIyRO63aq35OmTaPKDdJHof66mOevmddPrlbKjXp7XT2W97itm+0ZhtAw==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/harness@1.0.202':
-    resolution: {integrity: sha512-hfzlnW5JfRVpxOQ/x4XPC7d2E8hfdxbfpZ97UKbWCF6k+0BQJqpaD+nRB1qtgkumS7di63OF+RMCLHj8fROaqA==}
+  '@ai-sdk/harness@2.0.2':
+    resolution: {integrity: sha512-hK+hqolSvfPAwzybhmiNCqgxieocpVLTTLjAo8uFT+7SgRkN47+OWORGMWWqvNVTiQ4pvrJ3e3RWw/sHZKXaLw==}
     engines: {node: '>=22'}
     peerDependencies:
+      next: 16.5.1
       ws: ^8.21.0
       zod: 4.6.7
     peerDependenciesMeta:
+      next:
+        optional: true
       ws:
         optional: true
 
-  '@ai-sdk/mcp@2.0.110':
-    resolution: {integrity: sha512-SpisiD5LfXdwSV0PkC3bol+vQR4BsR+p/yZQwyfB+588ekS6KJh3bjGaCKjz+exJWDcPLUpPV25XC6+eM4L9QA==}
+  '@ai-sdk/mcp@2.0.117':
+    resolution: {integrity: sha512-gB6EuJ4Hsj5gUTilHK3lJXKaWwwa2BWWOx2OKCQHt2h6ZErREKhqMAymVezByrmfcX8RQzJRZZloid5pyVc+DA==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.88':
-    resolution: {integrity: sha512-uo+8dBXdAMFSszHEKz29N3iY8WtK5fQQytcw4DDXPAfxq8vCfmVfq7bOJiAJpRCfBTihQKWVQd2Pc/2UTuctEg==}
+  '@ai-sdk/provider-utils@5.0.94':
+    resolution: {integrity: sha512-ssahqh7KLM2iph6modE1FEYnkL2gV9L4vk9Gp9CEU3RwQCxWpvVjM5EnPRkcTNMwT4I2xjQvVnEF0UJpRMRXIQ==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/provider@4.0.40':
-    resolution: {integrity: sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==}
+  '@ai-sdk/provider@4.0.42':
+    resolution: {integrity: sha512-hfYfaDo18341zYMhsVHZdM6B0RpLxts4Cc45855/PI+LGRVIbebPvpqpsbGtHpMOsL3hMHw8EKDG+wXPinl0vw==}
     engines: {node: '>=22'}
 
-  '@ai-sdk/react@4.0.195':
-    resolution: {integrity: sha512-LJ5bJU/Mn6XEKTDv67fNJVj5vNhMJb/3yMTUgaWks9vMuDwbOXTCidLO3dQaZDrWcUQSgO1pAj4L9z6PdaIwIQ==}
+  '@ai-sdk/react@4.0.206':
+    resolution: {integrity: sha512-ggTo83I4+PoUziLtbLstzzpJCOMXOg9mNa5s7ChD4CsHSRCMUo9zzDqT5RcnWwnarINnSAk02vsp50Xrl836ow==}
     engines: {node: '>=22'}
     peerDependencies:
       react: 19.3.1
 
-  '@ai-sdk/sandbox-vercel@1.0.202':
-    resolution: {integrity: sha512-yff3KsDMZKsDafPGmNLjyu6X6/ngUkh6ouUVG4Q6kWI1qD+2P89k94m5Prm/pWO785Y/AtqvTUFVJtCktW6yRQ==}
+  '@ai-sdk/sandbox-vercel@1.0.214':
+    resolution: {integrity: sha512-nx7XadmYhKlg9tQ0DSXFzXSxNeVTkPX4E3NrWzcqsyR7s72X88YwkPpIvTmo9WBJ81rRzIiIROMNvET6XF7SZw==}
     engines: {node: '>=22'}
 
-  '@ai-sdk/workflow@2.0.122':
-    resolution: {integrity: sha512-29PX6K39Z0NvmIaVXRZmWd5labYX/TGYR7qpMyJOMmMRTmF11CbZAZXIMZZy9m1dH+tCZDsKCDKQ7QGnYZO7Ug==}
+  '@ai-sdk/workflow@2.0.132':
+    resolution: {integrity: sha512-HfYAbu5ZZHLf2IS6eomZA7FJuCiIr9tth0Ef66qTrSOz2EP8NFfpSdP7EFhVQnrEdrBRO/3ygn1SImALFo7mZg==}
     engines: {node: '>=22'}
     peerDependencies:
       workflow: ^5.1.0
@@ -8895,12 +8898,19 @@ packages:
   '@vercel/cli-config@0.5.1':
     resolution: {integrity: sha512-vysmbQNNeR01xcp9DMZlKJusTHAQ7H6nwTKgOgIy5u6Q8gmjkRa/cW16wYOCABnMCqtgv1p8no9bDFUphsr6hA==}
 
+  '@vercel/cli-config@0.6.1':
+    resolution: {integrity: sha512-2hW9CjHi0Ry+94F6BKIqVJg3s5X9Pe80AOHns3lNHaM3R/GLh5xVsOi0sY2uo97Vd6F50OmKaYKYt12BdMF5Ww==}
+
   '@vercel/cli-exec@1.0.1':
     resolution: {integrity: sha512-g9XerViJ/paZujufXYcu5XYI2vU2rtB4sgdpjUHde5RnOkdmpu0ngH46LCFGHoPXO/C+qDPSczIHIRN+8Q2YKQ==}
     engines: {node: '>= 18'}
 
   '@vercel/cli-exec@2.0.0':
     resolution: {integrity: sha512-qB5O22IFMCOV5AC783P0SSIzn6+MNM8WJYkxDZP8TkAtn/sH03aJovyhRHMPk578kD8A/3RTJmCG4iSyB3JrPg==}
+    engines: {node: '>= 22'}
+
+  '@vercel/cli-exec@2.0.2':
+    resolution: {integrity: sha512-aHF6cO0yruJlX3qAQ3PvPMmOE089gIeWCMFmfqSXOpFPtBaHkh8Tdf2+k7dFDW8qzjWNpG9i7vFNrsYO2m8ywA==}
     engines: {node: '>= 22'}
 
   '@vercel/connect@3.0.0':
@@ -9005,6 +9015,10 @@ packages:
 
   '@vercel/oidc@6.0.0':
     resolution: {integrity: sha512-xO3ya5a7JiX5YxKbt36U1l5tEEvAEqTLjz6xwpugo17EBEU3lStln3BUG1+RYVIbGWgpS96nGLM+XGdAfcnDLw==}
+    engines: {node: '>= 22'}
+
+  '@vercel/oidc@6.0.3':
+    resolution: {integrity: sha512-fZ1vuZwhE7QKQgMJyyS4gb/cE8nWrQx1GdANKe6IoflYa0LwzC6PvUW2F3tWQkWMgKoEQ31ouZP6ZugBhKVsaA==}
     engines: {node: '>= 22'}
 
   '@vercel/passport@2.0.0':
@@ -9523,8 +9537,8 @@ packages:
     engines: {node: '>=18.18'}
     hasBin: true
 
-  ai@7.1.0:
-    resolution: {integrity: sha512-eOTxGkv0zsvqbuBLIcK7kLSuVGo/adt2mLvI+H/TJD6kp0yGpKEeoK3X+Nx5CJZ149VXJ9eUO8kxgbOQsJrhGQ==}
+  ai@7.1.10:
+    resolution: {integrity: sha512-jbWgVecrlALlgvVU5gU9tlk4+5uDnXozj8qyLbVgDHbLMrZRQjOFVHFC3Mg+AR8My3mBJ26+bih/xxVEJFVkOg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
@@ -16185,76 +16199,93 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
 
-  '@ai-sdk/anthropic@4.0.114(zod@4.6.7)':
+  '@ai-sdk/anthropic@4.0.123(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/gateway@4.0.162(zod@4.6.7)':
+  '@ai-sdk/gateway@4.0.172(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
-      '@vercel/oidc': 3.2.0
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
+      '@vercel/oidc': 6.0.3
       zod: 4.6.7
 
-  '@ai-sdk/harness@1.0.202(ws@8.23.0)(zod@4.6.7)':
+  '@ai-sdk/harness@2.0.2(@opentelemetry/api@1.9.1)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(ws@8.23.0)(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
-      ai: 7.1.0(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
+      '@babel/parser': 7.29.17
+      '@vercel/oidc': 6.0.3
+      '@workflow/core': 5.8.0(@opentelemetry/api@1.9.1)(ws@8.23.0)
+      '@workflow/utils': 5.1.1
+      '@workflow/world': 5.4.0
+      ai: 7.1.10(zod@4.6.7)
+      ulid: 3.0.2
       zod: 4.6.7
     optionalDependencies:
+      next: 16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ws: 8.23.0
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-web-identity'
+      - '@opentelemetry/api'
+      - bufferutil
+      - utf-8-validate
 
-  '@ai-sdk/mcp@2.0.110(zod@4.6.7)':
+  '@ai-sdk/mcp@2.0.117(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       cross-spawn: 7.1.2
       pkce-challenge: 5.0.1
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.88(zod@4.6.7)':
+  '@ai-sdk/provider-utils@5.0.94(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider': 4.0.42
       '@standard-schema/spec': 1.1.0
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
       zod: 4.6.7
 
-  '@ai-sdk/provider@4.0.40':
+  '@ai-sdk/provider@4.0.42':
     dependencies:
       json-schema: 0.4.0
 
-  '@ai-sdk/react@4.0.195(react@19.3.1)(zod@4.6.7)':
+  '@ai-sdk/react@4.0.206(react@19.3.1)(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/mcp': 2.0.110(zod@4.6.7)
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
-      ai: 7.1.0(zod@4.6.7)
+      '@ai-sdk/mcp': 2.0.117(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
+      ai: 7.1.10(zod@4.6.7)
       react: 19.3.1
       swr: 2.5.1(react@19.3.1)
       throttleit: 2.1.0
     transitivePeerDependencies:
       - zod
 
-  '@ai-sdk/sandbox-vercel@1.0.202(ws@8.23.0)(zod@4.6.7)':
+  '@ai-sdk/sandbox-vercel@1.0.214(@opentelemetry/api@1.9.1)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(ws@8.23.0)(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/harness': 1.0.202(ws@8.23.0)(zod@4.6.7)
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
+      '@ai-sdk/harness': 2.0.2(@opentelemetry/api@1.9.1)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(ws@8.23.0)(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       '@vercel/sandbox': 3.9.1
     transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-web-identity'
+      - '@opentelemetry/api'
       - bare-abort-controller
+      - bufferutil
+      - next
       - react-native-b4a
+      - utf-8-validate
       - ws
       - zod
 
-  '@ai-sdk/workflow@2.0.122(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)':
+  '@ai-sdk/workflow@2.0.132(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
-      ai: 7.1.0(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
+      ai: 7.1.10(zod@4.6.7)
       ajv: 8.20.0
       workflow: 5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0)
       zod: 4.6.7
@@ -17098,18 +17129,18 @@ snapshots:
 
   '@chat-adapter/catalog@4.48.0': {}
 
-  '@chat-adapter/shared@4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)':
+  '@chat-adapter/shared@4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)':
     dependencies:
-      chat: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+      chat: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
     transitivePeerDependencies:
       - ai
       - supports-color
       - workflow
       - zod
 
-  '@chat-adapter/state-pg@4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)':
+  '@chat-adapter/state-pg@4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)':
     dependencies:
-      chat: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+      chat: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       pg: 8.23.1
     transitivePeerDependencies:
       - ai
@@ -17118,15 +17149,15 @@ snapshots:
       - workflow
       - zod
 
-  '@chat-adapter/tests@4.48.0(chat@4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7))(vitest@5.1.2)':
+  '@chat-adapter/tests@4.48.0(chat@4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7))(vitest@5.1.2)':
     dependencies:
-      chat: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+      chat: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
 
-  '@chat-adapter/whatsapp@4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)':
+  '@chat-adapter/whatsapp@4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
-      chat: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+      '@chat-adapter/shared': 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+      chat: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
     transitivePeerDependencies:
       - ai
       - supports-color
@@ -21114,9 +21145,9 @@ snapshots:
       '@sentry/conventions': 0.16.0
       '@sentry/core': 10.78.0
 
-  '@shadcn/helpers@0.3.0(ai@7.1.0(zod@4.6.7))':
+  '@shadcn/helpers@0.3.0(ai@7.1.10(zod@4.6.7))':
     optionalDependencies:
-      ai: 7.1.0(zod@4.6.7)
+      ai: 7.1.10(zod@4.6.7)
 
   '@shadcn/lint@0.2.5':
     dependencies:
@@ -22558,6 +22589,11 @@ snapshots:
       xdg-app-paths: 5.1.0
       zod: 4.6.7
 
+  '@vercel/cli-config@0.6.1':
+    dependencies:
+      xdg-app-paths: 5.1.0
+      zod: 4.6.7
+
   '@vercel/cli-exec@1.0.1':
     dependencies:
       execa: 5.1.1
@@ -22566,14 +22602,18 @@ snapshots:
     dependencies:
       execa: 5.1.1
 
-  '@vercel/connect@3.0.0(@ai-sdk/mcp@2.0.110(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(eve@1.6.0(cc2210bdf558f64c85106666baf55f50))':
+  '@vercel/cli-exec@2.0.2':
+    dependencies:
+      execa: 5.1.1
+
+  '@vercel/connect@3.0.0(@ai-sdk/mcp@2.0.117(zod@4.6.7))(ai@7.1.10(zod@4.6.7))(eve@1.6.0(2ecaaaf057f8ecdce2ddb0507c7d35ce))':
     dependencies:
       '@vercel/oidc': 6.0.0
       '@vercel/oidc-verify': 1.0.0
     optionalDependencies:
-      '@ai-sdk/mcp': 2.0.110(zod@4.6.7)
-      ai: 7.1.0(zod@4.6.7)
-      eve: 1.6.0(cc2210bdf558f64c85106666baf55f50)
+      '@ai-sdk/mcp': 2.0.117(zod@4.6.7)
+      ai: 7.1.10(zod@4.6.7)
+      eve: 1.6.0(2ecaaaf057f8ecdce2ddb0507c7d35ce)
 
   '@vercel/detect-agent@1.2.5': {}
 
@@ -22657,6 +22697,11 @@ snapshots:
     dependencies:
       '@vercel/cli-config': 0.5.1
       '@vercel/cli-exec': 2.0.0
+
+  '@vercel/oidc@6.0.3':
+    dependencies:
+      '@vercel/cli-config': 0.6.1
+      '@vercel/cli-exec': 2.0.2
 
   '@vercel/passport@2.0.0':
     dependencies:
@@ -23443,11 +23488,11 @@ snapshots:
 
   agent-cli-detector@0.1.8: {}
 
-  ai@7.1.0(zod@4.6.7):
+  ai@7.1.10(zod@4.6.7):
     dependencies:
-      '@ai-sdk/gateway': 4.0.162(zod@4.6.7)
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
+      '@ai-sdk/gateway': 4.0.172(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       zod: 4.6.7
 
   ajv-formats@2.1.1:
@@ -24154,7 +24199,7 @@ snapshots:
 
   character-reference-invalid@2.0.1: {}
 
-  chat@4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7):
+  chat@4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7):
     dependencies:
       '@chat-adapter/catalog': 4.48.0
       '@workflow/serde': 4.1.0-beta.2
@@ -24165,7 +24210,7 @@ snapshots:
       remend: 1.5.1
       unified: 11.0.5
     optionalDependencies:
-      ai: 7.1.0(zod@4.6.7)
+      ai: 7.1.10(zod@4.6.7)
       workflow: 5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0)
       zod: 4.6.7
     transitivePeerDependencies:
@@ -24944,9 +24989,9 @@ snapshots:
 
   etag@1.8.1: {}
 
-  eve@1.6.0(cc2210bdf558f64c85106666baf55f50):
+  eve@1.6.0(2ecaaaf057f8ecdce2ddb0507c7d35ce):
     dependencies:
-      ai: 7.1.0(zod@4.6.7)
+      ai: 7.1.10(zod@4.6.7)
       nitro: 3.0.261103-rc
       rolldown: 1.3.2
       undici: 8.12.4
@@ -24954,7 +24999,7 @@ snapshots:
       '@nuxt/kit': 4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.161.0)(rolldown@1.4.0)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))
       '@nuxt/schema': 4.7.1
       '@opentelemetry/api': 1.9.1
-      chat: 4.48.0(ai@7.1.0(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
+      chat: 4.48.0(ai@7.1.10(zod@4.6.7))(supports-color@11.0.0)(workflow@5.8.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.9.1)(@swc/helpers@0.5.24)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(next@16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(oxc-parser@0.161.0)(rolldown@1.4.0)(typescript@7.0.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.4.0)(rollup@4.68.8)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(ws@8.23.0))(zod@4.6.7)
       next: 16.5.1(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       solid-js: 1.9.19

@@ -114,7 +114,9 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
 - AI SDK surfaces: `createMediaRoute` (image, speech) and `createVideoRoutes`
   (job row, the webhook only wakes a status check) in `ai-sdk/chat`;
   `mcpResourceTools`, `mcpPrompts` and `mcpEventRoute` in `ai-sdk/mcp`;
-  `harnessRoute`, `steerRoute` and `harnessStateCipher` in `ai-sdk/agents`;
+  `harnessRoute` (a durable `HarnessAgent` v2: `respond`, `reconnect`, `steer`,
+  `cancel`) and `chatSteering` in `ai-sdk/agents`, with
+  `vercel.getSandboxSession` as the agent's `getSandboxSession`;
   `tenantToolsContext` in `ai-sdk`.
 
 ## Files, cache and batches

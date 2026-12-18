@@ -135,6 +135,13 @@ export const handlers = {
 };
 ```
 
+A durable `HarnessAgent` resolves its sandbox by id in every drive, including
+the background ones that run without a request. Pass
+`vercel.getSandboxSession` as its `getSandboxSession`: it gets the sandbox
+named by the id `forChat` gave, waking a stopped persistent one and creating a
+missing one with `defaults`, and touches the chat's registry row on each use
+(see [Harness agents](/docs/ai-sdk/agents#harness-agents)).
+
 A harness that creates its own Vercel sandbox, from a template or a
 snapshot, registers it with `sandboxes.register` and wraps it with
 `vercel.session(sandbox, row)`, which returns the tracked session without

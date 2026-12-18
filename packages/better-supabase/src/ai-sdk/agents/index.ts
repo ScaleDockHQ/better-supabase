@@ -75,11 +75,5 @@ export {
   type HarnessRouteOptions,
   type HarnessRouteResult,
   type HarnessRouteSession,
-  harnessStateCipher,
-  type HarnessStateCipher,
-  type HarnessStateKey,
-  type SteeringMailbox,
-  type SteeringMessage,
-  steerRoute,
-  type SteerRouteOptions,
+  type SteeringLog,
 } from "./harness.ts";

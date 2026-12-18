@@ -43,10 +43,11 @@ export function createWorkflowAgentRuntime(
   const { toolApprovalSecret, ...shared } = options;
   const { agent } = shared;
   const parts = agentRuntimeParts({ ...shared, agent });
+  const model = options.model(agent.model);
 
   return new WorkflowAgent<ToolSet, AgentRunContext>({
     id: agent.id,
-    model: options.model(agent.model),
+    model,
     tools: parts.tools,
     toolApproval: parts.toolApproval,
     ...(parts.instructions === "" ? {} : { instructions: parts.instructions }),
@@ -60,8 +61,12 @@ export function createWorkflowAgentRuntime(
 
       return providerOptions === undefined ? {} : { providerOptions };
     },
-    prepareStep: async ({ model }) => {
-      await parts.checkModel(model);
+    prepareStep: async (step) => {
+      // A model factory is a step function the workflow can't call here, and
+      // only the model built above can be one, so check that model instead.
+      await parts.checkModel(
+        typeof step.model === "function" ? model : step.model,
+      );
 
       return {};
     },

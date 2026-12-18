@@ -9,12 +9,12 @@ packages:
 catalog:
   # The AI SDK set shares one @ai-sdk/provider-utils, so ai, mcp, react,
   # sandbox-vercel and workflow move together.
-  "@ai-sdk/anthropic": 4.0.114
-  "@ai-sdk/harness": 1.0.202
-  "@ai-sdk/mcp": 2.0.110
-  "@ai-sdk/react": 4.0.195
-  "@ai-sdk/sandbox-vercel": 1.0.202
-  "@ai-sdk/workflow": 2.0.122
+  "@ai-sdk/anthropic": 4.0.123
+  "@ai-sdk/harness": 2.0.2
+  "@ai-sdk/mcp": 2.0.117
+  "@ai-sdk/react": 4.0.206
+  "@ai-sdk/sandbox-vercel": 1.0.214
+  "@ai-sdk/workflow": 2.0.132
   # Released 2026-10-15, past minimumReleaseAge; the example runs axe over its declared pages.
   "@axe-core/playwright": 4.14.1
   # The library's unit tests compile the hooks with the React Compiler; 7.x is
@@ -116,7 +116,7 @@ catalog:
   "@workflow/world-testing": 5.1.6
   "@wrksz/themes": 2.1.2
   "@xyflow/react": 13.0.3
-  ai: 7.1.0
+  ai: 7.1.10
   ajv: 8.20.0
   ajv-formats: 3.0.1
   astro: 7.4.14
@@ -296,11 +296,11 @@ catalogs:
   peers:
     # The AI SDK set moves together: @ai-sdk/react and @ai-sdk/workflow pin ai
     # exactly, and all of them share one @ai-sdk/provider-utils.
-    "@ai-sdk/harness": ">=1.0.202 <2"
-    "@ai-sdk/mcp": ">=2.0.106 <3"
-    "@ai-sdk/react": ">=4.0.189 <5"
-    "@ai-sdk/workflow": ">=2.0.116 <3"
-    ai: ">=7.0.184 <8"
+    "@ai-sdk/harness": ">=2.0.2 <3"
+    "@ai-sdk/mcp": ">=2.0.117 <3"
+    "@ai-sdk/react": ">=4.0.206 <5"
+    "@ai-sdk/workflow": ">=2.0.132 <3"
+    ai: ">=7.1.10 <8"
     "@json-render/core": ">=0.23.2 <1"
     "@modelcontextprotocol/server": ">=2.4.0 <3"
     "@solidjs/start": ">=2.2.3 <3"
@@ -391,7 +391,7 @@ catalogs:
     # 4.0 talks to api.vercel.com over undici 8 and needs Node 22.19 or later.
     # <6 keeps 4.1, which eve 1.6 bundles, next to the catalog's 5.0.
     "@vercel/sandbox": ">=4.1.0 <6"
-    "@ai-sdk/sandbox-vercel": ">=1.0.196 <2"
+    "@ai-sdk/sandbox-vercel": ">=1.0.214 <2"
     "@vercel/schedules": ">=0.0.3 <0.1"
     botid: ">=1.5.13 <2"
     "@vercel/firewall": ">=1.2.6 <3"
@@ -454,6 +454,13 @@ trustPolicyExclude:
   - "@vercel/cli-config@0.5.1"
   # Pinned by @vercel/oidc 6.0.0; trusted after 2027-01-10 01:11 UTC.
   - "@vercel/cli-exec@2.0.0"
+  # Pinned by ai 7.1.10 (@ai-sdk/gateway 4.0.172) and @ai-sdk/harness 2.0.2;
+  # the same trusted publisher as 6.0.0; trusted after 2027-01-15 20:03 UTC.
+  - "@vercel/oidc@6.0.3"
+  # Pinned by @vercel/oidc 6.0.3; trusted after 2027-01-15 20:00 UTC.
+  - "@vercel/cli-exec@2.0.2"
+  # Pinned by @vercel/oidc 6.0.3; trusted after 2027-01-15 19:59 UTC.
+  - "@vercel/cli-config@0.6.1"
   # Pinned by @workflow/core 5.8.0 (workflow 5.8.0); trusted after 2026-12-27 19:05 UTC.
   - "@vercel/functions@3.12.0"
   # Pinned by @vercel/functions 3.12.0; trusted after 2026-12-25 20:49 UTC.

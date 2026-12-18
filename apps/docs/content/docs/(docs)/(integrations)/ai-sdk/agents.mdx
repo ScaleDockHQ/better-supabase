@@ -393,38 +393,60 @@ The `agents` SQL module moves to version 2, so run `better-supabase upgrade`.
 
 ## Harness agents
 
-`harnessRoute` runs a `HarnessAgent` (`@ai-sdk/harness/agent`) as a chat turn that survives between
-requests. It authorizes the caller, locks the chat (a second turn answers 409), resumes the
-session from the stored state in the chat's sandbox, streams the turn, then detaches the session
-and stores the resume state sealed with `harnessStateCipher`. The cipher uses AES-GCM with the
-chat and harness ids as associated data, so a value moved to another chat does not open, and a
-key list lets you rotate keys.
+`harnessRoute` runs a durable `HarnessAgent` (`@ai-sdk/harness` 2) as a chat. The agent's World
+keeps each session's log and stream, so a turn outlives the request and a crash: a background
+drive continues it. Give the agent an `id` and the Supabase World, which stores the sessions in
+your database and encrypts them with its Vault key.
+
+```ts title="lib/agent.ts"
+import { claudeCode } from "@ai-sdk/harness-claude-code";
+import { HarnessAgent } from "@ai-sdk/harness/agent";
+import { createSupabaseWorld } from "better-supabase/workflow-sdk/world";
+import { vercelSandboxes } from "better-supabase/vercel-sandbox";
+
+export const vercel = vercelSandboxes({ sandboxes });
+
+export const agent = new HarnessAgent({
+  id: "coder",
+  harness: claudeCode,
+  world: createSupabaseWorld({ delivery: "vercel-queue" }),
+  getSandboxSession: (options) => vercel.getSandboxSession(options),
+});
+```
+
+Durable drives arrive on the harness queue route. Wrap the Next.js config with
+`withDurableHarnessAgent` from `@ai-sdk/harness/next`, which writes
+`/.well-known/harness-agent/v1/flow`, or serve `createDurableHarnessAgentQueueHandler()` there
+yourself. The Supabase World delivers the harness queue with `poll` or `vercel-queue`; `pg_net`
+posts every message to the workflow flow URL, so it does not reach this route.
 
 ```ts title="app/api/harness/route.ts"
-import {
-  harnessRoute,
-  harnessStateCipher,
-} from "better-supabase/ai-sdk/agents";
+import { chatSteering, harnessRoute } from "better-supabase/ai-sdk/agents";
 
-const route = harnessRoute({
+export const harness = harnessRoute({
   agent,
-  sandbox: (context, chatId) => chatSandbox(context, chatId),
   sessions,
-  cipher: harnessStateCipher([{ id: "2026-11", key: process.env.HARNESS_KEY }]),
+  sandboxId: async ({ organizationId }, chatId) =>
+    (await vercel.forChat(organizationId, chatId)).orThrow().sandbox.name,
   authorize: ({ userId }, chatId) => canUseChat(userId, chatId),
   steering: chatSteering(chat),
 });
 ```
 
-`sandbox` returns the sandbox for the chat's turn, which the route passes to the agent's
-`createSession` as `sandboxSession`: a sandbox session, such as the tracked one from
-[`vercel.forChat`](/docs/vercel-sandbox), or a `HarnessAgentSandboxCreator` that creates one on
-first use. The route never stops the sandbox; the idle job does.
+The route has four handlers:
 
-A message sent while a turn runs goes through `steerRoute`. It is saved as a chat message, and the
-running turn reads new messages and passes them to `session.experimental_steerTurn`. This reuses
-the chat table instead of a queue: the queue block has static named queues and cannot claim a
-message by chat (ADR 1157).
+| Handler | Body | Does |
+| --- | --- | --- |
+| `respond` | `{ chatId, prompt }` | Locks the chat (a second turn answers 409), creates the session on the first turn or restores it by its run, and streams the turn. Closing the request ends the response, not the turn. |
+| `reconnect` | the chat id as an argument | Streams the running turn again with `agent.readStream`, or answers 204, for `useChat({ resume: true })`. |
+| `steer` | `{ chatId, messageId, text }` | Passes the message to the running turn with `agent.steer`, from any instance, and saves it as a chat message through `steering`. Answers 202, or 409 when no turn runs. |
+| `cancel` | `{ chatId }` | Cancels the running turn with `agent.cancel`. |
+
+The session row of the `ai-chat` block stores only the session's ids (`sessionId`, `sandboxId`,
+`runId`). `sandboxId` runs on every turn, so it can create or wake the chat's sandbox, and must
+return the same id each time: the agent's `getSandboxSession` resolves that id in every drive,
+including the background ones. `vercel.getSandboxSession` touches the sandbox's registry row on
+each use, so the idle-stop job leaves a running turn's sandbox alone.
 
 ## Tenant tool context
 
