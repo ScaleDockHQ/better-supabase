@@ -21,6 +21,10 @@ import {
   stripePayments,
   toStripeAmount,
 } from "../../src/commerce/index.ts";
+import {
+  stripeFailure,
+  stripeReversal,
+} from "../../src/commerce/stripe-payments-events.ts";
 import { stripeError } from "../../src/commerce/stripe-shared.ts";
 import {
   ConformanceError,
@@ -1396,5 +1400,306 @@ describe("stripePayments v3 (Connect, fees, iDEAL mandates, charge refunds)", ()
       .orThrow();
 
     expect(declined.failure?.code).toBe("insufficient_funds");
+  });
+
+  it("maps failure, reversal, refund, mandate, and charge validation branches", async () => {
+    expect(stripeFailure({ code: "expired_card" }).reason).toBe(
+      "expired_method",
+    );
+    expect(stripeFailure({ code: "account_closed" }).reason).toBe(
+      "account_closed",
+    );
+    expect(stripeFailure({ code: "debit_not_authorized" }).reason).toBe(
+      "mandate_invalid",
+    );
+    expect(stripeFailure({ code: "invalid_iban" }).reason).toBe(
+      "invalid_account",
+    );
+    expect(stripeFailure({ code: "processing_error" }).reason).toBe(
+      "processing_error",
+    );
+
+    expect(stripeReversal("debit_not_authorized", "Disputed")).toEqual({
+      reason: "unauthorized",
+      code: "debit_not_authorized",
+      message: "Disputed",
+    });
+    expect(stripeReversal("insufficient_funds").reason).toBe(
+      "insufficient_funds",
+    );
+    expect(stripeReversal("bank_cannot_process").reason).toBe("account_closed");
+    expect(stripeReversal("customer_initiated").reason).toBe(
+      "refund_requested",
+    );
+    expect(stripeReversal(undefined)).toEqual({ reason: "other" });
+    expect(stripeReversal("general").reason).toBe("disputed");
+
+    const refundEvents = stripePaymentEvents({
+      id: "evt_ref_var",
+      type: "charge.refunded",
+      created: 1_765_000_000,
+      data: {
+        object: {
+          id: "ch_var",
+          payment_intent: "pi_var",
+          refunds: {
+            has_more: false,
+            data: [
+              { id: "re_can", status: "canceled" },
+              { id: "re_unk", status: "unknown" },
+            ],
+          },
+        },
+      },
+    });
+
+    expect(refundEvents.map((e) => e.type)).toEqual(["refund.canceled"]);
+
+    let setupStatus = "succeeded";
+    let piRetrieveStatus = "processing";
+    let piCreateMode: "rpm" | "throw" = "rpm";
+
+    const client: StripePaymentsClient = {
+      paymentIntents: {
+        create: async (params) => {
+          if (piCreateMode === "throw") {
+            throw new Error("network down");
+          }
+
+          return {
+            id: "pi_m",
+            status:
+              params["setup_future_usage"] === "off_session"
+                ? "requires_action"
+                : "requires_payment_method",
+            amount: params.amount,
+            amount_received: 0,
+            currency: "eur",
+            client_secret: null,
+          };
+        },
+        retrieve: async (id) => ({
+          id,
+          status: piRetrieveStatus,
+          amount: 100,
+          amount_received: 100,
+          currency: "eur",
+          customer: "cus_1",
+          latest_charge: "ch_str",
+        }),
+        capture: async (id) => ({
+          id,
+          status: "succeeded",
+          amount: 100,
+          amount_received: 100,
+          currency: "eur",
+        }),
+        cancel: async (id) => ({
+          id,
+          status: "canceled",
+          amount: 100,
+          amount_received: 0,
+          currency: "eur",
+        }),
+      },
+      refunds: {
+        create: async () => ({
+          id: "re_1",
+          status: "succeeded",
+          amount: 100,
+          currency: "eur",
+          payment_intent: "pi_1",
+        }),
+        list: async () => ({ data: [], has_more: false }),
+      },
+      setupIntents: {
+        create: async () => ({
+          id: "seti_1",
+          status: setupStatus,
+          customer: "cus_1",
+          mandate: setupStatus === "succeeded" ? "mandate_1" : null,
+          payment_method: setupStatus === "succeeded" ? "pm_sepa_1" : null,
+        }),
+      },
+      mandates: {
+        retrieve: async (id) => ({
+          id,
+          status: "pending",
+          payment_method: "pm_sepa_1",
+        }),
+      },
+      paymentMethods: {
+        retrieve: async (id) => ({ id, type: "card", customer: "cus_1" }),
+        list: async () => ({ data: [] }),
+      },
+      customers: {
+        retrieve: async (id) => ({ id }),
+        update: async (id) => ({ id }),
+      },
+    };
+
+    const provider = stripePayments({
+      stripe: client,
+      webhookSecret: SECRET,
+      tolerance: 60,
+    });
+
+    const acceptance = { ipAddress: "127.0.0.1", userAgent: "test" };
+
+    const b2b = await provider.createMandate({
+      customer: "cus_1",
+      scheme: "sepa_b2b",
+      accountHolder: "Acme",
+      acceptance,
+    });
+
+    expect(b2b.ok ? "ok" : b2b.error.hint).toBe("MANDATE_SCHEME_UNSUPPORTED");
+
+    const idealNoAmt = await provider.createMandate({
+      customer: "cus_1",
+      scheme: "sepa_core",
+      setupMethod: "ideal",
+      accountHolder: "Acme",
+      acceptance,
+    });
+
+    expect(idealNoAmt.ok ? "ok" : idealNoAmt.error.hint).toBe(
+      "MANDATE_AMOUNT_REQUIRED",
+    );
+
+    const idealZero = await provider.createMandate({
+      customer: "cus_1",
+      scheme: "sepa_core",
+      setupMethod: "ideal",
+      setupAmount: money(0, "EUR"),
+      accountHolder: "Acme",
+      acceptance,
+    });
+
+    expect(idealZero.ok).toBe(false);
+
+    const idealUsd = await provider.createMandate({
+      customer: "cus_1",
+      scheme: "sepa_core",
+      setupMethod: "ideal",
+      setupAmount: money(100, "USD"),
+      accountHolder: "Acme",
+      acceptance,
+    });
+
+    expect(idealUsd.ok ? "ok" : idealUsd.error.hint).toBe(
+      "PAYMENT_CURRENCY_MISMATCH",
+    );
+
+    const idealOk = await provider
+      .createMandate({
+        customer: "cus_1",
+        scheme: "sepa_core",
+        setupMethod: "ideal",
+        setupAmount: money(100, "EUR"),
+        returnUrl: "https://app.test/return",
+        reference: "ref-ideal",
+        accountHolder: "Acme",
+        acceptance,
+      })
+      .orThrow();
+
+    expect(idealOk.status).toBe("pending");
+
+    const noAccount = await provider.createMandate({
+      customer: "cus_1",
+      scheme: "sepa_core",
+      accountHolder: "Acme",
+      acceptance,
+    });
+
+    expect(noAccount.ok ? "ok" : noAccount.error.hint).toBe(
+      "MANDATE_ACCOUNT_REQUIRED",
+    );
+
+    setupStatus = "requires_action";
+
+    const refused = await provider.createMandate({
+      customer: "cus_1",
+      scheme: "sepa_core",
+      iban: "NL91ABNA0417164300",
+      accountHolder: "Acme",
+      acceptance,
+    });
+
+    expect(refused.ok ? "ok" : refused.error.hint).toBe("MANDATE_REFUSED");
+
+    setupStatus = "succeeded";
+
+    const byPm = await provider
+      .createMandate({
+        customer: "cus_1",
+        scheme: "sepa_core",
+        paymentMethod: "pm_sepa_1",
+        accountHolder: "Acme",
+        acceptance,
+      })
+      .orThrow();
+
+    expect(byPm.status).toBe("pending");
+
+    const incomplete = await provider.completeMandateSetup!("pi_inc");
+
+    expect(incomplete.ok ? "ok" : incomplete.error.hint).toBe(
+      "MANDATE_SETUP_INCOMPLETE",
+    );
+
+    piRetrieveStatus = "succeeded";
+
+    const stringCharge = await provider.completeMandateSetup!("pi_str");
+
+    expect(stringCharge.ok ? "ok" : stringCharge.error.hint).toBe(
+      "MANDATE_NOT_GENERATED",
+    );
+
+    const zeroCharge = await provider.chargeSavedMethod({
+      customer: "cus_1",
+      paymentMethod: "pm_1",
+      amount: money(0, "EUR"),
+      reference: "r-zero",
+    });
+
+    expect(zeroCharge.ok).toBe(false);
+
+    const feeMismatch = await provider.chargeSavedMethod({
+      customer: "cus_1",
+      paymentMethod: "pm_1",
+      amount: money(1000, "EUR"),
+      applicationFeeAmount: money(100, "USD"),
+      reference: "r-fee",
+    });
+
+    expect(feeMismatch.ok).toBe(false);
+
+    const rpm = await provider
+      .chargeSavedMethod({
+        customer: "cus_1",
+        paymentMethod: "pm_1",
+        amount: money(1000, "EUR"),
+        reference: "r-rpm",
+      })
+      .orThrow();
+
+    expect(rpm.failure?.reason).toBe("other");
+
+    piCreateMode = "throw";
+
+    const netErr = await provider.chargeSavedMethod({
+      customer: "cus_1",
+      paymentMethod: "pm_1",
+      amount: money(1000, "EUR"),
+      reference: "r-net",
+    });
+
+    expect(netErr.ok).toBe(false);
+
+    const badWebhook = await provider.parseWebhook({ body: "{}", headers: {} });
+
+    expect(badWebhook.ok).toBe(false);
   });
 });
