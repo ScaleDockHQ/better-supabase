@@ -121,40 +121,56 @@ export class Client {
 
     const events: StreamEvent[] = [];
     const times: number[] = [];
+    let line = startIndex;
 
     try {
-      const response = await fetch(
-        `${this.url}/eve/v1/session/${sessionId}/stream?startIndex=${String(startIndex)}`,
-        { signal: controller.signal, headers: AUTH },
-      );
+      for (let cuts = 0; ; cuts += 1) {
+        try {
+          const response = await fetch(
+            `${this.url}/eve/v1/session/${sessionId}/stream?startIndex=${String(line)}`,
+            { signal: controller.signal, headers: AUTH },
+          );
 
-      if (!response.ok || response.body === null) {
-        throw new Error(`stream failed (${String(response.status)})`);
-      }
+          if (!response.ok || response.body === null) {
+            throw new Error(`stream failed (${String(response.status)})`);
+          }
 
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let line = startIndex;
+          const decoder = new TextDecoder();
+          let buffer = "";
 
-      for await (const chunk of response.body) {
-        buffer += decoder.decode(chunk, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
+          for await (const chunk of response.body) {
+            buffer += decoder.decode(chunk, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
 
-        const text = lines.join("\n");
-        const parsed = parse(text, line);
-        line += text
-          .split("\n")
-          .filter((raw) => raw.includes('"facts"')).length;
+            const text = lines.join("\n");
+            const parsed = parse(text, line);
+            line += text
+              .split("\n")
+              .filter((raw) => raw.includes('"facts"')).length;
 
-        for (const event of parsed) {
-          events.push(event);
-          times.push(performance.now());
+            for (const event of parsed) {
+              events.push(event);
+              times.push(performance.now());
 
-          if (until(event)) {
-            controller.abort();
+              if (until(event)) {
+                controller.abort();
 
-            return { events, times };
+                return { events, times };
+              }
+            }
+          }
+
+          return { events, times };
+        } catch (error) {
+          // A built server can drop the socket of a stream while a run hands
+          // over; the stream resumes from the last whole line, as an eve
+          // client's does.
+          const cut =
+            error instanceof TypeError && error.message === "terminated";
+
+          if (controller.signal.aborted || cuts >= 2 || !cut) {
+            throw error;
           }
         }
       }
