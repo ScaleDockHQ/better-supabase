@@ -12,7 +12,7 @@ const forbidden = (message: string): string =>
  * column. A trigger on `task_blockers` then recounts, so the blocker functions
  * leave the count to it.
  */
-export function recountsNeeds(ctx: BlockSqlContext): boolean {
+function recountsNeeds(ctx: BlockSqlContext): boolean {
   return ctx.installed("relations") && ctx.has("items", "waitingOn");
 }
 
