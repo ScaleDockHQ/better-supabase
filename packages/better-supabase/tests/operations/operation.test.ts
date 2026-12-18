@@ -319,4 +319,152 @@ describe("defineOperation and projections (O1, O7)", () => {
     const res = await runOperation(op, { bad: true });
     expect(res).toMatchObject({ ok: false, error: { kind: "validation" } });
   });
+
+  it("covers operationRoute, operationTool, and operationAction edge branches", async () => {
+    const echoOp = defineOperation({
+      name: "inventory.echo",
+      title: "Echo",
+      description: "Echo input",
+      status: 201,
+      permission: "inventory.write",
+      enforcement: "rls",
+      emits: ["inventory.echoed"],
+      meta: {},
+      handler: (input: unknown) => {
+        if (
+          input !== null &&
+          typeof input === "object" &&
+          "fail" in input &&
+          (input as { fail?: boolean }).fail
+        ) {
+          return err(dbError("forbidden", "no"));
+        }
+
+        return ok({ echoed: input });
+      },
+    });
+
+    // operationRoute: GET with query + params, POST empty body with/without params,
+    // POST JSON merged with params, POST invalid JSON, error response, custom context.
+    const route = operationRoute(echoOp, {
+      context: () => ({ idempotencyKey: "k-1" }),
+    });
+
+    const getRes = await route(
+      new Request("https://example.com/api/echo?q=1", { method: "GET" }),
+      { params: Promise.resolve({ id: "p-1" }) },
+    );
+
+    expect(getRes.status).toBe(201);
+
+    const emptyWithParams = await route(
+      new Request("https://example.com/api/echo", { method: "POST", body: "" }),
+      { params: { id: "p-2" } },
+    );
+
+    expect(emptyWithParams.status).toBe(201);
+
+    const emptyNoParams = await operationRoute(echoOp)(
+      new Request("https://example.com/api/echo", {
+        method: "POST",
+        body: "   ",
+      }),
+    );
+
+    expect(emptyNoParams.status).toBe(201);
+
+    const mergedParams = await route(
+      new Request("https://example.com/api/echo", {
+        method: "POST",
+        body: JSON.stringify({ x: 1 }),
+      }),
+      { params: { id: "p-3" } },
+    );
+
+    expect(mergedParams.status).toBe(201);
+
+    const invalidJson = await route(
+      new Request("https://example.com/api/echo", {
+        method: "POST",
+        body: "{bad",
+      }),
+    );
+
+    expect(invalidJson.status).toBe(422);
+
+    const failRoute = await route(
+      new Request("https://example.com/api/echo", {
+        method: "POST",
+        body: JSON.stringify({ fail: true }),
+      }),
+    );
+
+    expect(failRoute.status).toBe(403);
+
+    // operationTool: non-object input, blank idempotencyKey, valid idempotencyKey, error.
+    const tool = operationTool(echoOp, {
+      name: "custom_echo",
+      context: () => ({ organizationId: "org-1" }),
+    });
+
+    const fakeToolCtx = {
+      db: {},
+      context: {},
+      request: new Request("https://example.com/mcp"),
+    } as never;
+
+    const toolPrimitive = await tool.run("raw", fakeToolCtx);
+    expect(toolPrimitive).not.toMatchObject({ isError: true });
+
+    const toolBlankKey = await tool.run(
+      { idempotencyKey: "   ", a: 1 },
+      fakeToolCtx,
+    );
+
+    expect(toolBlankKey).not.toMatchObject({ isError: true });
+
+    const toolWithKey = await tool.run(
+      { idempotencyKey: "key-1", a: 2 },
+      fakeToolCtx,
+    );
+
+    expect(toolWithKey).not.toMatchObject({ isError: true });
+
+    const toolFail = await tool.run({ fail: true }, fakeToolCtx);
+    expect(toolFail).toMatchObject({ isError: true });
+
+    // operationAction: options.status, id fallback, query fallback, context, error.
+    const action = operationAction(echoOp, {
+      status: 202,
+      context: () => ({ organizationId: "org-2" }),
+    });
+
+    const fakeActionCtx = {
+      db: {},
+      context: { tenantId: "org-1", userId: "user-1" },
+      request: new Request("https://example.com/action", {
+        headers: { "idempotency-key": "hdr-1" },
+      }),
+    } as never;
+
+    const actionFromId = await action.handler(fakeActionCtx, {
+      id: "id-1",
+      query: {},
+    } as never);
+
+    expect(actionFromId).toEqual({ echoed: { id: "id-1" } });
+
+    const actionFromQuery = await action.handler(fakeActionCtx, {
+      query: { q: "hi" },
+    } as never);
+
+    expect(actionFromQuery).toEqual({ echoed: { q: "hi" } });
+
+    const actionFail = await action.handler(fakeActionCtx, {
+      data: { fail: true },
+      query: {},
+    } as never);
+
+    expect(actionFail).toMatchObject({ ok: false });
+  });
 });
