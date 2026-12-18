@@ -72,9 +72,9 @@ export function stockRequestGuardSql(
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from ${requests}
-        where ${tc} = ${options.tenant} and request_key = ${options.key};
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from ${requests} q
+        where q.${tc} = ${options.tenant} and q.request_key = ${options.key};
       if found then
         if v_req.fn_name <> ${sqlString(options.fnName)} or v_req.fingerprint <> ${options.fingerprint} then
           ${fail("STOCK_REQUEST_REUSED", "idempotency key was already used with different arguments", "23505")}

@@ -91,7 +91,7 @@ begin
       service: SERVICE_CALLER,
     }),
   )}
-  update ${table} set ended_at = v_at where asset_id = set_asset_custody.asset_id and ended_at is null;
+  update ${table} c set ended_at = v_at where c.asset_id = set_asset_custody.asset_id and c.ended_at is null;
   insert into ${table} (${tc}, asset_id, holder_type, holder_id, kind, source_type, source_id, place, started_at, note)
   values (v_tenant, set_asset_custody.asset_id, set_asset_custody.holder_type, set_asset_custody.holder_id, set_asset_custody.kind, set_asset_custody.source_type, set_asset_custody.source_id, set_asset_custody.place, v_at, set_asset_custody.note)
   returning * into v_row;
@@ -132,8 +132,8 @@ begin
       service: SERVICE_CALLER,
     }),
   )}
-  update ${table} set ended_at = coalesce(release_asset_custody.ended_at, now())
-    where asset_id = release_asset_custody.asset_id and ended_at is null;
+  update ${table} c set ended_at = coalesce(release_asset_custody.ended_at, now())
+    where c.asset_id = release_asset_custody.asset_id and c.ended_at is null;
   get diagnostics v_count = row_count;
   return v_count > 0;
 end;
@@ -158,10 +158,10 @@ begin
   return coalesce((
     select jsonb_agg(to_jsonb(r) order by r.started_at desc)
     from (
-      select * from ${table}
-      where asset_id = list_asset_custody.asset_id
-        and (list_asset_custody.before is null or started_at < list_asset_custody.before)
-      order by started_at desc
+      select c.* from ${table} c
+      where c.asset_id = list_asset_custody.asset_id
+        and (list_asset_custody.before is null or c.started_at < list_asset_custody.before)
+      order by c.started_at desc
       limit least(greatest(coalesce(list_asset_custody.max_rows, 50), 1), 200)
     ) r
   ), '[]'::jsonb);
@@ -241,14 +241,14 @@ begin
       service: SERVICE_CALLER,
     }),
   )}
-  select id into v_existing
-    from ${table}
-    where asset_id = hold_asset.asset_id
-      and kind = hold_asset.kind
-      and source_type = hold_asset.source_type
-      and source_id = hold_asset.source_id
-      and released_at is null
-      and expired_at is null;
+  select h.id into v_existing
+    from ${table} h
+    where h.asset_id = hold_asset.asset_id
+      and h.kind = hold_asset.kind
+      and h.source_type = hold_asset.source_type
+      and h.source_id = hold_asset.source_id
+      and h.released_at is null
+      and h.expired_at is null;
   if found then
     return v_existing;
   end if;
@@ -325,11 +325,11 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    select id from ${table}
-    where source_type = release_asset_holds.source_type
-      and source_id = release_asset_holds.source_id
-      and released_at is null
-      and expired_at is null
+    select h.id from ${table} h
+    where h.source_type = release_asset_holds.source_type
+      and h.source_id = release_asset_holds.source_id
+      and h.released_at is null
+      and h.expired_at is null
   loop
     if ${fn("release_asset_hold")}(v_id) then
       v_count := v_count + 1;

@@ -17,6 +17,7 @@ import {
   userGrant,
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
+import { assetStatuses } from "./assets-shape.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { billingIntervalCheck } from "./rentals-billing.ts";
 import { rentalRows } from "./rentals-rows.ts";
@@ -40,6 +41,9 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
   const lt = (column: string): string => ledger.col("transactions", column);
   const fn = (name: string): string => ctx.fn(name);
   const assetTable = assets.table("assets");
+
+  const rentable = assetStatuses(assets).filter((s) => s !== "retired");
+
   // A handover's meter goes to the assets block's meter readings, unless the
   // app maps that table to null.
   const metered = assets.hasTable("meterReadings");
@@ -477,7 +481,7 @@ begin
     from (
       select a.* from ${assetTable} a
       where a.${as("tenant")} = list_available_rental_assets.tenant
-        and a.${as("retiredAt")} is null and a.${as("status")} <> 'retired'
+        and a.${as("retiredAt")} is null and ${assets.is("assets", "status", `a.${as("status")}`, rentable)}
         and (list_available_rental_assets.kind is null or a.${as("kind")} = list_available_rental_assets.kind)
         and not ${overlaps(`a.${as("id")}`, "null::uuid", "list_available_rental_assets.starts_at", "list_available_rental_assets.ends_at")}
       order by a.${as("name")}

@@ -7,6 +7,15 @@ import { OPERATIONS } from "./permissions-model.ts";
 const forbidden = (message: string): string =>
   fail("TASK_FORBIDDEN", message, "42501");
 
+/**
+ * Whether `recount_task_needs` keeps `waiting_on`: the relations block and the
+ * column. A trigger on `task_blockers` then recounts, so the blocker functions
+ * leave the count to it.
+ */
+function recountsNeeds(ctx: BlockSqlContext): boolean {
+  return ctx.installed("relations") && ctx.has("items", "waitingOn");
+}
+
 /** Tables for B6: external `task_blockers` and multi-hold `task_holds`. */
 export function taskBlockersTablesSql(ctx: BlockSqlContext): string {
   const tc = ctx.colName("items", "tenant");
@@ -71,6 +80,7 @@ export function taskBlockersFunctionsSql(ctx: BlockSqlContext): string {
   const c = (name: string): string => ctx.col("items", name);
   const write = ctx.permission("write", OPERATIONS["tasks.write"]);
   const hasWaiting = ctx.has("items", "waitingOn");
+  const recounts = recountsNeeds(ctx);
 
   return `
 -- Adds an external blocker on a task; one open row per (task, kind, subject),
@@ -120,7 +130,7 @@ begin
   values (v_tenant, ${fnShort("add_task_blocker")}.task, ${fnShort("add_task_blocker")}.kind, ${fnShort("add_task_blocker")}.subject_type, ${fnShort("add_task_blocker")}.subject_id, ${fnShort("add_task_blocker")}.note)
   returning id into v_id;
   ${
-    hasWaiting
+    hasWaiting && !recounts
       ? `update ${items} set ${c("waitingOn")} = coalesce(${c("waitingOn")}, 0) + 1 where ${c("id")} = ${fnShort("add_task_blocker")}.task;`
       : ""
   }
@@ -148,8 +158,7 @@ as $$
 declare
   v_row record;
   v_title text;
-  v_remaining integer := 0;
-begin
+${recounts ? "" : "  v_remaining integer := 0;\n"}begin
   ${loadRecord(
     `select id, ${tc}, ${bkItem} as item_id, kind, subject_type, subject_id
     into v_row
@@ -170,9 +179,11 @@ begin
   select x.${c("title")} into v_title from ${items} x where x.${c("id")} = v_row.item_id;
   update ${blockers} set released_at = now() where id = v_row.id;
   ${
-    hasWaiting
-      ? `update ${items} set ${c("waitingOn")} = greatest(coalesce(${c("waitingOn")}, 0) - 1, 0) where ${c("id")} = v_row.item_id returning ${c("waitingOn")} into v_remaining;`
-      : `select count(*)::integer into v_remaining from ${blockers} where ${bkItem} = v_row.item_id and released_at is null;`
+    recounts
+      ? ""
+      : hasWaiting
+        ? `update ${items} set ${c("waitingOn")} = greatest(coalesce(${c("waitingOn")}, 0) - 1, 0) where ${c("id")} = v_row.item_id returning ${c("waitingOn")} into v_remaining;`
+        : `select count(*)::integer into v_remaining from ${blockers} where ${bkItem} = v_row.item_id and released_at is null;`
   }
   ${ctx.record({
     type: "task.blocker_released",
@@ -182,7 +193,10 @@ begin
     key: `'task.blocker_released:' || v_row.id::text`,
     audit: false,
   })}
-  if v_remaining = 0 then
+  ${
+    recounts
+      ? ""
+      : `if v_remaining = 0 then
     ${ctx.record({
       type: "task.unblocked",
       payload: `jsonb_build_object('organizationId', v_row.${tc}, 'taskId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0)`,
@@ -191,7 +205,8 @@ begin
       key: `'task.unblocked:' || v_row.item_id::text || ':' || v_row.id::text`,
       audit: false,
     })}
-  end if;
+  end if;`
+  }
   return true;
 end;
 $$;

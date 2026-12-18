@@ -470,6 +470,34 @@ stock, and replaces app SQL that chose serials by hand.
 expire before a date. `expireLots(organizationId)` is a service function that
 scraps the stock of lots that have expired, as `expired` movements.
 
+### Serial units as assets
+
+With the [assets](/docs/blocks/assets) block and a mapped `asset` column on
+the serials table, `options.serialAssets: true` adds three SQL functions that
+keep a serial and its asset in step. `receive_asset_unit(tenant, variant,
+location, serial, asset, ...)` receives one unit and links its asset: it uses
+`asset.id` when you pass one and otherwise calls the assets block's
+`create_asset`. `hand_over_asset_unit` and `take_back_asset_unit` move the
+unit out of stock and back. Each posts one stock movement and takes an
+`idempotency_key`, so a retry returns the first result.
+
+When your assets table has its own create function, name it instead:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "inventory",
+    options: { serialAssets: { upsertAsset: "public.upsert_unit_asset" } },
+  },
+],
+```
+
+`receive_asset_unit` then calls `public.upsert_unit_asset(tenant, variant
+uuid, serial text, asset jsonb)` and links the `id` of the jsonb it returns.
+The function must not post a stock movement; `receive_asset_unit` posts the
+receipt itself. A result without an `id` fails with
+`INVENTORY_ASSET_HOOK_INVALID`.
+
 ## Average cost
 
 With `costing: "average"`, a receipt carries its cost, and the stock's value
