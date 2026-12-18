@@ -918,3 +918,89 @@ describe("reportUsageToStripe under sql.tenantColumn", () => {
     expect(JSON.stringify(sent)).toContain("org-1:api_calls");
   });
 });
+
+describe("usage leases", () => {
+  it("starts, settles and sweeps durable metering leases", async () => {
+    const { transport, calls } = fakeTransport((fn) => {
+      if (fn === "start_usage_lease") {
+        return {
+          id: "lease-1",
+          organization_id: "org-1",
+          meter: "voice_seconds",
+          idempotency_key: "sess-1",
+          cap_quantity: 900,
+          status: "open",
+          settled_quantity: null,
+          started_at: "2026-12-18T12:00:00Z",
+          expires_at: "2026-12-18T12:15:00Z",
+          settled_at: null,
+          created: true,
+        };
+      }
+
+      if (fn === "settle_usage_lease") {
+        return {
+          id: "lease-1",
+          organization_id: "org-1",
+          meter: "voice_seconds",
+          idempotency_key: "sess-1",
+          cap_quantity: 900,
+          status: "settled",
+          settled_quantity: 120,
+          started_at: "2026-12-18T12:00:00Z",
+          expires_at: "2026-12-18T12:15:00Z",
+          settled_at: "2026-12-18T12:02:00Z",
+          settled: true,
+          recorded: true,
+          used: 120,
+          today: 120,
+        };
+      }
+
+      return 2;
+    });
+
+    const client = createUsage({ transport });
+
+    const started = await client
+      .startLease({
+        organizationId: "org-1",
+        meter: "voice_seconds",
+        capQuantity: 900,
+        expiresAt: "2026-12-18T12:15:00Z",
+        idempotencyKey: "sess-1",
+        source: "realtime:voice",
+      })
+      .orThrow();
+
+    expect(started).toMatchObject({
+      id: "lease-1",
+      organizationId: "org-1",
+      meter: "voice_seconds",
+      capQuantity: 900,
+      status: "open",
+      created: true,
+    });
+
+    const settled = await client
+      .settleLease({ leaseId: "lease-1", actualQuantity: 120 })
+      .orThrow();
+
+    expect(settled).toMatchObject({
+      id: "lease-1",
+      status: "settled",
+      settledQuantity: 120,
+      settled: true,
+      recorded: true,
+      used: 120,
+      today: 120,
+    });
+
+    expect(await client.sweepExpiredLeases({ batch: 100 }).orThrow()).toBe(2);
+    expect(calls.map((c) => c[1])).toEqual([
+      "start_usage_lease",
+      "settle_usage_lease",
+      "sweep_expired_usage_leases",
+    ]);
+  });
+});

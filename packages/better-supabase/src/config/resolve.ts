@@ -97,6 +97,9 @@ function vectorSearchOf(
             ? {}
             : { boostMode: entry.boostMode }),
           ...(entry.order === undefined ? {} : { order: entry.order }),
+          ...(entry.modelColumn === undefined
+            ? {}
+            : { modelColumn: entry.modelColumn }),
         },
   );
 }

@@ -129,12 +129,28 @@ one chunk. `reembed({ model })` marks documents embedded by another model
 
 Every embedding is pinned to the model that made it, because vectors of two
 models live in different spaces and comparing them gives meaningless results.
+`knowledge_chunks` also stores `embedding_model` (optional on mapped chunk
+tables via `columns.chunks.model`), and search, recall probes and
+`set_knowledge_embeddings` enforce both the document model and the chunk model.
 `set_knowledge_embeddings` refuses embeddings without a model
-(`KNOWLEDGE_MODEL_REQUIRED`) and a second model on a document that still holds
-vectors of the first (`KNOWLEDGE_MODEL_MISMATCH`), and
-`knowledge_documents.embedding_model` is no longer optional on an adopted
-table. Upgrading to module version 8 sets documents that have embeddings but
-no model back to `pending`, so the next drain or embed job embeds them again.
+(`KNOWLEDGE_MODEL_REQUIRED`) and rejects late writes from an old model after a
+model switch (`KNOWLEDGE_MODEL_MISMATCH`), even when chunk text is unchanged.
+Upgrading to module version 10 backfills `knowledge_chunks.embedding_model`
+from `knowledge_documents.embedding_model` for stored vectors and clears
+vectors with no known model so they are re-embedded.
+
+Use `countEmbeddedByModel({ organizationId })` (service role) to count distinct
+documents with stored vectors per model, and
+`invalidateEmbeddings({ organizationId, sourceModel, targetModel })` (service
+role) to clear matching vectors in one transaction and return `{ documents,
+chunks }`. Retries are no-ops. By default, invalidated documents are marked
+`pending` and enqueued on the embed queue. On a mapped documents table, set
+`options.invalidateStatus: "stale"` and optionally
+`options.invalidateMetadataFlag: "platformReembed"` to mark documents `stale`
+with that metadata flag preserved alongside existing keys, leaving reprocessing
+to the app. If a mapped table previously stored the model inside JSONB
+metadata, backfill its `embedding_model` column from that metadata in a
+migration before upgrading so existing vectors are not cleared.
 
 `ingest.file(organizationId, fileId)` reads a ready AI files upload. It
 extracts text, JSON, XML and YAML; pass `extract` to `createKnowledge` for

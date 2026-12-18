@@ -40,8 +40,8 @@ The World's DDL is regenerated from 5.8.0, and the `workflow-sdk` module goes
 to version 11. Its `if not exists` DDL adds the new columns, indexes and tables,
 and closes the new tables to the API roles. No upgrade step is needed: the
 module's DDL has always created the 0034 columns as `timestamp with time zone`.
-The repo stack gets `20270127010020_workflow_world_5_8.sql`, its indexes (built
-concurrently in `20270127010021`) and the module data migration that
+The repo stack gets `20270127010025_workflow_world_5_8.sql`, its indexes (built
+concurrently in `20270127010026`) and the module data migration that
 `add --adopt` writes.
 
 The three new tables are the Workflow SDK's shape (ADR 0098), so the repo's

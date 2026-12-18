@@ -14,6 +14,7 @@ import type { ServiceAccountsEvents } from "better-supabase/blocks/service-accou
 import type { SettingsEvents } from "better-supabase/blocks/settings";
 import type { SigningKeysEvents } from "better-supabase/blocks/signing-keys";
 import type { TeamsEvents } from "better-supabase/blocks/teams";
+import type { UsageEvents } from "better-supabase/blocks/usage";
 import type { WebhooksEvents } from "better-supabase/blocks/webhooks";
 import { saasBlock as saasBlockInstance } from "better-supabase/blocks/saas";
 import { permissionsBlock as permissionsBlockInstance } from "better-supabase/blocks/permissions";
@@ -72,7 +73,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = ApiKeysEvents & AuditEvents & BillingEvents & EnrollmentsEvents & NotificationsEvents & OrganizationsEvents & ServiceAccountsEvents & SettingsEvents & SigningKeysEvents & TeamsEvents & WebhooksEvents;
+export type BlockEvents = ApiKeysEvents & AuditEvents & BillingEvents & EnrollmentsEvents & NotificationsEvents & OrganizationsEvents & ServiceAccountsEvents & SettingsEvents & SigningKeysEvents & TeamsEvents & UsageEvents & WebhooksEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -147,6 +148,7 @@ export const blockEvents: Events<BlockEvents> = {
     "team.updated",
     "team_member.added",
     "team_member.deleted",
+    "usage_lease.status_changed",
     "webhook_endpoint.delivered",
     "webhook_endpoint.disabled",
     "webhook_endpoint.failed",

@@ -397,4 +397,11 @@ export type VectorSearchConfig =
        * `t.created_at desc`.
        */
       readonly order?: string;
+      /**
+       * Column storing the embedding model name (for example
+       * `"embedding_model"`). When set, `search_<table>` and
+       * `search_<table>_scores` require a nonblank `model` on vector queries
+       * and filter candidates to rows matching that model before ranking.
+       */
+      readonly modelColumn?: string;
     };

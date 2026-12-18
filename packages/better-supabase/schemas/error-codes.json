@@ -7452,6 +7452,30 @@
     "message": "Only the service role sets usage prices"
   },
   {
+    "code": "USAGE_LEASE_CAP",
+    "message": "cap_quantity must be greater than zero"
+  },
+  {
+    "code": "USAGE_LEASE_EXPIRY",
+    "message": "expires_at must be in the future"
+  },
+  {
+    "code": "USAGE_LEASE_KEY",
+    "message": "idempotency_key must be between 1 and 255 characters"
+  },
+  {
+    "code": "USAGE_LEASE_METER_KIND",
+    "message": "Usage leases apply only to additive counter meters"
+  },
+  {
+    "code": "USAGE_LEASE_NOT_FOUND",
+    "message": "Usage lease not found"
+  },
+  {
+    "code": "USAGE_LEASE_QUANTITY",
+    "message": "actual_quantity must be between 0 and cap_quantity"
+  },
+  {
     "code": "USAGE_METER_KIND",
     "message": "Meter is not a distinct meter"
   },
@@ -7469,6 +7493,9 @@
   },
   {
     "code": "VALUE_UNSUPPORTED"
+  },
+  {
+    "code": "VECTOR_SEARCH_MODEL_REQUIRED"
   },
   {
     "code": "VERSION_CONTENT_REQUIRED",

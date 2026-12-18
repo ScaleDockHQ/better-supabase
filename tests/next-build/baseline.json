@@ -680,7 +680,7 @@
     "brotli": 443565
   },
   "/[locale]/(app)/knowledge/page": {
-    "raw": 1411440,
+    "raw": 1411579,
     "gzip": 453871,
     "brotli": 395946
   },
@@ -790,7 +790,7 @@
     "brotli": 366608
   },
   "/[locale]/(app)/page": {
-    "raw": 1342497,
+    "raw": 1343659,
     "gzip": 430993,
     "brotli": 374280
   },

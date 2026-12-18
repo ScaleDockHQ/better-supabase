@@ -1,6 +1,8 @@
 import type { BlockOf } from "../define-block.ts";
+import type { UsageEvents } from "./events.ts";
 
 import { defineBlock } from "../define-block.ts";
+import { usageEvents } from "./events.ts";
 import { usageSqlOptions } from "./options.ts";
 import { createUsage } from "./usage.ts";
 
@@ -8,12 +10,13 @@ import { createUsage } from "./usage.ts";
 export const usageBlock: BlockOf<
   "usage",
   typeof createUsage,
-  Record<never, never>,
+  UsageEvents,
   Record<never, never>,
   "meter"
 > = defineBlock({
   name: "usage",
   sql: ["usage"],
+  events: usageEvents,
   options: { usage: usageSqlOptions },
   provides: { meter: (client) => client },
   create: createUsage,

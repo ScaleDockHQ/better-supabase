@@ -875,8 +875,8 @@
     "security-definer-functions": 66
   },
   "usage": {
-    "security-definer-functions": 134,
-    "row-triggers": 6,
+    "security-definer-functions": 135,
+    "row-triggers": 12,
     "fractional-number-column": 6,
     "table-without-created-at": 2
   },

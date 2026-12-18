@@ -26,6 +26,11 @@ export type TextSearchParams<M extends AnyModels, T extends keyof M> = Pick<
    * higher value finds more of the true neighbours and takes longer.
    */
   readonly efSearch?: number;
+  /**
+   * Embedding model name for entries configured with `modelColumn`. Required on
+   * vector queries for those entries.
+   */
+  readonly model?: string;
   /** Adds `$score` to each row: the entry's similarity, fused and boosted. */
   readonly score?: boolean;
 };
@@ -41,6 +46,7 @@ export interface SearchInput {
   readonly filter?: Readonly<Record<string, unknown>>;
   readonly text?: string;
   readonly efSearch?: number;
+  readonly model?: string;
   readonly score?: boolean;
   readonly select?: readonly string[];
   readonly include?: Readonly<Record<string, unknown>>;

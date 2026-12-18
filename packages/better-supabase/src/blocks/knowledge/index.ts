@@ -12,6 +12,8 @@ export {
   type KnowledgeChunk,
   type KnowledgeDocument,
   type KnowledgeHit,
+  type KnowledgeInvalidated,
+  type KnowledgeModelCount,
   type KnowledgeRecall,
   type KnowledgeHooks,
   type KnowledgeOptions,

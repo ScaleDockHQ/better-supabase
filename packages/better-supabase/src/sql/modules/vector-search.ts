@@ -26,8 +26,14 @@ export const VECTOR_SEARCH: BlockSqlDefinition = {
     "search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.",
   requires: [],
   target: "schema",
-  version: 2,
+  version: 3,
   upgrades: [
+    {
+      from: 2,
+      description:
+        "Entries in vectorSearch with modelColumn add a model argument to search_<table> and search_<table>_scores, require a nonblank model on vector queries and filter candidates to rows matching that model before ranking (obsolete overloads are dropped).",
+      sql: () => "",
+    },
     {
       from: 1,
       description:
@@ -83,6 +89,11 @@ export interface VectorSearchTable {
   readonly boostMode?: "multiply" | "add";
   /** A SQL `order by` list over the row `t` that breaks score ties. */
   readonly order?: string;
+  /**
+   * Column storing the embedding model name. When set, vector queries require a
+   * nonblank `model` and filter candidates to rows matching it before ranking.
+   */
+  readonly modelColumn?: string;
 }
 
 const DISTANCE_OPERATORS: Readonly<
@@ -252,12 +263,23 @@ function vectorRanking(
   from fused f join ${target} t on ${key} = f.id`
       : `select f.id, ${score} as score, row_number() over (order by ${score} desc) as ord from fused f`;
 
+  const modelColumn = entry.modelColumn;
+
+  if (modelColumn?.trim() === "") {
+    throw new TypeError(`${where}.modelColumn must be a non-empty column name`);
+  }
+
+  const modelPredicate =
+    modelColumn === undefined
+      ? ""
+      : `\n      and t.${sqlIdent(modelColumn)} = model`;
+
   return `with ${nearestHitsSql(targetOf(entry, vector), {
     columns: [[key, "id"]],
     from: `${target} t`,
     column,
     query: "query",
-    where: `${column} is not null${advanced ? `${prefilter}${predicate}\n      and query is not null` : ""}`,
+    where: `${column} is not null${modelPredicate}${advanced ? `${prefilter}${predicate}\n      and query is not null` : ""}`,
     limit: candidates,
   })},
   vector_ranked as (
@@ -347,13 +369,21 @@ function vectorSearchFunctions(
       entry.order !== undefined ||
       (entry.prefilter?.length ?? 0) > 0;
 
+    const hasModel = entry.modelColumn !== undefined;
+
     const params = advanced
-      ? `query ${vector}.${type}, k integer default 10, filter jsonb default '{}', text_query text default null, ef_search integer default null`
-      : `query ${vector}.${type}, k integer default 10, ef_search integer default null`;
+      ? `query ${vector}.${type}, k integer default 10, filter jsonb default '{}', text_query text default null, ef_search integer default null${hasModel ? ", model text default null" : ""}`
+      : `query ${vector}.${type}, k integer default 10, ef_search integer default null${hasModel ? ", model text default null" : ""}`;
 
     const types = advanced
-      ? `${vector}.${type}, integer, jsonb, text, integer`
-      : `${vector}.${type}, integer, integer`;
+      ? `${vector}.${type}, integer, jsonb, text, integer${hasModel ? ", text" : ""}`
+      : `${vector}.${type}, integer, integer${hasModel ? ", text" : ""}`;
+
+    const modelGuard = hasModel
+      ? `  if query is not null and nullif(btrim(model), '') is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'VECTOR_SEARCH_MODEL_REQUIRED';
+  end if;\n`
+      : "";
 
     const options = [
       entry.distance,
@@ -367,6 +397,7 @@ function vectorSearchFunctions(
       entry.predicate ? `predicate ${entry.predicate}` : "",
       entry.boostMode === "add" ? "additive boost" : "",
       entry.order ? `ties by ${entry.order}` : "",
+      entry.modelColumn ? `model ${entry.modelColumn}` : "",
     ]
       .filter(Boolean)
       .join(", ");
@@ -379,7 +410,7 @@ security invoker
 set search_path = ''
 as $$
 ${ITERATIVE_SCAN}
-  return query select t.* from (
+${modelGuard}  return query select t.* from (
   ${vectorRanking(entry, target, advanced, vector)}
   ) r
   join ${target} t on t.${sqlIdent(entry.key ?? "id")} = r.id
@@ -388,13 +419,16 @@ ${RESTORE_SCAN}
 $$;`;
 
     // Every other signature the functions have had, so one name has one function.
-    const others = [
+    const allSignatures = [
       `${vector}.${type}, integer`,
       `${vector}.${type}, integer, jsonb, text`,
-      advanced
-        ? `${vector}.${type}, integer, integer`
-        : `${vector}.${type}, integer, jsonb, text, integer`,
+      `${vector}.${type}, integer, integer`,
+      `${vector}.${type}, integer, integer, text`,
+      `${vector}.${type}, integer, jsonb, text, integer`,
+      `${vector}.${type}, integer, jsonb, text, integer, text`,
     ];
+
+    const others = allSignatures.filter((sig) => sig !== types);
 
     return `-- ${entry.table}.${entry.column} (${options})
 ${others.map((other) => `drop function if exists ${fn}(${other});\ndrop function if exists ${scores}(${other});`).join("\n")}
@@ -414,7 +448,7 @@ security invoker
 set search_path = ''
 as $$
 ${ITERATIVE_SCAN}
-  return query select to_jsonb(r.id), case when ${SERVICE_CALLER} then r.score else 1.0::double precision / r.ord end, r.ord from (
+${modelGuard}  return query select to_jsonb(r.id), case when ${SERVICE_CALLER} then r.score else 1.0::double precision / r.ord end, r.ord from (
   ${vectorRanking(entry, target, advanced, vector)}
   ) r
   order by r.ord;
