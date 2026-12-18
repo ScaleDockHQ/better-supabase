@@ -352,6 +352,7 @@ const SUBJECT_EVENTS = [
   "payment_refund.status_changed",
   "payment_dispute.status_changed",
   "payment_mandate.status_changed",
+  "payment_payout.status_changed",
   "payroll_run.status_changed",
   "quote.status_changed",
   "rfq.status_changed",

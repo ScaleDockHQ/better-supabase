@@ -46,7 +46,14 @@ describe("stripeFromKey", () => {
     expect(made).toEqual([
       [
         "sk_test_123",
-        { httpClient: expect.anything(), apiVersion: "2026-09-30.clover" },
+        {
+          httpClient: expect.anything(),
+          apiVersion: "2026-09-30.clover",
+          appInfo: expect.objectContaining({
+            name: "better-supabase",
+            url: "https://bettersupabase.com",
+          }),
+        },
       ],
     ]);
   });
@@ -55,7 +62,18 @@ describe("stripeFromKey", () => {
     made.length = 0;
 
     await stripeFromKey({ secretKey: "sk_test_456" })();
-    expect(made).toEqual([["sk_test_456", { httpClient: expect.anything() }]]);
+    expect(made).toEqual([
+      [
+        "sk_test_456",
+        {
+          httpClient: expect.anything(),
+          appInfo: expect.objectContaining({
+            name: "better-supabase",
+            url: "https://bettersupabase.com",
+          }),
+        },
+      ],
+    ]);
   });
 
   it("is a stripe source for billing, usage and the commerce adapters", () => {

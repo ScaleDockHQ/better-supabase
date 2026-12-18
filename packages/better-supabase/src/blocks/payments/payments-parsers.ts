@@ -40,7 +40,7 @@ function optionalInstant(
     : requiredInstant(value, field);
 }
 
-export const objectOf = (value: unknown): Readonly<Record<string, unknown>> =>
+const objectOf = (value: unknown): Readonly<Record<string, unknown>> =>
   isRecord(value) ? value : {};
 
 export function accountOf(value: unknown, fn: string): PaymentAccount {
@@ -184,9 +184,11 @@ export function payoutOf(value: unknown, where: string): PaymentPayout {
     rawStatus === "in_transit" ||
     rawStatus === "paid" ||
     rawStatus === "failed" ||
-    rawStatus === "canceled"
+    rawStatus === "cancelled"
       ? rawStatus
-      : "pending";
+      : rawStatus === "canceled"
+        ? "cancelled"
+        : "pending";
 
   return {
     id: textOf(row["id"]),

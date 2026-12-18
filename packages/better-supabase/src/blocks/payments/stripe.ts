@@ -204,7 +204,8 @@ const PAYOUT_STATUS: Readonly<Record<string, PaymentPayoutStatus>> = {
   in_transit: "in_transit",
   paid: "paid",
   failed: "failed",
-  canceled: "canceled",
+  canceled: "cancelled",
+  cancelled: "cancelled",
 };
 
 const PAYOUT_EVENTS = new Set([

@@ -20,7 +20,7 @@ import { invoiceTemplatesOn } from "./invoices-templates.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 /** The subject type of a purchase invoice the approvals block decides. */
-export const PURCHASE_INVOICE_SUBJECT = "purchase_invoice";
+const PURCHASE_INVOICE_SUBJECT = "purchase_invoice";
 
 /** Optional columns on `invoices` used by purchase invoice approvals. */
 export const PURCHASE_APPROVAL_COLUMNS = [
@@ -112,7 +112,7 @@ export function purchaseStandaloneApprovals(ctx: BlockSqlContext): boolean {
  * `options.policy` for purchase invoices, or one step for holders of
  * `invoices.approve`.
  */
-export function purchaseInvoicePolicy(ctx: BlockSqlContext): string {
+function purchaseInvoicePolicy(ctx: BlockSqlContext): string {
   const policy = policyOf(
     PURCHASE_INVOICE_SUBJECT,
     "approve",

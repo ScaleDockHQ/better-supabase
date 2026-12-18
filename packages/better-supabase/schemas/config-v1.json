@@ -7774,7 +7774,15 @@
               "requireParty": {
                 "type": "boolean",
                 "default": false
-              }
+              },
+              "standaloneApprovals": {
+                "type": "boolean",
+                "default": false
+              },
+              "approvalRequired": {
+                "type": "string"
+              },
+              "policy": {}
             }
           }
         }

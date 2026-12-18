@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:7e10cc0d20845deebef1c8d10740199c9046e44281e845bcb7db6ef9dbb6f7f8
+-- @bsb-hash sha256:1f210f4b584233afe90935c22c6323ab30bab842d5f684b1c54b01f613dddf0b
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -834,10 +834,10 @@ grant execute on function "better_supabase"."set_invoice_lines"(uuid, jsonb) to 
 -- and its lines freeze. A credit note reduces the balance of its original.
 -- actor: who issued it, for the state machine's history.
 
--- Private helper shared by issue_invoice, submit_purchase_invoice (immediate
--- approval) and purchase_invoice_approval_decided (final approval). Caller has
--- already authorized the transition and checked approval requirements.
-create or replace function "better_supabase"."issue_invoice_row"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
+-- fixed_number: a historical number to keep as is, only while an import runs
+-- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
+-- of its series (kind, direction, legal entity, period) rises to it.
+create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -848,13 +848,23 @@ declare
   v_original "better_supabase"."invoices";
   v_seq bigint;
   v_identifier text;
-  v_issued_on date := coalesce(issue_invoice_row.issued_on, current_date);
+  v_issued_on date := coalesce(issue_invoice.issued_on, current_date);
   v_was text;
   v_warnings jsonb;
 begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice_row.invoice for update;
-  if v_row."id" is null then
-    raise exception 'no such invoice' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
+  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
+    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
+      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
+    end if;
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
+  if not found then
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
   end if;
   
   if v_row."status" <> 'draft' then
@@ -863,20 +873,20 @@ begin
   if not exists (select 1 from "better_supabase"."invoice_lines" x where x."parent_id" = v_row."id") then
     raise exception 'an invoice needs a line before it is issued' using errcode = '23514', hint = 'INVOICE_EMPTY';
   end if;
-  if issue_invoice_row.due_on < v_issued_on then
+  if issue_invoice.due_on < v_issued_on then
     raise exception 'an invoice falls due on or after its issue date' using errcode = '22023', hint = 'INVOICE_DUE_INVALID';
   end if;
-  if issue_invoice_row.actor is not null then
-    if jsonb_typeof(issue_invoice_row.actor) <> 'object' then
+  if issue_invoice.actor is not null then
+    if jsonb_typeof(issue_invoice.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end if;
     begin
-      perform nullif(issue_invoice_row.actor ->> 'ip', '')::inet, nullif(issue_invoice_row.actor ->> 'id', '')::uuid;
+      perform nullif(issue_invoice.actor ->> 'ip', '')::inet, nullif(issue_invoice.actor ->> 'id', '')::uuid;
     exception when invalid_text_representation then
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice_row.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice.actor::text, ''), true);
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_invoice_issue"(uuid)');
   begin
@@ -891,8 +901,8 @@ begin
       raise exception 'a credit note can''t exceed the invoice''s total less its earlier credits' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
     end if;
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -912,8 +922,8 @@ begin
   v_identifier := 'BCN-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -935,8 +945,8 @@ begin
     end if;
   else
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -956,8 +966,8 @@ begin
   v_identifier := 'BILL-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -980,7 +990,7 @@ begin
   end if;
   update "better_supabase"."invoices" x set "status" = 'issued', "number" = v_seq, "identifier" = v_identifier,
     "issued_on" = v_issued_on,
-    "due_on" = coalesce(issue_invoice_row.due_on, v_issued_on + x."terms_days"),
+    "due_on" = coalesce(issue_invoice.due_on, v_issued_on + x."terms_days"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -1050,34 +1060,6 @@ begin
       'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
         from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb))|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
-end;
-$$;
-revoke execute on function "better_supabase"."issue_invoice_row"(uuid, date, date, jsonb, text) from public, anon, authenticated;
-
--- fixed_number: a historical number to keep as is, only while an import runs
--- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
--- of its series (kind, direction, legal entity, period) rises to it.
-create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."invoices";
-begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
-  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
-    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
-      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
-    end if;
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
-  if not found then
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  return "better_supabase"."issue_invoice_row"(v_row."id", issue_invoice.issued_on, issue_invoice.due_on, issue_invoice.actor, issue_invoice.fixed_number);
 end;
 $$;
 revoke execute on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text) from public, anon;
@@ -5142,7 +5124,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:4adfa9824e6742521e49d571cd3d3e1d2d8119c56825f3bd462173d10a8dda78
+-- @bsb-hash sha256:e51e0b81d2c84274b6d06056149e34f2d36f2c9e0d2cc0bf0a378652a9011023
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6023,10 +6005,10 @@ grant execute on function "better_supabase"."set_invoice_lines"(uuid, jsonb) to 
 -- and its lines freeze. A credit note reduces the balance of its original.
 -- actor: who issued it, for the state machine's history.
 
--- Private helper shared by issue_invoice, submit_purchase_invoice (immediate
--- approval) and purchase_invoice_approval_decided (final approval). Caller has
--- already authorized the transition and checked approval requirements.
-create or replace function "better_supabase"."issue_invoice_row"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
+-- fixed_number: a historical number to keep as is, only while an import runs
+-- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
+-- of its series (kind, direction, legal entity, period) rises to it.
+create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6037,15 +6019,25 @@ declare
   v_original "better_supabase"."invoices";
   v_seq bigint;
   v_identifier text;
-  v_issued_on date := coalesce(issue_invoice_row.issued_on, current_date);
+  v_issued_on date := coalesce(issue_invoice.issued_on, current_date);
   v_was text;
   v_warnings jsonb;
   v_early_bps integer;
   v_early_days integer;
 begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice_row.invoice for update;
-  if v_row."id" is null then
-    raise exception 'no such invoice' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
+  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
+    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
+      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
+    end if;
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
+  if not found then
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
   end if;
   
   if v_row."status" <> 'draft' then
@@ -6054,20 +6046,20 @@ begin
   if not exists (select 1 from "better_supabase"."invoice_lines" x where x."parent_id" = v_row."id") then
     raise exception 'an invoice needs a line before it is issued' using errcode = '23514', hint = 'INVOICE_EMPTY';
   end if;
-  if issue_invoice_row.due_on < v_issued_on then
+  if issue_invoice.due_on < v_issued_on then
     raise exception 'an invoice falls due on or after its issue date' using errcode = '22023', hint = 'INVOICE_DUE_INVALID';
   end if;
-  if issue_invoice_row.actor is not null then
-    if jsonb_typeof(issue_invoice_row.actor) <> 'object' then
+  if issue_invoice.actor is not null then
+    if jsonb_typeof(issue_invoice.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end if;
     begin
-      perform nullif(issue_invoice_row.actor ->> 'ip', '')::inet, nullif(issue_invoice_row.actor ->> 'id', '')::uuid;
+      perform nullif(issue_invoice.actor ->> 'ip', '')::inet, nullif(issue_invoice.actor ->> 'id', '')::uuid;
     exception when invalid_text_representation then
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice_row.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice.actor::text, ''), true);
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_invoice_issue"(uuid)');
   begin
@@ -6085,8 +6077,8 @@ begin
       raise exception 'a credit note can''t exceed the invoice''s total less its earlier credits' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
     end if;
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -6106,8 +6098,8 @@ begin
   v_identifier := 'BCN-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -6129,8 +6121,8 @@ begin
     end if;
   else
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -6150,8 +6142,8 @@ begin
   v_identifier := 'BILL-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -6195,7 +6187,7 @@ begin
   end if;
   update "better_supabase"."invoices" x set "status" = 'issued', "number" = v_seq, "identifier" = v_identifier,
     "issued_on" = v_issued_on,
-    "due_on" = coalesce(issue_invoice_row.due_on, v_issued_on + x."terms_days"),
+    "due_on" = coalesce(issue_invoice.due_on, v_issued_on + x."terms_days"),
     "discount_due_on" = case when coalesce(v_early_bps, 0) > 0 and x."kind" = 'invoice' then v_issued_on + v_early_days end,
     "discount_amount_early" = case when coalesce(v_early_bps, 0) > 0 and x."kind" = 'invoice'
       then ((x."total"::numeric * v_early_bps + 5000) / 10000)::bigint end,
@@ -6270,34 +6262,6 @@ begin
       'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
         from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb))|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
-end;
-$$;
-revoke execute on function "better_supabase"."issue_invoice_row"(uuid, date, date, jsonb, text) from public, anon, authenticated;
-
--- fixed_number: a historical number to keep as is, only while an import runs
--- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
--- of its series (kind, direction, legal entity, period) rises to it.
-create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."invoices";
-begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
-  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
-    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
-      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
-    end if;
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
-  if not found then
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  return "better_supabase"."issue_invoice_row"(v_row."id", issue_invoice.issued_on, issue_invoice.due_on, issue_invoice.actor, issue_invoice.fixed_number);
 end;
 $$;
 revoke execute on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text) from public, anon;
@@ -11905,7 +11869,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:19f28c8fba2fe7cd664464b0b310f0452987ca581d82572d76c25db65a154f57
+-- @bsb-hash sha256:1c1486a685880fe342e97fc0e611b2114e9bd11c4b25a0515db3240a185e5171
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12743,10 +12707,10 @@ grant execute on function "app_private"."set_invoice_lines"(uuid, jsonb) to auth
 -- and its lines freeze. A credit note reduces the balance of its original.
 -- actor: who issued it, for the state machine's history.
 
--- Private helper shared by issue_invoice, submit_purchase_invoice (immediate
--- approval) and purchase_invoice_approval_decided (final approval). Caller has
--- already authorized the transition and checked approval requirements.
-create or replace function "app_private"."issue_invoice_row"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
+-- fixed_number: a historical number to keep as is, only while an import runs
+-- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
+-- of its series (kind, direction, legal entity, period) rises to it.
+create or replace function "app_private"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -12757,13 +12721,23 @@ declare
   v_original "app_private"."invoices";
   v_seq bigint;
   v_identifier text;
-  v_issued_on date := coalesce(issue_invoice_row.issued_on, current_date);
+  v_issued_on date := coalesce(issue_invoice.issued_on, current_date);
   v_was text;
   v_warnings jsonb;
 begin
-  select * into v_row from "app_private"."invoices" x where x."id" = issue_invoice_row.invoice for update;
-  if v_row."id" is null then
-    raise exception 'no such invoice' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."invoices" x where x."id" = issue_invoice.invoice;
+  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
+    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"app_private"."invoices"'::regclass, 'id', v_row."id")) then
+      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
+    end if;
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  select * into v_row from "app_private"."invoices" x where x."id" = issue_invoice.invoice for update;
+  if not found then
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
   end if;
   
   if v_row."status" <> 'draft' then
@@ -12772,20 +12746,20 @@ begin
   if not exists (select 1 from "app_private"."invoice_lines" x where x."parent_id" = v_row."id") then
     raise exception 'an invoice needs a line before it is issued' using errcode = '23514', hint = 'INVOICE_EMPTY';
   end if;
-  if issue_invoice_row.due_on < v_issued_on then
+  if issue_invoice.due_on < v_issued_on then
     raise exception 'an invoice falls due on or after its issue date' using errcode = '22023', hint = 'INVOICE_DUE_INVALID';
   end if;
-  if issue_invoice_row.actor is not null then
-    if jsonb_typeof(issue_invoice_row.actor) <> 'object' then
+  if issue_invoice.actor is not null then
+    if jsonb_typeof(issue_invoice.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end if;
     begin
-      perform nullif(issue_invoice_row.actor ->> 'ip', '')::inet, nullif(issue_invoice_row.actor ->> 'id', '')::uuid;
+      perform nullif(issue_invoice.actor ->> 'ip', '')::inet, nullif(issue_invoice.actor ->> 'id', '')::uuid;
     exception when invalid_text_representation then
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice_row.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice.actor::text, ''), true);
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_invoice_issue"(uuid)');
   begin
@@ -12800,8 +12774,8 @@ begin
       raise exception 'a credit note can''t exceed the invoice''s total less its earlier credits' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
     end if;
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -12821,8 +12795,8 @@ begin
   v_identifier := 'BCN-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -12844,8 +12818,8 @@ begin
     end if;
   else
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -12865,8 +12839,8 @@ begin
   v_identifier := 'BILL-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -12889,7 +12863,7 @@ begin
   end if;
   update "app_private"."invoices" x set "status" = 'issued', "number" = v_seq, "identifier" = v_identifier,
     "issued_on" = v_issued_on,
-    "due_on" = coalesce(issue_invoice_row.due_on, v_issued_on + x."terms_days"),
+    "due_on" = coalesce(issue_invoice.due_on, v_issued_on + x."terms_days"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -12959,34 +12933,6 @@ begin
       'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
         from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb))|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
-end;
-$$;
-revoke execute on function "app_private"."issue_invoice_row"(uuid, date, date, jsonb, text) from public, anon, authenticated;
-
--- fixed_number: a historical number to keep as is, only while an import runs
--- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
--- of its series (kind, direction, legal entity, period) rises to it.
-create or replace function "app_private"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "app_private"."invoices";
-begin
-  select * into v_row from "app_private"."invoices" x where x."id" = issue_invoice.invoice;
-  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
-    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"app_private"."invoices"'::regclass, 'id', v_row."id")) then
-      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
-    end if;
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  select * into v_row from "app_private"."invoices" x where x."id" = issue_invoice.invoice for update;
-  if not found then
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  return "app_private"."issue_invoice_row"(v_row."id", issue_invoice.issued_on, issue_invoice.due_on, issue_invoice.actor, issue_invoice.fixed_number);
 end;
 $$;
 revoke execute on function "app_private"."issue_invoice"(uuid, date, date, jsonb, text) from public, anon;
@@ -17051,7 +16997,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:c8bb09240fc762846557084d861e713b516546e5d2ace9d28c673fbfe2fdece7
+-- @bsb-hash sha256:f44b316db6e35feff6ea5fba032603670f41797ff0188c0f86bfd6983577c75a
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17884,10 +17830,10 @@ grant execute on function "better_supabase"."set_invoice_lines"(uuid, jsonb) to 
 -- and its lines freeze. A credit note reduces the balance of its original.
 -- actor: who issued it, for the state machine's history.
 
--- Private helper shared by issue_invoice, submit_purchase_invoice (immediate
--- approval) and purchase_invoice_approval_decided (final approval). Caller has
--- already authorized the transition and checked approval requirements.
-create or replace function "better_supabase"."issue_invoice_row"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
+-- fixed_number: a historical number to keep as is, only while an import runs
+-- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
+-- of its series (kind, direction, legal entity, period) rises to it.
+create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -17898,13 +17844,23 @@ declare
   v_original "better_supabase"."invoices";
   v_seq bigint;
   v_identifier text;
-  v_issued_on date := coalesce(issue_invoice_row.issued_on, current_date);
+  v_issued_on date := coalesce(issue_invoice.issued_on, current_date);
   v_was text;
   v_warnings jsonb;
 begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice_row.invoice for update;
-  if v_row."id" is null then
-    raise exception 'no such invoice' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
+  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
+    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
+      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
+    end if;
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
+  if not found then
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
   end if;
   
   if v_row."status" <> 'draft' then
@@ -17913,20 +17869,20 @@ begin
   if not exists (select 1 from "better_supabase"."invoice_lines" x where x."parent_id" = v_row."id") then
     raise exception 'an invoice needs a line before it is issued' using errcode = '23514', hint = 'INVOICE_EMPTY';
   end if;
-  if issue_invoice_row.due_on < v_issued_on then
+  if issue_invoice.due_on < v_issued_on then
     raise exception 'an invoice falls due on or after its issue date' using errcode = '22023', hint = 'INVOICE_DUE_INVALID';
   end if;
-  if issue_invoice_row.actor is not null then
-    if jsonb_typeof(issue_invoice_row.actor) <> 'object' then
+  if issue_invoice.actor is not null then
+    if jsonb_typeof(issue_invoice.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end if;
     begin
-      perform nullif(issue_invoice_row.actor ->> 'ip', '')::inet, nullif(issue_invoice_row.actor ->> 'id', '')::uuid;
+      perform nullif(issue_invoice.actor ->> 'ip', '')::inet, nullif(issue_invoice.actor ->> 'id', '')::uuid;
     exception when invalid_text_representation then
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice_row.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice.actor::text, ''), true);
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_invoice_issue"(uuid)');
   begin
@@ -17941,8 +17897,8 @@ begin
       raise exception 'a credit note can''t exceed the invoice''s total less its earlier credits' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
     end if;
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -17962,8 +17918,8 @@ begin
   v_identifier := 'BCN-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -17985,8 +17941,8 @@ begin
     end if;
   else
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -18006,8 +17962,8 @@ begin
   v_identifier := 'BILL-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -18030,7 +17986,7 @@ begin
   end if;
   update "better_supabase"."invoices" x set "status" = 'issued', "number" = v_seq, "identifier" = v_identifier,
     "issued_on" = v_issued_on,
-    "due_on" = coalesce(issue_invoice_row.due_on, v_issued_on + x."terms_days"),
+    "due_on" = coalesce(issue_invoice.due_on, v_issued_on + x."terms_days"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -18100,34 +18056,6 @@ begin
       'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
         from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb))|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
-end;
-$$;
-revoke execute on function "better_supabase"."issue_invoice_row"(uuid, date, date, jsonb, text) from public, anon, authenticated;
-
--- fixed_number: a historical number to keep as is, only while an import runs
--- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
--- of its series (kind, direction, legal entity, period) rises to it.
-create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."invoices";
-begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
-  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
-    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
-      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
-    end if;
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
-  if not found then
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  return "better_supabase"."issue_invoice_row"(v_row."id", issue_invoice.issued_on, issue_invoice.due_on, issue_invoice.actor, issue_invoice.fixed_number);
 end;
 $$;
 revoke execute on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text) from public, anon;
@@ -22776,7 +22704,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:c66609195800f84ff25708b37cd61f551b0ec294917e528d14985c511636f6f8
+-- @bsb-hash sha256:be20e7b8a83266b0c6d4e9207d028edfa3de16a942103995df9d31733054cf8b
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23589,10 +23517,10 @@ grant execute on function "better_supabase"."set_invoice_lines"(uuid, jsonb) to 
 -- and its lines freeze. A credit note reduces the balance of its original.
 -- actor: who issued it, for the state machine's history.
 
--- Private helper shared by issue_invoice, submit_purchase_invoice (immediate
--- approval) and purchase_invoice_approval_decided (final approval). Caller has
--- already authorized the transition and checked approval requirements.
-create or replace function "better_supabase"."issue_invoice_row"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
+-- fixed_number: a historical number to keep as is, only while an import runs
+-- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
+-- of its series (kind, direction, legal entity, period) rises to it.
+create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -23603,13 +23531,23 @@ declare
   v_original "better_supabase"."invoices";
   v_seq bigint;
   v_identifier text;
-  v_issued_on date := coalesce(issue_invoice_row.issued_on, current_date);
+  v_issued_on date := coalesce(issue_invoice.issued_on, current_date);
   v_was text;
   v_warnings jsonb;
 begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice_row.invoice for update;
-  if v_row."id" is null then
-    raise exception 'no such invoice' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
+  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
+    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
+      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
+    end if;
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
+  if not found then
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
   end if;
   
   if v_row."status" <> 'draft' then
@@ -23618,20 +23556,20 @@ begin
   if not exists (select 1 from "better_supabase"."invoice_lines" x where x."parent_id" = v_row."id") then
     raise exception 'an invoice needs a line before it is issued' using errcode = '23514', hint = 'INVOICE_EMPTY';
   end if;
-  if issue_invoice_row.due_on < v_issued_on then
+  if issue_invoice.due_on < v_issued_on then
     raise exception 'an invoice falls due on or after its issue date' using errcode = '22023', hint = 'INVOICE_DUE_INVALID';
   end if;
-  if issue_invoice_row.actor is not null then
-    if jsonb_typeof(issue_invoice_row.actor) <> 'object' then
+  if issue_invoice.actor is not null then
+    if jsonb_typeof(issue_invoice.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end if;
     begin
-      perform nullif(issue_invoice_row.actor ->> 'ip', '')::inet, nullif(issue_invoice_row.actor ->> 'id', '')::uuid;
+      perform nullif(issue_invoice.actor ->> 'ip', '')::inet, nullif(issue_invoice.actor ->> 'id', '')::uuid;
     exception when invalid_text_representation then
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice_row.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice.actor::text, ''), true);
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_invoice_issue"(uuid)');
   begin
@@ -23646,8 +23584,8 @@ begin
       raise exception 'a credit note can''t exceed the invoice''s total less its earlier credits' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
     end if;
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -23667,8 +23605,8 @@ begin
   v_identifier := 'BCN-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -23690,8 +23628,8 @@ begin
     end if;
   else
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -23711,8 +23649,8 @@ begin
   v_identifier := 'BILL-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -23735,7 +23673,7 @@ begin
   end if;
   update "better_supabase"."invoices" x set "status" = 'issued', "number" = v_seq, "identifier" = v_identifier,
     "issued_on" = v_issued_on,
-    "due_on" = coalesce(issue_invoice_row.due_on, v_issued_on + x."terms_days"),
+    "due_on" = coalesce(issue_invoice.due_on, v_issued_on + x."terms_days"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -23805,34 +23743,6 @@ begin
       'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
         from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb))|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
-end;
-$$;
-revoke execute on function "better_supabase"."issue_invoice_row"(uuid, date, date, jsonb, text) from public, anon, authenticated;
-
--- fixed_number: a historical number to keep as is, only while an import runs
--- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
--- of its series (kind, direction, legal entity, period) rises to it.
-create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."invoices";
-begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
-  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
-    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
-      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
-    end if;
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
-  if not found then
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  return "better_supabase"."issue_invoice_row"(v_row."id", issue_invoice.issued_on, issue_invoice.due_on, issue_invoice.actor, issue_invoice.fixed_number);
 end;
 $$;
 revoke execute on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text) from public, anon;
@@ -27884,7 +27794,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:9d24a3e0fe692222459466740cc0e420697d855a58836cd5056d67c7c1c10c44
+-- @bsb-hash sha256:c15d3d39ca8c82fb5f78eeaf00084b789941dd2fa6e1a0ceeb113de6ec730a79
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28717,10 +28627,10 @@ grant execute on function "better_supabase"."set_invoice_lines"(uuid, jsonb) to 
 -- and its lines freeze. A credit note reduces the balance of its original.
 -- actor: who issued it, for the state machine's history.
 
--- Private helper shared by issue_invoice, submit_purchase_invoice (immediate
--- approval) and purchase_invoice_approval_decided (final approval). Caller has
--- already authorized the transition and checked approval requirements.
-create or replace function "better_supabase"."issue_invoice_row"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
+-- fixed_number: a historical number to keep as is, only while an import runs
+-- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
+-- of its series (kind, direction, legal entity, period) rises to it.
+create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -28731,13 +28641,23 @@ declare
   v_original "better_supabase"."invoices";
   v_seq bigint;
   v_identifier text;
-  v_issued_on date := coalesce(issue_invoice_row.issued_on, current_date);
+  v_issued_on date := coalesce(issue_invoice.issued_on, current_date);
   v_was text;
   v_warnings jsonb;
 begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice_row.invoice for update;
-  if v_row."id" is null then
-    raise exception 'no such invoice' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
+  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."org_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
+    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."org_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
+      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
+    end if;
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
+  if not found then
+    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
   end if;
   
   if v_row."status" <> 'draft' then
@@ -28746,20 +28666,20 @@ begin
   if not exists (select 1 from "better_supabase"."invoice_lines" x where x."parent_id" = v_row."id") then
     raise exception 'an invoice needs a line before it is issued' using errcode = '23514', hint = 'INVOICE_EMPTY';
   end if;
-  if issue_invoice_row.due_on < v_issued_on then
+  if issue_invoice.due_on < v_issued_on then
     raise exception 'an invoice falls due on or after its issue date' using errcode = '22023', hint = 'INVOICE_DUE_INVALID';
   end if;
-  if issue_invoice_row.actor is not null then
-    if jsonb_typeof(issue_invoice_row.actor) <> 'object' then
+  if issue_invoice.actor is not null then
+    if jsonb_typeof(issue_invoice.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end if;
     begin
-      perform nullif(issue_invoice_row.actor ->> 'ip', '')::inet, nullif(issue_invoice_row.actor ->> 'id', '')::uuid;
+      perform nullif(issue_invoice.actor ->> 'ip', '')::inet, nullif(issue_invoice.actor ->> 'id', '')::uuid;
     exception when invalid_text_representation then
       raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
     end;
   end if;
-  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice_row.actor::text, ''), true);
+  perform set_config('better_supabase.transition_actor', coalesce(issue_invoice.actor::text, ''), true);
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_invoice_issue"(uuid)');
   begin
@@ -28774,8 +28694,8 @@ begin
       raise exception 'a credit note can''t exceed the invoice''s total less its earlier credits' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
     end if;
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -28795,8 +28715,8 @@ begin
   v_identifier := 'BCN-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'credit_note' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -28818,8 +28738,8 @@ begin
     end if;
   else
     if v_row."direction" = 'purchase' then
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'purchase_bill' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -28839,8 +28759,8 @@ begin
   v_identifier := 'BILL-' || v_seq::text;
   end if;
     else
-      if coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
-    v_identifier := coalesce(issue_invoice_row.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
+      if coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end)) is not null then
+    v_identifier := coalesce(issue_invoice.fixed_number, (case when split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 1) = 'invoice' then nullif(split_part(coalesce(current_setting('better_supabase.fixed_number', true), ''), chr(31), 2), '') end));
     if better_supabase.import_run() is null then
       raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
     end if;
@@ -28863,7 +28783,7 @@ begin
   end if;
   update "better_supabase"."invoices" x set "status" = 'issued', "number" = v_seq, "identifier" = v_identifier,
     "issued_on" = v_issued_on,
-    "due_on" = coalesce(issue_invoice_row.due_on, v_issued_on + x."terms_days"),
+    "due_on" = coalesce(issue_invoice.due_on, v_issued_on + x."terms_days"),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -28933,34 +28853,6 @@ begin
       'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
         from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = v_row."org_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb))|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
-end;
-$$;
-revoke execute on function "better_supabase"."issue_invoice_row"(uuid, date, date, jsonb, text) from public, anon, authenticated;
-
--- fixed_number: a historical number to keep as is, only while an import runs
--- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
--- of its series (kind, direction, legal entity, period) rises to it.
-create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."invoices";
-begin
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice;
-  if v_row."id" is null or (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."org_id", case when v_row."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false))) is not true then
-    if v_row."id" is not null and (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."org_id", 'invoices.read'), false)) or better_supabase.row_visible('"better_supabase"."invoices"'::regclass, 'id', v_row."id")) then
-      raise exception 'you may not issue this invoice' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
-    end if;
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  select * into v_row from "better_supabase"."invoices" x where x."id" = issue_invoice.invoice for update;
-  if not found then
-    raise exception 'no such invoice you can read' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
-  end if;
-  return "better_supabase"."issue_invoice_row"(v_row."id", issue_invoice.issued_on, issue_invoice.due_on, issue_invoice.actor, issue_invoice.fixed_number);
 end;
 $$;
 revoke execute on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text) from public, anon;

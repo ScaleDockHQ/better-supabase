@@ -162,8 +162,13 @@ export function payoutEventBranchSql(ctx: PaymentPayoutSqlContext): string {
         apply_payment_event.event -> 'payout' ->> 'id',
         coalesce((apply_payment_event.event -> 'payout' ->> 'amount')::bigint, v_amount, 0),
         coalesce(nullif(upper(trim(apply_payment_event.event -> 'payout' ->> 'currency')), ''), 'EUR'),
-        case when apply_payment_event.event -> 'payout' ->> 'status' in ('pending', 'in_transit', 'paid', 'failed', 'canceled')
-          then apply_payment_event.event -> 'payout' ->> 'status' else 'pending' end,
+        case apply_payment_event.event -> 'payout' ->> 'status'
+          when 'canceled' then 'cancelled'
+          when 'cancelled' then 'cancelled'
+          when 'in_transit' then 'in_transit'
+          when 'paid' then 'paid'
+          when 'failed' then 'failed'
+          else 'pending' end,
         (apply_payment_event.event -> 'payout' ->> 'arrivalDate')::date,
         left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureCode'), ''), 100),
         left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureReason'), ''), 1000)
@@ -171,7 +176,7 @@ export function payoutEventBranchSql(ctx: PaymentPayoutSqlContext): string {
       on conflict (${po("provider")}, ${po("reference")}) do update set
         ${po("amount")} = excluded.${po("amount")},
         ${po("currency")} = excluded.${po("currency")},
-        ${po("status")} = case when x.${po("status")} in ('paid', 'failed', 'canceled') then x.${po("status")} else excluded.${po("status")} end,
+        ${po("status")} = case when x.${po("status")} in ('paid', 'failed', 'cancelled') then x.${po("status")} else excluded.${po("status")} end,
         ${po("arrivalDate")} = coalesce(excluded.${po("arrivalDate")}, x.${po("arrivalDate")}),
         ${po("failureCode")} = coalesce(excluded.${po("failureCode")}, x.${po("failureCode")}),
         ${po("failureReason")} = coalesce(excluded.${po("failureReason")}, x.${po("failureReason")}),
@@ -186,7 +191,7 @@ export function payoutEventBranchSql(ctx: PaymentPayoutSqlContext): string {
       elsif v_type = 'payout.failed' then
         ${payoutRecord("payment_payout.failed", "v_payout")}
       elsif v_type = 'payout.canceled' then
-        ${payoutRecord("payment_payout.canceled", "v_payout")}
+        ${payoutRecord("payment_payout.cancelled", "v_payout")}
       end if;
       v_result := ${payoutJson("v_payout")};
     end if;`;

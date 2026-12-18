@@ -1,6 +1,6 @@
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:5b742c3d0cad289baa5709503816bdf5807d7aedb49f2feadd0ac96cf019cd1f
+-- @bsb-hash sha256:79e233792e96d8a13e8e1c264255c2bc3c9a4d1da01b2686f16c1a859dbe8965
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -196,7 +196,7 @@ create table "better_supabase"."payment_payouts" (
   "reference" text not null constraint bsb_payment_payouts_reference_check check (length("reference") >= 1 and length("reference") <= 255),
   "amount" bigint not null,
   "currency" char(3) not null constraint bsb_payment_payouts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'canceled')),
+  "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'cancelled')),
   "arrival_date" date,
   "failure_code" text constraint bsb_payment_payouts_failure_code_check check ("failure_code" is null or length("failure_code") <= 100),
   "failure_reason" text constraint bsb_payment_payouts_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 1000),
@@ -205,6 +205,7 @@ create table "better_supabase"."payment_payouts" (
   unique ("provider", "reference")
 );
 create index "payment_payouts_tenant_idx" on "better_supabase"."payment_payouts" ("tenant_id", "status", "created_at" desc);
+create index "payment_payouts_account_idx" on "better_supabase"."payment_payouts" ("account_id");
 alter table "better_supabase"."payment_payouts" enable row level security;
 revoke all on "better_supabase"."payment_payouts" from public, anon, authenticated;
 grant select on "better_supabase"."payment_payouts" to authenticated;
@@ -1534,8 +1535,13 @@ begin
         apply_payment_event.event -> 'payout' ->> 'id',
         coalesce((apply_payment_event.event -> 'payout' ->> 'amount')::bigint, v_amount, 0),
         coalesce(nullif(upper(trim(apply_payment_event.event -> 'payout' ->> 'currency')), ''), 'EUR'),
-        case when apply_payment_event.event -> 'payout' ->> 'status' in ('pending', 'in_transit', 'paid', 'failed', 'canceled')
-          then apply_payment_event.event -> 'payout' ->> 'status' else 'pending' end,
+        case apply_payment_event.event -> 'payout' ->> 'status'
+          when 'canceled' then 'cancelled'
+          when 'cancelled' then 'cancelled'
+          when 'in_transit' then 'in_transit'
+          when 'paid' then 'paid'
+          when 'failed' then 'failed'
+          else 'pending' end,
         (apply_payment_event.event -> 'payout' ->> 'arrivalDate')::date,
         left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureCode'), ''), 100),
         left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureReason'), ''), 1000)
@@ -1543,7 +1549,7 @@ begin
       on conflict ("provider", "reference") do update set
         "amount" = excluded."amount",
         "currency" = excluded."currency",
-        "status" = case when x."status" in ('paid', 'failed', 'canceled') then x."status" else excluded."status" end,
+        "status" = case when x."status" in ('paid', 'failed', 'cancelled') then x."status" else excluded."status" end,
         "arrival_date" = coalesce(excluded."arrival_date", x."arrival_date"),
         "failure_code" = coalesce(excluded."failure_code", x."failure_code"),
         "failure_reason" = coalesce(excluded."failure_reason", x."failure_reason"),
@@ -1558,7 +1564,7 @@ begin
       elsif v_type = 'payout.failed' then
         perform "better_supabase".emit_event('payment_payout.failed', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
       elsif v_type = 'payout.canceled' then
-        perform "better_supabase".emit_event('payment_payout.canceled', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+        perform "better_supabase".emit_event('payment_payout.cancelled', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
       end if;
       v_result := jsonb_build_object('id', v_payout."id", 'tenantId', v_payout."tenant_id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount", 'currency', v_payout."currency", 'status', v_payout."status", 'arrivalDate', v_payout."arrival_date", 'failureCode', v_payout."failure_code", 'failureReason', v_payout."failure_reason", 'createdAt', v_payout."created_at", 'updatedAt', v_payout."updated_at");
     end if;
@@ -1579,9 +1585,10 @@ begin
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
     elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+      v_refund := null;
       select * into v_refund from "better_supabase"."payment_refunds" x
         where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId' for update;
-      if not found then
+      if v_refund."id" is null then
         -- Reconcile webhook-before-response races: bind an open pending refund
         -- row that has not stored its provider reference yet.
         select * into v_refund from "better_supabase"."payment_refunds" x
@@ -1589,7 +1596,7 @@ begin
             and x."status" = 'pending' and (v_amount is null or x."amount" = v_amount)
           order by x."created_at", x."id" limit 1 for update;
       end if;
-      if not found then
+      if v_refund."id" is null then
         -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
           v_outcome := 'ignored';
@@ -2431,6 +2438,64 @@ revoke execute on function "better_supabase"."record_payment_mandate_status"() f
 create trigger "bsb_payment_mandate_status_record" after update on "better_supabase"."payment_mandates"
 for each row when (old."status" is distinct from new."status")
 execute function "better_supabase"."record_payment_mandate_status"();
+
+-- The payment_payout status moves only along its declared transitions (ADR 1434),
+-- whichever function or statement changes it.
+create or replace function "better_supabase"."guard_payment_payout_status"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_from text;
+  v_to text;
+  v_move text;
+begin
+  v_from := old."status"::text;
+  v_to := new."status"::text;
+  v_move := (case v_from || '>' || v_to when 'pending>in_transit' then 'transit' when 'pending>paid' then 'pay' when 'in_transit>paid' then 'pay' when 'pending>failed' then 'fail' when 'in_transit>failed' then 'fail' when 'pending>cancelled' then 'cancel' when 'in_transit>cancelled' then 'cancel' end);
+  -- An import may set a status the machine has no move for.
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  if v_move is null then
+    raise exception 'the payment payout can''t move from % to %', v_from, v_to using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
+  end if;
+  if current_user::text in ('anon', 'authenticated') and not coalesce(false, false) then
+    raise exception 'the caller may not make that status change' using errcode = '42501', hint = 'STATE_TRANSITION_FORBIDDEN';
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."guard_payment_payout_status"() from public, anon, authenticated;
+create trigger "bsb_payment_payout_status_guard" after update on "better_supabase"."payment_payouts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."guard_payment_payout_status"();
+-- Records each payment_payout status change. An import records none.
+create or replace function "better_supabase"."record_payment_payout_status"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_from text := old."status"::text;
+  v_to text := new."status"::text;
+begin
+  if better_supabase.import_run() is not null then
+    return null;
+  end if;
+  perform "better_supabase".emit_event('payment_payout.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'payment_payout', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>in_transit' then 'transit' when 'pending>paid' then 'pay' when 'in_transit>paid' then 'pay' when 'pending>failed' then 'fail' when 'in_transit>failed' then 'fail' when 'pending>cancelled' then 'cancel' when 'in_transit>cancelled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'payment-payouts/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/payments');
+  insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
+        values (new."tenant_id", 'payment_payout', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."record_payment_payout_status"() from public, anon, authenticated;
+create trigger "bsb_payment_payout_status_record" after update on "better_supabase"."payment_payouts"
+for each row when (old."status" is distinct from new."status")
+execute function "better_supabase"."record_payment_payout_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

@@ -205,7 +205,7 @@ const EVENTS: BlockSqlEvents<PaymentsEvents> = {
       "status",
     ],
   },
-  "payment_payout.canceled": {
+  "payment_payout.cancelled": {
     subject: "payment-payouts",
     payload: [
       "organizationId",
@@ -218,6 +218,7 @@ const EVENTS: BlockSqlEvents<PaymentsEvents> = {
       "status",
     ],
   },
+  "payment_payout.status_changed": statusEvent("payment-payouts"),
   "payment.status_changed": statusEvent("payments"),
   "payment_refund.status_changed": statusEvent("payment-refunds"),
   "payment_dispute.status_changed": statusEvent("payment-disputes"),
@@ -606,7 +607,7 @@ create table if not exists ${ctx.table("payouts")} (
   ${ctx.col("payouts", "reference")} text not null check (length(${ctx.col("payouts", "reference")}) between 1 and 255),
   ${ctx.col("payouts", "amount")} bigint not null,
   ${currency(ctx.col("payouts", "currency"))},
-  ${ctx.col("payouts", "status")} text not null default 'pending' check (${ctx.col("payouts", "status")} in ('pending', 'in_transit', 'paid', 'failed', 'canceled')),
+  ${ctx.col("payouts", "status")} text not null default 'pending' check (${statesCheck(ctx, PAYMENT_MACHINES, "payouts")}),
   ${ctx.col("payouts", "arrivalDate")} date,
   ${ctx.col("payouts", "failureCode")} text check (${ctx.col("payouts", "failureCode")} is null or length(${ctx.col("payouts", "failureCode")}) <= 100),
   ${ctx.col("payouts", "failureReason")} text check (${ctx.col("payouts", "failureReason")} is null or length(${ctx.col("payouts", "failureReason")}) <= 1000),
@@ -615,6 +616,7 @@ create table if not exists ${ctx.table("payouts")} (
   unique (${ctx.col("payouts", "provider")}, ${ctx.col("payouts", "reference")})
 );
 create index if not exists ${index("payouts", "tenant_idx")} on ${ctx.table("payouts")} (${ctx.col("payouts", "tenant")}, ${ctx.col("payouts", "status")}, ${ctx.col("payouts", "createdAt")} desc);
+create index if not exists ${index("payouts", "account_idx")} on ${ctx.table("payouts")} (${ctx.col("payouts", "account")});
 ${lockTable(ctx.table("payouts"), { read: true })}
 ${readPolicy("payouts", ctx.table("payouts"), ctx.col("payouts", "tenant"))}
 ${mandateTable(ctx)}`;

@@ -23671,11 +23671,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "payment_payout.updated",
           "payment_payout.paid",
           "payment_payout.failed",
-          "payment_payout.canceled",
+          "payment_payout.cancelled",
           "payment.status_changed",
           "payment_refund.status_changed",
           "payment_dispute.status_changed",
-          "payment_mandate.status_changed"
+          "payment_mandate.status_changed",
+          "payment_payout.status_changed"
         ]
       },
       "entityPermissions": {

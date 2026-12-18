@@ -124,11 +124,12 @@ export type PaymentsEvents = {
   readonly "payment_payout.updated": PaymentPayoutEventData;
   readonly "payment_payout.paid": PaymentPayoutEventData;
   readonly "payment_payout.failed": PaymentPayoutEventData;
-  readonly "payment_payout.canceled": PaymentPayoutEventData;
+  readonly "payment_payout.cancelled": PaymentPayoutEventData;
   readonly "payment.status_changed": StatusChangedEventData;
   readonly "payment_refund.status_changed": StatusChangedEventData;
   readonly "payment_dispute.status_changed": StatusChangedEventData;
   readonly "payment_mandate.status_changed": StatusChangedEventData;
+  readonly "payment_payout.status_changed": StatusChangedEventData;
 };
 
 /** The `payments` block's event types, for its manifest and `onBlockEvent`. */
@@ -157,9 +158,10 @@ export const paymentsEvents: Events<PaymentsEvents> = defineEvents({
   "payment_payout.updated": event<PaymentPayoutEventData>(),
   "payment_payout.paid": event<PaymentPayoutEventData>(),
   "payment_payout.failed": event<PaymentPayoutEventData>(),
-  "payment_payout.canceled": event<PaymentPayoutEventData>(),
+  "payment_payout.cancelled": event<PaymentPayoutEventData>(),
   "payment.status_changed": event<StatusChangedEventData>(),
   "payment_refund.status_changed": event<StatusChangedEventData>(),
   "payment_dispute.status_changed": event<StatusChangedEventData>(),
   "payment_mandate.status_changed": event<StatusChangedEventData>(),
+  "payment_payout.status_changed": event<StatusChangedEventData>(),
 });

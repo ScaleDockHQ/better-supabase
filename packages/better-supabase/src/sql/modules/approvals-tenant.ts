@@ -813,7 +813,7 @@ create or replace function ${fn("approval_block_policy")}(tenant ${ctx.idType}, 
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 declare

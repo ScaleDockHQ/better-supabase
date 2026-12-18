@@ -966,9 +966,10 @@ begin
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
     elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+      v_refund := null;
       select * into v_refund from ${refunds} x
         where x.${r("payment")} = v_row.${p("id")} and x.${r("reference")} = apply_payment_event.event ->> 'refundId' for update;
-      if not found then
+      if v_refund.${r("id")} is null then
         -- Reconcile webhook-before-response races: bind an open pending refund
         -- row that has not stored its provider reference yet.
         select * into v_refund from ${refunds} x
@@ -976,7 +977,7 @@ begin
             and x.${r("status")} = 'pending' and (v_amount is null or x.${r("amount")} = v_amount)
           order by x.${r("createdAt")}, x.${r("id")} limit 1 for update;
       end if;
-      if not found then
+      if v_refund.${r("id")} is null then
         -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
           v_outcome := 'ignored';

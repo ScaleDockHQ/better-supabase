@@ -88,7 +88,7 @@ export type PaymentPayoutStatus =
   | "in_transit"
   | "paid"
   | "failed"
-  | "canceled";
+  | "cancelled";
 
 /** A provider payout to a tenant's bank account (stored for reconciliation). */
 export interface PaymentPayout {

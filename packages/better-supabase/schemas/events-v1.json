@@ -2434,7 +2434,7 @@
     "payment_method.deleted.v1": {
       "$ref": "#/$defs/PaymentMethodEventData"
     },
-    "payment_payout.canceled.v1": {
+    "payment_payout.cancelled.v1": {
       "$ref": "#/$defs/PaymentPayoutEventData"
     },
     "payment_payout.created.v1": {
@@ -2445,6 +2445,9 @@
     },
     "payment_payout.paid.v1": {
       "$ref": "#/$defs/PaymentPayoutEventData"
+    },
+    "payment_payout.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
     },
     "payment_payout.updated.v1": {
       "$ref": "#/$defs/PaymentPayoutEventData"

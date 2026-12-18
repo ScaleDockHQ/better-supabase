@@ -1,6 +1,6 @@
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:f2aaf60874b8ca1887fd3ecd8936884d979497d2b202c930eb03872a23aa8e6f
+-- @bsb-hash sha256:3576ae5f9228de68a608bba6d5c4be36df692012f090b9d5188863c17f611c5a
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1107,7 +1107,7 @@ create or replace function "better_supabase"."approval_block_policy"(tenant uuid
 returns jsonb
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
