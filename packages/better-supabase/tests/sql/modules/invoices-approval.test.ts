@@ -259,4 +259,18 @@ $$;`,
       ),
     ).resolves.toBeUndefined();
   });
+
+  it("validates standaloneApprovals prerequisites", () => {
+    expect(() =>
+      renderBlocks(["invoices"], {
+        modules: { invoices: { options: { approvalRequired: "app.check" } } },
+      }),
+    ).toThrow("approvalRequired needs standaloneApprovals");
+
+    expect(() =>
+      renderBlocks(["invoices"], {
+        modules: { invoices: { options: { standaloneApprovals: true } } },
+      }),
+    ).toThrow("standaloneApprovals needs the approvals block");
+  });
 });

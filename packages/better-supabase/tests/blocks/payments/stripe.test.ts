@@ -290,4 +290,115 @@ describe("Stripe Accounts v2 thin webhooks and stripeClient", () => {
       ),
     ).toBe("2026-12-16.endive");
   });
+
+  it("handles thin webhook validation errors, non-account events and Accounts v2 status variants", async () => {
+    const secret = "whsec_thin_variants";
+
+    const missingBody = JSON.stringify({ id: "evt_only_id" });
+    const missingSig = await signStripeWebhook(secret, missingBody);
+
+    const missing = await verifyStripeThinWebhook(
+      { body: missingBody, headers: { "stripe-signature": missingSig } },
+      secret,
+    );
+
+    expect(missing.ok ? "ok" : missing.error.hint).toBe(
+      "PAYMENT_WEBHOOK_PAYLOAD_INVALID",
+    );
+
+    const bareBody = JSON.stringify({ id: "evt_bare", type: "v2.other.event" });
+    const bareSig = await signStripeWebhook(secret, bareBody);
+
+    const bare = await verifyStripeThinWebhook(
+      { body: bareBody, headers: { "stripe-signature": bareSig } },
+      secret,
+    );
+
+    expect(bare.ok ? bare.data.related_object : "err").toBeUndefined();
+
+    const mockClient = (payload: Readonly<Record<string, unknown>>) => ({
+      v2: { core: { accounts: { retrieve: async () => payload } } },
+    });
+
+    expect(
+      await stripeAccountsV2Event(mockClient({}), {
+        id: "evt_other",
+        type: "v2.billing.meter_event",
+      }),
+    ).toBeUndefined();
+
+    const reqEvent = STRIPE_ACCOUNTS_V2_THIN_EVENTS[0] ?? "";
+    const capEvent = STRIPE_ACCOUNTS_V2_THIN_EVENTS[1] ?? "";
+
+    expect(
+      await stripeAccountsV2Event(mockClient({}), {
+        id: "evt_no_rel",
+        type: reqEvent,
+      }),
+    ).toBeUndefined();
+
+    const pending = await stripeAccountsV2Event(
+      mockClient({
+        id: "acct_p",
+        configuration: {
+          merchant: { capabilities: { card_payments: { status: "pending" } } },
+        },
+      }),
+      { id: "evt_pending", type: reqEvent, related_object: { id: "acct_p" } },
+    );
+
+    expect(pending?.kind === "account" && pending.status).toBe("pending");
+
+    const restricted = await stripeAccountsV2Event(
+      mockClient({
+        id: "acct_r",
+        configuration: {
+          merchant: { capabilities: { card_payments: { status: "inactive" } } },
+        },
+      }),
+      {
+        id: "evt_restricted",
+        type: capEvent,
+        related_object: { id: "acct_r" },
+      },
+    );
+
+    expect(restricted?.kind === "account" && restricted.status).toBe(
+      "restricted",
+    );
+
+    const pastDue = await stripeAccountsV2Event(
+      mockClient({
+        id: "acct_d",
+        requirements: { summary: { minimum_deadline: { status: "past_due" } } },
+      }),
+      { id: "evt_due", type: capEvent, related_object: { id: "acct_d" } },
+    );
+
+    expect(pastDue?.kind === "account" && pastDue.status).toBe("restricted");
+
+    const fallback = await stripeAccountsV2Event(mockClient({ id: "acct_f" }), {
+      id: "evt_fb",
+      type: reqEvent,
+      related_object: { id: "acct_f" },
+    });
+
+    expect(fallback?.kind === "account" && fallback.status).toBe("pending");
+
+    expect(
+      stripePaymentsEvents(envelope("payout.created", { id: "po_bad" })),
+    ).toEqual([]);
+    expect(
+      stripePaymentsEvents(
+        envelope("payout.paid", {
+          id: "po_bad_amt",
+          amount: 1.5,
+          currency: "eur",
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      stripePaymentsEvents(envelope("mandate.updated", { id: "mandate_only" })),
+    ).toEqual([]);
+  });
 });

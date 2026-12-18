@@ -1001,4 +1001,100 @@ describe("stripePayments v3 (Connect, fees, iDEAL mandates, charge refunds)", ()
 
     expect(succeeded?.accountId).toBe("acct_1");
   });
+
+  it("maps charge.refunded, refund.updated, charge.dispute.created and payment_intent.payment_failed", () => {
+    const refunded = stripePaymentEvents({
+      id: "evt_chg_ref",
+      type: "charge.refunded",
+      created: 1_765_000_000,
+      account: "acct_1",
+      data: {
+        object: {
+          payment_intent: "pi_1",
+          refunds: {
+            data: [
+              { id: "re_1", status: "succeeded", amount: 500, currency: "eur" },
+              { status: "succeeded", amount: 100, currency: "eur" },
+            ],
+          },
+        },
+      },
+    });
+
+    expect(refunded).toHaveLength(1);
+    expect(refunded[0]).toMatchObject({
+      id: "evt_chg_ref:re_1",
+      type: "refund.succeeded",
+      paymentId: "pi_1",
+      refundId: "re_1",
+      accountId: "acct_1",
+    });
+
+    expect(
+      stripePaymentEvents({
+        id: "evt_chg_bad",
+        type: "charge.refunded",
+        created: 1_765_000_000,
+        data: { object: {} },
+      }),
+    ).toEqual([]);
+
+    const [updated] = stripePaymentEvents({
+      id: "evt_ref_upd",
+      type: "refund.updated",
+      created: 1_765_000_000,
+      data: {
+        object: {
+          id: "re_2",
+          payment_intent: "pi_2",
+          status: "failed",
+          amount: 500,
+          currency: "eur",
+        },
+      },
+    });
+
+    expect(updated?.type).toBe("refund.failed");
+
+    const [dispute] = stripePaymentEvents({
+      id: "evt_disp",
+      type: "charge.dispute.created",
+      created: 1_765_000_000,
+      account: "acct_1",
+      data: {
+        object: {
+          payment_intent: "pi_3",
+          amount: 1000,
+          currency: "eur",
+          reason: "fraudulent",
+        },
+      },
+    });
+
+    expect(dispute?.type).toBe("payment.reversed");
+    expect(
+      stripePaymentEvents({
+        id: "evt_disp_no_pi",
+        type: "charge.dispute.created",
+        created: 1_765_000_000,
+        data: { object: { amount: 1000, currency: "eur" } },
+      }),
+    ).toEqual([]);
+
+    const [failed] = stripePaymentEvents({
+      id: "evt_fail",
+      type: "payment_intent.payment_failed",
+      created: 1_765_000_000,
+      data: {
+        object: {
+          id: "pi_4",
+          amount: 1000,
+          currency: "eur",
+          last_payment_error: { code: "card_declined", message: "Declined" },
+        },
+      },
+    });
+
+    expect(failed?.type).toBe("payment.failed");
+  });
 });

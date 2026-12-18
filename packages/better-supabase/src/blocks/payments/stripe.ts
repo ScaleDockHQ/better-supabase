@@ -80,7 +80,7 @@ export async function verifyStripeThinWebhook(
   if (id === undefined || type === undefined) {
     return err(
       dbError("invalid_input", "Thin webhook payload is missing id or type", {
-        hint: "WEBHOOK_PAYLOAD_INVALID",
+        hint: "PAYMENT_WEBHOOK_PAYLOAD_INVALID",
       }),
     );
   }
