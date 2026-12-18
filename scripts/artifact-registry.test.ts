@@ -17,9 +17,11 @@ import { artifactSteps, GENERATED } from "./check-changed.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
+// The repo's file list outgrows execFileSync's 1 MiB default output buffer.
 const tracked = execFileSync("git", ["ls-files"], {
   cwd: ROOT,
   encoding: "utf-8",
+  maxBuffer: 64 * 1024 * 1024,
 })
   .split("\n")
   .filter((file) => file.length > 0);

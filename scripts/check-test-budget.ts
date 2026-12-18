@@ -22,7 +22,11 @@ export function overBudget(lines: number, budget: number): boolean {
 }
 
 function measure(): number {
-  const files = execFileSync("git", ["ls-files", ROOT], { encoding: "utf-8" })
+  const files = execFileSync("git", ["ls-files", ROOT], {
+    encoding: "utf-8",
+    // The list can outgrow execFileSync's 1 MiB default output buffer.
+    maxBuffer: 64 * 1024 * 1024,
+  })
     .split("\n")
     .filter((file) => /\.test(?:-d)?\.ts$/.test(file));
 
