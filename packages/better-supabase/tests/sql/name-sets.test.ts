@@ -41,6 +41,8 @@ describe("the block names registry", () => {
       "items",
       "claims",
       "specification",
+      "blockers",
+      "holds",
       "materials",
       "checklist",
       "assignees",

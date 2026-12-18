@@ -189,6 +189,13 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
       ),
   ],
   [
+    "config operations",
+    () =>
+      import("./commands/config-listings.ts").then(
+        (m) => m.configOperationsCommand,
+      ),
+  ],
+  [
     "config functions",
     () =>
       import("./commands/config-listings.ts").then(

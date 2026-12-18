@@ -18,6 +18,10 @@ import { extraFieldsArg, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { leaseAccountingSources } from "./leases-accounting.ts";
+import {
+  LEASES_EXTENSIONS_CONTRACT,
+  leasesExtensionsSql,
+} from "./leases-extensions.ts";
 import { LEASE_RESERVED, leasesFunctions } from "./leases-functions.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -56,9 +60,14 @@ const EVENTS: BlockSqlEvents<LeasesEvents> = {
     subject: "leases",
     payload: ["organizationId", "id", "transactionId", "amount", "currency"],
   },
+  "lease.end_reminded": {
+    subject: "leases",
+    payload: ["organizationId", "id"],
+  },
 };
 
 const NAMES: BlockSqlNames = {
+  hooks: ["before_lease_rent_post", "after_lease_rent_post"],
   entities: {
     lease: {
       table: "leases",
@@ -72,7 +81,7 @@ const NAMES: BlockSqlNames = {
     },
   },
   events: EVENTS,
-  options: ["noOverlap"],
+  options: ["noOverlap", "billing", "dueEvents"],
   tables: {
     leases: {
       name: "leases",
@@ -120,6 +129,49 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
       optional: ["createdAt"],
+    },
+    indexations: {
+      name: "lease_indexations",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        lease: "lease_id",
+        effectiveOn: "effective_on",
+        previousRent: "previous_rent",
+        newRent: "new_rent",
+        note: "note",
+        createdAt: "created_at",
+      },
+    },
+    parties: {
+      name: "lease_parties",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        lease: "lease_id",
+        partyType: "party_type",
+        partyId: "party_id",
+        role: "role",
+        createdAt: "created_at",
+      },
+    },
+    rentFreePeriods: {
+      name: "lease_rent_free_periods",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        lease: "lease_id",
+        startsOn: "starts_on",
+        endsOn: "ends_on",
+        reason: "reason",
+        createdAt: "created_at",
+      },
     },
   },
 };
@@ -269,7 +321,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Leases: units (assets) let to parties, rent posted on the ledger once per
 -- period, and deposits held through ledger holds.
-${tables(ctx)}${leasesFunctions(ctx)}${partyMerges(ctx)}${accountingSourcesSql(ctx, leaseAccountingSources(ctx))}`;
+${tables(ctx)}${leasesFunctions(ctx)}${leasesExtensionsSql(ctx)}${partyMerges(ctx)}${accountingSourcesSql(ctx, leaseAccountingSources(ctx))}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -278,6 +330,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ).contract;
 
   return [
+    ...LEASES_EXTENSIONS_CONTRACT,
     {
       name: "create_lease",
       args: [

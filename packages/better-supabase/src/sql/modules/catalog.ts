@@ -27,6 +27,10 @@ import {
 } from "./catalog-discounts.ts";
 import { CATALOG_EVENTS } from "./catalog-events.ts";
 import {
+  catalogExtensionsContract,
+  catalogExtensionsSql,
+} from "./catalog-extensions.ts";
+import {
   SLUG,
   categoryExtras,
   optionFunctions,
@@ -37,6 +41,10 @@ import {
   variantExtras,
   storefrontOption,
 } from "./catalog-functions.ts";
+import {
+  catalogListingsContract,
+  catalogListingsSql,
+} from "./catalog-listings.ts";
 import {
   categoryFunctions,
   collectionFunctions,
@@ -94,7 +102,15 @@ const NAMES: BlockSqlNames = {
     "before_price_set",
     "after_price_set",
   ],
-  options: ["storefront", "locales", "rankType", "variantInUse", "maxVariants"],
+  options: [
+    "storefront",
+    "locales",
+    "rankType",
+    "variantInUse",
+    "maxVariants",
+    "listings",
+    "relationKinds",
+  ],
   tables: {
     products: {
       name: "products",
@@ -438,6 +454,19 @@ const NAMES: BlockSqlNames = {
         updatedAt: "updated_at",
       },
     },
+    bundleItems: {
+      name: "product_bundle_items",
+      lifecycle: tenantExport,
+      app: {},
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        bundleVariant: "bundle_variant_id",
+        componentVariant: "component_variant_id",
+        quantity: "quantity",
+        createdAt: "created_at",
+      },
+    },
     ...DISCOUNT_ENTITIES,
   },
 };
@@ -777,6 +806,8 @@ function build(ctx: BlockSqlContext): string {
 ${currencyMinorUnitsFunction(names.fn("currency_minor_units"))}
 ${tables(ctx, names)}${supplyColumns(ctx)}${discountColumns(ctx)}${productFunctions(ctx, names)}${variantFunctions(ctx, names)}${productImportSql(ctx)}${variantStatusFunction(ctx, names)}${optionFunctions(ctx, names)}${priceFunctions(ctx, names)}${categoryFunctions(ctx, names)}${collectionFunctions(ctx, names)}${storefrontFunctions(ctx, names)}${channelModuleFunctions(ctx, names)}${supplyFunctions(ctx, names)}${discountFunctions(ctx, names)}
 ${ctx.hasTable("storefronts") ? storefrontPolicies(ctx, names) : ""}
+${catalogListingsSql(ctx)}
+${catalogExtensionsSql(ctx)}
 `;
 }
 
@@ -785,6 +816,8 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const lists = ctx.hasTable("priceLists") && ctx.has("prices", "priceList");
 
   return [
+    ...catalogListingsContract(ctx),
+    ...catalogExtensionsContract(),
     { name: "currency_minor_units", args: ["text"], returns: "integer" },
     {
       name: "upsert_product",

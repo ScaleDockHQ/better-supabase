@@ -905,6 +905,13 @@ export const COMMANDS: readonly CommandSpec[] = [
         effects: [],
       },
       {
+        name: "operations",
+        description:
+          "Lists every block operation definition with its authorization key, permission, risk, idempotency and emitted events",
+        docs: "/docs/cli/config#list-the-operations",
+        effects: [],
+      },
+      {
         name: "functions",
         description:
           "Counts the functions of each schema by caller: policy, trigger, app RPC, service only or unreferenced; --all lists each, --shareable checks candidates for a shared fill",
@@ -1002,12 +1009,7 @@ export function findSpec(
 
   for (const name of path) {
     found = level?.find((spec) => spec.name === name);
-
-    if (!found) {
-      return undefined;
-    }
-
-    level = found.subcommands;
+    level = found?.subcommands;
   }
 
   return found;
@@ -1018,11 +1020,10 @@ export function specPaths(
   commands: readonly CommandSpec[] = COMMANDS,
   parent: readonly string[] = [],
 ): string[][] {
-  return commands.flatMap((spec) => {
-    const path = [...parent, spec.name];
-
-    return [path, ...specPaths(spec.subcommands ?? [], path)];
-  });
+  return commands.flatMap((spec) => [
+    [...parent, spec.name],
+    ...specPaths(spec.subcommands ?? [], [...parent, spec.name]),
+  ]);
 }
 
 /**
@@ -1033,8 +1034,7 @@ export function commandMeta(path: string): {
   readonly name: string;
   readonly description: string;
 } {
-  const parts = path.split(" ");
-  const spec = findSpec(parts);
+  const spec = findSpec(path.split(" "));
 
   if (!spec) {
     throw new TypeError(`"${path}" is not in the command manifest`);

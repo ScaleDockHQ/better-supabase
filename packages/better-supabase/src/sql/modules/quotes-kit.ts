@@ -255,6 +255,8 @@ export function quoteKit(ctx: BlockSqlContext, n: QuoteNames): QuoteKit {
       payload: `jsonb_build_object('organizationId', ${alias}.${q("tenant")}, 'quoteId', ${alias}.${q("id")}, 'subjectType', 'quote', 'subjectId', ${alias}.${q("id")}::text, 'identifier', ${alias}.${q("identifier")}${extra})`,
       subject: `'quotes/' || ${alias}.${q("id")}::text`,
       tenant: `${alias}.${q("tenant")}::text`,
+      key: `'${type}:' || ${alias}.${q("id")}::text || ':' || coalesce(${alias}.${q("updatedAt")}::text, '')`,
+      row: alias,
       audit: false,
       ...(quoteTemplatesOn(ctx)
         ? { live: `${alias}.${q("template")} is null` }

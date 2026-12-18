@@ -27,6 +27,10 @@ import {
 import { OPERATIONS } from "./permissions-model.ts";
 import { transitionTrigger } from "./state-machine.ts";
 import {
+  warrantyExtensionsContract,
+  warrantyExtensionsSql,
+} from "./warranty-extensions.ts";
+import {
   creditedTotal,
   feedbackJson,
   warrantyFeedbackFunctions,
@@ -632,6 +636,7 @@ const CONTRIBUTES: BlockContributes = {
 
 function contract(): readonly BlockSqlContractFunction[] {
   return [
+    ...warrantyExtensionsContract(),
     {
       name: "create_warranty_claim",
       args: ["{id}", "jsonb"],
@@ -683,6 +688,7 @@ function build(ctx: BlockSqlContext): string {
 -- a decision. Status moves draft, submitted, approved or denied, then closed.
 ${tables(ctx)}
 ${functions(ctx)}
+${warrantyExtensionsSql(ctx)}
 ${transitionTrigger({
   name: ctx.naming.rename("warranty_claim"),
   table: `${ctx.tableName("claims").schema}.${ctx.tableName("claims").name}`,

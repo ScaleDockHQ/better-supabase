@@ -14,6 +14,20 @@ export type EventPayloadColumns = Readonly<
   Record<string, Readonly<Record<string, string | { readonly sql: string }>>>
 >;
 
+/** Per-block event customization (`blocks.<name>.events`). */
+export interface BlockEventsOption {
+  readonly payload?: EventPayloadColumns;
+  /**
+   * Naming style for event types emitted by this block (`"kebab"` writes
+   * `purchase-order.status-changed`).
+   */
+  readonly style?: "snake" | "kebab";
+  /** Explicit rename map from block event type to application event type. */
+  readonly rename?: Readonly<Record<string, string>>;
+  /** Block event types that should not be recorded to the outbox. */
+  readonly off?: readonly string[];
+}
+
 /**
  * `blocks` in `better-supabase.config.ts`: how each SQL module maps onto the
  * app's database. A module's contract (the functions other modules and the
@@ -305,7 +319,7 @@ export interface BlockConfig<
    * } } }`. A value is a column name, or `{ sql }` for an expression that reads
    * the row as `{row}`, such as a lookup in a joined table.
    */
-  readonly events?: boolean | { readonly payload?: EventPayloadColumns };
+  readonly events?: boolean | BlockEventsOption;
   /**
    * Whether the module writes its actions to the audit log (`audit_event`) and
    * gets row audit triggers on its tables when the `audit` module is installed.
@@ -628,6 +642,9 @@ export interface ResolvedBlock {
   };
   readonly events: boolean;
   readonly eventPayload: EventPayloadColumns;
+  readonly eventStyle: "snake" | "kebab";
+  readonly eventRename: Readonly<Record<string, string>>;
+  readonly eventOff: readonly string[];
   readonly audit: boolean;
   readonly api?: {
     readonly schema: string;
@@ -681,6 +698,14 @@ export function resolveBlock(config: BlockConfig = {}): ResolvedBlock {
     events: config.events !== false,
     eventPayload:
       typeof config.events === "object" ? (config.events.payload ?? {}) : {},
+    eventStyle:
+      typeof config.events === "object"
+        ? (config.events.style ?? "snake")
+        : "snake",
+    eventRename:
+      typeof config.events === "object" ? (config.events.rename ?? {}) : {},
+    eventOff:
+      typeof config.events === "object" ? (config.events.off ?? []) : [],
     audit: config.audit ?? true,
     ...(config.subjectColumns === undefined
       ? {}

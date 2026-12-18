@@ -19,6 +19,19 @@ import {
 } from "../../fixtures/ports.ts";
 
 const summary = () => resolved(undefined);
+
+const overview = (() =>
+  resolved({
+    type: "t",
+    id: "1",
+    state: null,
+    actions: [],
+    timeline: [],
+    links: [],
+    counts: {},
+    hidden: [],
+  })) as Subjects["overview"];
+
 const myWork = () => resolved([]);
 
 // SAFETY: batchSubjects passes members and reads through without calling them.
@@ -39,6 +52,7 @@ const resolver = () => ({
   view,
   record,
   summary: vi.fn(summary),
+  overview,
   myWork: vi.fn(myWork),
   members,
   reads,
@@ -95,6 +109,7 @@ describe("batchSubjects", () => {
       view,
       record,
       summary,
+      overview,
       myWork,
       members,
       reads,
@@ -116,6 +131,7 @@ describe("batchSubjects", () => {
       view,
       record,
       summary,
+      overview,
       myWork,
       members,
       reads,

@@ -240,6 +240,7 @@ export const MODULE_PERMISSION_SCOPES: {
     approve: "tenant",
   },
   leases: { read: "tenant", manage: "tenant", maintain: "tenant" },
+  "owner-statements": { read: "tenant", manage: "tenant" },
   expenses: {
     read: "tenant",
     submit: "tenant",

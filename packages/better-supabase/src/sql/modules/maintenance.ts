@@ -12,6 +12,7 @@ import { sqlIdent } from "../../core/template.ts";
 import { archiveRestoreContract } from "../archive-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
+import { maintenanceExtensionsSql } from "./maintenance-extensions.ts";
 import { maintenanceFunctions } from "./maintenance-functions.ts";
 import {
   maintenanceMeterHelpers,
@@ -419,6 +420,7 @@ function build(ctx: BlockSqlContext): string {
 -- meter, meter readings, calibration records, and the dispatch work orders the
 -- plans open.
 ${tables(ctx)}
+${maintenanceExtensionsSql(ctx)}
 ${maintenanceMeterHelpers(ctx)}${maintenanceFunctions(ctx)}${taskFunctions(ctx)}`;
 }
 

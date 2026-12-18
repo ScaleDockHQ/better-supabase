@@ -130,6 +130,14 @@ export type AssetsSqlOptions = {
    * for none. Default: the module adds `asset_id` to each installed target.
    */
   readonly links?: AssetLinksOption;
+  /** Enables asset custody tracking (B11). */
+  readonly custody?: boolean;
+  /** Enables asset hold calendar with exclusion constraints (H1). */
+  readonly holds?: unknown;
+  /** Transfer options for asset ownership transfers (B11). */
+  readonly transfer?: unknown;
+  /** Vehicle plate format options (B11). */
+  readonly vehicles?: unknown;
 };
 
 export const assetsSqlOptions: BlockOptionsSchema<AssetsSqlOptions> =
@@ -140,4 +148,8 @@ export const assetsSqlOptions: BlockOptionsSchema<AssetsSqlOptions> =
     statuses: option.strings(),
     lifecycle: option.unknown<AssetLifecycleOption>(),
     links: option.unknown<AssetLinksOption>(),
+    custody: option.boolean({ default: false }),
+    holds: option.unknown(),
+    transfer: option.unknown(),
+    vehicles: option.unknown(),
   });

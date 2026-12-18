@@ -15,10 +15,13 @@ export type SubscriptionsSqlOptions = {
    * Default `true`.
    */
   readonly issue?: boolean;
+  /** Default start options for `start_subscription_for` (B14). */
+  readonly start?: unknown;
 };
 
 export const subscriptionsSqlOptions: BlockOptionsSchema<SubscriptionsSqlOptions> =
   blockOptions<SubscriptionsSqlOptions>({
     maxCatchUp: option.number({ default: 24 }),
     issue: option.boolean({ default: true }),
+    start: option.unknown(),
   });

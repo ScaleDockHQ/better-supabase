@@ -27,6 +27,8 @@ import {
   envelopeJson,
   envelopeSql,
 } from "./outbox-envelope.ts";
+import { outboxReplayDeadLetterSql } from "./outbox-extensions.ts";
+import { outboxTrackingSql } from "./outbox-tracking.ts";
 import { workNotifyFunction, workNotifyTrigger } from "./work-notify.ts";
 
 /** The largest event payload, in bytes of its JSON text. */
@@ -40,6 +42,8 @@ const NAMES: BlockSqlNames = {
     "partitioned",
     "retention",
     "settle",
+    "isolateTenants",
+    "keyRetention",
   ],
   tables: {
     events: {
@@ -109,6 +113,24 @@ const NAMES: BlockSqlNames = {
         deadAt: "dead_at",
       },
     },
+    consumerTenants: {
+      name: "outbox_consumer_tenants",
+      app: { writes: false },
+      lifecycle: { tenant: "tenant" },
+      columns: {
+        consumer: "consumer",
+        tenant: "tenant_id",
+        attempts: "attempts",
+        lastError: "last_error",
+        retryAt: "retry_at",
+        updatedAt: "updated_at",
+      },
+    },
+    keys: {
+      name: "outbox_keys",
+      app: { writes: false },
+      columns: { key: "key", createdAt: "created_at" },
+    },
   },
   hooks: [],
 };
@@ -117,6 +139,8 @@ interface Names {
   readonly t: string;
   readonly c: string;
   readonly d: string;
+  readonly ct: string;
+  readonly ok: string;
   readonly e: (logical: string) => string;
   readonly k: (logical: string) => string;
   readonly x: (logical: string) => string;
@@ -130,6 +154,8 @@ function names(ctx: BlockSqlContext): Names {
     t: ctx.table("events"),
     c: ctx.table("consumers"),
     d: ctx.table("deadLetters"),
+    ct: ctx.table("consumerTenants"),
+    ok: ctx.table("keys"),
     e: (logical) => ctx.col("events", logical),
     k: (logical) => ctx.col("consumers", logical),
     x: (logical) => ctx.col("deadLetters", logical),
@@ -178,6 +204,24 @@ create table if not exists ${n.d} (
 );
 create index if not exists outbox_dead_letters_dead_at_idx on ${n.d} (${n.x("deadAt")});
 ${lockTable(n.d)}
+create table if not exists ${n.ct} (
+  consumer text not null,
+  ${n.e("tenant")} text not null,
+  attempts integer not null default 0,
+  retry_at timestamptz,
+  last_error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (consumer, ${n.e("tenant")})
+);
+create index if not exists outbox_consumer_tenants_tenant_idx on ${n.ct} (${n.e("tenant")});
+${lockTable(n.ct)}
+create table if not exists ${n.ok} (
+  event_key text primary key,
+  created_at timestamptz not null default now()
+);
+create index if not exists outbox_keys_created_at_idx on ${n.ok} (created_at);
+${lockTable(n.ok)}
 `;
 }
 
@@ -782,8 +826,14 @@ begin
 end;
 $$;
 
--- A consumer's dead letters, newest first.
-create or replace function ${ctx.fn("outbox_dead_letters")}(consumer text, max_rows integer default 100)
+-- A consumer's dead letters, newest first, with keyset paging (B5).
+drop function if exists ${ctx.fn("outbox_dead_letters")}(text, integer);
+create or replace function ${ctx.fn("outbox_dead_letters")}(
+  consumer text,
+  max_rows integer default 100,
+  before timestamptz default null,
+  before_position bigint default null
+)
 returns jsonb
 language sql
 stable
@@ -801,10 +851,16 @@ as $$
   from (
     select * from ${n.d} d
     where d.${n.x("consumer")} = outbox_dead_letters.consumer
+      and (
+        outbox_dead_letters.before is null
+        or (d.${n.x("deadAt")}, d.${n.x("position")}) < (outbox_dead_letters.before, coalesce(outbox_dead_letters.before_position, 9223372036854775807))
+      )
     order by d.${n.x("deadAt")} desc, d.${n.x("position")} desc
     limit ${pageSize("max_rows", 100, 1000)}
   ) x
 $$;
+
+${outboxReplayDeadLetterSql(ctx, n.d, n.t, n.x, n.e, n.has("subject"))}
 
 -- Kept events, by subject and type, oldest first.
 create or replace function ${ctx.fn("outbox_history")}(subject text default null, event_type text default null, after bigint default 0, max_events integer default 100)
@@ -909,64 +965,11 @@ ${service("outbox_unregister", "text")}
 ${service("outbox_claim", "text, text, integer, interval")}
 ${service("outbox_ack", "text, text, bigint")}
 ${service("outbox_fail", "text, text, bigint, text, integer, interval")}
-${service("outbox_dead_letters", "text, integer")}
+${service("outbox_dead_letters", "text, integer, timestamptz, bigint")}
+${service("outbox_replay_dead_letter", "text, bigint")}
 ${service("outbox_history", "text, text, bigint, integer")}
 ${service("purge_outbox", "interval, integer, interval")}
 ${service("outbox_has_work", "")}`;
-}
-
-function tracking(ctx: BlockSqlContext): string {
-  const trigger = ctx.trigger("outbox_events");
-  const updateTrigger = ctx.trigger("outbox_events_update");
-  const run = ctx.fn("outbox_row_event").replaceAll("%", "%%");
-
-  return `
--- A row trigger that emits <prefix>.created, .updated and .deleted with the
--- row as payload. prefix defaults to the table name.
-create or replace function ${ctx.fn("outbox_row_event")}()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  row_data jsonb := to_jsonb(case when tg_op = 'DELETE' then old else new end);
-  prefix text := coalesce(nullif(tg_argv[0], ''), tg_table_name);
-  tenant_column text := nullif(tg_argv[1], '');
-begin
-  perform ${ctx.fn("emit_event")}(
-    prefix || '.' || case tg_op when 'INSERT' then 'created' when 'UPDATE' then 'updated' else 'deleted' end,
-    jsonb_build_object('table', tg_table_schema || '.' || tg_table_name, 'row', row_data),
-    tg_table_name || '/' || coalesce(row_data ->> 'id', ''),
-    case when tenant_column is null then null else row_data ->> tenant_column end,
-    null,
-    'better-supabase/track_events'
-  );
-  return null;
-end;
-$$;
-${triggerGrant(`${ctx.fn("outbox_row_event")}()`)}
-
-create or replace function ${ctx.fn("track_events")}(target regclass, type_prefix text default null, tenant_column text default null)
-returns void
-language plpgsql
-set search_path = ''
-as $$
-begin
-  execute format('drop trigger if exists ${trigger.replaceAll("%", "%%")} on %s', target);
-  execute format('drop trigger if exists ${updateTrigger.replaceAll("%", "%%")} on %s', target);
-  execute format(
-    'create trigger ${trigger.replaceAll("%", "%%")} after insert or delete on %s for each row execute function ${run}(%L, %L)',
-    target, coalesce(type_prefix, ''), coalesce(tenant_column, '')
-  );
-  -- jsonb, not the row: a row comparison fails on columns without equality (json).
-  execute format(
-    'create trigger ${updateTrigger.replaceAll("%", "%%")} after update on %s for each row when (to_jsonb(old) is distinct from to_jsonb(new)) execute function ${run}(%L, %L)',
-    target, coalesce(type_prefix, ''), coalesce(tenant_column, '')
-  );
-end;
-$$;
-revoke execute on function ${ctx.fn("track_events")}(regclass, text, text) from public, anon, authenticated;`;
 }
 
 function build(ctx: BlockSqlContext): string {
@@ -980,7 +983,7 @@ function build(ctx: BlockSqlContext): string {
     `${schemaPreamble(ctx)}${tables(ctx, n)}`,
     emit(ctx, n),
     consumers(ctx, n),
-    tracking(ctx),
+    outboxTrackingSql(ctx),
     workNotifyFunction(ctx.fn("outbox_notify"), "outbox"),
     workNotifyTrigger(n.t, ctx.fn("outbox_notify")),
   ].join("\n");
@@ -1038,8 +1041,13 @@ export const OUTBOX: BlockSqlDefinition = {
     },
     {
       name: "outbox_dead_letters",
-      args: ["text", "integer"],
+      args: ["text", "integer", "timestamptz", "bigint"],
       returns: "jsonb",
+    },
+    {
+      name: "outbox_replay_dead_letter",
+      args: ["text", "bigint"],
+      returns: "boolean",
     },
     {
       name: "outbox_history",

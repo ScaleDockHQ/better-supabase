@@ -4,6 +4,8 @@ export {
   MY_WORK_LIMIT,
   type MyTask,
   type MyWorkOptions,
+  type RecordOverview,
+  type RecordOverviewOptions,
   type ResolvedSubject,
   type SubjectLabel,
   SUBJECT_TITLES_LIMIT,

@@ -73,7 +73,7 @@ The app-wide subject registry from config.recordTypes: subject_title, subject_ur
 - Client: `subjectsBlock` from `better-supabase/blocks/subjects`
 - Modes: `managed`, `custom`
 - Requires: `permissions`
-- Works with: `teams`, `memberships`, `audit`, `relations`
+- Works with: `teams`, `memberships`, `audit`, `relations`, `state-machine`, `timeline`, `document-links`
 - Events (`SubjectsEvents`): `subject_member.added`, `subject_member.ended`
 
 ## access-requests

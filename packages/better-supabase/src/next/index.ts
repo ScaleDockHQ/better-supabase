@@ -190,3 +190,11 @@ export type {
   ToNextActionOptions,
   ToNextRouteOptions,
 } from "../bridges/next.ts";
+
+export { operationRoute } from "./operation.ts";
+
+export type {
+  OperationRouteHandler,
+  OperationRouteOptions,
+  OperationRouteParams,
+} from "./operation.ts";

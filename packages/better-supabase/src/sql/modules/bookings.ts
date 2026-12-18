@@ -108,7 +108,7 @@ const NAMES: BlockSqlNames = {
     "after_booking_confirm",
     "after_booking_cancel",
   ],
-  options: ["recurring"],
+  options: ["recurring", "ranges", "calendar", "slotRange", "dueEvents"],
   tables: {
     resources: {
       name: "booking_resources",

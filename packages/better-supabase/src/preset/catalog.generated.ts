@@ -2188,7 +2188,10 @@ export const PRESET_CATALOG: PresetCatalog = {
         "teams",
         "memberships",
         "audit",
-        "relations"
+        "relations",
+        "state-machine",
+        "timeline",
+        "document-links"
       ],
       "manifest": "subjects",
       "scopes": [
@@ -3089,6 +3092,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "inspections",
         "templates",
         "orders",
+        "periods",
         "state-machine",
         "imports"
       ],
@@ -15349,6 +15353,62 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "custom_objects.manage"
         }
       }
+    },
+    {
+      "name": "owner-statements",
+      "title": "Owner statements",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "assets"
+      ],
+      "integrates": [
+        "leases",
+        "rentals",
+        "outbox"
+      ],
+      "manifest": "owner-statements",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "owner_statement": {
+            "table": "statements",
+            "singular": "owner_statement",
+            "primary": true
+          }
+        },
+        "tables": {
+          "statements": {
+            "name": "owner_statements",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "ownerType": "owner_type",
+              "ownerId": "owner_id",
+              "periodStart": "period_start",
+              "periodEnd": "period_end",
+              "grossAmount": "gross_amount",
+              "feeAmount": "fee_amount",
+              "costAmount": "cost_amount",
+              "netAmount": "net_amount",
+              "currency": "currency",
+              "status": "status",
+              "approvedAt": "approved_at",
+              "paidAt": "paid_at",
+              "paymentKey": "payment_key",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "owner_statements.read",
+          "manage": "owner_statements.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -17868,6 +17928,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "booking.archived",
           "booking.restored",
           "booking.no_show_recorded",
+          "booking.start_reminded",
           "booking.charge_added",
           "booking.charge_paid",
           "booking.charge_waived",
@@ -19477,7 +19538,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "product_variant.purged",
           "catalog.price_changed",
           "storefront.published",
-          "storefront.unpublished"
+          "storefront.unpublished",
+          "listing.published",
+          "listing.reserved",
+          "listing.sold"
         ]
       }
     },
@@ -20676,7 +20740,13 @@ export const PRESET_CATALOG: PresetCatalog = {
           "asset.transferred",
           "asset.merged",
           "asset.depreciated",
-          "asset.disposed"
+          "asset.disposed",
+          "asset.custody_changed",
+          "asset.hold_placed",
+          "asset.hold_started",
+          "asset.hold_ended",
+          "asset.hold_expired",
+          "asset.hold_released"
         ]
       },
       "entityLists": {
@@ -21761,7 +21831,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "lease.renewed",
           "lease.terminated",
           "lease.charged",
-          "lease.paid"
+          "lease.paid",
+          "lease.end_reminded"
         ]
       },
       "entityLists": {
@@ -21785,6 +21856,41 @@ export const PRESET_CATALOG: PresetCatalog = {
             "title"
           ]
         }
+      }
+    },
+    {
+      "name": "owner-statements",
+      "sql": [
+        "owner-statements"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "ownerStatementsBlock",
+        "subpath": "better-supabase/blocks/owner-statements"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "OwnerStatementEventData"
+        },
+        {
+          "name": "OwnerStatements"
+        },
+        {
+          "name": "OwnerStatementsEvents"
+        },
+        {
+          "name": "OwnerStatementsOptions"
+        }
+      ],
+      "events": {
+        "type": "OwnerStatementsEvents",
+        "types": [
+          "owner_statement.created",
+          "owner_statement.approved",
+          "owner_statement.paid"
+        ]
       }
     },
     {
@@ -23359,6 +23465,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "rental.line_added",
           "rental.paid",
           "rental.invoiced",
+          "rental.pickup_reminded",
+          "rental.return_reminded",
+          "rental.became_overdue",
           "rental_rate.created",
           "rental_rate.updated"
         ]
@@ -24267,6 +24376,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "subscription.renewed",
           "subscription.closed",
           "subscription.exception_cleared",
+          "subscription.access_granted",
+          "subscription.access_revoked",
           "subscription.invoiced",
           "subscription.charged",
           "subscription.charge_failed",
@@ -39186,6 +39297,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "purchase_order.updated",
           "purchase_order.placed",
           "purchase_order.received",
+          "purchase_order.returned",
           "purchase_order.cancelled",
           "purchase_order.closed",
           "purchase_order.line_cancelled",
@@ -45433,6 +45545,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "task.purged",
           "task.deleted",
           "task.unblocked",
+          "task.blocker_added",
+          "task.blocker_released",
           "task.claimed",
           "task.released",
           "task.claim_expired",

@@ -1161,7 +1161,7 @@ describe("rentals block", () => {
     expect(rentalsEvents.types).toContain("rental.line_added");
     expect(rentalsEvents.types).toContain("rental_rate.updated");
     expect(rentalsEvents.types).toContain("rental.invoiced");
-    expect(rentalsEvents.types).toHaveLength(12);
+    expect(rentalsEvents.types).toHaveLength(15);
   });
 
   it("validates the inputs", () => {

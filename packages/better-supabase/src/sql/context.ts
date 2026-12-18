@@ -448,6 +448,8 @@ export interface BlockSqlContractFunction {
   /** Argument types; `{id}` stands for the module's id type. */
   readonly args: readonly string[];
   readonly returns: string;
+  /** Domain error hint codes this function may raise. */
+  readonly raises?: readonly string[];
 }
 
 /** `ResolvedBlock` as a module sees it: its keys come from `namedKey`. */
@@ -1583,11 +1585,30 @@ export function createModuleContext(
       .join(", ")}))`;
   };
 
+  const resolveEventType = (
+    originalType: string,
+    afterEntityRename: string,
+  ): string => {
+    const explicit = config.eventRename[originalType];
+
+    if (explicit !== undefined) {
+      return explicit;
+    }
+
+    return config.eventStyle === "kebab"
+      ? afterEntityRename.replaceAll("_", "-")
+      : afterEntityRename;
+  };
+
   const outbox = (checked: BlockSqlEmit): string => {
     checkEvent(checked);
     const event = renamed(checked);
 
-    if (!config.events || !installed.has("outbox")) {
+    if (
+      !config.events ||
+      !installed.has("outbox") ||
+      config.eventOff.includes(checked.type)
+    ) {
       return "";
     }
 
@@ -1601,7 +1622,7 @@ export function createModuleContext(
     }
 
     return `perform ${sqlIdent(outboxConfig.schema)}.emit_event(${[
-      sqlString(event.type),
+      sqlString(resolveEventType(checked.type, event.type)),
       withPayload(event, checked.type),
       event.subject ?? "null",
       event.tenant === undefined ? "null" : `(${event.tenant})::text`,

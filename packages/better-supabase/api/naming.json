@@ -4094,6 +4094,9 @@
       "incidents": [
         "STATUS_"
       ],
+      "inventory": [
+        "STOCK_"
+      ],
       "invoices": [
         "E_",
         "LINES_"

@@ -399,6 +399,8 @@ export const blockEvents: Events<BlockEvents> = {
     "tag.updated",
     "task.archived",
     "task.assigned",
+    "task.blocker_added",
+    "task.blocker_released",
     "task.claim_expired",
     "task.claimed",
     "task.closed",

@@ -18,6 +18,10 @@ import { moduleOperations } from "./permissions-model.ts";
 import { transitionTrigger } from "./state-machine.ts";
 import { subscriptionsBilling } from "./subscriptions-billing.ts";
 import {
+  subscriptionsExtensionsContract,
+  subscriptionsExtensionsSql,
+} from "./subscriptions-extensions.ts";
+import {
   SUBSCRIPTION_RESERVED,
   subscriptionsFunctions,
 } from "./subscriptions-functions.ts";
@@ -79,6 +83,14 @@ const EVENTS: BlockSqlEvents<SubscriptionsEvents> = {
     subject: "subscriptions",
     payload: SUBSCRIPTION,
   },
+  "subscription.access_granted": {
+    subject: "subscriptions",
+    payload: SUBSCRIPTION,
+  },
+  "subscription.access_revoked": {
+    subject: "subscriptions",
+    payload: SUBSCRIPTION,
+  },
   "subscription.invoiced": {
     subject: "subscriptions",
     payload: [
@@ -126,8 +138,9 @@ const NAMES: BlockSqlNames = {
     "before_subscription_charge",
     "after_subscription_charge",
     "after_subscription_charge_failed",
+    "subscription_usage",
   ],
-  options: ["maxCatchUp", "issue"],
+  options: ["maxCatchUp", "issue", "start"],
   tables: {
     plans: {
       name: "subscription_plans",
@@ -564,7 +577,7 @@ function build(ctx: BlockSqlContext): string {
 -- block once per period, proration for upsells, a dated termination and a
 -- final prorated period, pause and resume, and a failed-charge exception flag
 -- with dunning hooks. A billing run can be a pro forma that creates nothing.
-${tables(ctx)}${subscriptionsFunctions(ctx)}${subscriptionsBilling(ctx)}${partyMerges(ctx)}
+${tables(ctx)}${subscriptionsFunctions(ctx)}${subscriptionsBilling(ctx)}${partyMerges(ctx)}${subscriptionsExtensionsSql(ctx)}
 ${transitionTrigger({
   name: ctx.naming.rename("subscription"),
   table: `${schema}.${name}`,
@@ -666,6 +679,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "list_subscription_periods", args: ["uuid"], returns: "jsonb" },
     { name: "list_subscription_events", args: ["uuid"], returns: "jsonb" },
     { name: "list_subscription_changes", args: ["uuid"], returns: "jsonb" },
+    ...subscriptionsExtensionsContract(),
   ];
 }
 

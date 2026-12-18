@@ -1,8 +1,4 @@
-import type {
-  BlockSqlContext,
-  BlockSqlContractFunction,
-  BlockSqlNames,
-} from "../context.ts";
+import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { Machine } from "./state-machine-options.ts";
@@ -22,6 +18,12 @@ import {
   userGrant,
   transitionActorSql,
 } from "../shared.ts";
+import {
+  actionsJsonFor,
+  runActionSql,
+  stateMachineContract,
+  statusStatesSql,
+} from "./state-machine-actions.ts";
 import {
   ACTOR_EMAIL_CHECK,
   actorEmailUpgrade,
@@ -130,6 +132,20 @@ const NAMES: BlockSqlNames = {
         updatedAt: "updated_at",
       },
       optional: ["workflowVersion"],
+    },
+    actionRequests: {
+      name: "status_action_requests",
+      app: { writes: false },
+      lifecycle: { tenant: "tenant", export: false },
+      columns: {
+        tenant: "tenant_id",
+        subjectType: "subject_type",
+        subjectId: "subject_id",
+        action: "action",
+        idempotencyKey: "idempotency_key",
+        result: "result",
+        createdAt: "created_at",
+      },
     },
   },
 };
@@ -785,7 +801,7 @@ ${life}${graph?.load ?? ""}${next}
       v_step := array_position(${order}, v_status);
       return jsonb_build_object(
         'organizationId', v_tenant, 'subjectType', ${sqlString(item.name)}, 'subjectId', status_state.subject_id,
-        'status', v_status, 'next', to_jsonb(v_next), 'order', to_jsonb(${order}), 'step', v_step, 'steps', ${graph?.steps ?? (steps === 0 ? "null" : String(steps))}, 'progress', ${progress},
+        'status', v_status, 'next', to_jsonb(v_next), 'actions', ${actionsJsonFor(ctx, item)}, 'order', to_jsonb(${order}), 'step', v_step, 'steps', ${graph?.steps ?? (steps === 0 ? "null" : String(steps))}, 'progress', ${progress},
         ${lifeJson});`;
   };
 
@@ -915,6 +931,7 @@ begin
 end;
 $$;
 ${userGrant(`${ctx.fn("status_state")}(text, text)`)}
+${statusStatesSql(ctx)}
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
@@ -1023,6 +1040,7 @@ begin
 end;
 $$;
 ${userGrant(`${ctx.fn("transition")}(text, text, text, text, jsonb)`)}
+${runActionSql(ctx, list)}
 
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
@@ -1061,34 +1079,6 @@ ${userGrant(`${ctx.fn("set_lifecycle_flag")}(text, text, text, boolean)`)}
 ${readers(ctx, list, others)}`;
 }
 
-function contract(): readonly BlockSqlContractFunction[] {
-  return [
-    {
-      name: "transition",
-      args: ["text", "text", "text", "text", "jsonb"],
-      returns: "boolean",
-    },
-    {
-      name: "pause_lifecycle",
-      args: ["text", "text", "timestamp with time zone", "text"],
-      returns: "boolean",
-    },
-    { name: "resume_lifecycle", args: ["text", "text"], returns: "boolean" },
-    {
-      name: "set_lifecycle_flag",
-      args: ["text", "text", "text", "boolean"],
-      returns: "boolean",
-    },
-    { name: "status_state", args: ["text", "text"], returns: "jsonb" },
-    {
-      name: "list_status_history",
-      args: ["text", "text", "timestamp with time zone", "text", "integer"],
-      returns: "jsonb",
-    },
-    { name: "list_status_stages", args: ["text", "text"], returns: "jsonb" },
-  ];
-}
-
 const CONTRIBUTES: BlockContributes = {
   "bulk-actions": (own) => [
     {
@@ -1113,6 +1103,6 @@ export const STATE_MACHINE: BlockSqlDefinition = {
   version: 5,
   upgrades: [actorEmailUpgrade, EVENT_NAMES_UPGRADE],
   names: NAMES,
-  contract,
+  contract: stateMachineContract,
   build,
 };

@@ -713,6 +713,10 @@ begin${getRental("check_out_rental.rental_id", manage, true)}${onlyRental}
   if v_row.${r("status")} <> 'reserved' then
     ${statusInvalid("only a reserved rental can be checked out")}
   end if;
+  ${ctx.hook("before_rental_check_out", [
+    ["uuid", `v_row.${r("id")}`],
+    ["jsonb", "v_handover"],
+  ])}
   begin
     v_at := coalesce((v_handover ->> 'at')::timestamptz, now());
     update ${rentals} x set ${r("status")} = 'checked_out', ${r("checkedOutAt")} = v_at,
@@ -728,6 +732,7 @@ begin${getRental("check_out_rental.rental_id", manage, true)}${onlyRental}
     perform ${post("v_row", "rental.deposit", sharedAccount("v_row", "cash", "Rental cash"), depositAccount("v_row"), `v_row.${r("deposit")}`, "Deposit received", depositCode(`v_row.${r("id")}`))};
   end if;
   ${rentalRecord("rental.started", "v_row", "checked out a rental")}
+  ${ctx.hook("after_rental_check_out", [["uuid", `v_row.${r("id")}`]])}
   return ${rentalJson("v_row")};
 end;
 $$;
@@ -757,6 +762,10 @@ begin${getRental("check_in_rental.rental_id", manage, true)}${onlyRental}
   if v_row.${r("status")} <> 'checked_out' then
     ${statusInvalid("only a rental on the road can be checked in")}
   end if;
+  ${ctx.hook("before_rental_check_in", [
+    ["uuid", `v_row.${r("id")}`],
+    ["jsonb", "v_handover"],
+  ])}
   begin
     v_at := coalesce((v_handover ->> 'at')::timestamptz, now());
     if v_at < v_row.${r("checkedOutAt")} then
@@ -792,6 +801,7 @@ begin${getRental("check_in_rental.rental_id", manage, true)}${onlyRental}
     ${addLine("v_row", "'damage'", "left(trim(v_damage ->> 'description'), 500)", "1", "(v_damage ->> 'amount')::bigint", "(v_damage ->> 'amount')::bigint")}
   end loop;
   ${rentalRecord("rental.returned", "v_row", "checked in a rental")}
+  ${ctx.hook("after_rental_check_in", [["uuid", `v_row.${r("id")}`]])}
   return ${rentalJson("v_row")};
 end;
 $$;
@@ -1027,21 +1037,12 @@ ${userGrant(`${fn("list_rentals")}(${idType}, jsonb)`)}
 
 -- A rental's charges, oldest first.
 create or replace function ${fn("list_rental_lines")}(rental_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${rentals}%rowtype;
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_row ${rentals}%rowtype;
 begin${getRental("list_rental_lines.rental_id", read)}
-  return (
-    select coalesce(jsonb_agg(${lineJson("y")} order by y.${n("createdAt")}, y.${n("id")}), '[]'::jsonb)
-    from ${lines} y where y.${n("rental")} = v_row.${r("id")}
-  );
-end;
-$$;
+  return (select coalesce(jsonb_agg(${lineJson("y")} order by y.${n("createdAt")}, y.${n("id")}), '[]'::jsonb)
+    from ${lines} y where y.${n("rental")} = v_row.${r("id")});
+end; $$;
 ${userGrant(`${fn("list_rental_lines")}(uuid)`)}
 `;
 }

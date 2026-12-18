@@ -10,6 +10,13 @@ export type OutboxSqlOptions = {
   readonly partitioned?: boolean;
   readonly retention?: string;
   readonly settle?: string;
+  /**
+   * Isolates failing tenants per consumer so one tenant never stalls others
+   * (B5). Default `true`.
+   */
+  readonly isolateTenants?: boolean;
+  /** Interval to retain emitted event keys in `outbox_keys` after purge (B5). */
+  readonly keyRetention?: string;
 };
 
 export const outboxSqlOptions: BlockOptionsSchema<OutboxSqlOptions> =
@@ -20,4 +27,6 @@ export const outboxSqlOptions: BlockOptionsSchema<OutboxSqlOptions> =
     partitioned: option.boolean({ default: false }),
     retention: option.string({ default: "30 days" }),
     settle: option.string({ default: "5 seconds" }),
+    isolateTenants: option.boolean({ default: true }),
+    keyRetention: option.string(),
   });

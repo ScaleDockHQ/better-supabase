@@ -31,6 +31,8 @@ export const catalogBlock: BlockOf<
   entities: {
     product: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: {
         create: true,
         update: true,
@@ -41,6 +43,8 @@ export const catalogBlock: BlockOf<
     },
     product_variant: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       offline: "pack",
       emits: {
         create: true,

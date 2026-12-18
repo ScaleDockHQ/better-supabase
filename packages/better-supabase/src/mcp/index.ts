@@ -78,3 +78,7 @@ export type {
 } from "../core/decision.ts";
 
 export type { ResourceRouteOptions } from "../server/resource-types.ts";
+
+export { operationTool } from "./operation.ts";
+
+export type { OperationToolOptions } from "./operation.ts";

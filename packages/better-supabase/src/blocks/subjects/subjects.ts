@@ -62,6 +62,23 @@ export interface RecordSummaryOptions {
   readonly seenAt?: Temporal.Instant | null;
 }
 
+/** Combined record overview returned by `record_overview`. */
+export interface RecordOverview extends ResolvedSubject {
+  readonly state: unknown;
+  readonly actions: readonly unknown[];
+  readonly timeline: readonly unknown[];
+  readonly links: readonly unknown[];
+  readonly counts: Readonly<Record<string, number>>;
+  readonly hidden: readonly string[];
+}
+
+export interface RecordOverviewOptions {
+  readonly sections?: readonly string[];
+  readonly before?: Temporal.Instant | null;
+  readonly beforeId?: string | null;
+  readonly pageSize?: number;
+}
+
 /** One thing waiting on the caller, from `my_work`. */
 export interface MyTask {
   readonly kind: MyWorkKind;
@@ -140,6 +157,13 @@ export interface Subjects {
       sections: readonly string[];
     } & RecordSummaryOptions,
   ): AsyncResult<RecordSummary | undefined>;
+  /**
+   * Combined record overview: state and actions, keyset-paged timeline, linked
+   * documents, binding counts and hidden fields in one call as the caller.
+   */
+  overview(
+    input: { subject: RecordRef } & RecordOverviewOptions,
+  ): AsyncResult<RecordOverview>;
   /**
    * Which of `actions` (`read`, `write`, `delete`, or an action your
    * `subjects.<type>` config names) the caller may take on the record, decided
@@ -379,6 +403,62 @@ export function createSubjects(options: SubjectsOptions): Subjects {
           seen_at: instantArg(summaryOptions.seenAt) ?? null,
         },
         summaryOf,
+      ),
+    overview: ({ subject, sections, before, beforeId, pageSize }) =>
+      call(
+        "record_overview",
+        {
+          subject_type: subject.type,
+          subject_id: subject.id,
+          sections: sections ? [...sections] : null,
+          before: instantArg(before) ?? null,
+          before_id: beforeId ?? null,
+          max_rows: pageSize ?? 50,
+        },
+        (value): RecordOverview => {
+          // SAFETY: checked non-null object before reading fields.
+          const row =
+            typeof value === "object" && value !== null
+              ? (value as Record<string, unknown>)
+              : undefined;
+
+          if (!row) {
+            return {
+              ...subject,
+              state: null,
+              actions: [],
+              timeline: [],
+              links: [],
+              counts: {},
+              hidden: [],
+            };
+          }
+
+          const title =
+            typeof row["title"] === "string" ? row["title"] : undefined;
+
+          const url = typeof row["url"] === "string" ? row["url"] : undefined;
+          const rawCounts = row["counts"];
+          const rawHidden = row["hidden"];
+
+          return {
+            ...subject,
+            ...(title === undefined ? {} : { title }),
+            ...(url === undefined ? {} : { url }),
+            state: row["state"] ?? null,
+            actions: Array.isArray(row["actions"]) ? row["actions"] : [],
+            timeline: Array.isArray(row["timeline"]) ? row["timeline"] : [],
+            links: Array.isArray(row["links"]) ? row["links"] : [],
+            // SAFETY: checked non-null object above; RPC returns numeric counts.
+            counts:
+              typeof rawCounts === "object" && rawCounts !== null
+                ? (rawCounts as Readonly<Record<string, number>>)
+                : {},
+            hidden: Array.isArray(rawHidden)
+              ? rawHidden.filter((v): v is string => typeof v === "string")
+              : [],
+          };
+        },
       ),
     can: ({ subject, actions }) =>
       AsyncResult.from(async () => {

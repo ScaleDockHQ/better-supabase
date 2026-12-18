@@ -35,7 +35,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/updated-at",
       "react": null,
-      "docs": "/docs/blocks/updated-at"
+      "docs": "/docs/blocks/updated-at",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "created-by",
@@ -50,7 +54,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/created-by",
       "react": null,
-      "docs": "/docs/blocks/created-by"
+      "docs": "/docs/blocks/created-by",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "audit",
@@ -73,7 +81,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-audit",
         "source": "packages/registry/items/hooks/use-audit.ts"
       },
-      "docs": "/docs/blocks/audit"
+      "docs": "/docs/blocks/audit",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "log",
+          "restricted",
+          "registry"
+        ]
+      }
     },
     {
       "name": "memberships",
@@ -95,7 +111,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/memberships",
       "react": null,
-      "docs": "/docs/blocks/memberships"
+      "docs": "/docs/blocks/memberships",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "memberships"
+        ]
+      }
     },
     {
       "name": "invitations",
@@ -128,7 +150,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/organizations"
+      "docs": "/docs/blocks/organizations",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "invitations",
+          "platformInvitations"
+        ]
+      }
     },
     {
       "name": "reserved-slugs",
@@ -143,7 +172,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/reserved-slugs"
+      "docs": "/docs/blocks/reserved-slugs",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "slugs"
+        ]
+      }
     },
     {
       "name": "queue",
@@ -162,7 +197,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/queue",
       "react": null,
-      "docs": "/docs/blocks/queue"
+      "docs": "/docs/blocks/queue",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "messages",
+          "leases",
+          "schedules"
+        ]
+      }
     },
     {
       "name": "idempotency",
@@ -181,7 +224,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/queue"
+      "docs": "/docs/blocks/queue",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "keys",
+          "leases"
+        ]
+      }
     },
     {
       "name": "webhook-inbox",
@@ -201,7 +251,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/queue"
+      "docs": "/docs/blocks/queue",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "messages"
+        ]
+      }
     },
     {
       "name": "realtime-tables",
@@ -218,7 +274,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/realtime-tables"
+      "docs": "/docs/blocks/realtime-tables",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "jsonb-schemas",
@@ -233,7 +293,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/jsonb-schemas"
+      "docs": "/docs/blocks/jsonb-schemas",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "pgtap",
@@ -250,7 +314,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/pgtap"
+      "docs": "/docs/blocks/pgtap",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "grants",
@@ -265,7 +333,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/grants"
+      "docs": "/docs/blocks/grants",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "read-sets",
@@ -280,7 +352,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/read-sets"
+      "docs": "/docs/blocks/read-sets",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "mfa",
@@ -302,7 +378,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-mfa",
         "source": "packages/registry/items/hooks/use-mfa.ts"
       },
-      "docs": "/docs/blocks/mfa"
+      "docs": "/docs/blocks/mfa",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "signInPolicies"
+        ]
+      }
     },
     {
       "name": "entitlements",
@@ -325,7 +407,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-entitlements",
         "source": "packages/registry/items/hooks/use-entitlements.ts"
       },
-      "docs": "/docs/blocks/entitlements"
+      "docs": "/docs/blocks/entitlements",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "rate-limit",
@@ -344,7 +430,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/queue"
+      "docs": "/docs/blocks/queue",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "rules",
+          "counters"
+        ]
+      }
     },
     {
       "name": "vector-search",
@@ -359,7 +452,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/vector-search"
+      "docs": "/docs/blocks/vector-search",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "permissions",
@@ -385,7 +482,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-permissions",
         "source": "packages/registry/items/hooks/use-permissions.ts"
       },
-      "docs": "/docs/blocks/permissions"
+      "docs": "/docs/blocks/permissions",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "roles",
+          "permissions",
+          "rolePermissions",
+          "overrides",
+          "platformAssignments"
+        ]
+      }
     },
     {
       "name": "impersonation",
@@ -414,7 +521,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/impersonation",
       "react": null,
-      "docs": "/docs/blocks/impersonation"
+      "docs": "/docs/blocks/impersonation",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "sessions",
+          "requests"
+        ]
+      }
     },
     {
       "name": "organizations",
@@ -457,7 +571,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-organizations",
         "source": "packages/registry/items/hooks/use-organizations.ts"
       },
-      "docs": "/docs/blocks/organizations"
+      "docs": "/docs/blocks/organizations",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "organizations",
+          "profiles",
+          "paymentAccounts"
+        ]
+      }
     },
     {
       "name": "profiles",
@@ -476,7 +598,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/profiles",
       "react": null,
-      "docs": "/docs/blocks/profiles"
+      "docs": "/docs/blocks/profiles",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "profiles"
+        ]
+      }
     },
     {
       "name": "outbox",
@@ -494,7 +622,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/outbox",
       "react": null,
-      "docs": "/docs/blocks/outbox"
+      "docs": "/docs/blocks/outbox",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "events",
+          "consumers",
+          "deadLetters",
+          "consumerTenants",
+          "keys"
+        ]
+      }
     },
     {
       "name": "notifications",
@@ -530,7 +668,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-notifications",
         "source": "packages/registry/items/hooks/use-notifications.ts"
       },
-      "docs": "/docs/blocks/notifications"
+      "docs": "/docs/blocks/notifications",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "events",
+          "recipients",
+          "deliveries",
+          "deliveryEvents",
+          "subscriptions",
+          "preferences",
+          "digests",
+          "suppressions"
+        ]
+      }
     },
     {
       "name": "webhooks",
@@ -557,7 +708,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/webhooks",
       "react": null,
-      "docs": "/docs/blocks/webhooks"
+      "docs": "/docs/blocks/webhooks",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "endpoints",
+          "secrets",
+          "deliveries"
+        ]
+      }
     },
     {
       "name": "sessions",
@@ -578,7 +737,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-sessions",
         "source": "packages/registry/items/hooks/use-sessions.ts"
       },
-      "docs": "/docs/blocks/sessions"
+      "docs": "/docs/blocks/sessions",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "incoming-webhooks",
@@ -604,7 +767,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/incoming-webhooks"
+      "docs": "/docs/blocks/incoming-webhooks",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "endpoints"
+        ]
+      }
     },
     {
       "name": "api-keys",
@@ -630,7 +799,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-api-keys",
         "source": "packages/registry/items/hooks/use-api-keys.ts"
       },
-      "docs": "/docs/blocks/api-keys"
+      "docs": "/docs/blocks/api-keys",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "keys"
+        ]
+      }
     },
     {
       "name": "settings",
@@ -659,7 +834,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-settings",
         "source": "packages/registry/items/hooks/use-settings.ts"
       },
-      "docs": "/docs/blocks/settings"
+      "docs": "/docs/blocks/settings",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "user",
+          "organization",
+          "platform"
+        ]
+      }
     },
     {
       "name": "usage",
@@ -688,7 +871,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-usage",
         "source": "packages/registry/items/hooks/use-usage.ts"
       },
-      "docs": "/docs/blocks/usage"
+      "docs": "/docs/blocks/usage",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "counters",
+          "events",
+          "history",
+          "distinct",
+          "prices",
+          "billed",
+          "quotas"
+        ]
+      }
     },
     {
       "name": "billing",
@@ -718,7 +913,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-billing",
         "source": "packages/registry/items/hooks/use-billing.ts"
       },
-      "docs": "/docs/blocks/billing"
+      "docs": "/docs/blocks/billing",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "native",
+          "customers",
+          "subscriptions"
+        ]
+      }
     },
     {
       "name": "flags",
@@ -744,7 +947,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/flags",
       "react": null,
-      "docs": "/docs/blocks/flags"
+      "docs": "/docs/blocks/flags",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "flags",
+          "revisions",
+          "segments",
+          "overrides"
+        ]
+      }
     },
     {
       "name": "comments",
@@ -774,7 +986,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-comments",
         "source": "packages/registry/items/hooks/use-comments.ts"
       },
-      "docs": "/docs/blocks/comments"
+      "docs": "/docs/blocks/comments",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "tasks"
+        ]
+      }
     },
     {
       "name": "attachments",
@@ -805,7 +1023,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-attachments",
         "source": "packages/registry/items/hooks/use-attachments.ts"
       },
-      "docs": "/docs/blocks/attachments"
+      "docs": "/docs/blocks/attachments",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "attachments",
+          "documentTypes",
+          "versions",
+          "scans",
+          "cleanup"
+        ]
+      }
     },
     {
       "name": "data-lifecycle",
@@ -842,7 +1070,22 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/data-lifecycle",
       "react": null,
-      "docs": "/docs/blocks/data-lifecycle"
+      "docs": "/docs/blocks/data-lifecycle",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "exports",
+          "contents",
+          "deletions",
+          "policies",
+          "holds",
+          "retentionLog",
+          "requests",
+          "fiscalSettings",
+          "fiscalRetained",
+          "fiscalArchive"
+        ]
+      }
     },
     {
       "name": "sso",
@@ -881,7 +1124,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/sso",
       "react": null,
-      "docs": "/docs/blocks/sso"
+      "docs": "/docs/blocks/sso",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "domains",
+          "providers",
+          "scimUsers",
+          "scimGroups",
+          "scimGroupRoles",
+          "scimMembers",
+          "syncLog"
+        ]
+      }
     },
     {
       "name": "onboarding",
@@ -906,7 +1161,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-onboarding",
         "source": "packages/registry/items/hooks/use-onboarding.ts"
       },
-      "docs": "/docs/blocks/onboarding"
+      "docs": "/docs/blocks/onboarding",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "waitlist",
@@ -934,7 +1193,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/waitlist",
       "react": null,
-      "docs": "/docs/blocks/waitlist"
+      "docs": "/docs/blocks/waitlist",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "entries",
+          "codes",
+          "redemptions"
+        ]
+      }
     },
     {
       "name": "announcements",
@@ -964,7 +1231,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-announcements",
         "source": "packages/registry/items/hooks/use-announcements.ts"
       },
-      "docs": "/docs/blocks/announcements"
+      "docs": "/docs/blocks/announcements",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "announcements",
+          "dismissals"
+        ]
+      }
     },
     {
       "name": "streams",
@@ -980,7 +1254,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/streams"
+      "docs": "/docs/blocks/streams",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "streams",
+          "chunks",
+          "kv"
+        ]
+      }
     },
     {
       "name": "credentials",
@@ -999,7 +1281,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/credentials"
+      "docs": "/docs/blocks/credentials",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "secrets",
+          "certificates"
+        ]
+      }
     },
     {
       "name": "workflows",
@@ -1027,7 +1316,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-workflows",
         "source": "packages/registry/items/hooks/use-workflows.ts"
       },
-      "docs": "/docs/blocks/workflows"
+      "docs": "/docs/blocks/workflows",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "runs",
+          "schedules",
+          "semaphores",
+          "startRequests"
+        ]
+      }
     },
     {
       "name": "workflow-sdk",
@@ -1047,7 +1345,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/workflow-sdk"
+      "docs": "/docs/blocks/workflow-sdk",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "workflow-editor",
@@ -1077,7 +1379,24 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-workflow-editor",
         "source": "packages/registry/items/hooks/use-workflow-editor.ts"
       },
-      "docs": "/docs/blocks/workflow-editor"
+      "docs": "/docs/blocks/workflow-editor",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "definitions",
+          "optOuts",
+          "grants",
+          "versions",
+          "triggers",
+          "webhookTokens",
+          "credentials",
+          "steps",
+          "nodeKinds",
+          "nodeRuns",
+          "alerts",
+          "alertFires"
+        ]
+      }
     },
     {
       "name": "chat-sdk-state",
@@ -1097,7 +1416,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/inbox"
+      "docs": "/docs/blocks/inbox",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "subscriptions",
+          "locks",
+          "cache",
+          "lists",
+          "queues",
+          "installations"
+        ]
+      }
     },
     {
       "name": "inbox",
@@ -1139,7 +1469,24 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-inbox",
         "source": "packages/registry/items/hooks/use-inbox.ts"
       },
-      "docs": "/docs/blocks/inbox"
+      "docs": "/docs/blocks/inbox",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "inboxes",
+          "members",
+          "teams",
+          "teamMembers",
+          "conversations",
+          "events",
+          "details",
+          "deliveries",
+          "inbound",
+          "templates",
+          "scheduled",
+          "drafts"
+        ]
+      }
     },
     {
       "name": "ai-chat",
@@ -1178,7 +1525,32 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-ai-chat",
         "source": "packages/registry/items/hooks/use-ai-chat.ts"
       },
-      "docs": "/docs/blocks/ai-chat"
+      "docs": "/docs/blocks/ai-chat",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "projects",
+          "chats",
+          "participants",
+          "links",
+          "messages",
+          "runs",
+          "approvals",
+          "policies",
+          "inputs",
+          "sources",
+          "feedback",
+          "notices",
+          "shares",
+          "models",
+          "moderation",
+          "steps",
+          "events",
+          "handoffs",
+          "sandboxes",
+          "harness"
+        ]
+      }
     },
     {
       "name": "ai-files",
@@ -1200,7 +1572,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/ai-files",
       "react": null,
-      "docs": "/docs/blocks/ai-files"
+      "docs": "/docs/blocks/ai-files",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "files",
+          "providerFiles",
+          "documents",
+          "suggestions"
+        ]
+      }
     },
     {
       "name": "knowledge",
@@ -1226,7 +1607,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/knowledge",
       "react": null,
-      "docs": "/docs/blocks/knowledge"
+      "docs": "/docs/blocks/knowledge",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "documents",
+          "reviews",
+          "feedback",
+          "collections",
+          "collectionGrants",
+          "chunks"
+        ]
+      }
     },
     {
       "name": "memory",
@@ -1247,7 +1639,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/memory",
       "react": null,
-      "docs": "/docs/blocks/memory"
+      "docs": "/docs/blocks/memory",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "memories",
+          "messageEmbeddings",
+          "documents"
+        ]
+      }
     },
     {
       "name": "agents",
@@ -1274,7 +1674,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/agents",
       "react": null,
-      "docs": "/docs/blocks/agents"
+      "docs": "/docs/blocks/agents",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "agents",
+          "installs",
+          "ratings",
+          "skills",
+          "versions"
+        ]
+      }
     },
     {
       "name": "connectors",
@@ -1299,7 +1709,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/connectors",
       "react": null,
-      "docs": "/docs/blocks/connectors"
+      "docs": "/docs/blocks/connectors",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "servers",
+          "grants",
+          "sessions",
+          "fingerprints"
+        ]
+      }
     },
     {
       "name": "ai-schedules",
@@ -1321,7 +1740,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/ai-schedules",
       "react": null,
-      "docs": "/docs/blocks/ai-schedules"
+      "docs": "/docs/blocks/ai-schedules",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "tasks",
+          "runs"
+        ]
+      }
     },
     {
       "name": "push",
@@ -1342,7 +1768,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/push",
       "react": null,
-      "docs": "/docs/blocks/push"
+      "docs": "/docs/blocks/push",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "devices",
+          "tickets"
+        ]
+      }
     },
     {
       "name": "ai-cache",
@@ -1357,7 +1790,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/ai-cache",
       "react": null,
-      "docs": "/docs/blocks/ai-cache"
+      "docs": "/docs/blocks/ai-cache",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "entries"
+        ]
+      }
     },
     {
       "name": "ai-keys",
@@ -1381,7 +1820,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/ai-keys",
       "react": null,
-      "docs": "/docs/blocks/ai-keys"
+      "docs": "/docs/blocks/ai-keys",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "keys",
+          "batches",
+          "items"
+        ]
+      }
     },
     {
       "name": "numbering",
@@ -1408,7 +1855,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/numbering",
       "react": null,
-      "docs": "/docs/blocks/numbering"
+      "docs": "/docs/blocks/numbering",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "sequences",
+          "rules"
+        ]
+      }
     },
     {
       "name": "teams",
@@ -1439,7 +1893,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/teams",
       "react": null,
-      "docs": "/docs/blocks/teams"
+      "docs": "/docs/blocks/teams",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "teams",
+          "members"
+        ]
+      }
     },
     {
       "name": "tags",
@@ -1472,7 +1933,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-tags",
         "source": "packages/registry/items/hooks/use-tags.ts"
       },
-      "docs": "/docs/blocks/tags"
+      "docs": "/docs/blocks/tags",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "tags",
+          "taggings"
+        ]
+      }
     },
     {
       "name": "state-machine",
@@ -1497,7 +1965,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/state-machine",
       "react": null,
-      "docs": "/docs/blocks/state-machine"
+      "docs": "/docs/blocks/state-machine",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "history",
+          "stages",
+          "lifecycles",
+          "actionRequests"
+        ]
+      }
     },
     {
       "name": "custom-fields",
@@ -1531,7 +2008,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/custom-fields",
       "react": null,
-      "docs": "/docs/blocks/custom-fields"
+      "docs": "/docs/blocks/custom-fields",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "definitions",
+          "options",
+          "values"
+        ]
+      }
     },
     {
       "name": "share-links",
@@ -1559,7 +2044,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/share-links",
       "react": null,
-      "docs": "/docs/blocks/share-links"
+      "docs": "/docs/blocks/share-links",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "links",
+          "views",
+          "state"
+        ]
+      }
     },
     {
       "name": "reminders",
@@ -1586,7 +2079,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/reminders",
       "react": null,
-      "docs": "/docs/blocks/reminders"
+      "docs": "/docs/blocks/reminders",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "rules",
+          "reminders",
+          "deliveries"
+        ]
+      }
     },
     {
       "name": "imports",
@@ -1618,7 +2119,23 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/imports",
       "react": null,
-      "docs": "/docs/blocks/imports"
+      "docs": "/docs/blocks/imports",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "runs",
+          "records",
+          "chunks",
+          "pulls",
+          "mappings",
+          "reverts",
+          "changes",
+          "refs",
+          "issues",
+          "dryRunKeys",
+          "sources"
+        ]
+      }
     },
     {
       "name": "subjects",
@@ -1632,7 +2149,10 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "teams",
         "memberships",
         "audit",
-        "relations"
+        "relations",
+        "state-machine",
+        "timeline",
+        "document-links"
       ],
       "modes": [
         "managed",
@@ -1647,7 +2167,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-subjects",
         "source": "packages/registry/items/hooks/use-subjects.ts"
       },
-      "docs": "/docs/blocks/subjects"
+      "docs": "/docs/blocks/subjects",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "members"
+        ]
+      }
     },
     {
       "name": "rank",
@@ -1668,7 +2194,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/rank",
       "react": null,
-      "docs": "/docs/blocks/rank"
+      "docs": "/docs/blocks/rank",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "saved-views",
@@ -1700,7 +2230,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-saved-views",
         "source": "packages/registry/items/hooks/use-saved-views.ts"
       },
-      "docs": "/docs/blocks/saved-views"
+      "docs": "/docs/blocks/saved-views",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "views",
+          "preferences"
+        ]
+      }
     },
     {
       "name": "relations",
@@ -1725,7 +2262,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/relations",
       "react": null,
-      "docs": "/docs/blocks/relations"
+      "docs": "/docs/blocks/relations",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "relations"
+        ]
+      }
     },
     {
       "name": "bulk-actions",
@@ -1749,7 +2292,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/bulk-actions",
       "react": null,
-      "docs": "/docs/blocks/bulk-actions"
+      "docs": "/docs/blocks/bulk-actions",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "runs"
+        ]
+      }
     },
     {
       "name": "search",
@@ -1775,7 +2324,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-search",
         "source": "packages/registry/items/hooks/use-search.ts"
       },
-      "docs": "/docs/blocks/search"
+      "docs": "/docs/blocks/search",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "documents"
+        ]
+      }
     },
     {
       "name": "metrics",
@@ -1797,7 +2352,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/metrics",
       "react": null,
-      "docs": "/docs/blocks/metrics"
+      "docs": "/docs/blocks/metrics",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "points"
+        ]
+      }
     },
     {
       "name": "calendar",
@@ -1832,7 +2393,22 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-calendar",
         "source": "packages/registry/items/hooks/use-calendar.ts"
       },
-      "docs": "/docs/blocks/calendar"
+      "docs": "/docs/blocks/calendar",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "calendars",
+          "events",
+          "attendees",
+          "alarms",
+          "defaultAlarms",
+          "workingHours",
+          "defaultHours",
+          "grants",
+          "rules",
+          "recurrenceDates"
+        ]
+      }
     },
     {
       "name": "bookings",
@@ -1883,7 +2459,25 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-bookings",
         "source": "packages/registry/items/hooks/use-bookings.ts"
       },
-      "docs": "/docs/blocks/bookings"
+      "docs": "/docs/blocks/bookings",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "resources",
+          "availability",
+          "exceptions",
+          "services",
+          "bookings",
+          "series",
+          "seats",
+          "links",
+          "policies",
+          "charges",
+          "waitlist",
+          "pencils",
+          "loanCars"
+        ]
+      }
     },
     {
       "name": "versions",
@@ -1911,7 +2505,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/versions",
       "react": null,
-      "docs": "/docs/blocks/versions"
+      "docs": "/docs/blocks/versions",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "versions"
+        ]
+      }
     },
     {
       "name": "trash",
@@ -1941,7 +2541,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/trash",
       "react": null,
-      "docs": "/docs/blocks/trash"
+      "docs": "/docs/blocks/trash",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "items"
+        ]
+      }
     },
     {
       "name": "reactions",
@@ -1969,7 +2575,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-reactions",
         "source": "packages/registry/items/hooks/use-reactions.ts"
       },
-      "docs": "/docs/blocks/reactions"
+      "docs": "/docs/blocks/reactions",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "reactions",
+          "scores",
+          "emoji"
+        ]
+      }
     },
     {
       "name": "approvals",
@@ -2011,7 +2625,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/approvals",
       "react": null,
-      "docs": "/docs/blocks/approvals"
+      "docs": "/docs/blocks/approvals",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "requests",
+          "decisions",
+          "items",
+          "links",
+          "policies"
+        ]
+      }
     },
     {
       "name": "access-requests",
@@ -2041,7 +2665,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/access-requests",
       "react": null,
-      "docs": "/docs/blocks/access-requests"
+      "docs": "/docs/blocks/access-requests",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "requests"
+        ]
+      }
     },
     {
       "name": "documents",
@@ -2070,7 +2700,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/documents",
       "react": null,
-      "docs": "/docs/blocks/documents"
+      "docs": "/docs/blocks/documents",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "documents",
+          "updates",
+          "snapshots",
+          "suggestions"
+        ]
+      }
     },
     {
       "name": "catalog",
@@ -2108,7 +2747,37 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/catalog",
       "react": null,
-      "docs": "/docs/blocks/catalog"
+      "docs": "/docs/blocks/catalog",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "products",
+          "options",
+          "optionValues",
+          "variants",
+          "variantValues",
+          "priceLists",
+          "prices",
+          "categories",
+          "productCategories",
+          "collections",
+          "collectionProducts",
+          "storefronts",
+          "channels",
+          "channelProducts",
+          "productTranslations",
+          "variantTranslations",
+          "media",
+          "identifiers",
+          "relations",
+          "supplierItems",
+          "supplierItemMappings",
+          "bundleItems",
+          "discountGroups",
+          "discountGroupParties",
+          "discountRules"
+        ]
+      }
     },
     {
       "name": "inventory",
@@ -2131,6 +2800,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "inspections",
         "templates",
         "orders",
+        "periods",
         "state-machine",
         "imports"
       ],
@@ -2149,6 +2819,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "purchase_order.line_cancelled",
         "purchase_order.placed",
         "purchase_order.received",
+        "purchase_order.returned",
         "purchase_order.status_changed",
         "purchase_order.updated",
         "purchase_requisition.approved",
@@ -2167,7 +2838,37 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/inventory",
       "react": null,
-      "docs": "/docs/blocks/inventory"
+      "docs": "/docs/blocks/inventory",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "locations",
+          "levels",
+          "reservations",
+          "transfers",
+          "transferLines",
+          "purchaseOrders",
+          "purchaseOrderLines",
+          "purchaseOrderTaxLines",
+          "requisitions",
+          "requisitionLines",
+          "receipts",
+          "receiptLines",
+          "items",
+          "bins",
+          "lots",
+          "serials",
+          "buckets",
+          "allocations",
+          "counts",
+          "countLines",
+          "stockRequests",
+          "purchaseOrderLineOrigins",
+          "supplierReturns",
+          "countRounds",
+          "variantReorder"
+        ]
+      }
     },
     {
       "name": "drive",
@@ -2212,7 +2913,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/drive",
       "react": null,
-      "docs": "/docs/blocks/drive"
+      "docs": "/docs/blocks/drive",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "nodes",
+          "grants",
+          "drives",
+          "driveGrants",
+          "connections",
+          "texts"
+        ]
+      }
     },
     {
       "name": "drive-files",
@@ -2252,7 +2964,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/drive"
+      "docs": "/docs/blocks/drive",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "orders",
@@ -2306,7 +3022,26 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/orders",
       "react": null,
-      "docs": "/docs/blocks/orders"
+      "docs": "/docs/blocks/orders",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "carts",
+          "cartLines",
+          "shippingRates",
+          "orders",
+          "orderLines",
+          "payments",
+          "fulfillments",
+          "fulfillmentLines",
+          "returns",
+          "returnLines",
+          "refunds",
+          "kitchenStations",
+          "kitchenRoutes",
+          "preparations"
+        ]
+      }
     },
     {
       "name": "promotions",
@@ -2333,7 +3068,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/promotions",
       "react": null,
-      "docs": "/docs/blocks/promotions"
+      "docs": "/docs/blocks/promotions",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "promotions",
+          "codes",
+          "cartCodes",
+          "redemptions",
+          "documentDiscounts"
+        ]
+      }
     },
     {
       "name": "forms",
@@ -2375,7 +3120,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-forms",
         "source": "packages/registry/items/hooks/use-forms.ts"
       },
-      "docs": "/docs/blocks/forms"
+      "docs": "/docs/blocks/forms",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "forms",
+          "versions",
+          "submissions",
+          "answerKeys"
+        ]
+      }
     },
     {
       "name": "signatures",
@@ -2412,7 +3166,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/signatures",
       "react": null,
-      "docs": "/docs/blocks/signatures"
+      "docs": "/docs/blocks/signatures",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "requests",
+          "signatures",
+          "proofs"
+        ]
+      }
     },
     {
       "name": "time-entries",
@@ -2449,7 +3211,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/time-entries",
       "react": null,
-      "docs": "/docs/blocks/time-entries"
+      "docs": "/docs/blocks/time-entries",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "entries",
+          "timesheets"
+        ]
+      }
     },
     {
       "name": "identities",
@@ -2466,7 +3235,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/identities",
       "react": null,
-      "docs": "/docs/blocks/identities"
+      "docs": "/docs/blocks/identities",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "links",
+          "codes"
+        ]
+      }
     },
     {
       "name": "service-accounts",
@@ -2492,7 +3268,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/service-accounts",
       "react": null,
-      "docs": "/docs/blocks/service-accounts"
+      "docs": "/docs/blocks/service-accounts",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "principals"
+        ]
+      }
     },
     {
       "name": "templates",
@@ -2521,7 +3303,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/templates",
       "react": null,
-      "docs": "/docs/blocks/templates"
+      "docs": "/docs/blocks/templates",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "templates",
+          "versions",
+          "applications",
+          "workflows",
+          "schedules",
+          "runs"
+        ]
+      }
     },
     {
       "name": "pipelines",
@@ -2556,7 +3349,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/pipelines",
       "react": null,
-      "docs": "/docs/blocks/pipelines"
+      "docs": "/docs/blocks/pipelines",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "pipelines",
+          "stages",
+          "transitions",
+          "history"
+        ]
+      }
     },
     {
       "name": "contacts",
@@ -2599,7 +3401,21 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/contacts",
       "react": null,
-      "docs": "/docs/blocks/contacts"
+      "docs": "/docs/blocks/contacts",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "companies",
+          "people",
+          "links",
+          "terms",
+          "deliveryPreferences",
+          "identities",
+          "locations",
+          "bankAccounts",
+          "channels"
+        ]
+      }
     },
     {
       "name": "activities",
@@ -2637,7 +3453,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/activities",
       "react": null,
-      "docs": "/docs/blocks/activities"
+      "docs": "/docs/blocks/activities",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "activities",
+          "links",
+          "recordings",
+          "segments",
+          "notes",
+          "actions"
+        ]
+      }
     },
     {
       "name": "deals",
@@ -2676,7 +3503,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/deals",
       "react": null,
-      "docs": "/docs/blocks/deals"
+      "docs": "/docs/blocks/deals",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "deals",
+          "contacts",
+          "members",
+          "lines"
+        ]
+      }
     },
     {
       "name": "tasks",
@@ -2730,6 +3566,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "project_milestone.updated",
         "task.archived",
         "task.assigned",
+        "task.blocker_added",
+        "task.blocker_released",
         "task.claim_expired",
         "task.claimed",
         "task.closed",
@@ -2743,11 +3581,31 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "task.released",
         "task.reopened",
         "task.restored",
+        "task.unblocked",
         "task.updated"
       ],
       "subpath": "better-supabase/blocks/tasks",
       "react": null,
-      "docs": "/docs/blocks/tasks"
+      "docs": "/docs/blocks/tasks",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "items",
+          "claims",
+          "specification",
+          "blockers",
+          "holds",
+          "materials",
+          "checklist",
+          "assignees",
+          "projects",
+          "iterations",
+          "milestones",
+          "cadences",
+          "snapshots",
+          "identifiers"
+        ]
+      }
     },
     {
       "name": "quotes",
@@ -2796,7 +3654,21 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/quotes",
       "react": null,
-      "docs": "/docs/blocks/quotes"
+      "docs": "/docs/blocks/quotes",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "alternativeSets",
+          "alternatives",
+          "lineGroups",
+          "lineTerms",
+          "quotes",
+          "lines",
+          "versions",
+          "versionLines",
+          "taxLines"
+        ]
+      }
     },
     {
       "name": "invoices",
@@ -2871,7 +3743,28 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/invoices",
       "react": null,
-      "docs": "/docs/blocks/invoices"
+      "docs": "/docs/blocks/invoices",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "invoices",
+          "lines",
+          "charges",
+          "dunningLevels",
+          "dunningRuns",
+          "dunningRunItems",
+          "dunningHistory",
+          "allocations",
+          "openItems",
+          "lineSources",
+          "approvalLevels",
+          "approvals",
+          "eEndpoints",
+          "eDeliveries",
+          "purchaseOrders",
+          "purchaseOrderLines"
+        ]
+      }
     },
     {
       "name": "sla",
@@ -2902,7 +3795,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/sla",
       "react": null,
-      "docs": "/docs/blocks/sla"
+      "docs": "/docs/blocks/sla",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "policies",
+          "calendars",
+          "escalations",
+          "clocks"
+        ]
+      }
     },
     {
       "name": "goals",
@@ -2925,7 +3827,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/goals",
       "react": null,
-      "docs": "/docs/blocks/goals"
+      "docs": "/docs/blocks/goals",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "targets"
+        ]
+      }
     },
     {
       "name": "hiring",
@@ -2964,7 +3872,21 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/hiring",
       "react": null,
-      "docs": "/docs/blocks/hiring"
+      "docs": "/docs/blocks/hiring",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "jobs",
+          "applications",
+          "scorecards",
+          "interviews",
+          "interviewers",
+          "scorecardScores",
+          "knockoutQuestions",
+          "knockoutAnswers",
+          "retention"
+        ]
+      }
     },
     {
       "name": "employees",
@@ -3001,7 +3923,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/employees",
       "react": null,
-      "docs": "/docs/blocks/employees"
+      "docs": "/docs/blocks/employees",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "employees",
+          "privateDetails",
+          "contracts"
+        ]
+      }
     },
     {
       "name": "collections",
@@ -3032,7 +3962,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/collections",
       "react": null,
-      "docs": "/docs/blocks/collections"
+      "docs": "/docs/blocks/collections",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "collections",
+          "entries",
+          "favorites",
+          "folders",
+          "savedItems"
+        ]
+      }
     },
     {
       "name": "signing-keys",
@@ -3054,7 +3994,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/signing-keys",
       "react": null,
-      "docs": "/docs/blocks/signing-keys"
+      "docs": "/docs/blocks/signing-keys",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "keys"
+        ]
+      }
     },
     {
       "name": "security-events",
@@ -3077,7 +4023,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/security-events",
       "react": null,
-      "docs": "/docs/blocks/security-events"
+      "docs": "/docs/blocks/security-events",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "streams",
+          "events",
+          "received"
+        ]
+      }
     },
     {
       "name": "oauth-server",
@@ -3100,7 +4054,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/oauth-server",
       "react": null,
-      "docs": "/docs/blocks/oauth-server"
+      "docs": "/docs/blocks/oauth-server",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "clients",
+          "grants",
+          "codes",
+          "devices",
+          "revocations"
+        ]
+      }
     },
     {
       "name": "domains",
@@ -3126,7 +4090,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/domains",
       "react": null,
-      "docs": "/docs/blocks/domains"
+      "docs": "/docs/blocks/domains",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "hostnames"
+        ]
+      }
     },
     {
       "name": "moderation",
@@ -3159,7 +4129,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/moderation",
       "react": null,
-      "docs": "/docs/blocks/moderation"
+      "docs": "/docs/blocks/moderation",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "items",
+          "reports",
+          "actions",
+          "bans",
+          "statements",
+          "notices",
+          "flaggers",
+          "appeals"
+        ]
+      }
     },
     {
       "name": "reviews",
@@ -3192,7 +4175,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/reviews",
       "react": null,
-      "docs": "/docs/blocks/reviews"
+      "docs": "/docs/blocks/reviews",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "reviews",
+          "stats"
+        ]
+      }
     },
     {
       "name": "leave",
@@ -3231,7 +4221,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/leave",
       "react": null,
-      "docs": "/docs/blocks/leave"
+      "docs": "/docs/blocks/leave",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "types",
+          "requests",
+          "balances"
+        ]
+      }
     },
     {
       "name": "automations",
@@ -3260,7 +4258,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-automations",
         "source": "packages/registry/items/hooks/use-automations.ts"
       },
-      "docs": "/docs/blocks/automations"
+      "docs": "/docs/blocks/automations",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "rules",
+          "defaults",
+          "versions",
+          "evaluations",
+          "occurrences",
+          "fields"
+        ]
+      }
     },
     {
       "name": "vercel-marketplace",
@@ -3283,7 +4292,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/vercel-marketplace",
       "react": null,
-      "docs": "/docs/blocks/vercel-marketplace"
+      "docs": "/docs/blocks/vercel-marketplace",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "installations",
+          "resources",
+          "plans",
+          "invoices",
+          "meterReports"
+        ]
+      }
     },
     {
       "name": "ledger",
@@ -3314,7 +4333,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/ledger",
       "react": null,
-      "docs": "/docs/blocks/ledger"
+      "docs": "/docs/blocks/ledger",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "accounts",
+          "transactions",
+          "entries",
+          "balances",
+          "holds"
+        ]
+      }
     },
     {
       "name": "assets",
@@ -3358,7 +4387,22 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/assets",
       "react": null,
-      "docs": "/docs/blocks/assets"
+      "docs": "/docs/blocks/assets",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "locations",
+          "assets",
+          "assignments",
+          "ownerships",
+          "meterReadings",
+          "dueChecks",
+          "vehicles",
+          "vehicleReports",
+          "identifiers",
+          "depreciations"
+        ]
+      }
     },
     {
       "name": "scores",
@@ -3389,7 +4433,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/scores",
       "react": null,
-      "docs": "/docs/blocks/scores"
+      "docs": "/docs/blocks/scores",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "models",
+          "versions",
+          "scores"
+        ]
+      }
     },
     {
       "name": "enrollments",
@@ -3423,7 +4475,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/enrollments",
       "react": null,
-      "docs": "/docs/blocks/enrollments"
+      "docs": "/docs/blocks/enrollments",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "programs",
+          "enrollments",
+          "steps"
+        ]
+      }
     },
     {
       "name": "guests",
@@ -3455,7 +4515,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/guests",
       "react": null,
-      "docs": "/docs/blocks/guests"
+      "docs": "/docs/blocks/guests",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "guests",
+          "grants"
+        ]
+      }
     },
     {
       "name": "passes",
@@ -3485,7 +4552,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/passes",
       "react": null,
-      "docs": "/docs/blocks/passes"
+      "docs": "/docs/blocks/passes",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "passes",
+          "checkIns"
+        ]
+      }
     },
     {
       "name": "billable-time",
@@ -3526,7 +4600,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/billable-time",
       "react": null,
-      "docs": "/docs/blocks/billable-time"
+      "docs": "/docs/blocks/billable-time",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "rates",
+          "billed",
+          "hoursCards",
+          "hoursDebits",
+          "hoursApprovals",
+          "hoursApprovalEntries",
+          "chargeRules",
+          "charges"
+        ]
+      }
     },
     {
       "name": "leases",
@@ -3553,13 +4640,24 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "lease.activated",
         "lease.charged",
         "lease.created",
+        "lease.end_reminded",
         "lease.paid",
         "lease.renewed",
         "lease.terminated"
       ],
       "subpath": "better-supabase/blocks/leases",
       "react": null,
-      "docs": "/docs/blocks/leases"
+      "docs": "/docs/blocks/leases",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "leases",
+          "charges",
+          "indexations",
+          "parties",
+          "rentFreePeriods"
+        ]
+      }
     },
     {
       "name": "expenses",
@@ -3595,7 +4693,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/expenses",
       "react": null,
-      "docs": "/docs/blocks/expenses"
+      "docs": "/docs/blocks/expenses",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "categories",
+          "reports",
+          "lines",
+          "expenses"
+        ]
+      }
     },
     {
       "name": "donations",
@@ -3632,7 +4739,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/donations",
       "react": null,
-      "docs": "/docs/blocks/donations"
+      "docs": "/docs/blocks/donations",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "funds",
+          "pledges",
+          "receipts",
+          "donations"
+        ]
+      }
     },
     {
       "name": "dispatch",
@@ -3673,7 +4789,22 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/dispatch",
       "react": null,
-      "docs": "/docs/blocks/dispatch"
+      "docs": "/docs/blocks/dispatch",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "workOrders",
+          "routes",
+          "stops",
+          "workOrderBookings",
+          "bookingJournals",
+          "postings",
+          "routeProposals",
+          "phases",
+          "dependencies",
+          "parts"
+        ]
+      }
     },
     {
       "name": "shipments",
@@ -3708,7 +4839,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/shipments",
       "react": null,
-      "docs": "/docs/blocks/shipments"
+      "docs": "/docs/blocks/shipments",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "shipments",
+          "packages",
+          "trackingEvents",
+          "lines",
+          "intrastatLines"
+        ]
+      }
     },
     {
       "name": "contracts",
@@ -3747,7 +4888,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/contracts",
       "react": null,
-      "docs": "/docs/blocks/contracts"
+      "docs": "/docs/blocks/contracts",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "contracts",
+          "obligations",
+          "coverages",
+          "contractAssets",
+          "coverageDecisions"
+        ]
+      }
     },
     {
       "name": "compliance",
@@ -3783,7 +4934,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/compliance",
       "react": null,
-      "docs": "/docs/blocks/compliance"
+      "docs": "/docs/blocks/compliance",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "frameworks",
+          "controls",
+          "evidence",
+          "tasks",
+          "policies"
+        ]
+      }
     },
     {
       "name": "incidents",
@@ -3816,7 +4977,22 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/incidents",
       "react": null,
-      "docs": "/docs/blocks/incidents"
+      "docs": "/docs/blocks/incidents",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "components",
+          "history",
+          "incidents",
+          "updates",
+          "impacts",
+          "postmortems",
+          "actions",
+          "profiles",
+          "filings",
+          "pages"
+        ]
+      }
     },
     {
       "name": "courses",
@@ -3852,7 +5028,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/courses",
       "react": null,
-      "docs": "/docs/blocks/courses"
+      "docs": "/docs/blocks/courses",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "courses",
+          "modules",
+          "lessons",
+          "progress",
+          "certificates"
+        ]
+      }
     },
     {
       "name": "messaging",
@@ -3895,7 +5081,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "item": "@better-supabase/use-messaging",
         "source": "packages/registry/items/hooks/use-messaging.ts"
       },
-      "docs": "/docs/blocks/messaging"
+      "docs": "/docs/blocks/messaging",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "conversations",
+          "members",
+          "messages",
+          "edits",
+          "reads",
+          "recordMentions",
+          "summaries"
+        ]
+      }
     },
     {
       "name": "channels",
@@ -3923,7 +5121,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/channels",
       "react": null,
-      "docs": "/docs/blocks/channels"
+      "docs": "/docs/blocks/channels",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "channels"
+        ]
+      }
     },
     {
       "name": "timeline",
@@ -3949,7 +5153,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/timeline",
       "react": null,
-      "docs": "/docs/blocks/timeline"
+      "docs": "/docs/blocks/timeline",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "activity"
+        ]
+      }
     },
     {
       "name": "mail-sync",
@@ -3981,7 +5191,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/mail-sync",
       "react": null,
-      "docs": "/docs/blocks/mail-sync"
+      "docs": "/docs/blocks/mail-sync",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "accounts",
+          "threads",
+          "messages",
+          "trackedLinks",
+          "tracking",
+          "links"
+        ]
+      }
     },
     {
       "name": "segments",
@@ -4011,7 +5232,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/segments",
       "react": null,
-      "docs": "/docs/blocks/segments"
+      "docs": "/docs/blocks/segments",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "segments",
+          "members"
+        ]
+      }
     },
     {
       "name": "assignment",
@@ -4037,7 +5265,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/assignment",
       "react": null,
-      "docs": "/docs/blocks/assignment"
+      "docs": "/docs/blocks/assignment",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "queues",
+          "members",
+          "log"
+        ]
+      }
     },
     {
       "name": "enrichment",
@@ -4062,7 +5298,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/enrichment",
       "react": null,
-      "docs": "/docs/blocks/enrichment"
+      "docs": "/docs/blocks/enrichment",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "enrichments"
+        ]
+      }
     },
     {
       "name": "forecasts",
@@ -4086,7 +5328,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/forecasts",
       "react": null,
-      "docs": "/docs/blocks/forecasts"
+      "docs": "/docs/blocks/forecasts",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "snapshots",
+          "deals"
+        ]
+      }
     },
     {
       "name": "field-history",
@@ -4107,7 +5356,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/field-history",
       "react": null,
-      "docs": "/docs/blocks/field-history"
+      "docs": "/docs/blocks/field-history",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "changes"
+        ]
+      }
     },
     {
       "name": "sequences",
@@ -4139,7 +5394,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/sequences",
       "react": null,
-      "docs": "/docs/blocks/sequences"
+      "docs": "/docs/blocks/sequences",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "sequences"
+        ]
+      }
     },
     {
       "name": "lead-scoring",
@@ -4164,7 +5425,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/lead-scoring",
       "react": null,
-      "docs": "/docs/blocks/lead-scoring"
+      "docs": "/docs/blocks/lead-scoring",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "checks"
+        ]
+      }
     },
     {
       "name": "posts",
@@ -4202,7 +5469,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/posts",
       "react": null,
-      "docs": "/docs/blocks/posts"
+      "docs": "/docs/blocks/posts",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "boards",
+          "posts"
+        ]
+      }
     },
     {
       "name": "field-encryption",
@@ -4220,7 +5494,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/field-encryption",
       "react": null,
-      "docs": "/docs/blocks/field-encryption"
+      "docs": "/docs/blocks/field-encryption",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "content",
@@ -4254,7 +5532,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/content",
       "react": null,
-      "docs": "/docs/blocks/content"
+      "docs": "/docs/blocks/content",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "entries"
+        ]
+      }
     },
     {
       "name": "qualifications",
@@ -4294,7 +5578,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/qualifications",
       "react": null,
-      "docs": "/docs/blocks/qualifications"
+      "docs": "/docs/blocks/qualifications",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "types",
+          "requirements",
+          "qualifications"
+        ]
+      }
     },
     {
       "name": "risks",
@@ -4335,7 +5627,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/risks",
       "react": null,
-      "docs": "/docs/blocks/risks"
+      "docs": "/docs/blocks/risks",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "matrices",
+          "risks",
+          "assessments"
+        ]
+      }
     },
     {
       "name": "shifts",
@@ -4380,7 +5680,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/shifts",
       "react": null,
-      "docs": "/docs/blocks/shifts"
+      "docs": "/docs/blocks/shifts",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "templates",
+          "shifts",
+          "assignments",
+          "swaps",
+          "availability"
+        ]
+      }
     },
     {
       "name": "accounting",
@@ -4423,7 +5733,44 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/accounting",
       "react": null,
-      "docs": "/docs/blocks/accounting"
+      "docs": "/docs/blocks/accounting",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "recognitionSchedules",
+          "recognitionRows",
+          "settings",
+          "accounts",
+          "roles",
+          "postingSetup",
+          "postingGaps",
+          "rgsMappings",
+          "importReports",
+          "journals",
+          "periods",
+          "entries",
+          "lines",
+          "dimensions",
+          "dimensionValues",
+          "dimensionDefaults",
+          "dimensionRules",
+          "dimensionBlocks",
+          "allocationRules",
+          "allocationTargets",
+          "allocationRuns",
+          "consolidationSettings",
+          "entities",
+          "interentityAccounts",
+          "interentityLinks",
+          "consolidationRates",
+          "consolidationGroups",
+          "consolidationMembers",
+          "fxRates",
+          "openingBalances",
+          "budgets",
+          "budgetLines"
+        ]
+      }
     },
     {
       "name": "acknowledgements",
@@ -4455,7 +5802,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/acknowledgements",
       "react": null,
-      "docs": "/docs/blocks/acknowledgements"
+      "docs": "/docs/blocks/acknowledgements",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "assignments",
+          "acknowledgements",
+          "notices"
+        ]
+      }
     },
     {
       "name": "consents",
@@ -4493,7 +5848,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/consents",
       "react": null,
-      "docs": "/docs/blocks/consents"
+      "docs": "/docs/blocks/consents",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "purposes",
+          "consents",
+          "signals",
+          "receipts"
+        ]
+      }
     },
     {
       "name": "observations",
@@ -4527,7 +5891,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/observations",
       "react": null,
-      "docs": "/docs/blocks/observations"
+      "docs": "/docs/blocks/observations",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "definitions",
+          "observations",
+          "points",
+          "telemetryBatches",
+          "telemetryLatest"
+        ]
+      }
     },
     {
       "name": "medications",
@@ -4563,7 +5937,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/medications",
       "react": null,
-      "docs": "/docs/blocks/medications"
+      "docs": "/docs/blocks/medications",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "medications",
+          "orders",
+          "administrations"
+        ]
+      }
     },
     {
       "name": "care-plans",
@@ -4605,7 +5987,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/care-plans",
       "react": null,
-      "docs": "/docs/blocks/care-plans"
+      "docs": "/docs/blocks/care-plans",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "plans",
+          "problems",
+          "goals",
+          "actions",
+          "evaluations"
+        ]
+      }
     },
     {
       "name": "cases",
@@ -4654,7 +6046,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/cases",
       "react": null,
-      "docs": "/docs/blocks/cases"
+      "docs": "/docs/blocks/cases",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "kinds",
+          "cases",
+          "actions"
+        ]
+      }
     },
     {
       "name": "inspections",
@@ -4698,7 +6098,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/inspections",
       "react": null,
-      "docs": "/docs/blocks/inspections"
+      "docs": "/docs/blocks/inspections",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "programs",
+          "inspections",
+          "members",
+          "findings"
+        ]
+      }
     },
     {
       "name": "manufacturing",
@@ -4733,7 +6142,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/manufacturing",
       "react": null,
-      "docs": "/docs/blocks/manufacturing"
+      "docs": "/docs/blocks/manufacturing",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "boms",
+          "workCenters",
+          "operations",
+          "components",
+          "orders",
+          "orderOperations",
+          "consumptions",
+          "lotLinks"
+        ]
+      }
     },
     {
       "name": "banking",
@@ -4767,7 +6189,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/banking",
       "react": null,
-      "docs": "/docs/blocks/banking"
+      "docs": "/docs/blocks/banking",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "accounts",
+          "rules",
+          "statements",
+          "transactions",
+          "matches",
+          "connections",
+          "batches",
+          "batchItems"
+        ]
+      }
     },
     {
       "name": "meetings",
@@ -4807,7 +6242,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/meetings",
       "react": null,
-      "docs": "/docs/blocks/meetings"
+      "docs": "/docs/blocks/meetings",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "meetings",
+          "attendees",
+          "agenda",
+          "decisions",
+          "actions"
+        ]
+      }
     },
     {
       "name": "legal-entities",
@@ -4841,7 +6286,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/legal-entities",
       "react": null,
-      "docs": "/docs/blocks/legal-entities"
+      "docs": "/docs/blocks/legal-entities",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "entities",
+          "settings"
+        ]
+      }
     },
     {
       "name": "funding",
@@ -4884,7 +6336,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/funding",
       "react": null,
-      "docs": "/docs/blocks/funding"
+      "docs": "/docs/blocks/funding",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "products",
+          "awards",
+          "deliveries",
+          "claims",
+          "claimLines"
+        ]
+      }
     },
     {
       "name": "payroll-export",
@@ -4916,7 +6378,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/payroll-export",
       "react": null,
-      "docs": "/docs/blocks/payroll-export"
+      "docs": "/docs/blocks/payroll-export",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "runs",
+          "lines"
+        ]
+      }
     },
     {
       "name": "maintenance",
@@ -4955,7 +6424,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/maintenance",
       "react": null,
-      "docs": "/docs/blocks/maintenance"
+      "docs": "/docs/blocks/maintenance",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "plans",
+          "parts",
+          "meters",
+          "readings",
+          "calibrations"
+        ]
+      }
     },
     {
       "name": "warranty",
@@ -4991,7 +6470,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/warranty",
       "react": null,
-      "docs": "/docs/blocks/warranty"
+      "docs": "/docs/blocks/warranty",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "claims",
+          "lines",
+          "feedback",
+          "credits"
+        ]
+      }
     },
     {
       "name": "dam",
@@ -5020,7 +6508,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/dam",
       "react": null,
-      "docs": "/docs/blocks/dam"
+      "docs": "/docs/blocks/dam",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "rights",
+          "renditions"
+        ]
+      }
     },
     {
       "name": "tax",
@@ -5051,7 +6546,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/tax",
       "react": null,
-      "docs": "/docs/blocks/tax"
+      "docs": "/docs/blocks/tax",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "codes",
+          "rates",
+          "invoiceTaxLines",
+          "returns",
+          "euSalesLines",
+          "vatFilings"
+        ]
+      }
     },
     {
       "name": "document-templates",
@@ -5089,7 +6595,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/document-templates",
       "react": null,
-      "docs": "/docs/blocks/document-templates"
+      "docs": "/docs/blocks/document-templates",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "templates",
+          "textBlocks",
+          "snapshots"
+        ]
+      }
     },
     {
       "name": "lims",
@@ -5128,7 +6642,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/lims",
       "react": null,
-      "docs": "/docs/blocks/lims"
+      "docs": "/docs/blocks/lims",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "methods",
+          "samples",
+          "results"
+        ]
+      }
     },
     {
       "name": "appraisals",
@@ -5163,7 +6685,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/appraisals",
       "react": null,
-      "docs": "/docs/blocks/appraisals"
+      "docs": "/docs/blocks/appraisals",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "cycles",
+          "appraisals",
+          "reviews",
+          "calibrations",
+          "competencies",
+          "ratings",
+          "goals"
+        ]
+      }
     },
     {
       "name": "warehouse",
@@ -5197,7 +6731,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/warehouse",
       "react": null,
-      "docs": "/docs/blocks/warehouse"
+      "docs": "/docs/blocks/warehouse",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "waves",
+          "lists",
+          "lines",
+          "plans",
+          "rules",
+          "slots",
+          "tyreSets",
+          "sizes"
+        ]
+      }
     },
     {
       "name": "rfqs",
@@ -5237,7 +6784,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/rfqs",
       "react": null,
-      "docs": "/docs/blocks/rfqs"
+      "docs": "/docs/blocks/rfqs",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "rfqs",
+          "lines",
+          "suppliers",
+          "quotes",
+          "quoteLines"
+        ]
+      }
     },
     {
       "name": "tills",
@@ -5270,7 +6827,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/tills",
       "react": null,
-      "docs": "/docs/blocks/tills"
+      "docs": "/docs/blocks/tills",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "tills",
+          "sessions",
+          "movements",
+          "counts",
+          "deposits"
+        ]
+      }
     },
     {
       "name": "clinical-decision-support",
@@ -5306,7 +6873,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/clinical-decision-support",
       "react": null,
-      "docs": "/docs/blocks/clinical-decision-support"
+      "docs": "/docs/blocks/clinical-decision-support",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "rules",
+          "alerts"
+        ]
+      }
     },
     {
       "name": "periods",
@@ -5334,7 +6908,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/periods",
       "react": null,
-      "docs": "/docs/blocks/periods"
+      "docs": "/docs/blocks/periods",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "periods"
+        ]
+      }
     },
     {
       "name": "deadlines",
@@ -5360,7 +6940,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/deadlines",
       "react": null,
-      "docs": "/docs/blocks/deadlines"
+      "docs": "/docs/blocks/deadlines",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "ruleSets",
+          "ruleVersions",
+          "deadlines"
+        ]
+      }
     },
     {
       "name": "commissions",
@@ -5393,7 +6981,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/commissions",
       "react": null,
-      "docs": "/docs/blocks/commissions"
+      "docs": "/docs/blocks/commissions",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "plans",
+          "planVersions",
+          "payoutPlans",
+          "payoutAssignments",
+          "clawbacks",
+          "assignments",
+          "entries",
+          "statements"
+        ]
+      }
     },
     {
       "name": "referrals",
@@ -5423,7 +7024,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/referrals",
       "react": null,
-      "docs": "/docs/blocks/referrals"
+      "docs": "/docs/blocks/referrals",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "codes",
+          "referrals"
+        ]
+      }
     },
     {
       "name": "recurrence",
@@ -5438,7 +7046,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/sql",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "housekeeping",
@@ -5453,7 +7065,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/sql",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "state"
+        ]
+      }
     },
     {
       "name": "seeds",
@@ -5468,7 +7086,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/sql",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "e-prescribing",
@@ -5499,7 +7121,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/e-prescribing",
       "react": null,
-      "docs": "/docs/blocks/e-prescribing"
+      "docs": "/docs/blocks/e-prescribing",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "prescriptions"
+        ]
+      }
     },
     {
       "name": "agent-checkout",
@@ -5529,7 +7157,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/agent-checkout",
       "react": null,
-      "docs": "/docs/blocks/agent-checkout"
+      "docs": "/docs/blocks/agent-checkout",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "sessions",
+          "mandates"
+        ]
+      }
     },
     {
       "name": "advisories",
@@ -5567,7 +7202,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/advisories",
       "react": null,
-      "docs": "/docs/blocks/advisories"
+      "docs": "/docs/blocks/advisories",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "products",
+          "versions",
+          "components",
+          "vulnerabilities",
+          "vex",
+          "advisories",
+          "links",
+          "revisions"
+        ]
+      }
     },
     {
       "name": "prompts",
@@ -5587,7 +7235,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/prompts",
       "react": null,
-      "docs": "/docs/blocks/prompts"
+      "docs": "/docs/blocks/prompts",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "versions",
+          "labels"
+        ]
+      }
     },
     {
       "name": "ai-evals",
@@ -5604,7 +7259,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/ai-evals",
       "react": null,
-      "docs": "/docs/blocks/ai-evals"
+      "docs": "/docs/blocks/ai-evals",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "datasets",
+          "items",
+          "runs",
+          "results",
+          "calibrations",
+          "monitors",
+          "monitorScores"
+        ]
+      }
     },
     {
       "name": "ai-guardrails",
@@ -5624,7 +7291,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/ai-guardrails",
       "react": null,
-      "docs": "/docs/blocks/ai-guardrails"
+      "docs": "/docs/blocks/ai-guardrails",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "policies",
+          "decisions"
+        ]
+      }
     },
     {
       "name": "option-sets",
@@ -5654,7 +7328,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/option-sets",
       "react": null,
-      "docs": "/docs/blocks/option-sets"
+      "docs": "/docs/blocks/option-sets",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "sets",
+          "items"
+        ]
+      }
     },
     {
       "name": "partners",
@@ -5686,7 +7367,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/partners",
       "react": null,
-      "docs": "/docs/blocks/partners"
+      "docs": "/docs/blocks/partners",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "partners",
+          "members",
+          "scopes"
+        ]
+      }
     },
     {
       "name": "projects",
@@ -5718,7 +7407,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/projects",
       "react": null,
-      "docs": "/docs/blocks/projects"
+      "docs": "/docs/blocks/projects",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "updates",
+          "initiatives",
+          "links"
+        ]
+      }
     },
     {
       "name": "rls-guard",
@@ -5733,7 +7430,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/rls-guard"
+      "docs": "/docs/blocks/rls-guard",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "record-shares",
@@ -5760,7 +7461,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": null,
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/sql",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "shares"
+        ]
+      }
     },
     {
       "name": "rentals",
@@ -5785,6 +7492,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "rental.became_overdue",
         "rental.cancelled",
         "rental.closed",
         "rental.confirmed",
@@ -5799,7 +7507,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/rentals",
       "react": null,
-      "docs": "/docs/blocks/rentals"
+      "docs": "/docs/blocks/rentals",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "rates",
+          "rentals",
+          "lines",
+          "periods",
+          "extras",
+          "handovers"
+        ]
+      }
     },
     {
       "name": "financing",
@@ -5832,7 +7551,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/financing",
       "react": null,
-      "docs": "/docs/blocks/financing"
+      "docs": "/docs/blocks/financing",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "agreements",
+          "installments"
+        ]
+      }
     },
     {
       "name": "subscriptions",
@@ -5874,7 +7600,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/subscriptions",
       "react": null,
-      "docs": "/docs/blocks/subscriptions"
+      "docs": "/docs/blocks/subscriptions",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "plans",
+          "planPrices",
+          "subscriptions",
+          "lines",
+          "periods",
+          "events",
+          "changes"
+        ]
+      }
     },
     {
       "name": "stored-value",
@@ -5907,7 +7645,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/stored-value",
       "react": null,
-      "docs": "/docs/blocks/stored-value"
+      "docs": "/docs/blocks/stored-value",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "wallets",
+          "lots",
+          "movements"
+        ]
+      }
     },
     {
       "name": "document-lifecycle",
@@ -5938,7 +7684,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/document-lifecycle",
       "react": null,
-      "docs": "/docs/blocks/document-lifecycle"
+      "docs": "/docs/blocks/document-lifecycle",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "states"
+        ]
+      }
     },
     {
       "name": "document-links",
@@ -5969,7 +7721,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/document-links",
       "react": null,
-      "docs": "/docs/blocks/document-links"
+      "docs": "/docs/blocks/document-links",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "links",
+          "closures"
+        ]
+      }
     },
     {
       "name": "print-formats",
@@ -5999,7 +7758,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/print-formats",
       "react": null,
-      "docs": "/docs/blocks/print-formats"
+      "docs": "/docs/blocks/print-formats",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "letterheads",
+          "formats",
+          "printed"
+        ]
+      }
     },
     {
       "name": "reports",
@@ -6032,7 +7799,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/reports",
       "react": null,
-      "docs": "/docs/blocks/reports"
+      "docs": "/docs/blocks/reports",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "reports",
+          "dashboards",
+          "panels",
+          "exports"
+        ]
+      }
     },
     {
       "name": "sync",
@@ -6063,7 +7839,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/sync",
       "react": null,
-      "docs": "/docs/blocks/sync"
+      "docs": "/docs/blocks/sync",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "connections",
+          "idMaps",
+          "states",
+          "cursors",
+          "webhookKeys"
+        ]
+      }
     },
     {
       "name": "campaigns",
@@ -6103,7 +7889,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/campaigns",
       "react": null,
-      "docs": "/docs/blocks/campaigns"
+      "docs": "/docs/blocks/campaigns",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "campaigns",
+          "recipients",
+          "suppressions",
+          "conversions",
+          "testSends"
+        ]
+      }
     },
     {
       "name": "telephony",
@@ -6134,7 +7930,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/telephony",
       "react": null,
-      "docs": "/docs/blocks/telephony"
+      "docs": "/docs/blocks/telephony",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "calls",
+          "numbers"
+        ]
+      }
     },
     {
       "name": "field-access",
@@ -6153,7 +7956,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [],
       "subpath": "better-supabase/blocks/field-access",
       "react": null,
-      "docs": "/docs/blocks/field-access"
+      "docs": "/docs/blocks/field-access",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     },
     {
       "name": "row-scopes",
@@ -6180,7 +7987,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/row-scopes",
       "react": null,
-      "docs": "/docs/blocks/row-scopes"
+      "docs": "/docs/blocks/row-scopes",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "scopes"
+        ]
+      }
     },
     {
       "name": "public-holidays",
@@ -6205,7 +8018,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/public-holidays",
       "react": null,
-      "docs": "/docs/blocks/public-holidays"
+      "docs": "/docs/blocks/public-holidays",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "calendars",
+          "holidays"
+        ]
+      }
     },
     {
       "name": "attendance",
@@ -6232,7 +8052,13 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/attendance",
       "react": null,
-      "docs": "/docs/blocks/attendance"
+      "docs": "/docs/blocks/attendance",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "records"
+        ]
+      }
     },
     {
       "name": "sick-leave",
@@ -6259,7 +8085,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/sick-leave",
       "react": null,
-      "docs": "/docs/blocks/sick-leave"
+      "docs": "/docs/blocks/sick-leave",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "cases",
+          "updates"
+        ]
+      }
     },
     {
       "name": "time-rules",
@@ -6290,7 +8123,16 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/time-rules",
       "react": null,
-      "docs": "/docs/blocks/time-rules"
+      "docs": "/docs/blocks/time-rules",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "profiles",
+          "rules",
+          "runs",
+          "lines"
+        ]
+      }
     },
     {
       "name": "project-budgets",
@@ -6323,7 +8165,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/project-budgets",
       "react": null,
-      "docs": "/docs/blocks/project-budgets"
+      "docs": "/docs/blocks/project-budgets",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "budgets",
+          "billingMethods",
+          "phaseFees",
+          "changeOrders",
+          "budgetLines"
+        ]
+      }
     },
     {
       "name": "duplicates",
@@ -6350,7 +8202,14 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/duplicates",
       "react": null,
-      "docs": "/docs/blocks/duplicates"
+      "docs": "/docs/blocks/duplicates",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "candidates",
+          "merges"
+        ]
+      }
     },
     {
       "name": "connections",
@@ -6376,7 +8235,15 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/connections",
       "react": null,
-      "docs": "/docs/blocks/connections"
+      "docs": "/docs/blocks/connections",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "connections",
+          "syncs",
+          "mappings"
+        ]
+      }
     },
     {
       "name": "payments",
@@ -6428,7 +8295,19 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/payments",
       "react": null,
-      "docs": "/docs/blocks/payments"
+      "docs": "/docs/blocks/payments",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "accounts",
+          "payments",
+          "refunds",
+          "disputes",
+          "methods",
+          "mandates",
+          "providerEvents"
+        ]
+      }
     },
     {
       "name": "credits",
@@ -6469,7 +8348,17 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/credits",
       "react": null,
-      "docs": "/docs/blocks/credits"
+      "docs": "/docs/blocks/credits",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "accounts",
+          "grants",
+          "transactions",
+          "rates",
+          "allowances"
+        ]
+      }
     },
     {
       "name": "custom-objects",
@@ -6501,7 +8390,54 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/custom-objects",
       "react": null,
-      "docs": "/docs/blocks/custom-objects"
+      "docs": "/docs/blocks/custom-objects",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "objects",
+          "fields",
+          "records",
+          "uniqueValues",
+          "indexValues"
+        ]
+      }
+    },
+    {
+      "name": "owner-statements",
+      "title": "Owner statements",
+      "category": "Billing & commerce",
+      "description": "Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "assets"
+      ],
+      "integrates": [
+        "leases",
+        "rentals",
+        "outbox"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "owner_statement.approved",
+        "owner_statement.created",
+        "owner_statement.paid"
+      ],
+      "subpath": "better-supabase/blocks/owner-statements",
+      "react": null,
+      "docs": "/docs/blocks/owner-statements",
+      "mapping": {
+        "level": "full",
+        "tables": [
+          "agreements",
+          "statements",
+          "lines",
+          "costs"
+        ]
+      }
     }
   ],
   "presets": [
@@ -8822,7 +10758,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "connections",
         "payments",
         "credits",
-        "custom-objects"
+        "custom-objects",
+        "owner-statements"
       ]
     }
   ]

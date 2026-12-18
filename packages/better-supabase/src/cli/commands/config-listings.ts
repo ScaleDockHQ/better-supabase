@@ -10,6 +10,7 @@ import {
   listAccessPolicies,
   listActions,
   listFunctions,
+  listOperations,
 } from "../../sql/index.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { commandMeta } from "../core/manifest.ts";
@@ -139,6 +140,28 @@ export const configActionsCommand: AnyCommand = defineCliCommand({
               )
               .join("\n"),
       data: { version: 1, actions },
+    });
+  },
+});
+
+export const configOperationsCommand: AnyCommand = defineCliCommand({
+  meta: commandMeta("config operations"),
+  args: {},
+  run: (_args, { config }) => {
+    const operations = listOperations(config);
+
+    return Promise.resolve({
+      code: 0,
+      output:
+        operations.length === 0
+          ? "No operations."
+          : operations
+              .map(
+                (row) =>
+                  `${row.name} (${row.operationKey}): ${row.permission ?? "public"}${row.idempotent ? " [idempotent]" : ""}`,
+              )
+              .join("\n"),
+      data: { version: 1, operations },
     });
   },
 });

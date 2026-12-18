@@ -42,9 +42,12 @@ export const ALLOCATION_TABLES = {
       fulfilled: "fulfilled",
       backordered: "backordered",
       status: "status",
+      dueAt: "due_at",
+      serials: "serials",
       createdAt: "created_at",
       updatedAt: "updated_at",
     },
+    optional: ["dueAt", "serials"],
   },
 } as const;
 

@@ -85,6 +85,25 @@ export interface AssetDisposedEventData {
   readonly entryId: string | null;
 }
 
+export interface AssetCustodyChangedEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly custodyId: string;
+  readonly holderType: string;
+  readonly holderId: string;
+  readonly kind: string;
+  readonly startedAt: string;
+}
+
+export interface AssetHoldEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly holdId: string;
+  readonly kind: string;
+  readonly sourceType: string;
+  readonly sourceId: string;
+}
+
 /** The events of the `assets` block: type to data. */
 export type AssetsEvents = {
   readonly "asset_location.created": AssetLocationEventData;
@@ -100,6 +119,12 @@ export type AssetsEvents = {
   readonly "asset.merged": AssetMergedEventData;
   readonly "asset.depreciated": AssetDepreciatedEventData;
   readonly "asset.disposed": AssetDisposedEventData;
+  readonly "asset.custody_changed": AssetCustodyChangedEventData;
+  readonly "asset.hold_placed": AssetHoldEventData;
+  readonly "asset.hold_started": AssetHoldEventData;
+  readonly "asset.hold_ended": AssetHoldEventData;
+  readonly "asset.hold_expired": AssetHoldEventData;
+  readonly "asset.hold_released": AssetHoldEventData;
 };
 
 /** The `assets` block's event types, for its manifest and `onBlockEvent`. */
@@ -117,4 +142,10 @@ export const assetsEvents: Events<AssetsEvents> = defineEvents({
   "asset.merged": event<AssetMergedEventData>(),
   "asset.depreciated": event<AssetDepreciatedEventData>(),
   "asset.disposed": event<AssetDisposedEventData>(),
+  "asset.custody_changed": event<AssetCustodyChangedEventData>(),
+  "asset.hold_placed": event<AssetHoldEventData>(),
+  "asset.hold_started": event<AssetHoldEventData>(),
+  "asset.hold_ended": event<AssetHoldEventData>(),
+  "asset.hold_expired": event<AssetHoldEventData>(),
+  "asset.hold_released": event<AssetHoldEventData>(),
 });

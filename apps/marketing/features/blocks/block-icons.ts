@@ -48,6 +48,7 @@ import {
   DatabaseZapIcon,
   DoorOpenIcon,
   EraserIcon,
+  FileSpreadsheetIcon,
   EyeIcon,
   FactoryIcon,
   FileCheckIcon,
@@ -318,6 +319,7 @@ export const BLOCK_ICONS = {
   "billable-time": HourglassIcon,
   // Verticals
   leases: HouseIcon,
+  "owner-statements": FileSpreadsheetIcon,
   rentals: CarFrontIcon,
   financing: PiggyBankIcon,
   expenses: WalletIcon,

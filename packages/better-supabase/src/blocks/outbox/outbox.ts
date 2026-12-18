@@ -568,41 +568,59 @@ export function createOutbox(options: OutboxOptions): Outbox {
       }
 
       let handed: readonly OutboxEvent[];
+      let lastAckedPosition: number | undefined;
+      let failedPosition: number | undefined;
 
       try {
         handed = await permitted(consumer, events);
 
         if (handed.length > 0) {
-          const outcome: unknown = await handler(handed);
-
-          if (
-            typeof outcome === "object" &&
-            outcome !== null &&
-            "ok" in outcome &&
-            outcome.ok === false &&
-            "error" in outcome
-          ) {
-            const { error } = outcome;
+          for (const item of handed) {
+            failedPosition = item.position;
+            const outcome: unknown = await handler([item]);
 
             if (
-              typeof error === "object" &&
-              error !== null &&
-              "kind" in error
+              typeof outcome === "object" &&
+              outcome !== null &&
+              "ok" in outcome &&
+              outcome.ok === false &&
+              "error" in outcome
             ) {
-              // SAFETY: a failed Result carries a DbError, which has a kind field.
-              throw new DbException(error as DbError);
+              const { error } = outcome;
+
+              if (
+                typeof error === "object" &&
+                error !== null &&
+                "kind" in error
+              ) {
+                // SAFETY: a failed Result carries a DbError, which has a kind field.
+                throw new DbException(error as DbError);
+              }
+
+              throw new Error(String(error));
             }
 
-            throw new Error(String(error));
+            lastAckedPosition = item.position;
+            delivered += 1;
           }
+
+          failedPosition = undefined;
         }
       } catch (cause) {
         const error = toDbError(cause);
 
+        // Partial acknowledgement (B5): acknowledge up to the last event that
+        // succeeded, then fail only the one that threw.
+        if (lastAckedPosition !== undefined) {
+          await call("outbox_ack", [consumer, owner, lastAckedPosition]).catch(
+            () => null,
+          );
+        }
+
         const state = await call("outbox_fail", [
           consumer,
           owner,
-          events.length === 1 ? last.position : null,
+          failedPosition ?? (events.length === 1 ? last.position : null),
           error.message,
           relayOptions.maxAttempts ?? 10,
           relayOptions.maxBackoff ?? "10 minutes",
@@ -619,7 +637,6 @@ export function createOutbox(options: OutboxOptions): Outbox {
         return done({ error: asDbError(cause) });
       }
 
-      delivered += handed.length;
       refused += events.length - handed.length;
 
       if (events.length < batch) {

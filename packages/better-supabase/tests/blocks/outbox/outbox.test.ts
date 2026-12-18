@@ -279,7 +279,7 @@ describe("createOutbox", () => {
     expect(calls.map((call) => call.fn)).not.toContain("outbox_ack");
     expect(calls.at(-1)).toEqual({
       fn: "outbox_fail",
-      args: ["crm", "w1", null, "receiver down", 10, "10 minutes"],
+      args: ["crm", "w1", 1, "receiver down", 10, "10 minutes"],
     });
   });
 

@@ -40,6 +40,7 @@ export function batchSubjects(source: Subjects): Subjects {
     label: (refs) => labelsOf((each) => batched.resolve(each), refs),
     summary: ({ subject, sections, ...options }) =>
       source.summary({ subject, sections, ...options }),
+    overview: (input) => source.overview(input),
     can: (input) => source.can(input),
     view: (input) => source.view(input),
     record: (subject) => source.record(subject),

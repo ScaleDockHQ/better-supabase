@@ -123,3 +123,18 @@ A credit balance per tenant: plan allowances that reset each period, top-up pack
 - Tables: `credit_grants`, `credit_accounts`, `credit_transactions`, `credit_rates`, `credit_allowances`
 - Permission keys: `credits.read`, `credits.manage`, `credits.grant`
 - Events (`CreditsEvents`): `credit_account.low_balance_reached`, `credit_account.updated`, `credit_allowance.created`, `credit_allowance.deleted`, `credit_allowance.updated`, `credit_grant.created`, `credit_grant.expired`, `credit_grant.revoked`, `credit_grant.status_changed`, `credit_rate.created`, `credit_rate.deleted`, `credit_rate.updated`, `credit_transaction.consumed`
+
+## owner-statements
+
+Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
+
+- Title: Owner statements
+- Docs: https://bettersupabase.com/docs/blocks/owner-statements
+- Client: `ownerStatementsBlock` from `better-supabase/blocks/owner-statements`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `assets`
+- Works with: `leases`, `rentals`, `outbox`
+- Entities: `owner_statement`
+- Tables: `owner_statements`
+- Permission keys: `owner_statements.read`, `owner_statements.manage`
+- Events (`OwnerStatementsEvents`): `owner_statement.approved`, `owner_statement.created`, `owner_statement.paid`

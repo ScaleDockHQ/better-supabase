@@ -478,7 +478,7 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `share-links` | `memberships`, `permissions` | `outbox`, `versions`, `subjects`, `rate-limit` |
 | `reminders` | `memberships`, `permissions`, `queue`, `recurrence` | `notifications`, `outbox`, `subjects` |
 | `imports` | `memberships`, `permissions`, `queue` | `attachments`, `contacts`, `invoices`, `ledger`, `outbox`, `search`, `housekeeping` |
-| `subjects` | `permissions` | `teams`, `memberships`, `audit`, `relations` |
+| `subjects` | `permissions` | `teams`, `memberships`, `audit`, `relations`, `state-machine`, `timeline`, `document-links` |
 | `rank` | `permissions`, `subjects` | `queue` |
 | `saved-views` | `memberships`, `permissions` | `outbox`, `teams`, `collections` |
 | `relations` | `memberships`, `permissions` | `outbox`, `bulk-actions` |
@@ -494,7 +494,7 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `access-requests` | `memberships`, `permissions`, `approvals` | `outbox`, `audit`, `subjects`, `notifications` |
 | `documents` | `memberships`, `permissions` | `outbox`, `audit`, `queue`, `versions` |
 | `catalog` | `memberships`, `permissions` | `outbox`, `state-machine`, `inventory`, `attachments`, `imports` |
-| `inventory` | `memberships`, `permissions`, `catalog`, `ledger` | `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `state-machine`, `imports` |
+| `inventory` | `memberships`, `permissions`, `catalog`, `ledger` | `document-links`, `outbox`, `assets`, `accounting`, `contacts`, `approvals`, `inspections`, `templates`, `orders`, `periods`, `state-machine`, `imports` |
 | `drive` | `memberships`, `permissions`, `drive-files` | `outbox`, `audit`, `attachments`, `versions`, `trash`, `teams`, `share-links`, `settings`, `guests`, `imports`, `data-lifecycle`, `access-requests` |
 | `drive-files` | `attachments` | `drive`, `outbox`, `audit`, `versions`, `trash`, `teams`, `share-links`, `settings`, `guests`, `imports`, `data-lifecycle`, `tags`, `approvals`, `rate-limit`, `usage`, `numbering`, `state-machine`, `relations`, `acknowledgements`, `notifications` |
 | `orders` | `memberships`, `permissions`, `catalog` | `relations`, `document-links`, `outbox`, `inventory`, `promotions`, `numbering`, `legal-entities`, `state-machine`, `invoices`, `quotes`, `contacts`, `templates`, `imports` |
@@ -625,6 +625,7 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `payments` | `memberships`, `permissions`, `subjects` | `document-links`, `outbox`, `audit`, `invoices`, `orders`, `state-machine` |
 | `credits` | `memberships`, `permissions`, `usage` | `outbox`, `audit`, `notifications`, `entitlements`, `ledger`, `state-machine` |
 | `custom-objects` | `memberships`, `permissions` | `subjects`, `outbox`, `audit`, `data-lifecycle` |
+| `owner-statements` | `memberships`, `permissions`, `assets` | `leases`, `rentals`, `outbox` |
 
 {/* module-matrix:end */}
 

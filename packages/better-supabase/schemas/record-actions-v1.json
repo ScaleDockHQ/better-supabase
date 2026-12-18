@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/record-actions-v1.json",
+  "title": "RecordAction",
+  "description": "One available or blocked action on a record, shared by status_state, status_states, REST, MCP and AI tool results.",
+  "type": "object",
+  "required": ["name", "to", "available", "blocked", "requiresApproval"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Action name or target status."
+    },
+    "to": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        }
+      ],
+      "description": "Target status or allowed target statuses when decided by a SQL function."
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "blocked": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["code", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "code": { "type": "string" },
+            "message": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "requiresApproval": {
+      "type": "boolean"
+    },
+    "risk": {
+      "type": ["string", "null"],
+      "enum": ["low", "medium", "high", null]
+    }
+  }
+}

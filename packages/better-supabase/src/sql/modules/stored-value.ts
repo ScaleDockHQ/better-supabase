@@ -20,6 +20,10 @@ import { registeredSubjects } from "../subject-registry.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { storedValueAccountingSources } from "./stored-value-accounting.ts";
 import {
+  storedValueExtensionsContract,
+  storedValueExtensionsSql,
+} from "./stored-value-extensions.ts";
+import {
   storedValueFunctions,
   WALLET_RESERVED,
 } from "./stored-value-functions.ts";
@@ -83,7 +87,7 @@ const NAMES: BlockSqlNames = {
     "after_stored_value_consume",
     "after_stored_value_expire",
   ],
-  options: ["giftCardValidDays"],
+  options: ["giftCardValidDays", "products"],
   tables: {
     wallets: {
       name: "value_wallets",
@@ -323,7 +327,7 @@ function build(ctx: BlockSqlContext): string {
 -- are spent earliest expiry first. Every movement posts on the ledger, and
 -- value that was paid for is a deferred revenue liability that releases to
 -- revenue as it is used or expires.
-${tables(ctx)}${storedValueFunctions(ctx)}${partyMerges(ctx)}${accountingSourcesSql(ctx, storedValueAccountingSources(ctx))}`;
+${tables(ctx)}${storedValueFunctions(ctx)}${partyMerges(ctx)}${accountingSourcesSql(ctx, storedValueAccountingSources(ctx))}${storedValueExtensionsSql(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -361,6 +365,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "stored_value_liability", args: ["{id}"], returns: "jsonb" },
+    ...storedValueExtensionsContract(ctx),
   ];
 }
 

@@ -25,6 +25,7 @@ export type InventoryEvents = {
   readonly "purchase_order.updated": CommerceEventData;
   readonly "purchase_order.placed": CommerceEventData;
   readonly "purchase_order.received": CommerceEventData;
+  readonly "purchase_order.returned": CommerceEventData;
   readonly "purchase_order.cancelled": CommerceEventData;
   readonly "purchase_order.closed": CommerceEventData;
   readonly "purchase_order.line_cancelled": CommerceEventData;
@@ -55,6 +56,7 @@ export const inventoryEvents: Events<InventoryEvents> = defineEvents({
   "purchase_order.updated": event<CommerceEventData>(),
   "purchase_order.placed": event<CommerceEventData>(),
   "purchase_order.received": event<CommerceEventData>(),
+  "purchase_order.returned": event<CommerceEventData>(),
   "purchase_order.cancelled": event<CommerceEventData>(),
   "purchase_order.closed": event<CommerceEventData>(),
   "purchase_order.line_cancelled": event<CommerceEventData>(),

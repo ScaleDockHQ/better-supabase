@@ -1,7 +1,10 @@
 import type { InventoryFunction, ResolvedConfig } from "../config/index.ts";
+import type { OperationListing } from "../operations/types.ts";
 import type { AccessPolicy } from "./tag-statements.ts";
 
 import { blockSubjectKeySources } from "../config/block-subjects.ts";
+import { blockOperations } from "../operations/blocks.ts";
+import { describeOperation } from "../operations/operation.ts";
 import { parseBsbComment } from "./bsb-tags.ts";
 import { modulePermissionKeys } from "./introspect.ts";
 import { accessPolicies } from "./tag-statements.ts";
@@ -203,6 +206,39 @@ export function listActions(config: ResolvedConfig): ActionListing[] {
     ...bucketActions(config),
     ...topicActions(config),
   ];
+}
+
+/**
+ * Lists every block operation definition enabled by `config`, with resolved
+ * permission keys.
+ */
+export function listOperations(config: ResolvedConfig): OperationListing[] {
+  const actions = listActions(config);
+  const byBlock = new Map<string, string>();
+
+  for (const row of actions) {
+    if (row.kind === "block" && row.key !== null) {
+      byBlock.set(`${row.name}.${row.action}`, row.key);
+    }
+  }
+
+  const permissions: Record<string, string> = {};
+
+  for (const op of blockOperations(config)) {
+    const [block] = op.name.split(".");
+
+    const resolved =
+      byBlock.get(op.name) ??
+      (block === undefined ? undefined : byBlock.get(`${block}.manage`));
+
+    if (resolved !== undefined) {
+      permissions[op.name] = resolved;
+    }
+  }
+
+  return blockOperations(config, { permissions }).map((op) =>
+    describeOperation(op),
+  );
 }
 
 /** A table comment that may carry `@bsb` tags. */

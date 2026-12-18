@@ -40,6 +40,7 @@ import type { GuestsEvents } from "better-supabase/blocks/guests";
 import type { PassesEvents } from "better-supabase/blocks/passes";
 import type { BillableTimeEvents } from "better-supabase/blocks/billable-time";
 import type { LeasesEvents } from "better-supabase/blocks/leases";
+import type { OwnerStatementsEvents } from "better-supabase/blocks/owner-statements";
 import type { FinancingEvents } from "better-supabase/blocks/financing";
 import type { TimeRulesEvents } from "better-supabase/blocks/time-rules";
 import type { PublicHolidaysEvents } from "better-supabase/blocks/public-holidays";
@@ -222,6 +223,7 @@ import { guestsBlock as guestsBlockInstance } from "better-supabase/blocks/guest
 import { passesBlock as passesBlockInstance } from "better-supabase/blocks/passes";
 import { billableTimeBlock as billableTimeBlockInstance } from "better-supabase/blocks/billable-time";
 import { leasesBlock as leasesBlockInstance } from "better-supabase/blocks/leases";
+import { ownerStatementsBlock as ownerStatementsBlockInstance } from "better-supabase/blocks/owner-statements";
 import { financingBlock as financingBlockInstance } from "better-supabase/blocks/financing";
 import { timeRulesBlock as timeRulesBlockInstance } from "better-supabase/blocks/time-rules";
 import { publicHolidaysBlock as publicHolidaysBlockInstance } from "better-supabase/blocks/public-holidays";
@@ -443,6 +445,7 @@ export const blocks = {
   passes: passesBlockInstance,
   "billable-time": billableTimeBlockInstance,
   leases: leasesBlockInstance,
+  "owner-statements": ownerStatementsBlockInstance,
   financing: financingBlockInstance,
   "time-rules": timeRulesBlockInstance,
   "public-holidays": publicHolidaysBlockInstance,
@@ -596,7 +599,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AccessRequestsEvents & AccountingEvents & AgentsEvents & AiChatEvents & AiGuardrailsEvents & AiKeysEvents & AnnouncementsEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & BulkActionsEvents & CalendarEvents & CarePlansEvents & CatalogEvents & CollectionsEvents & ConnectorsEvents & CustomFieldsEvents & DataLifecycleEvents & DealsEvents & DocumentsEvents & DomainsEvents & DuplicatesEvents & ReviewsEvents & LeaveEvents & LedgerEvents & AssetsEvents & ScoresEvents & ModerationEvents & EnrollmentsEvents & GuestsEvents & PassesEvents & BillableTimeEvents & LeasesEvents & FinancingEvents & TimeRulesEvents & PublicHolidaysEvents & AttendanceEvents & SickLeaveEvents & ProjectBudgetsEvents & RentalsEvents & PaymentsEvents & ConnectionsEvents & CustomObjectsEvents & SubscriptionsEvents & StoredValueEvents & CreditsEvents & ReportsEvents & SyncEvents & ExpensesEvents & DonationsEvents & DispatchEvents & ShipmentsEvents & ContractsEvents & ComplianceEvents & AcknowledgementsEvents & IncidentsEvents & CoursesEvents & SequencesEvents & PostsEvents & ContentEvents & QualificationsEvents & RisksEvents & CasesEvents & InspectionsEvents & MeetingsEvents & MaintenanceEvents & DamEvents & LimsEvents & AppraisalsEvents & WarehouseEvents & WarrantyEvents & RfqsEvents & TillsEvents & PeriodsEvents & DeadlinesEvents & CommissionsEvents & ReferralsEvents & AgentCheckoutEvents & ClinicalDecisionSupportEvents & EPrescribingEvents & AdvisoriesEvents & ManufacturingEvents & BankingEvents & LegalEntitiesEvents & FundingEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLifecycleEvents & DocumentLinksEvents & PrintFormatsEvents & ShiftsEvents & ConsentsEvents & ObservationsEvents & MedicationsEvents & DriveEvents & EmployeesEvents & ActivitiesEvents & FieldEncryptionEvents & FlagsEvents & FormsEvents & SignaturesEvents & HiringEvents & ImportsEvents & InboxEvents & InventoryEvents & InvoicesEvents & PromptsEvents & MessagingEvents & ChannelsEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & MfaEvents & NotificationsEvents & NumberingEvents & OauthServerEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & OptionSetsEvents & PipelinesEvents & PromotionsEvents & PushEvents & QuotesEvents & ReactionsEvents & RelationsEvents & RemindersEvents & AutomationsEvents & VercelMarketplaceEvents & SavedViewsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SigningKeysEvents & SlaEvents & SsoEvents & SubjectsEvents & ImpersonationEvents & PartnersEvents & TagsEvents & TeamsEvents & TemplatesEvents & TimeEntriesEvents & TrashEvents & VersionsEvents & WaitlistEvents & IncomingWebhooksEvents & WebhooksEvents & TasksEvents & WorkflowEditorEvents & WorkflowsEvents & StateMachineEvents<"warranty_claim" | "subscription", never>;
+export type BlockEvents = AccessRequestsEvents & AccountingEvents & AgentsEvents & AiChatEvents & AiGuardrailsEvents & AiKeysEvents & AnnouncementsEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & BulkActionsEvents & CalendarEvents & CarePlansEvents & CatalogEvents & CollectionsEvents & ConnectorsEvents & CustomFieldsEvents & DataLifecycleEvents & DealsEvents & DocumentsEvents & DomainsEvents & DuplicatesEvents & ReviewsEvents & LeaveEvents & LedgerEvents & AssetsEvents & ScoresEvents & ModerationEvents & EnrollmentsEvents & GuestsEvents & PassesEvents & BillableTimeEvents & LeasesEvents & OwnerStatementsEvents & FinancingEvents & TimeRulesEvents & PublicHolidaysEvents & AttendanceEvents & SickLeaveEvents & ProjectBudgetsEvents & RentalsEvents & PaymentsEvents & ConnectionsEvents & CustomObjectsEvents & SubscriptionsEvents & StoredValueEvents & CreditsEvents & ReportsEvents & SyncEvents & ExpensesEvents & DonationsEvents & DispatchEvents & ShipmentsEvents & ContractsEvents & ComplianceEvents & AcknowledgementsEvents & IncidentsEvents & CoursesEvents & SequencesEvents & PostsEvents & ContentEvents & QualificationsEvents & RisksEvents & CasesEvents & InspectionsEvents & MeetingsEvents & MaintenanceEvents & DamEvents & LimsEvents & AppraisalsEvents & WarehouseEvents & WarrantyEvents & RfqsEvents & TillsEvents & PeriodsEvents & DeadlinesEvents & CommissionsEvents & ReferralsEvents & AgentCheckoutEvents & ClinicalDecisionSupportEvents & EPrescribingEvents & AdvisoriesEvents & ManufacturingEvents & BankingEvents & LegalEntitiesEvents & FundingEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLifecycleEvents & DocumentLinksEvents & PrintFormatsEvents & ShiftsEvents & ConsentsEvents & ObservationsEvents & MedicationsEvents & DriveEvents & EmployeesEvents & ActivitiesEvents & FieldEncryptionEvents & FlagsEvents & FormsEvents & SignaturesEvents & HiringEvents & ImportsEvents & InboxEvents & InventoryEvents & InvoicesEvents & PromptsEvents & MessagingEvents & ChannelsEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & MfaEvents & NotificationsEvents & NumberingEvents & OauthServerEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & OptionSetsEvents & PipelinesEvents & PromotionsEvents & PushEvents & QuotesEvents & ReactionsEvents & RelationsEvents & RemindersEvents & AutomationsEvents & VercelMarketplaceEvents & SavedViewsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SigningKeysEvents & SlaEvents & SsoEvents & SubjectsEvents & ImpersonationEvents & PartnersEvents & TagsEvents & TeamsEvents & TemplatesEvents & TimeEntriesEvents & TrashEvents & VersionsEvents & WaitlistEvents & IncomingWebhooksEvents & WebhooksEvents & TasksEvents & WorkflowEditorEvents & WorkflowsEvents & StateMachineEvents<"warranty_claim" | "subscription", never>;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -700,8 +703,14 @@ export const blockEvents: Events<BlockEvents> = {
     "asset.acknowledged",
     "asset.assigned",
     "asset.created",
+    "asset.custody_changed",
     "asset.depreciated",
     "asset.disposed",
+    "asset.hold_ended",
+    "asset.hold_expired",
+    "asset.hold_placed",
+    "asset.hold_released",
+    "asset.hold_started",
     "asset.merged",
     "asset.released",
     "asset.transferred",
@@ -751,6 +760,7 @@ export const blockEvents: Events<BlockEvents> = {
     "booking.rescheduled",
     "booking.reserved",
     "booking.restored",
+    "booking.start_reminded",
     "booking_loan_car.reserved",
     "booking_loan_car.returned",
     "booking_pencil.confirmed",
@@ -1183,6 +1193,7 @@ export const blockEvents: Events<BlockEvents> = {
     "lease.activated",
     "lease.charged",
     "lease.created",
+    "lease.end_reminded",
     "lease.paid",
     "lease.renewed",
     "lease.terminated",
@@ -1221,6 +1232,9 @@ export const blockEvents: Events<BlockEvents> = {
     "lims_sample.registered",
     "lims_sample.rejected",
     "lims_sample.released",
+    "listing.published",
+    "listing.reserved",
+    "listing.sold",
     "mail_account.connected",
     "mail_account.disconnected",
     "mail_message.clicked",
@@ -1335,6 +1349,9 @@ export const blockEvents: Events<BlockEvents> = {
     "organization.updated",
     "organization_setting.reset",
     "organization_setting.updated",
+    "owner_statement.approved",
+    "owner_statement.created",
+    "owner_statement.paid",
     "partner.assigned",
     "partner.detached",
     "partner.disabled",
@@ -1462,6 +1479,7 @@ export const blockEvents: Events<BlockEvents> = {
     "purchase_order.line_cancelled",
     "purchase_order.placed",
     "purchase_order.received",
+    "purchase_order.returned",
     "purchase_order.status_changed",
     "purchase_order.updated",
     "purchase_requisition.approved",
@@ -1496,6 +1514,7 @@ export const blockEvents: Events<BlockEvents> = {
     "referral.voided",
     "referral_code.created",
     "reminder.sent",
+    "rental.became_overdue",
     "rental.cancelled",
     "rental.closed",
     "rental.confirmed",
@@ -1504,6 +1523,8 @@ export const blockEvents: Events<BlockEvents> = {
     "rental.invoiced",
     "rental.line_added",
     "rental.paid",
+    "rental.pickup_reminded",
+    "rental.return_reminded",
     "rental.returned",
     "rental.started",
     "rental_rate.created",
@@ -1646,6 +1667,8 @@ export const blockEvents: Events<BlockEvents> = {
     "subject.viewed",
     "subject_member.added",
     "subject_member.ended",
+    "subscription.access_granted",
+    "subscription.access_revoked",
     "subscription.activated",
     "subscription.changed",
     "subscription.charge_failed",
@@ -1676,6 +1699,8 @@ export const blockEvents: Events<BlockEvents> = {
     "tag.updated",
     "task.archived",
     "task.assigned",
+    "task.blocker_added",
+    "task.blocker_released",
     "task.claim_expired",
     "task.claimed",
     "task.closed",

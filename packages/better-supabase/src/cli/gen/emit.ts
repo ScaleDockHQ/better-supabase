@@ -173,9 +173,15 @@ function functionsType(model: Model): string[] {
       const [first] = group;
 
       if (group.length === 1 && first) {
+        const errorsLine =
+          first.raises !== undefined && first.raises.length > 0
+            ? [`Errors: ${first.raises.map((code) => q(code)).join(" | ")};`]
+            : [];
+
         return block(prop(key), [
           ...block("Args", argEntries(first), "Record<never, never>"),
           `Returns: ${first.returns};`,
+          ...errorsLine,
         ]);
       }
 
@@ -185,9 +191,15 @@ function functionsType(model: Model): string[] {
         `${prop(key)}:`,
         ...indent(
           group.flatMap((fn, index) => {
+            const errorsLine =
+              fn.raises !== undefined && fn.raises.length > 0
+                ? [`Errors: ${fn.raises.map((code) => q(code)).join(" | ")};`]
+                : [];
+
             const lines = [
               ...block("Args", argEntries(fn), "Record<PropertyKey, never>"),
               `Returns: ${fn.returns};`,
+              ...errorsLine,
             ];
 
             const end = index === group.length - 1 ? "};" : "}";

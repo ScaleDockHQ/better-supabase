@@ -73,6 +73,22 @@ export function returnsTag(comment: string | undefined): string | undefined {
   return match?.[1];
 }
 
+const RAISES_TAG = /@bsb\s+raises=([A-Z0-9_,\s]+)/u;
+
+/** `@bsb raises=CODE_A,CODE_B` from a function comment. */
+function raisesTag(comment: string | undefined): readonly string[] {
+  const match = comment === undefined ? null : RAISES_TAG.exec(comment);
+
+  if (match?.[1] === undefined) {
+    return [];
+  }
+
+  return match[1]
+    .split(",")
+    .map((code) => code.trim())
+    .filter((code) => code !== "");
+}
+
 /**
  * What an installed block declares about a function's null results: the block
  * whose schema (or API schema) holds `schema.name` and lists `name` in its
@@ -350,8 +366,13 @@ export function buildFunctions(
         }
       }
 
+      const raises =
+        configFor(config.functions, fn.schema, fn.name)?.errors ??
+        raisesTag(fn.comment);
+
       return {
         key: fn.name,
+        ...(raises.length > 0 ? { raises } : {}),
         meta: {
           name: fn.name,
           schema: fn.schema,

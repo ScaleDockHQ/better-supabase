@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:f8229cd4e8af5fe8706613c64c6b429d34f6c9e2aebf87e88ac85d2ef148a035
+-- @bsb-hash sha256:154b7c2081d25775252b33fd6696d8eef4dbdc169278f0df98fcb73778568a05
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -127,6 +127,50 @@ $$;
 revoke execute on function "better_supabase"."transition"(text, text, text, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
+create table "better_supabase"."status_action_requests" (
+  tenant_id text not null,
+  subject_type text not null,
+  subject_id text not null,
+  action text not null,
+  idempotency_key text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, idempotency_key)
+);
+alter table "better_supabase"."status_action_requests" enable row level security;
+
+-- Runs one named machine action with idempotency, expected status and lock handling.
+
+create or replace function "better_supabase"."run_action"(
+  subject_type text,
+  subject_id text,
+  action text,
+  input jsonb default '{}'::jsonb,
+  idempotency_key text default null,
+  expected_version timestamptz default null,
+  expected_status text default null,
+  reason text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from text;
+  v_to text;
+  v_tenant text;
+  v_result jsonb;
+  v_cached jsonb;
+  v_out jsonb;
+begin
+  raise exception 'unknown state machine' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
+end;
+$$;
+revoke execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
 create or replace function "better_supabase"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
@@ -232,6 +276,26 @@ end;
 $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
+
+-- Batched status_state for up to 200 ids of one subject_type, as the caller.
+create or replace function "better_supabase"."status_states"(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(
+      id,
+      "better_supabase"."status_state"(status_states.subject_type, id)
+    ),
+    '{}'::jsonb
+  )
+  from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
+$$;
+revoke execute on function "better_supabase"."status_states"(text, text[]) from public, anon;
+grant execute on function "better_supabase"."status_states"(text, text[]) to authenticated, service_role;
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
@@ -345,7 +409,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:bffc8f0bebe1146a8d5b79e729f7737fe0a1297f1ced59ebcac11f5b56b0b833
+-- @bsb-hash sha256:2e204deee3dfa74867f3fd147e3ea81df4fa81167ce66599d49455171a0ae1c5
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -663,6 +727,129 @@ $$;
 revoke execute on function "better_supabase"."transition"(text, text, text, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
+create table "better_supabase"."status_action_requests" (
+  tenant_id text not null,
+  subject_type text not null,
+  subject_id text not null,
+  action text not null,
+  idempotency_key text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, idempotency_key)
+);
+alter table "better_supabase"."status_action_requests" enable row level security;
+
+-- Runs one named machine action with idempotency, expected status and lock handling.
+
+create or replace function "better_supabase"."run_action"(
+  subject_type text,
+  subject_id text,
+  action text,
+  input jsonb default '{}'::jsonb,
+  idempotency_key text default null,
+  expected_version timestamptz default null,
+  expected_status text default null,
+  reason text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from text;
+  v_to text;
+  v_tenant text;
+  v_result jsonb;
+  v_cached jsonb;
+  v_out jsonb;
+begin
+  case run_action.subject_type
+    when 'warranty_claim' then
+      select s."status"::text, s."tenant_id"::text
+      into v_from, v_tenant
+      from "better_supabase"."warranty_claims" s
+      where s."id" = (run_action.subject_id)::uuid;
+      if not found then
+        raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
+      end if;
+      if run_action.expected_status is not null and v_from is distinct from run_action.expected_status then
+        raise exception 'record status changed since it was read' using errcode = 'BS409', hint = 'STATE_STATUS_UNEXPECTED';
+      end if;
+      if run_action.idempotency_key is not null then
+        perform pg_advisory_xact_lock(hashtextextended('state_machine.action:' || v_tenant || ':' || run_action.idempotency_key, 0));
+        select r.result into v_cached
+        from "better_supabase"."status_action_requests" r
+        where r.tenant_id = v_tenant and r.idempotency_key = run_action.idempotency_key;
+        if found then
+          return v_cached;
+        end if;
+      end if;
+      perform set_config('better_supabase.transition_reason', coalesce(run_action.reason, ''), true);
+      perform set_config('better_supabase.transition_action', run_action.action, true);
+      raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
+      perform set_config('better_supabase.transition_reason', '', true);
+      perform set_config('better_supabase.transition_action', '', true);
+      v_out := jsonb_build_object(
+        'action', run_action.action,
+        'from', v_from,
+        'to', v_to,
+        'version', now(),
+        'result', coalesce(v_result, '{}'::jsonb)
+      );
+      if run_action.idempotency_key is not null then
+        insert into "better_supabase"."status_action_requests" (tenant_id, subject_type, subject_id, action, idempotency_key, result)
+        values (v_tenant, run_action.subject_type, run_action.subject_id, run_action.action, run_action.idempotency_key, v_out)
+        on conflict (tenant_id, idempotency_key) do nothing;
+      end if;
+      return v_out;
+    when 'subscription' then
+      select s."status"::text, s."tenant_id"::text
+      into v_from, v_tenant
+      from "better_supabase"."subscriptions" s
+      where s."id" = (run_action.subject_id)::uuid;
+      if not found then
+        raise exception 'subject was not found' using errcode = 'P0002', hint = 'STATE_SUBJECT_NOT_FOUND';
+      end if;
+      if run_action.expected_status is not null and v_from is distinct from run_action.expected_status then
+        raise exception 'record status changed since it was read' using errcode = 'BS409', hint = 'STATE_STATUS_UNEXPECTED';
+      end if;
+      if run_action.idempotency_key is not null then
+        perform pg_advisory_xact_lock(hashtextextended('state_machine.action:' || v_tenant || ':' || run_action.idempotency_key, 0));
+        select r.result into v_cached
+        from "better_supabase"."status_action_requests" r
+        where r.tenant_id = v_tenant and r.idempotency_key = run_action.idempotency_key;
+        if found then
+          return v_cached;
+        end if;
+      end if;
+      perform set_config('better_supabase.transition_reason', coalesce(run_action.reason, ''), true);
+      perform set_config('better_supabase.transition_action', run_action.action, true);
+      raise exception 'unknown action for this machine' using errcode = '22023', hint = 'STATE_ACTION_UNKNOWN';
+      perform set_config('better_supabase.transition_reason', '', true);
+      perform set_config('better_supabase.transition_action', '', true);
+      v_out := jsonb_build_object(
+        'action', run_action.action,
+        'from', v_from,
+        'to', v_to,
+        'version', now(),
+        'result', coalesce(v_result, '{}'::jsonb)
+      );
+      if run_action.idempotency_key is not null then
+        insert into "better_supabase"."status_action_requests" (tenant_id, subject_type, subject_id, action, idempotency_key, result)
+        values (v_tenant, run_action.subject_type, run_action.subject_id, run_action.action, run_action.idempotency_key, v_out)
+        on conflict (tenant_id, idempotency_key) do nothing;
+      end if;
+      return v_out;
+  else
+    raise exception 'unknown state machine' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
+  end case;
+end;
+$$;
+revoke execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
 create or replace function "better_supabase"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
@@ -796,7 +983,7 @@ begin
       v_step := array_position(null::text[], v_status);
       return jsonb_build_object(
         'organizationId', v_tenant, 'subjectType', 'warranty_claim', 'subjectId', status_state.subject_id,
-        'status', v_status, 'next', to_jsonb(v_next), 'order', to_jsonb(null::text[]), 'step', v_step, 'steps', null, 'progress', null,
+        'status', v_status, 'next', to_jsonb(v_next), 'actions', jsonb_build_array(jsonb_build_object('name', 'submitted', 'to', 'submitted', 'available', (case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['draft']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end is null), 'blocked', case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['draft']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end, 'requiresApproval', false, 'risk', null), jsonb_build_object('name', 'approved', 'to', 'approved', 'available', (case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['submitted']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end is null), 'blocked', case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['submitted']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end, 'requiresApproval', false, 'risk', null), jsonb_build_object('name', 'denied', 'to', 'denied', 'available', (case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['submitted']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end is null), 'blocked', case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['submitted']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end, 'requiresApproval', false, 'risk', null), jsonb_build_object('name', 'closed', 'to', 'closed', 'available', (case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['approved', 'denied']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end is null), 'blocked', case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['approved', 'denied']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end, 'requiresApproval', false, 'risk', null)), 'order', to_jsonb(null::text[]), 'step', v_step, 'steps', null, 'progress', null,
         'version', null, 'flags', '[]'::jsonb, 'paused', false, 'pausedAt', null, 'pausedUntil', null, 'pauseReason', null);
     when 'subscription' then
       select s."status"::text, s."tenant_id"::text into v_status, v_tenant
@@ -809,7 +996,7 @@ begin
       v_step := array_position(null::text[], v_status);
       return jsonb_build_object(
         'organizationId', v_tenant, 'subjectType', 'subscription', 'subjectId', status_state.subject_id,
-        'status', v_status, 'next', to_jsonb(v_next), 'order', to_jsonb(null::text[]), 'step', v_step, 'steps', null, 'progress', null,
+        'status', v_status, 'next', to_jsonb(v_next), 'actions', jsonb_build_array(jsonb_build_object('name', 'active', 'to', 'active', 'available', (case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['draft', 'paused']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end is null), 'blocked', case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['draft', 'paused']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end, 'requiresApproval', false, 'risk', null), jsonb_build_object('name', 'closed', 'to', 'closed', 'available', (case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['draft', 'active', 'paused']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end is null), 'blocked', case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['draft', 'active', 'paused']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end, 'requiresApproval', false, 'risk', null), jsonb_build_object('name', 'paused', 'to', 'paused', 'available', (case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['active']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end is null), 'blocked', case when v_paused then jsonb_build_object('code', 'STATE_PAUSED', 'message', 'record is paused') when not (v_status = any(array['active']::text[])) then jsonb_build_object('code', 'STATE_TRANSITION_INVALID', 'message', 'action is not allowed from current status') else null end, 'requiresApproval', false, 'risk', null)), 'order', to_jsonb(null::text[]), 'step', v_step, 'steps', null, 'progress', null,
         'version', null, 'flags', '[]'::jsonb, 'paused', false, 'pausedAt', null, 'pausedUntil', null, 'pauseReason', null);
     else
       raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
@@ -818,6 +1005,26 @@ end;
 $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
+
+-- Batched status_state for up to 200 ids of one subject_type, as the caller.
+create or replace function "better_supabase"."status_states"(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(
+      id,
+      "better_supabase"."status_state"(status_states.subject_type, id)
+    ),
+    '{}'::jsonb
+  )
+  from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
+$$;
+revoke execute on function "better_supabase"."status_states"(text, text[]) from public, anon;
+grant execute on function "better_supabase"."status_states"(text, text[]) to authenticated, service_role;
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
@@ -1050,7 +1257,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:17092cab14e975e6894449e3cc5fefa8b2f9274e77fc3ca5b06953b9a02acd1e
+-- @bsb-hash sha256:f0a857a00fe58283081c93b843015c0bad806efd615e1fff09515ed3ff77c818
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1181,6 +1388,50 @@ $$;
 revoke execute on function "app_private"."transition"(text, text, text, text, jsonb) from public, anon;
 grant execute on function "app_private"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
+create table "app_private"."status_action_requests" (
+  tenant_id text not null,
+  subject_type text not null,
+  subject_id text not null,
+  action text not null,
+  idempotency_key text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, idempotency_key)
+);
+alter table "app_private"."status_action_requests" enable row level security;
+
+-- Runs one named machine action with idempotency, expected status and lock handling.
+
+create or replace function "app_private"."run_action"(
+  subject_type text,
+  subject_id text,
+  action text,
+  input jsonb default '{}'::jsonb,
+  idempotency_key text default null,
+  expected_version timestamptz default null,
+  expected_status text default null,
+  reason text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from text;
+  v_to text;
+  v_tenant text;
+  v_result jsonb;
+  v_cached jsonb;
+  v_out jsonb;
+begin
+  raise exception 'unknown state machine' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
+end;
+$$;
+revoke execute on function "app_private"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
+grant execute on function "app_private"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
 create or replace function "app_private"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
@@ -1286,6 +1537,26 @@ end;
 $$;
 revoke execute on function "app_private"."status_state"(text, text) from public, anon;
 grant execute on function "app_private"."status_state"(text, text) to authenticated, service_role;
+
+-- Batched status_state for up to 200 ids of one subject_type, as the caller.
+create or replace function "app_private"."status_states"(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(
+      id,
+      "app_private"."status_state"(status_states.subject_type, id)
+    ),
+    '{}'::jsonb
+  )
+  from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
+$$;
+revoke execute on function "app_private"."status_states"(text, text[]) from public, anon;
+grant execute on function "app_private"."status_states"(text, text[]) to authenticated, service_role;
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
@@ -1399,7 +1670,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:ebe10c755d5c4e619bb512a8fceeb1fd1c6bc7b07e45e96935c68948107dadfb
+-- @bsb-hash sha256:ed0ebca8b0b947b4613d99dc57a79c5b8a1dbc7b397884e750bb2c99934abaec
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1525,6 +1796,50 @@ $$;
 revoke execute on function "better_supabase"."transition"(text, text, text, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
+create table "better_supabase"."status_action_requests" (
+  tenant_id text not null,
+  subject_type text not null,
+  subject_id text not null,
+  action text not null,
+  idempotency_key text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, idempotency_key)
+);
+alter table "better_supabase"."status_action_requests" enable row level security;
+
+-- Runs one named machine action with idempotency, expected status and lock handling.
+
+create or replace function "better_supabase"."run_action"(
+  subject_type text,
+  subject_id text,
+  action text,
+  input jsonb default '{}'::jsonb,
+  idempotency_key text default null,
+  expected_version timestamptz default null,
+  expected_status text default null,
+  reason text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from text;
+  v_to text;
+  v_tenant text;
+  v_result jsonb;
+  v_cached jsonb;
+  v_out jsonb;
+begin
+  raise exception 'unknown state machine' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
+end;
+$$;
+revoke execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
 create or replace function "better_supabase"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
@@ -1630,6 +1945,26 @@ end;
 $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
+
+-- Batched status_state for up to 200 ids of one subject_type, as the caller.
+create or replace function "better_supabase"."status_states"(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(
+      id,
+      "better_supabase"."status_state"(status_states.subject_type, id)
+    ),
+    '{}'::jsonb
+  )
+  from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
+$$;
+revoke execute on function "better_supabase"."status_states"(text, text[]) from public, anon;
+grant execute on function "better_supabase"."status_states"(text, text[]) to authenticated, service_role;
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
@@ -1739,6 +2074,15 @@ as $$ select "better_supabase"."transition"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."transition"(text, text, text, text, jsonb) from public, anon;
 grant execute on function "api"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
+create or replace function "api"."run_action"(subject_type text, subject_id text, action text, input jsonb default '{}'::jsonb, idempotency_key text default null, expected_version timestamptz default null, expected_status text default null, reason text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."run_action"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
+grant execute on function "api"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+
 create or replace function "api"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
 returns boolean
 language sql
@@ -1775,6 +2119,16 @@ set search_path = ''
 as $$ select "better_supabase"."status_state"($1, $2) $$;
 revoke execute on function "api"."status_state"(text, text) from public, anon;
 grant execute on function "api"."status_state"(text, text) to authenticated, service_role;
+
+create or replace function "api"."status_states"(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."status_states"($1, $2) $$;
+revoke execute on function "api"."status_states"(text, text[]) from public, anon;
+grant execute on function "api"."status_states"(text, text[]) to authenticated, service_role;
 
 create or replace function "api"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
@@ -1813,7 +2167,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:273eed29721b78b573866ffb994fa8c384d38d81e6f487c29ec74a86808b83a2
+-- @bsb-hash sha256:fa5abea6909bb31bf113b66d0a83c01d5277e142cbb8820b737865d68090f2e9
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1935,6 +2289,48 @@ $$;
 revoke execute on function "better_supabase"."transition"(text, text, text, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
+-- better_supabase.status_action_requests is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."status_action_requests" add column if not exists tenant_id text;
+alter table "better_supabase"."status_action_requests" add column if not exists subject_type text;
+alter table "better_supabase"."status_action_requests" add column if not exists subject_id text;
+alter table "better_supabase"."status_action_requests" add column if not exists action text;
+alter table "better_supabase"."status_action_requests" add column if not exists idempotency_key text;
+alter table "better_supabase"."status_action_requests" add column if not exists result jsonb;
+alter table "better_supabase"."status_action_requests" add column if not exists created_at timestamptz not null default now();
+alter table "better_supabase"."status_action_requests" enable row level security;
+
+-- Runs one named machine action with idempotency, expected status and lock handling.
+
+create or replace function "better_supabase"."run_action"(
+  subject_type text,
+  subject_id text,
+  action text,
+  input jsonb default '{}'::jsonb,
+  idempotency_key text default null,
+  expected_version timestamptz default null,
+  expected_status text default null,
+  reason text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from text;
+  v_to text;
+  v_tenant text;
+  v_result jsonb;
+  v_cached jsonb;
+  v_out jsonb;
+begin
+  raise exception 'unknown state machine' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
+end;
+$$;
+revoke execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
 create or replace function "better_supabase"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
@@ -2040,6 +2436,26 @@ end;
 $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
+
+-- Batched status_state for up to 200 ids of one subject_type, as the caller.
+create or replace function "better_supabase"."status_states"(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(
+      id,
+      "better_supabase"."status_state"(status_states.subject_type, id)
+    ),
+    '{}'::jsonb
+  )
+  from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
+$$;
+revoke execute on function "better_supabase"."status_states"(text, text[]) from public, anon;
+grant execute on function "better_supabase"."status_states"(text, text[]) to authenticated, service_role;
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that
@@ -2153,7 +2569,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:ad9deaafdc75df82c54b239bc5efc81862d5f64b83a77ccd77612dd432a8e073
+-- @bsb-hash sha256:d5fc59a07fea59b81f2989595cfd20ea9f7b9e6bc8279279220b264c34dd2db8
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2279,6 +2695,50 @@ $$;
 revoke execute on function "better_supabase"."transition"(text, text, text, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."transition"(text, text, text, text, jsonb) to authenticated, service_role;
 
+create table "better_supabase"."status_action_requests" (
+  org_id text not null,
+  subject_type text not null,
+  subject_id text not null,
+  action text not null,
+  idempotency_key text not null,
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (org_id, idempotency_key)
+);
+alter table "better_supabase"."status_action_requests" enable row level security;
+
+-- Runs one named machine action with idempotency, expected status and lock handling.
+
+create or replace function "better_supabase"."run_action"(
+  subject_type text,
+  subject_id text,
+  action text,
+  input jsonb default '{}'::jsonb,
+  idempotency_key text default null,
+  expected_version timestamptz default null,
+  expected_status text default null,
+  reason text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_from text;
+  v_to text;
+  v_tenant text;
+  v_result jsonb;
+  v_cached jsonb;
+  v_out jsonb;
+begin
+  raise exception 'unknown state machine' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
+end;
+$$;
+revoke execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) from public, anon;
+grant execute on function "better_supabase"."run_action"(text, text, text, jsonb, text, timestamptz, text, text) to authenticated, service_role;
+
 -- Pauses the record until a time (or until resume_lifecycle when null); the
 -- trigger refuses transitions meanwhile (STATE_PAUSED). As the caller.
 create or replace function "better_supabase"."pause_lifecycle"(subject_type text, subject_id text, until timestamptz, reason text)
@@ -2384,6 +2844,26 @@ end;
 $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
+
+-- Batched status_state for up to 200 ids of one subject_type, as the caller.
+create or replace function "better_supabase"."status_states"(subject_type text, subject_ids text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(
+      id,
+      "better_supabase"."status_state"(status_states.subject_type, id)
+    ),
+    '{}'::jsonb
+  )
+  from unnest(coalesce(status_states.subject_ids[1:200], '{}'::text[])) as id;
+$$;
+revoke execute on function "better_supabase"."status_states"(text, text[]) from public, anon;
+grant execute on function "better_supabase"."status_states"(text, text[]) to authenticated, service_role;
 
 -- The record's status changes, newest first, as the caller. before and
 -- before_id (the last change's createdAt and id) page back; changes that

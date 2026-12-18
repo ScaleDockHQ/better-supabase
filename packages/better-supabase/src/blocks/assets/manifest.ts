@@ -29,11 +29,15 @@ export const assetsBlock: BlockOf<
     asset: {
       ...assetListSurface,
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       offline: "pack",
       emits: { create: true, update: true },
     },
     asset_location: {
       mutability: "editable",
+      expectedVersion: true,
+      idempotent: ["create"],
       emits: { create: true, update: true },
     },
   },

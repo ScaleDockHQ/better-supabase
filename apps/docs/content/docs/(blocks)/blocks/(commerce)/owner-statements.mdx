@@ -1,0 +1,54 @@
+---
+title: Owner statements
+description: Periodic payout statements for asset owners across leases and rentals, with management fee calculation, owner cost deductions, approval and idempotent payout.
+---
+
+Install `owner-statements` next to `leases` or `rentals` to compute periodic
+payout statements for asset owners. Each statement aggregates rent from active
+leases and rentals in a period, applies the agreed management fee in basis
+points, subtracts recorded owner costs and tracks approval and payout.
+
+## Setup
+
+```ts
+import { defineConfig } from "better-supabase/config";
+
+export default defineConfig({ blocks: { "owner-statements": true } });
+```
+
+## Client
+
+Import the client from `better-supabase/blocks/owner-statements`:
+
+```ts
+import { createOwnerStatements } from "better-supabase/blocks/owner-statements";
+
+const statements = createOwnerStatements({ transport });
+
+await statements.setAgreement({
+  tenant: organizationId,
+  assetId,
+  ownerType: "contact",
+  ownerId: ownerContactId,
+  feeBps: 1500,
+  period: "monthly",
+  currency: "EUR",
+});
+
+await statements.run({
+  tenant: organizationId,
+  periodStart: "2026-01-01",
+  periodEnd: "2026-02-01",
+});
+```
+
+Running `run_owner_statements` a second time for the same owner and period adds
+nothing, so scheduled runs stay idempotent.
+
+## Events
+
+| Event                      | When                                                             |
+| -------------------------- | ---------------------------------------------------------------- |
+| `owner_statement.created`  | `run_owner_statements` opens a statement for an owner and period |
+| `owner_statement.approved` | `approve_owner_statement` marks a statement approved             |
+| `owner_statement.paid`     | `pay_owner_statement` records an idempotent payout               |

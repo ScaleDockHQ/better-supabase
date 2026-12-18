@@ -9,6 +9,7 @@
     "cache-postgres",
     "temporal",
     "naming",
+    "operations",
     "commerce",
     "fhir",
     "normalize",

@@ -262,7 +262,10 @@ export const ARTIFACTS: readonly Artifact[] = [
       `${LIB}/api/naming.json`,
       "scripts/build-skill-references.ts",
     ],
-    outputs: [`${LIB}/skills/better-supabase/references/catalog-*.md`],
+    outputs: [
+      `${LIB}/skills/better-supabase/references/catalog-*.md`,
+      `${LIB}/skills/better-supabase/references/blocks.md`,
+    ],
     write: pnpm("skill-references"),
     check: pnpm("skill-references:check"),
     needs: [],

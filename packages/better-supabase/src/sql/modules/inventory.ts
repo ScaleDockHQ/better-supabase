@@ -44,6 +44,16 @@ import {
   countImportTargets,
   countTables,
 } from "./inventory-counts.ts";
+import {
+  EXTENSION_TABLES,
+  inventoryExtensionTables,
+  reorderColumns,
+} from "./inventory-extension-tables.ts";
+import {
+  inventoryExtensionContract,
+  inventoryExtensionFunctions,
+  purchaseTemplates,
+} from "./inventory-extensions.ts";
 import { stockLedger } from "./inventory-ledger.ts";
 import { INVENTORY_MACHINES } from "./inventory-machines.ts";
 import { inventoryPages } from "./inventory-pages.ts";
@@ -184,6 +194,7 @@ const EVENTS: BlockSqlEvents<InventoryEvents> = {
   "transfer.shipped": stockEvent("stock-transfers", ["from", "to", "status"]),
   "transfer.received": stockEvent("stock-transfers", ["from", "to", "status"]),
   "transfer.cancelled": stockEvent("stock-transfers", ["from", "to", "status"]),
+  "purchase_order.returned": stockEvent("purchase-orders", ["quantity"]),
   "purchase_order.created": stockEvent("purchase-orders", [
     "locationId",
     "status",
@@ -290,12 +301,19 @@ const NAMES: BlockSqlNames = {
     "closedStatus",
     "overReceipt",
     "lineRates",
+    "timeZone",
+    "oneAllocationPerLine",
+    "serialAssets",
+    "incoming",
+    "counts",
   ],
   hooks: [
     "before_stock_adjust",
     "after_stock_adjust",
     "before_stock_reserve",
     "after_stock_reserve",
+    "before_purchase_order_receive",
+    "after_purchase_order_receive",
   ],
   tables: {
     locations: {
@@ -334,9 +352,15 @@ const NAMES: BlockSqlNames = {
         maxLevel: "max_level",
         reorderSupplierType: "reorder_supplier_type",
         reorderSupplierId: "reorder_supplier_id",
+        homeBin: "home_bin",
         updatedAt: "updated_at",
       },
-      optional: ["maxLevel", "reorderSupplierType", "reorderSupplierId"],
+      optional: [
+        "maxLevel",
+        "reorderSupplierType",
+        "reorderSupplierId",
+        "homeBin",
+      ],
     },
     reservations: {
       name: "stock_reservations",
@@ -455,8 +479,16 @@ const NAMES: BlockSqlNames = {
         taxCode: "tax_code",
         taxRateBps: "tax_rate_bps",
         unitCost: "unit_cost",
+        expectedAt: "expected_at",
+        quantityReturned: "quantity_returned",
       },
-      optional: ["quantityCanceled", "taxCode", "taxRateBps"],
+      optional: [
+        "quantityCanceled",
+        "taxCode",
+        "taxRateBps",
+        "expectedAt",
+        "quantityReturned",
+      ],
     },
     purchaseOrderTaxLines: {
       name: "purchase_order_tax_lines",
@@ -479,6 +511,7 @@ const NAMES: BlockSqlNames = {
     ...TRACKING_TABLES,
     ...ALLOCATION_TABLES,
     ...COUNT_TABLES,
+    ...EXTENSION_TABLES,
     // Last: omitted unless reorder is "variant", so lookups by name reach the others first.
     variantReorder: VARIANT_REORDER_TABLE,
   },
@@ -746,7 +779,7 @@ function build(ctx: BlockSqlContext): string {
 -- weighted average cost, reservations with expiry, allocations with
 -- backorders, transfers, purchase requisitions and purchase orders with
 -- receiving into goods receipts.
-${tables(ctx, names)}${stockLedger(ctx, names)}${trackingFunctions(ctx, names)}${allocationFunctions(ctx, names)}${allocationImportFunctions(ctx, names)}${addressColumn(ctx)}${locationFunctions(ctx, names)}${addressFunctions(ctx, names)}${stockFunctions(ctx, names)}${reorderClearFunctions(ctx, names)}${countFunctions(ctx, names)}${serialImportFunctions(ctx, names)}${reservationFunctions(ctx, names)}${transferFunctions(ctx, names)}${purchaseOrderFunctions(ctx, names)}${requisitionFunctions(ctx, names)}${inventoryReads(ctx)}${inventoryVariantLevels(ctx)}${inventoryPages(ctx)}${accountingSourcesSql(ctx, inventoryAccountingSources(ctx))}`;
+${tables(ctx, names)}${inventoryExtensionTables(ctx)}${stockLedger(ctx, names)}${trackingFunctions(ctx, names)}${allocationFunctions(ctx, names)}${allocationImportFunctions(ctx, names)}${addressColumn(ctx)}${locationFunctions(ctx, names)}${addressFunctions(ctx, names)}${stockFunctions(ctx, names)}${reorderClearFunctions(ctx, names)}${countFunctions(ctx, names)}${serialImportFunctions(ctx, names)}${reservationFunctions(ctx, names)}${transferFunctions(ctx, names)}${purchaseOrderFunctions(ctx, names)}${requisitionFunctions(ctx, names)}${inventoryExtensionFunctions(ctx)}${inventoryReads(ctx)}${inventoryVariantLevels(ctx)}${inventoryPages(ctx)}${accountingSourcesSql(ctx, inventoryAccountingSources(ctx))}`;
 }
 
 const ALLOCATION_CONTRACT: readonly BlockSqlContractFunction[] = [
@@ -851,7 +884,16 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "delete_location", args: ["uuid"], returns: "boolean" },
     {
       name: "adjust_stock",
-      args: ["uuid", "uuid", "numeric", "text", "text", "jsonb"],
+      args: [
+        "uuid",
+        "uuid",
+        "numeric",
+        "text",
+        "text",
+        "jsonb",
+        "text",
+        "timestamptz",
+      ],
       returns: "jsonb",
     },
     {
@@ -936,24 +978,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     ...purchaseOrderContract(ctx),
     ...procurementContract(ctx),
     ...countContract(ctx),
+    ...inventoryExtensionContract(ctx),
   ];
 }
 
 const REQUIRES = ["memberships", "permissions", "catalog", "ledger"] as const;
-
-function purchaseTemplates(ctx: BlockSqlContext): boolean {
-  if (!ctx.flag("templates", false) || !ctx.hasTable("purchaseOrders")) {
-    return false;
-  }
-
-  if (!ctx.installed("templates")) {
-    throw new TypeError(
-      "blocks.inventory.options.templates needs the templates block",
-    );
-  }
-
-  return ctx.has("purchaseOrders", "template");
-}
 
 export const INVENTORY: BlockSqlDefinition = {
   name: "inventory",
@@ -976,6 +1005,7 @@ export const INVENTORY: BlockSqlDefinition = {
     "inspections",
     "templates",
     "orders",
+    "periods",
   ],
   target: "schema",
   modes: ["managed", "custom"],
@@ -1008,20 +1038,3 @@ export const INVENTORY: BlockSqlDefinition = {
     ...UNCHECKED_PURCHASE_FUNCTIONS,
   ],
 };
-
-/** The optional reorder maximum and supplier columns of a stock level. */
-function reorderColumns(ctx: BlockSqlContext): string {
-  const lv = columns(ctx, "levels");
-
-  const max = ctx.has("levels", "maxLevel")
-    ? `\n  ${lv("maxLevel")} ${QUANTITY} constraint bsb_stock_levels_max_level check (${lv("maxLevel")} > 0),`
-    : "";
-
-  return ctx.has("levels", "reorderSupplierType") &&
-    ctx.has("levels", "reorderSupplierId")
-    ? `${max}
-  ${lv("reorderSupplierType")} text,
-  ${lv("reorderSupplierId")} text,
-  constraint bsb_stock_levels_reorder_supplier check ((${lv("reorderSupplierType")} is null) = (${lv("reorderSupplierId")} is null)),`
-    : max;
-}

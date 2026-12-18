@@ -138,6 +138,7 @@ import { OPTION_SETS } from "./modules/option-sets.ts";
 import { ORDERS } from "./modules/orders.ts";
 import { ORGANIZATIONS } from "./modules/organizations.ts";
 import { OUTBOX } from "./modules/outbox.ts";
+import { OWNER_STATEMENTS } from "./modules/owner-statements.ts";
 import { PARTNERS } from "./modules/partners.ts";
 import { PASSES } from "./modules/passes.ts";
 import { PAYMENTS } from "./modules/payments.ts";
@@ -568,6 +569,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(PAYMENTS),
       built(CREDITS),
       built(CUSTOM_OBJECTS),
+      built(OWNER_STATEMENTS),
     ].map((module) => [module.name, module]),
   );
 

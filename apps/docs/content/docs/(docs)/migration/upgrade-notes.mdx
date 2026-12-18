@@ -4,9 +4,30 @@ description: What to check when you move to a release that changes which permiss
 ---
 
 The [changelog](https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md)
-lists every change. This page collects the two that need a plan, because they
-touch your authorization provider and your imports. Update the package, then
-run `better-supabase upgrade` as the [overview](/docs/migration) describes.
+lists every change. This page collects the changes that need a plan, because
+they touch your authorization provider, imports or default SQL behaviour.
+Update the package, then run `better-supabase upgrade` as the
+[overview](/docs/migration) describes.
+
+## Release 0.115.0
+
+Release 0.115.0 introduces three breaking changes:
+
+1. **Outbox event keys (O5).** `blocks.<name>.events` now controls event
+   payload style (`"envelope"` or `"row"`), renaming and muting, and generates
+   deterministic event keys from the entity, action and event id. Consumers that
+   deduplicate on the previous random key format should treat keys from before
+   the upgrade as opaque strings.
+2. **Per-tenant outbox isolation on by default (B5).**
+   `blocks.outbox.options.isolateTenants` defaults to `true`. While one tenant
+   is failing, a consumer keeps delivery order per tenant rather than blocking
+   other tenants behind the failing one. Set `isolateTenants: false` to restore
+   cross-tenant global ordering.
+3. **Stock count variance against movements up to `counted_at` (B8).** Stock
+   count lines now record `counted_at` and compute variance as counted quantity
+   minus the snapshot plus movements up to `counted_at`, so sales or receipts
+   between snapshot and count are no longer booked twice. Open counts created
+   before the upgrade should be posted or closed before migrating.
 
 ## Permission keys that blocks check
 

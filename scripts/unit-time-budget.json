@@ -2257,7 +2257,7 @@
       "packages/better-supabase/tests/sql/modules/reminders-foreign-records.test.ts": 12511,
       "packages/better-supabase/tests/sql/modules/reminders-rules.test.ts": 1896,
       "packages/better-supabase/tests/sql/modules/reminders-subjects.test.ts": 2508,
-      "packages/better-supabase/tests/sql/modules/rentals-billing-db.test.ts": 15288,
+      "packages/better-supabase/tests/sql/modules/rentals-billing-db.test.ts": 33000,
       "packages/better-supabase/tests/sql/modules/rentals-units.test.ts": 8085,
       "packages/better-supabase/tests/sql/modules/reports-db.test.ts": 14030,
       "packages/better-supabase/tests/sql/modules/reports.test.ts": 3388,

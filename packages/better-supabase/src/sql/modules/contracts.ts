@@ -19,6 +19,10 @@ import {
   contractConversionsSql,
 } from "./contracts-conversions.ts";
 import {
+  contractsCoverageDecisionsContract,
+  contractsCoverageDecisionsSql,
+} from "./contracts-coverage-decisions.ts";
+import {
   coverageTablesSql,
   entitlementFunctionsSql,
 } from "./contracts-entitlements.ts";
@@ -228,6 +232,37 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
     },
+    contractAssets: {
+      name: "contract_assets",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        contract: "contract_id",
+        asset: "asset_id",
+        createdAt: "created_at",
+      },
+    },
+    coverageDecisions: {
+      name: "coverage_decisions",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        workLineType: "work_line_type",
+        workLineId: "work_line_id",
+        coverage: "coverage_id",
+        payerType: "payer_type",
+        payerId: "payer_id",
+        amount: "amount",
+        currency: "currency",
+        overriddenBy: "overridden_by",
+        overrideReason: "override_reason",
+        decidedAt: "decided_at",
+      },
+    },
   },
 };
 
@@ -427,7 +462,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Contracts: a lifecycle from draft to signed, renewal terms with reminders
 -- before the notice deadline, and obligations with due dates and owners.
-${tables(ctx)}${coverageTablesSql(ctx)}${contractsFunctions(ctx)}${entitlementFunctionsSql(ctx)}${contractConversionsSql(ctx)}${counterpartyMerges(ctx)}`;
+${tables(ctx)}${coverageTablesSql(ctx)}${contractsFunctions(ctx)}${entitlementFunctionsSql(ctx)}${contractConversionsSql(ctx)}${counterpartyMerges(ctx)}${contractsCoverageDecisionsSql(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -534,6 +569,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["{id}", "uuid", "uuid", "text", "integer"],
       returns: "jsonb",
     },
+    ...contractsCoverageDecisionsContract(),
   ];
 }
 

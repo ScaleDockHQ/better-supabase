@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:c8e81d137cd56625cb07e67b1b9b802516823fbe6343176c9348352cc90210c7
+-- @bsb-hash sha256:b1fcaaa28330e6f902a27d278aa97e99605e3f4b315f212acd38867a88c25fc2
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -257,6 +257,59 @@ end;
 $$;
 revoke execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) from public, anon;
 grant execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
+
+-- Combined record overview: state and actions, keyset-paged timeline, linked
+-- documents, binding counts and hidden fields in one call as the caller.
+create or replace function "better_supabase"."record_overview"(
+  subject_type text,
+  subject_id text,
+  sections text[] default null,
+  before timestamptz default null,
+  before_id text default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_summary jsonb;
+  v_state jsonb := null;
+  v_actions jsonb := '[]'::jsonb;
+  v_timeline jsonb := '[]'::jsonb;
+  v_links jsonb := '[]'::jsonb;
+  v_tenant uuid := null;
+begin
+  v_summary := "better_supabase"."record_summary"(
+    record_overview.subject_type,
+    record_overview.subject_id,
+    coalesce(record_overview.sections, '{}'::text[]),
+    null
+  );
+  if v_summary is null then
+    return null;
+  end if;
+
+
+
+  return jsonb_build_object(
+    'type', record_overview.subject_type,
+    'id', record_overview.subject_id,
+    'title', v_summary -> 'title',
+    'url', v_summary -> 'url',
+    'state', v_state,
+    'actions', v_actions,
+    'timeline', v_timeline,
+    'links', v_links,
+    'counts', coalesce(v_summary -> 'counts', '{}'::jsonb),
+    'hidden', '[]'::jsonb
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
 
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the
@@ -718,7 +771,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:952faaafe6bcbc977badea24e3201c8780cbd7e36bea0f6eba5c35bd0678d941
+-- @bsb-hash sha256:55f1fc620c7ee813ae22dae3e2c444f8e06f1dbaf9d39aafc8bc8d01d8ab5c06
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1002,6 +1055,84 @@ end;
 $$;
 revoke execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) from public, anon;
 grant execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
+
+-- Combined record overview: state and actions, keyset-paged timeline, linked
+-- documents, binding counts and hidden fields in one call as the caller.
+create or replace function "better_supabase"."record_overview"(
+  subject_type text,
+  subject_id text,
+  sections text[] default null,
+  before timestamptz default null,
+  before_id text default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_summary jsonb;
+  v_state jsonb := null;
+  v_actions jsonb := '[]'::jsonb;
+  v_timeline jsonb := '[]'::jsonb;
+  v_links jsonb := '[]'::jsonb;
+  v_tenant uuid := null;
+begin
+  v_summary := "better_supabase"."record_summary"(
+    record_overview.subject_type,
+    record_overview.subject_id,
+    coalesce(record_overview.sections, '{}'::text[]),
+    null
+  );
+  if v_summary is null then
+    return null;
+  end if;
+  begin
+    v_state := "better_supabase"."status_state"(record_overview.subject_type, record_overview.subject_id);
+    v_actions := coalesce(v_state -> 'actions', '[]'::jsonb);
+    v_tenant := nullif(v_state ->> 'organizationId', '')::uuid;
+  exception when others then
+    v_state := null;
+    v_actions := '[]'::jsonb;
+  end;
+  if v_tenant is not null then
+    v_timeline := "better_supabase"."list_activity"(
+      v_tenant,
+      record_overview.subject_type,
+      record_overview.subject_id,
+      record_overview.before,
+      record_overview.max_rows,
+      null::text[],
+      record_overview.before_id
+    );
+  end if;
+  if v_tenant is not null then
+    v_links := "better_supabase"."trace_document"(
+      v_tenant,
+      record_overview.subject_type,
+      record_overview.subject_id,
+      'both',
+      2
+    );
+  end if;
+  return jsonb_build_object(
+    'type', record_overview.subject_type,
+    'id', record_overview.subject_id,
+    'title', v_summary -> 'title',
+    'url', v_summary -> 'url',
+    'state', v_state,
+    'actions', v_actions,
+    'timeline', v_timeline,
+    'links', v_links,
+    'counts', coalesce(v_summary -> 'counts', '{}'::jsonb),
+    'hidden', '[]'::jsonb
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
 
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the
@@ -1592,7 +1723,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:87ca405eb1f940b0750c993eb5b9b7bbee7e324bfbe25f8979dc0aed3aaa6332
+-- @bsb-hash sha256:67d2ed14f859985ba40055bd3945d40e44dd66a0501540a065442e6ca57545ac
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1853,6 +1984,59 @@ end;
 $$;
 revoke execute on function "app_private"."record_summary"(text, text, text[], timestamptz) from public, anon;
 grant execute on function "app_private"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
+
+-- Combined record overview: state and actions, keyset-paged timeline, linked
+-- documents, binding counts and hidden fields in one call as the caller.
+create or replace function "app_private"."record_overview"(
+  subject_type text,
+  subject_id text,
+  sections text[] default null,
+  before timestamptz default null,
+  before_id text default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_summary jsonb;
+  v_state jsonb := null;
+  v_actions jsonb := '[]'::jsonb;
+  v_timeline jsonb := '[]'::jsonb;
+  v_links jsonb := '[]'::jsonb;
+  v_tenant uuid := null;
+begin
+  v_summary := "app_private"."record_summary"(
+    record_overview.subject_type,
+    record_overview.subject_id,
+    coalesce(record_overview.sections, '{}'::text[]),
+    null
+  );
+  if v_summary is null then
+    return null;
+  end if;
+
+
+
+  return jsonb_build_object(
+    'type', record_overview.subject_type,
+    'id', record_overview.subject_id,
+    'title', v_summary -> 'title',
+    'url', v_summary -> 'url',
+    'state', v_state,
+    'actions', v_actions,
+    'timeline', v_timeline,
+    'links', v_links,
+    'counts', coalesce(v_summary -> 'counts', '{}'::jsonb),
+    'hidden', '[]'::jsonb
+  );
+end;
+$$;
+revoke execute on function "app_private"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
+grant execute on function "app_private"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
 
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the
@@ -2314,7 +2498,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:3bb9b5fa8e4613f5057070dca942a5db3a8e35a92ec93cda32697650ebd5db34
+-- @bsb-hash sha256:d06d94e6c3a462356885b756c7b1603b1fb26bda91cd6b42cbbad0c800748ab4
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2570,6 +2754,59 @@ end;
 $$;
 revoke execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) from public, anon;
 grant execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
+
+-- Combined record overview: state and actions, keyset-paged timeline, linked
+-- documents, binding counts and hidden fields in one call as the caller.
+create or replace function "better_supabase"."record_overview"(
+  subject_type text,
+  subject_id text,
+  sections text[] default null,
+  before timestamptz default null,
+  before_id text default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_summary jsonb;
+  v_state jsonb := null;
+  v_actions jsonb := '[]'::jsonb;
+  v_timeline jsonb := '[]'::jsonb;
+  v_links jsonb := '[]'::jsonb;
+  v_tenant uuid := null;
+begin
+  v_summary := "better_supabase"."record_summary"(
+    record_overview.subject_type,
+    record_overview.subject_id,
+    coalesce(record_overview.sections, '{}'::text[]),
+    null
+  );
+  if v_summary is null then
+    return null;
+  end if;
+
+
+
+  return jsonb_build_object(
+    'type', record_overview.subject_type,
+    'id', record_overview.subject_id,
+    'title', v_summary -> 'title',
+    'url', v_summary -> 'url',
+    'state', v_state,
+    'actions', v_actions,
+    'timeline', v_timeline,
+    'links', v_links,
+    'counts', coalesce(v_summary -> 'counts', '{}'::jsonb),
+    'hidden', '[]'::jsonb
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
 
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the
@@ -3108,6 +3345,16 @@ as $$ select "better_supabase"."record_summary"($1, $2, $3, $4) $$;
 revoke execute on function "api"."record_summary"(text, text, text[], timestamptz) from public, anon;
 grant execute on function "api"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
 
+create or replace function "api"."record_overview"(subject_type text, subject_id text, sections text[] default null, before timestamptz default null, before_id text default null, max_rows integer default 50)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_overview"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
+grant execute on function "api"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
+
 create or replace function "api"."can_subject_for"(member uuid, subject_type text, subject_id text, action text)
 returns boolean
 language sql
@@ -3193,7 +3440,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:a2cdb3567798b3e9f1fcd802b3b4b4e3474336ce4f173a9d5a33e11991cf6f54
+-- @bsb-hash sha256:80b232918d332d5a537ecadd8f396c0944d1a2efa073ac9e2342416fd56fe573
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3447,6 +3694,59 @@ end;
 $$;
 revoke execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) from public, anon;
 grant execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
+
+-- Combined record overview: state and actions, keyset-paged timeline, linked
+-- documents, binding counts and hidden fields in one call as the caller.
+create or replace function "better_supabase"."record_overview"(
+  subject_type text,
+  subject_id text,
+  sections text[] default null,
+  before timestamptz default null,
+  before_id text default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_summary jsonb;
+  v_state jsonb := null;
+  v_actions jsonb := '[]'::jsonb;
+  v_timeline jsonb := '[]'::jsonb;
+  v_links jsonb := '[]'::jsonb;
+  v_tenant uuid := null;
+begin
+  v_summary := "better_supabase"."record_summary"(
+    record_overview.subject_type,
+    record_overview.subject_id,
+    coalesce(record_overview.sections, '{}'::text[]),
+    null
+  );
+  if v_summary is null then
+    return null;
+  end if;
+
+
+
+  return jsonb_build_object(
+    'type', record_overview.subject_type,
+    'id', record_overview.subject_id,
+    'title', v_summary -> 'title',
+    'url', v_summary -> 'url',
+    'state', v_state,
+    'actions', v_actions,
+    'timeline', v_timeline,
+    'links', v_links,
+    'counts', coalesce(v_summary -> 'counts', '{}'::jsonb),
+    'hidden', '[]'::jsonb
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
 
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the
@@ -3908,7 +4208,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:dd148cbcdc091db5e5696c43aa06acb5deeafd0534df0bb59241254bac8406af
+-- @bsb-hash sha256:afc8d149ecdddd422ad278cc953ac1abc9394039a01fbe0d759b4ace34c1b9e2
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4164,6 +4464,59 @@ end;
 $$;
 revoke execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) from public, anon;
 grant execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
+
+-- Combined record overview: state and actions, keyset-paged timeline, linked
+-- documents, binding counts and hidden fields in one call as the caller.
+create or replace function "better_supabase"."record_overview"(
+  subject_type text,
+  subject_id text,
+  sections text[] default null,
+  before timestamptz default null,
+  before_id text default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_summary jsonb;
+  v_state jsonb := null;
+  v_actions jsonb := '[]'::jsonb;
+  v_timeline jsonb := '[]'::jsonb;
+  v_links jsonb := '[]'::jsonb;
+  v_tenant uuid := null;
+begin
+  v_summary := "better_supabase"."record_summary"(
+    record_overview.subject_type,
+    record_overview.subject_id,
+    coalesce(record_overview.sections, '{}'::text[]),
+    null
+  );
+  if v_summary is null then
+    return null;
+  end if;
+
+
+
+  return jsonb_build_object(
+    'type', record_overview.subject_type,
+    'id', record_overview.subject_id,
+    'title', v_summary -> 'title',
+    'url', v_summary -> 'url',
+    'state', v_state,
+    'actions', v_actions,
+    'timeline', v_timeline,
+    'links', v_links,
+    'counts', coalesce(v_summary -> 'counts', '{}'::jsonb),
+    'hidden', '[]'::jsonb
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
 
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the

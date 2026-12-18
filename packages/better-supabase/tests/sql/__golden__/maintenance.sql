@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:59b84b3f0aefeda9c26eec5f4c2cf5994b2f711937dd96f45f1d2304e54c3ab5
+-- @bsb-hash sha256:c423b5463f46ec6bbb27af8ef983c6a0a97074366271359fc586b0b7a66f7ae4
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -165,6 +165,11 @@ grant all on "better_supabase"."maintenance_calibrations" to service_role;
 create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
+
+
+-- B13: contract_id on maintenance plans
+alter table "better_supabase"."maintenance_plans"
+  add column contract_id uuid;
 
 
 -- Sets a meter from its readings: the latest one, and in carried what earlier
@@ -2114,7 +2119,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:fa476b73599dbcb85fedf40e1c1ebecad0a40b2c8624fa6562e8e3f3fe519088
+-- @bsb-hash sha256:35a96e7850ae33840047da2340750800093703a618632d2ba157281cb5987913
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2278,6 +2283,11 @@ grant all on "better_supabase"."maintenance_calibrations" to service_role;
 create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
+
+
+-- B13: contract_id on maintenance plans
+alter table "better_supabase"."maintenance_plans"
+  add column contract_id uuid;
 
 
 -- Sets a meter from its readings: the latest one, and in carried what earlier
@@ -4660,7 +4670,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:9f2d110d59899360f4e07259500bfd8eabc458f918340d87f232a06c273d6bbe
+-- @bsb-hash sha256:dbef549c57bc10cf161979c3479b17be190bc317893f1d5e185ee43190509f7d
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4829,6 +4839,11 @@ grant all on "app_private"."maintenance_calibrations" to service_role;
 create policy bsb_maintenance_calibrations_read on "app_private"."maintenance_calibrations"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
+
+
+-- B13: contract_id on maintenance plans
+alter table "app_private"."maintenance_plans"
+  add column contract_id uuid;
 
 
 -- Sets a meter from its readings: the latest one, and in carried what earlier
@@ -6778,7 +6793,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:f3dba6b3707da38fee5d3339f230b9359cd9cf4f6484a047f6d179f0bdaeed74
+-- @bsb-hash sha256:785fbf522e4d5241b7b2ab0b8cbc9b03648238526a7bc1dd0cd197c07c303b16
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6942,6 +6957,11 @@ grant all on "better_supabase"."maintenance_calibrations" to service_role;
 create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
+
+
+-- B13: contract_id on maintenance plans
+alter table "better_supabase"."maintenance_plans"
+  add column contract_id uuid;
 
 
 -- Sets a meter from its readings: the latest one, and in carried what earlier
@@ -9094,7 +9114,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:2b07faef7da8500860c7c51c264bbfe158c3d232e46577e19ac48c3c429f0077
+-- @bsb-hash sha256:0baadf884b8c8a834118a57afc2c9d9a6fe129e79b8416ea75545723b69df8ed
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9232,6 +9252,11 @@ grant all on "better_supabase"."maintenance_calibrations" to service_role;
 create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
+
+
+-- B13: contract_id on maintenance plans
+alter table "better_supabase"."maintenance_plans"
+  add column if not exists contract_id uuid;
 
 
 -- Sets a meter from its readings: the latest one, and in carried what earlier
@@ -11181,7 +11206,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_160_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:a8a88705d1ccc29c5ea70eb5ccb0b73304f0ca2262cf214719132e362b27707b
+-- @bsb-hash sha256:e0c8401eccedd242832cbd3fdfc1657748d333e9b1d7f581b763773dc98b2a4b
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11345,6 +11370,11 @@ grant all on "better_supabase"."maintenance_calibrations" to service_role;
 create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
+
+
+-- B13: contract_id on maintenance plans
+alter table "better_supabase"."maintenance_plans"
+  add column contract_id uuid;
 
 
 -- Sets a meter from its readings: the latest one, and in carried what earlier

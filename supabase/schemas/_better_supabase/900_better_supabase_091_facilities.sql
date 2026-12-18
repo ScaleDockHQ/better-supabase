@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:f6e2ed70b0b47c7aff7b1bdab510f9d174864c417a2e4a5fd4416aa7a42630bc
+-- @bsb-hash sha256:d8a995215294239949a14a0c12e1d3d3a8c6b25fcbc8482c12b5a14de6faacd4
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -377,6 +377,43 @@ create index maintenance_request_claims_tenant_idx on "better_supabase"."mainten
 alter table "better_supabase"."maintenance_request_claims" enable row level security;
 revoke all on "better_supabase"."maintenance_request_claims" from public, anon, authenticated;
 grant all on "better_supabase"."maintenance_request_claims" to service_role;
+create table "better_supabase"."maintenance_request_blockers" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  "maintenance_request_id" uuid not null,
+  kind text not null,
+  subject_type text not null,
+  subject_id text not null,
+  note text,
+  created_at timestamptz not null default now(),
+  released_at timestamptz
+);
+alter table "better_supabase"."maintenance_request_blockers" enable row level security;
+create index bsb_maintenance_request_blockers_tenant_idx on "better_supabase"."maintenance_request_blockers" (tenant_id);
+create unique index bsb_maintenance_request_blockers_one_open_idx
+  on "better_supabase"."maintenance_request_blockers" ("maintenance_request_id", kind, subject_type, subject_id)
+  where released_at is null;
+create index bsb_maintenance_request_blockers_subject_idx
+  on "better_supabase"."maintenance_request_blockers" (subject_type, subject_id)
+  where released_at is null;
+
+create table "better_supabase"."maintenance_request_holds" (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  "maintenance_request_id" uuid not null,
+  kind text not null,
+  reason text,
+  held_by uuid,
+  held_at timestamptz not null default now(),
+  released_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table "better_supabase"."maintenance_request_holds" enable row level security;
+create index bsb_maintenance_request_holds_tenant_idx on "better_supabase"."maintenance_request_holds" (tenant_id);
+create unique index bsb_maintenance_request_holds_one_open_per_kind_idx
+  on "better_supabase"."maintenance_request_holds" ("maintenance_request_id", kind)
+  where released_at is null;
+
 create or replace function better_supabase.bsb_maintenance_request_guard()
 returns trigger
 language plpgsql
@@ -2900,6 +2937,131 @@ $$;
 revoke execute on function "better_supabase"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text) from public, anon;
 grant execute on function "better_supabase"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text) to authenticated, service_role;
 
+-- Adds an external blocker on a task; one open row per (task, kind, subject),
+-- so a repeat returns the same blocker id (B6).
+create or replace function "better_supabase"."add_maintenance_request_blocker"(
+  task uuid,
+  kind text,
+  subject_type text,
+  subject_id text,
+  note text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_tenant uuid;
+  v_title text;
+  v_id uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."maintenance_requests" x where x."id" = add_maintenance_request_blocker.task for update;
+  if not found then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'facilities.read'), false)) then
+    raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'facilities.write'), false)) then
+    raise exception 'not allowed to block tasks' using errcode = '42501', hint = 'TASK_FORBIDDEN';
+  end if;
+  select id into v_id
+    from "better_supabase"."maintenance_request_blockers"
+    where "maintenance_request_id" = add_maintenance_request_blocker.task
+      and kind = add_maintenance_request_blocker.kind
+      and subject_type = add_maintenance_request_blocker.subject_type
+      and subject_id = add_maintenance_request_blocker.subject_id
+      and released_at is null;
+  if found then
+    return v_id;
+  end if;
+  insert into "better_supabase"."maintenance_request_blockers" (tenant_id, "maintenance_request_id", kind, subject_type, subject_id, note)
+  values (v_tenant, add_maintenance_request_blocker.task, add_maintenance_request_blocker.kind, add_maintenance_request_blocker.subject_type, add_maintenance_request_blocker.subject_id, add_maintenance_request_blocker.note)
+  returning id into v_id;
+  update "better_supabase"."maintenance_requests" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_maintenance_request_blocker.task;
+  perform "better_supabase".emit_event('maintenance_request.blocker_added', jsonb_build_object('organizationId', v_tenant, 'maintenanceRequestId', add_maintenance_request_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_maintenance_request_blocker.kind, 'subjectType', add_maintenance_request_blocker.subject_type, 'subjectId', add_maintenance_request_blocker.subject_id), 'maintenance_requests/' || add_maintenance_request_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/facilities');
+  return v_id;
+end;
+$$;
+revoke execute on function "better_supabase"."add_maintenance_request_blocker"(uuid, text, text, text, text) from public, anon;
+grant execute on function "better_supabase"."add_maintenance_request_blocker"(uuid, text, text, text, text) to authenticated, service_role;
+
+-- Releases one external blocker and emits task.unblocked when the last clears (B6).
+create or replace function "better_supabase"."release_maintenance_request_blocker"(blocker uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row record;
+  v_title text;
+  v_remaining integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select id, tenant_id, "maintenance_request_id" as item_id, kind, subject_type, subject_id
+    into v_row
+    from "better_supabase"."maintenance_request_blockers"
+    where id = release_maintenance_request_blocker.blocker and released_at is null
+    for update;
+  if not found then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'facilities.read'), false)) then
+    return false;
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant_id, 'facilities.write'), false)) then
+    raise exception 'not allowed to release task blockers' using errcode = '42501', hint = 'TASK_FORBIDDEN';
+  end if;
+  select x."title" into v_title from "better_supabase"."maintenance_requests" x where x."id" = v_row.item_id;
+  update "better_supabase"."maintenance_request_blockers" set released_at = now() where id = v_row.id;
+  update "better_supabase"."maintenance_requests" set "waiting_on" = greatest(coalesce("waiting_on", 0) - 1, 0) where "id" = v_row.item_id returning "waiting_on" into v_remaining;
+  perform "better_supabase".emit_event('maintenance_request.blocker_released', jsonb_build_object('organizationId', v_row.tenant_id, 'maintenanceRequestId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id), 'maintenance_requests/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.blocker_released:' || v_row.id::text, 'better-supabase/facilities');
+  if v_remaining = 0 then
+    perform "better_supabase".emit_event('maintenance_request.unblocked', jsonb_build_object('organizationId', v_row.tenant_id, 'maintenanceRequestId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id, 'waitingOn', 0), 'maintenance_requests/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.unblocked:' || v_row.item_id::text || ':' || v_row.id::text, 'better-supabase/facilities');
+  end if;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."release_maintenance_request_blocker"(uuid) from public, anon;
+grant execute on function "better_supabase"."release_maintenance_request_blocker"(uuid) to authenticated, service_role;
+
+-- Releases every open external blocker referencing a subject (B6).
+create or replace function "better_supabase"."release_maintenance_request_blockers"(subject_type text, subject_id text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  for v_id in
+    select id from "better_supabase"."maintenance_request_blockers"
+    where subject_type = release_maintenance_request_blockers.subject_type
+      and subject_id = release_maintenance_request_blockers.subject_id
+      and released_at is null
+  loop
+    if "better_supabase"."release_maintenance_request_blocker"(v_id) then
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."release_maintenance_request_blockers"(text, text) from public, anon;
+grant execute on function "better_supabase"."release_maintenance_request_blockers"(text, text) to authenticated, service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -3451,3 +3613,30 @@ set search_path = ''
 as $$ select "better_supabase"."create_maintenance_request_with_sla"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text) from public, anon;
 grant execute on function "api"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text) to authenticated, service_role;
+
+create or replace function "api"."add_maintenance_request_blocker"(task uuid, kind text, subject_type text, subject_id text, note text default null)
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."add_maintenance_request_blocker"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."add_maintenance_request_blocker"(uuid, text, text, text, text) from public, anon;
+grant execute on function "api"."add_maintenance_request_blocker"(uuid, text, text, text, text) to authenticated, service_role;
+
+create or replace function "api"."release_maintenance_request_blocker"(blocker uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_maintenance_request_blocker"($1) $$;
+revoke execute on function "api"."release_maintenance_request_blocker"(uuid) from public, anon;
+grant execute on function "api"."release_maintenance_request_blocker"(uuid) to authenticated, service_role;
+
+create or replace function "api"."release_maintenance_request_blockers"(subject_type text, subject_id text)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_maintenance_request_blockers"($1, $2) $$;
+revoke execute on function "api"."release_maintenance_request_blockers"(text, text) from public, anon;
+grant execute on function "api"."release_maintenance_request_blockers"(text, text) to authenticated, service_role;

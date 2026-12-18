@@ -473,3 +473,7 @@ export type { ProviderReadsSource } from "../core/provider-reads.ts";
 export { entityPlanHooks } from "../blocks/entity-plans.ts";
 
 export type { EntityPlanCheck } from "../blocks/entity-plans.ts";
+
+export { operationAction } from "./operation.ts";
+
+export type { OperationActionOptions } from "./operation.ts";

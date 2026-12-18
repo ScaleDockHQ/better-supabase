@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:441681f6ee2e7a02ef73439120c1bdb533ba37175ebe0610ea83499d18623a34
+-- @bsb-hash sha256:321801186ae0149d4176a7924692b4b7edf17d7bf7a3c43c7ac2494856ed7dbd
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -800,6 +800,14 @@ begin
       if not exists (select 1 from "better_supabase"."lease_charges" y where y."lease_id" = v_row."id" and y."period_start" = v_start) then
         exit periods when v_count >= v_max;
         v_end := least((v_row."starts_on" + (v_n + 1) * (case v_row."frequency" when 'weekly' then interval '1 week' when 'monthly' then interval '1 month' when 'quarterly' then interval '3 months' else interval '1 year' end))::date, coalesce(v_row."ends_on", 'infinity'::date));
+        declare
+    v_hook regprocedure := to_regprocedure('"public"."before_lease_rent_post"(uuid, date, date)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::date, $3::date)', v_hook::oid::regproc)
+        using v_row."id", v_start, v_end;
+    end if;
+  end;
         v_tx := "better_supabase"."ledger_post"(v_row."tenant_id", 'lease.rent',
           jsonb_build_array(
             jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'rent_receivable', 'leases.rent:' || v_row."id"::text, 'Rent ' || v_row."title",
@@ -817,6 +825,14 @@ begin
         if not better_supabase.import_run() is not null then
     perform "better_supabase"."accounting_post_source"('lease_rent', v_charge."id"::text);
   end if;
+        declare
+    v_hook regprocedure := to_regprocedure('"public"."after_lease_rent_post"(uuid, uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid, $2::uuid)', v_hook::oid::regproc)
+        using v_row."id", v_charge."id";
+    end if;
+  end;
         perform "better_supabase".emit_event('lease.charged', jsonb_build_object('organizationId', v_charge."tenant_id", 'id', v_charge."id", 'leaseId', v_charge."lease_id", 'periodStart', v_charge."period_start", 'periodEnd', v_charge."period_end", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'transactionId', v_charge."transaction_id"), 'lease-charges/' || v_charge."id"::text, (v_charge."tenant_id")::text, null, 'better-supabase/leases');
   perform better_supabase.audit_event(
     event_type => 'lease.charged',
@@ -927,6 +943,137 @@ end;
 $$;
 revoke execute on function "better_supabase"."list_lease_charges"(uuid, integer) from public, anon;
 grant execute on function "better_supabase"."list_lease_charges"(uuid, integer) to authenticated, service_role;
+
+-- Lease indexation history, co-tenants/guarantors and rent-free periods (R5).
+alter table "better_supabase"."leases" add column notice_days integer;
+alter table "better_supabase"."leases" add column earliest_end_on date;
+alter table "better_supabase"."leases" add column end_reminded_at timestamptz;
+
+create table "better_supabase"."lease_indexations" (
+  id uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  lease_id uuid not null,
+  effective_on date not null,
+  previous_rent bigint not null,
+  new_rent bigint not null,
+  note text,
+  created_at timestamptz not null default now()
+);
+alter table "better_supabase"."lease_indexations" enable row level security;
+create unique index bsb_lease_indexations_effective_idx on "better_supabase"."lease_indexations" (lease_id, effective_on);
+create index bsb_lease_indexations_tenant_idx on "better_supabase"."lease_indexations" ("tenant_id");
+
+create table "better_supabase"."lease_parties" (
+  id uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  lease_id uuid not null,
+  party_type text not null,
+  party_id text not null,
+  role text not null default 'co_tenant',
+  created_at timestamptz not null default now()
+);
+alter table "better_supabase"."lease_parties" enable row level security;
+create index bsb_lease_parties_tenant_idx on "better_supabase"."lease_parties" ("tenant_id");
+
+create table "better_supabase"."lease_rent_free_periods" (
+  id uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  lease_id uuid not null,
+  starts_on date not null,
+  ends_on date not null,
+  reason text,
+  created_at timestamptz not null default now(),
+  constraint bsb_lease_rent_free_periods_check check (ends_on > starts_on)
+);
+alter table "better_supabase"."lease_rent_free_periods" enable row level security;
+create index bsb_lease_rent_free_periods_tenant_idx on "better_supabase"."lease_rent_free_periods" ("tenant_id");
+
+-- Applies a rent indexation on effective_on and records history (R5).
+create or replace function "better_supabase"."index_lease"(
+  lease_id uuid,
+  effective_on date,
+  new_rent bigint,
+  note text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row record;
+  v_idx "better_supabase"."lease_indexations"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select x."id" as id, x."tenant_id" as tenant, x."rent" as rent
+    into v_row
+    from "better_supabase"."leases" x
+    where x."id" = index_lease.lease_id
+    for update;
+  if not found then
+    raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.read'), false)) then
+    raise exception 'lease not found' using errcode = 'P0002', hint = 'LEASES_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.tenant, 'leases.manage'), false)) then
+    raise exception 'not allowed to index leases' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."lease_indexations" ("tenant_id", lease_id, effective_on, previous_rent, new_rent, note)
+  values (v_row.tenant, v_row.id, index_lease.effective_on, v_row.rent, index_lease.new_rent, index_lease.note)
+  on conflict (lease_id, effective_on) do update
+    set new_rent = excluded.new_rent, note = excluded.note
+  returning * into v_idx;
+  update "better_supabase"."leases" set "rent" = index_lease.new_rent, "updated_at" = now()
+    where "id" = v_row.id;
+  return to_jsonb(v_idx);
+end;
+$$;
+revoke execute on function "better_supabase"."index_lease"(uuid, date, bigint, text) from public, anon;
+grant execute on function "better_supabase"."index_lease"(uuid, date, bigint, text) to authenticated, service_role;
+
+-- Emits lease.end_reminded once per lease nearing its end date (R8).
+create or replace function "better_supabase"."run_lease_due_events"(tenant uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_count integer := 0;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if run_lease_due_events.tenant is null then
+    if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+      raise exception 'running lease due events across tenants requires service_role' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
+    end if;
+  elsif not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', run_lease_due_events.tenant, 'leases.manage'), false)) then
+    raise exception 'not allowed to run lease due events' using errcode = '42501', hint = 'LEASE_FORBIDDEN';
+  end if;
+  for v_row in
+    update "better_supabase"."leases" x
+      set end_reminded_at = now()
+      where x."status"::text = 'active'
+        and x."ends_on" is not null
+        and x."ends_on" <= current_date + coalesce(x.notice_days, 30)
+        and x.end_reminded_at is null
+        and (run_lease_due_events.tenant is null or x."tenant_id" = run_lease_due_events.tenant)
+      returning x."id" as id, x."tenant_id" as tenant
+  loop
+    v_count := v_count + 1;
+    perform "better_supabase".emit_event('lease.end_reminded', jsonb_build_object('organizationId', v_row.tenant, 'id', v_row.id), 'leases/' || v_row.id::text, (v_row.tenant)::text, 'lease.end_reminded:' || v_row.id::text, 'better-supabase/leases');
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."run_lease_due_events"(uuid) from public, anon;
+grant execute on function "better_supabase"."run_lease_due_events"(uuid) to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
@@ -1139,3 +1286,21 @@ set search_path = ''
 as $$ select "better_supabase"."list_lease_charges"($1, $2) $$;
 revoke execute on function "api"."list_lease_charges"(uuid, integer) from public, anon;
 grant execute on function "api"."list_lease_charges"(uuid, integer) to authenticated, service_role;
+
+create or replace function "api"."index_lease"(lease_id uuid, effective_on date, new_rent bigint, note text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."index_lease"($1, $2, $3, $4) $$;
+revoke execute on function "api"."index_lease"(uuid, date, bigint, text) from public, anon;
+grant execute on function "api"."index_lease"(uuid, date, bigint, text) to authenticated, service_role;
+
+create or replace function "api"."run_lease_due_events"(tenant uuid default null)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."run_lease_due_events"($1) $$;
+revoke execute on function "api"."run_lease_due_events"(uuid) from public, anon;
+grant execute on function "api"."run_lease_due_events"(uuid) to authenticated, service_role;

@@ -356,12 +356,17 @@ export function invoiceFunctions(
     alias: string,
     extra = "",
     audit = false,
+    keyOverride?: string,
   ): string =>
     ctx.record({
       type,
       payload: `jsonb_build_object('organizationId', ${alias}.${i("tenant")}, 'invoiceId', ${alias}.${i("id")}, 'subjectType', 'invoice', 'subjectId', ${alias}.${i("id")}::text, 'identifier', ${alias}.${i("identifier")}${extra})`,
       subject: `'invoices/' || ${alias}.${i("id")}::text`,
       tenant: `${alias}.${i("tenant")}::text`,
+      key:
+        keyOverride ??
+        `'${type}:' || ${alias}.${i("id")}::text || ':' || coalesce(${alias}.${i("updatedAt")}::text, '')`,
+      row: alias,
       ...(invoiceTemplatesOn(ctx)
         ? { live: `${alias}.${i("template")} is null` }
         : {}),

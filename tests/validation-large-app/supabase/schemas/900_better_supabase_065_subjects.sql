@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:53d757808d0b61ca72c1159e5f6ce0d6a254f4d8b0596b0d3e32e5e405b44bff
+-- @bsb-hash sha256:736fd5b25e72c7373f96629b02ad50506653bc82c5a62b52fa7446697d19c743
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -416,6 +416,66 @@ end;
 $$;
 revoke execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) from public, anon;
 grant execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
+
+-- Combined record overview: state and actions, keyset-paged timeline, linked
+-- documents, binding counts and hidden fields in one call as the caller.
+create or replace function "better_supabase"."record_overview"(
+  subject_type text,
+  subject_id text,
+  sections text[] default null,
+  before timestamptz default null,
+  before_id text default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_summary jsonb;
+  v_state jsonb := null;
+  v_actions jsonb := '[]'::jsonb;
+  v_timeline jsonb := '[]'::jsonb;
+  v_links jsonb := '[]'::jsonb;
+  v_tenant uuid := null;
+begin
+  v_summary := "better_supabase"."record_summary"(
+    record_overview.subject_type,
+    record_overview.subject_id,
+    coalesce(record_overview.sections, '{}'::text[]),
+    null
+  );
+  if v_summary is null then
+    return null;
+  end if;
+  begin
+    v_state := "better_supabase"."status_state"(record_overview.subject_type, record_overview.subject_id);
+    v_actions := coalesce(v_state -> 'actions', '[]'::jsonb);
+    v_tenant := nullif(v_state ->> 'organizationId', '')::uuid;
+  exception when others then
+    v_state := null;
+    v_actions := '[]'::jsonb;
+  end;
+
+
+  return jsonb_build_object(
+    'type', record_overview.subject_type,
+    'id', record_overview.subject_id,
+    'title', v_summary -> 'title',
+    'url', v_summary -> 'url',
+    'state', v_state,
+    'actions', v_actions,
+    'timeline', v_timeline,
+    'links', v_links,
+    'counts', coalesce(v_summary -> 'counts', '{}'::jsonb),
+    'hidden', '[]'::jsonb
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
 
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the

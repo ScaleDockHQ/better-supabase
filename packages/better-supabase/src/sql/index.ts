@@ -319,6 +319,7 @@ export {
   listAccessPolicies,
   listActions,
   listFunctions,
+  listOperations,
 } from "./listings.ts";
 
 export type {

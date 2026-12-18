@@ -1,6 +1,6 @@
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:d96b8df194930acde93f247e592d5e34de9bb271f346c3e8d60d3d0d1c2ee534
+-- @bsb-hash sha256:b7827503f4881bb1198874de22e1676cc4cd4ac5452c2bf81575b849bc69c359
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -164,6 +164,11 @@ grant all on "better_supabase"."maintenance_calibrations" to service_role;
 create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
+
+
+-- B13: contract_id on maintenance plans
+alter table "better_supabase"."maintenance_plans"
+  add column contract_id uuid;
 
 
 -- Sets a meter from its readings: the latest one, and in carried what earlier

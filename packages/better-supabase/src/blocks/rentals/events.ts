@@ -80,6 +80,11 @@ export interface RentalRateEventData {
   readonly active: boolean;
 }
 
+export interface RentalDueEventData {
+  readonly organizationId: string;
+  readonly id: string;
+}
+
 /** The events of the `rentals` block: type to data. */
 export type RentalsEvents = {
   readonly "rental.created": RentalEventData;
@@ -92,6 +97,9 @@ export type RentalsEvents = {
   readonly "rental.line_added": RentalLineAddedEventData;
   readonly "rental.paid": RentalPaidEventData;
   readonly "rental.invoiced": RentalInvoicedEventData;
+  readonly "rental.pickup_reminded": RentalDueEventData;
+  readonly "rental.return_reminded": RentalDueEventData;
+  readonly "rental.became_overdue": RentalDueEventData;
   readonly "rental_rate.created": RentalRateEventData;
   readonly "rental_rate.updated": RentalRateEventData;
 };
@@ -108,6 +116,9 @@ export const rentalsEvents: Events<RentalsEvents> = defineEvents({
   "rental.line_added": event<RentalLineAddedEventData>(),
   "rental.paid": event<RentalPaidEventData>(),
   "rental.invoiced": event<RentalInvoicedEventData>(),
+  "rental.pickup_reminded": event<RentalDueEventData>(),
+  "rental.return_reminded": event<RentalDueEventData>(),
+  "rental.became_overdue": event<RentalDueEventData>(),
   "rental_rate.created": event<RentalRateEventData>(),
   "rental_rate.updated": event<RentalRateEventData>(),
 });

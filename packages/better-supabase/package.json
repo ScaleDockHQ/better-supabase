@@ -129,6 +129,11 @@
       "types": "./dist/records/index.d.ts",
       "default": "./dist/records/index.js"
     },
+    "./operations": {
+      "@better-supabase/source": "./src/operations/index.ts",
+      "types": "./dist/operations/index.d.ts",
+      "default": "./dist/operations/index.js"
+    },
     "./claims": {
       "@better-supabase/source": "./src/claims/index.ts",
       "types": "./dist/claims/index.d.ts",
@@ -1665,6 +1670,11 @@
       "types": "./dist/blocks/leases/index.d.ts",
       "default": "./dist/blocks/leases/index.js"
     },
+    "./blocks/owner-statements": {
+      "@better-supabase/source": "./src/blocks/owner-statements/index.ts",
+      "types": "./dist/blocks/owner-statements/index.d.ts",
+      "default": "./dist/blocks/owner-statements/index.js"
+    },
     "./blocks/financing": {
       "@better-supabase/source": "./src/blocks/financing/index.ts",
       "types": "./dist/blocks/financing/index.d.ts",
@@ -1815,6 +1825,10 @@
       "./records": {
         "types": "./dist/records/index.d.ts",
         "default": "./dist/records/index.js"
+      },
+      "./operations": {
+        "types": "./dist/operations/index.d.ts",
+        "default": "./dist/operations/index.js"
       },
       "./claims": {
         "types": "./dist/claims/index.d.ts",
@@ -3045,6 +3059,10 @@
       "./blocks/leases": {
         "types": "./dist/blocks/leases/index.d.ts",
         "default": "./dist/blocks/leases/index.js"
+      },
+      "./blocks/owner-statements": {
+        "types": "./dist/blocks/owner-statements/index.d.ts",
+        "default": "./dist/blocks/owner-statements/index.js"
       },
       "./blocks/financing": {
         "types": "./dist/blocks/financing/index.d.ts",

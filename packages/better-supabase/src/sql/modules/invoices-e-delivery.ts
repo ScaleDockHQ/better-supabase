@@ -619,7 +619,7 @@ begin
   select * into v_row from ${t("invoices")} x
   where x.${i("id")} = v_delivery.${d("invoice")} and x.${i("tenant")} = v_delivery.${d("tenant")};
   if v_row.${i("id")} is not null then
-    ${h.record("invoice.e_invoice_responded", "v_row", `${eventExtra("v_delivery")}, 'responseCode', v_code, 'direction', v_delivery.${d("direction")}`, true)}
+    ${h.record("invoice.e_invoice_responded", "v_row", `${eventExtra("v_delivery")}, 'responseCode', v_code, 'direction', v_delivery.${d("direction")}`, true, `'invoice.e_invoice_responded:' || v_delivery.${d("id")}::text || ':' || v_code`)}
     if v_from is distinct from v_to and v_to = 'delivered' then
       ${h.record("invoice.e_invoice_delivered", "v_row", eventExtra("v_delivery"), true)}
     elsif v_from is distinct from v_to and v_to = 'rejected' then

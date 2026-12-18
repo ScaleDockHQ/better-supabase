@@ -213,6 +213,9 @@ const blockEntries = {
             ),
           ),
         ),
+        style: v.optional(v.picklist(["snake", "kebab"])),
+        rename: v.optional(stringRecord),
+        off: v.optional(strings),
       }),
     ]),
   ),
@@ -860,6 +863,8 @@ const FLAT = {
             v.strictObject({ import: v.string() }),
           ]),
         ),
+        errors: v.optional(strings),
+        problems: v.optional(stringRecord),
       }),
     ),
   ),
@@ -1276,6 +1281,8 @@ const ENTRIES = {
         }),
       ),
       blockModules: v.optional(v.boolean()),
+      functionWrappers: v.optional(v.boolean()),
+      events: v.optional(v.boolean()),
       permissionCatalog: v.optional(v.boolean()),
       entityPages: v.optional(
         v.strictObject({

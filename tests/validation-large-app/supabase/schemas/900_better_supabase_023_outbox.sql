@@ -1,6 +1,6 @@
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:ed84d3b51915d16f55b0d310adc2371d136b59943006bceaa80b9a5a377d621d
+-- @bsb-hash sha256:ddcf5c3dc08d587691ac77d07024539d22b5f440c5f66e299f83f56f0b3ffea9
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -43,6 +43,28 @@ create index outbox_dead_letters_dead_at_idx on "better_supabase"."outbox_dead_l
 alter table "better_supabase"."outbox_dead_letters" enable row level security;
 revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authenticated;
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
+create table "better_supabase"."outbox_consumer_tenants" (
+  consumer text not null,
+  "organization_id" text not null,
+  attempts integer not null default 0,
+  retry_at timestamptz,
+  last_error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (consumer, "organization_id")
+);
+create index outbox_consumer_tenants_tenant_idx on "better_supabase"."outbox_consumer_tenants" ("organization_id");
+alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
+revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
+create table "better_supabase"."outbox_keys" (
+  event_key text primary key,
+  created_at timestamptz not null default now()
+);
+create index outbox_keys_created_at_idx on "better_supabase"."outbox_keys" (created_at);
+alter table "better_supabase"."outbox_keys" enable row level security;
+revoke all on "better_supabase"."outbox_keys" from public, anon, authenticated;
+grant all on "better_supabase"."outbox_keys" to service_role;
 
 
 -- create or replace can't change the return type or the arguments of an
@@ -374,8 +396,14 @@ begin
 end;
 $$;
 
--- A consumer's dead letters, newest first.
-create or replace function "better_supabase"."outbox_dead_letters"(consumer text, max_rows integer default 100)
+-- A consumer's dead letters, newest first, with keyset paging (B5).
+
+create or replace function "better_supabase"."outbox_dead_letters"(
+  consumer text,
+  max_rows integer default 100,
+  before timestamptz default null,
+  before_position bigint default null
+)
 returns jsonb
 language sql
 stable
@@ -393,9 +421,42 @@ as $$
   from (
     select * from "better_supabase"."outbox_dead_letters" d
     where d."consumer" = outbox_dead_letters.consumer
+      and (
+        outbox_dead_letters.before is null
+        or (d."dead_at", d."position") < (outbox_dead_letters.before, coalesce(outbox_dead_letters.before_position, 9223372036854775807))
+      )
     order by d."dead_at" desc, d."position" desc
     limit least(greatest(coalesce(max_rows, 100), 1), 1000)
   ) x
+$$;
+
+
+-- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
+create or replace function "better_supabase"."outbox_replay_dead_letter"(consumer text, dead_position bigint)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."outbox_dead_letters"%rowtype;
+  v_ev jsonb;
+begin
+  delete from "better_supabase"."outbox_dead_letters" d
+    where d."consumer" = outbox_replay_dead_letter.consumer
+      and d."position" = outbox_replay_dead_letter.dead_position
+    returning * into v_row;
+  if not found then
+    return false;
+  end if;
+  v_ev := v_row."event";
+  insert into "large_app"."workflow_events" ("kind", "payload")
+  values (
+    coalesce(v_ev ->> 'type', 'replayed.event'),
+    coalesce(v_ev -> 'data', v_ev -> 'payload', '{}'::jsonb)
+  );
+  return true;
+end;
 $$;
 
 -- Kept events, by subject and type, oldest first.
@@ -485,8 +546,10 @@ revoke execute on function "better_supabase"."outbox_ack"(text, text, bigint) fr
 grant execute on function "better_supabase"."outbox_ack"(text, text, bigint) to service_role;
 revoke execute on function "better_supabase"."outbox_fail"(text, text, bigint, text, integer, interval) from public, anon, authenticated;
 grant execute on function "better_supabase"."outbox_fail"(text, text, bigint, text, integer, interval) to service_role;
-revoke execute on function "better_supabase"."outbox_dead_letters"(text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."outbox_dead_letters"(text, integer) to service_role;
+revoke execute on function "better_supabase"."outbox_dead_letters"(text, integer, timestamptz, bigint) from public, anon, authenticated;
+grant execute on function "better_supabase"."outbox_dead_letters"(text, integer, timestamptz, bigint) to service_role;
+revoke execute on function "better_supabase"."outbox_replay_dead_letter"(text, bigint) from public, anon, authenticated;
+grant execute on function "better_supabase"."outbox_replay_dead_letter"(text, bigint) to service_role;
 revoke execute on function "better_supabase"."outbox_history"(text, text, bigint, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."outbox_history"(text, text, bigint, integer) to service_role;
 revoke execute on function "better_supabase"."purge_outbox"(interval, integer, interval) from public, anon, authenticated;
@@ -560,5 +623,8 @@ create or replace trigger bsb_notify_work
   for each statement execute function "better_supabase"."outbox_notify"();
 
 create trigger bsb_updated_at before update on "better_supabase"."outbox_consumers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."outbox_consumer_tenants"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

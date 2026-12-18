@@ -15,6 +15,10 @@ import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { rentalsBilling } from "./rentals-billing.ts";
+import {
+  RENTALS_EXTENSIONS_CONTRACT,
+  rentalsExtensionsSql,
+} from "./rentals-extensions.ts";
 import { RENTAL_RESERVED, rentalsFunctions } from "./rentals-functions.ts";
 import { BILLING_INTERVALS } from "./rentals-units.ts";
 
@@ -77,6 +81,18 @@ const EVENTS: BlockSqlEvents<RentalsEvents> = {
     subject: "rentals",
     payload: ["organizationId", "id", "transactionId", "amount", "currency"],
   },
+  "rental.pickup_reminded": {
+    subject: "rentals",
+    payload: ["organizationId", "id"],
+  },
+  "rental.return_reminded": {
+    subject: "rentals",
+    payload: ["organizationId", "id"],
+  },
+  "rental.became_overdue": {
+    subject: "rentals",
+    payload: ["organizationId", "id"],
+  },
   "rental_rate.created": { subject: "rental-rates", payload: RATE_PAYLOAD },
   "rental_rate.updated": { subject: "rental-rates", payload: RATE_PAYLOAD },
 };
@@ -96,8 +112,15 @@ const NAMES: BlockSqlNames = {
     rental_rate: { table: "rates", singular: "rental_rate" },
   },
   events: EVENTS,
-  hooks: ["before_rental_bill", "after_rental_bill"],
-  options: ["noOverlap", "timeZone"],
+  hooks: [
+    "before_rental_bill",
+    "after_rental_bill",
+    "before_rental_check_out",
+    "after_rental_check_out",
+    "before_rental_check_in",
+    "after_rental_check_in",
+  ],
+  options: ["noOverlap", "timeZone", "assetKind", "pricing", "dueEvents"],
   tables: {
     rates: {
       name: "rental_rates",
@@ -215,6 +238,36 @@ const NAMES: BlockSqlNames = {
         invoice: "invoice_id",
         createdBy: "created_by",
         createdAt: "created_at",
+      },
+    },
+    extras: {
+      name: "rental_extras",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        variant: "variant_id",
+        rule: "rule",
+        unitPrice: "unit_price",
+        currency: "currency",
+        active: "active",
+        createdAt: "created_at",
+      },
+    },
+    handovers: {
+      name: "rental_handovers",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        rental: "rental_id",
+        direction: "direction",
+        meter: "meter",
+        fuel: "fuel",
+        notes: "notes",
+        recordedAt: "recorded_at",
       },
     },
   },
@@ -482,7 +535,7 @@ function build(ctx: BlockSqlContext): string {
 -- checked out and in with meter and fuel readings, and charged on the ledger
 -- with extras, late returns, usage past the allowance, fuel and damage, or
 -- invoiced every day, week or month through the invoices block.
-${tables(ctx)}${rentalsFunctions(ctx)}${rentalsBilling(ctx)}${partyMerges(ctx)}`;
+${tables(ctx)}${rentalsFunctions(ctx)}${rentalsBilling(ctx)}${rentalsExtensionsSql(ctx)}${partyMerges(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -491,6 +544,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ).contract;
 
   return [
+    ...RENTALS_EXTENSIONS_CONTRACT,
     { name: "save_rental_rate", args: ["{id}", "jsonb"], returns: "jsonb" },
     {
       name: "list_rental_rates",

@@ -129,6 +129,7 @@ import { optionSetsBlock } from "./option-sets/manifest.ts";
 import { ordersBlock } from "./orders/manifest.ts";
 import { organizationsBlock } from "./organizations/manifest.ts";
 import { outboxBlock } from "./outbox/manifest.ts";
+import { ownerStatementsBlock } from "./owner-statements/manifest.ts";
 import { partnersBlock } from "./partners/manifest.ts";
 import { passesBlock } from "./passes/manifest.ts";
 import { paymentsBlock } from "./payments/manifest.ts";
@@ -293,6 +294,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   passesBlock,
   billableTimeBlock,
   leasesBlock,
+  ownerStatementsBlock,
   financingBlock,
   timeRulesBlock,
   publicHolidaysBlock,

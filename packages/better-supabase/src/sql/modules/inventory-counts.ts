@@ -61,8 +61,12 @@ export const COUNT_TABLES = {
       counted: "counted",
       variance: "variance",
       movement: "movement_id",
+      countedAt: "counted_at",
+      round: "round",
+      serialState: "serial_state",
       updatedAt: "updated_at",
     },
+    optional: ["countedAt", "round", "serialState"],
   },
 } as const;
 

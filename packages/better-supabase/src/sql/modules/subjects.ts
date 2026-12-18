@@ -657,6 +657,95 @@ end;
 $$;
 ${userGrant(`${fn("record_summary")}(text, text, text[], timestamptz)`)}
 
+-- Combined record overview: state and actions, keyset-paged timeline, linked
+-- documents, binding counts and hidden fields in one call as the caller.
+create or replace function ${fn("record_overview")}(
+  subject_type text,
+  subject_id text,
+  sections text[] default null,
+  before timestamptz default null,
+  before_id text default null,
+  max_rows integer default 50
+)
+returns jsonb
+language plpgsql
+${ctx.readVolatility()}
+security invoker
+set search_path = ''
+as $$
+declare
+  v_summary jsonb;
+  v_state jsonb := null;
+  v_actions jsonb := '[]'::jsonb;
+  v_timeline jsonb := '[]'::jsonb;
+  v_links jsonb := '[]'::jsonb;
+  v_tenant ${ctx.idType} := null;
+begin
+  v_summary := ${fn("record_summary")}(
+    record_overview.subject_type,
+    record_overview.subject_id,
+    coalesce(record_overview.sections, '{}'::text[]),
+    null
+  );
+  if v_summary is null then
+    return null;
+  end if;
+${
+  ctx.installed("state-machine")
+    ? `  begin
+    v_state := ${ctx.of("state-machine").fn("status_state")}(record_overview.subject_type, record_overview.subject_id);
+    v_actions := coalesce(v_state -> 'actions', '[]'::jsonb);
+    v_tenant := nullif(v_state ->> 'organizationId', '')::${ctx.idType};
+  exception when others then
+    v_state := null;
+    v_actions := '[]'::jsonb;
+  end;`
+    : ""
+}
+${
+  ctx.installed("timeline")
+    ? `  if v_tenant is not null then
+    v_timeline := ${ctx.of("timeline").fn("list_activity")}(
+      v_tenant,
+      record_overview.subject_type,
+      record_overview.subject_id,
+      record_overview.before,
+      record_overview.max_rows,
+      null::text[],
+      record_overview.before_id
+    );
+  end if;`
+    : ""
+}
+${
+  ctx.installed("document-links")
+    ? `  if v_tenant is not null then
+    v_links := ${ctx.of("document-links").fn("trace_document")}(
+      v_tenant,
+      record_overview.subject_type,
+      record_overview.subject_id,
+      'both',
+      2
+    );
+  end if;`
+    : ""
+}
+  return jsonb_build_object(
+    'type', record_overview.subject_type,
+    'id', record_overview.subject_id,
+    'title', v_summary -> 'title',
+    'url', v_summary -> 'url',
+    'state', v_state,
+    'actions', v_actions,
+    'timeline', v_timeline,
+    'links', v_links,
+    'counts', coalesce(v_summary -> 'counts', '{}'::jsonb),
+    'hidden', '[]'::jsonb
+  );
+end;
+$$;
+${userGrant(`${fn("record_overview")}(text, text, text[], timestamptz, text, integer)`)}
+
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the
 -- action's key in config.recordTypes.<type>.permissions, so an action without
@@ -763,6 +852,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     {
+      name: "record_overview",
+      args: ["text", "text", "text[]", "timestamptz", "text", "integer"],
+      returns: "jsonb",
+    },
+    {
       name: "can_subject_for",
       args: ["uuid", "text", "text", "text"],
       returns: "boolean",
@@ -784,7 +878,15 @@ export const SUBJECTS: BlockSqlDefinition = {
   description:
     "The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.",
   requires: ["permissions"],
-  integrates: ["teams", "memberships", "audit", "relations"],
+  integrates: [
+    "teams",
+    "memberships",
+    "audit",
+    "relations",
+    "state-machine",
+    "timeline",
+    "document-links",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,

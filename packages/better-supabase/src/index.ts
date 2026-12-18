@@ -63,6 +63,7 @@ export {
   isCheck,
   isConflict,
   isDbError,
+  isRaised,
   invalidInput,
   isForeignKey,
   mapDbError,

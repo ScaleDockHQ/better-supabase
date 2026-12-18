@@ -25,6 +25,10 @@ export type CatalogSqlOptions = {
    */
   readonly variantInUse?: string;
   readonly maxVariants?: number;
+  /** Enables public catalog listings (B10). */
+  readonly listings?: unknown;
+  /** Extra product relation kinds (B16). */
+  readonly relationKinds?: readonly string[];
 };
 
 export const catalogSqlOptions: BlockOptionsSchema<CatalogSqlOptions> =
@@ -37,4 +41,6 @@ export const catalogSqlOptions: BlockOptionsSchema<CatalogSqlOptions> =
     }),
     variantInUse: option.string(),
     maxVariants: option.number({ default: 100 }),
+    listings: option.unknown(),
+    relationKinds: option.strings(),
   });

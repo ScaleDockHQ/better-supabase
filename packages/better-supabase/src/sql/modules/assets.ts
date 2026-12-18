@@ -18,6 +18,10 @@ import { fail, triggerGrant, schemaPreamble } from "../shared.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import {
+  assetsCustodyAndHoldsContract,
+  assetsCustodyAndHoldsSql,
+} from "./assets-custody-holds.ts";
+import {
   assetAccountingSources,
   DEPRECIATION_COLUMNS,
   depreciates,
@@ -137,6 +141,73 @@ const EVENTS: BlockSqlEvents<AssetsEvents> = {
       "entryId",
     ],
   },
+  "asset.custody_changed": {
+    subject: "assets",
+    payload: [
+      "organizationId",
+      "id",
+      "custodyId",
+      "holderType",
+      "holderId",
+      "kind",
+      "startedAt",
+    ],
+  },
+  "asset.hold_placed": {
+    subject: "assets",
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
+  },
+  "asset.hold_started": {
+    subject: "assets",
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
+  },
+  "asset.hold_ended": {
+    subject: "assets",
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
+  },
+  "asset.hold_expired": {
+    subject: "assets",
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
+  },
+  "asset.hold_released": {
+    subject: "assets",
+    payload: [
+      "organizationId",
+      "id",
+      "holdId",
+      "kind",
+      "sourceType",
+      "sourceId",
+    ],
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -147,6 +218,10 @@ const NAMES: BlockSqlNames = {
     "statuses",
     "lifecycle",
     "links",
+    "custody",
+    "holds",
+    "transfer",
+    "vehicles",
   ],
   entities: {
     asset: {
@@ -169,7 +244,12 @@ const NAMES: BlockSqlNames = {
     },
   },
   events: EVENTS,
-  hooks: ["before_asset_assign", "after_asset_assign"],
+  hooks: [
+    "before_asset_assign",
+    "after_asset_assign",
+    "before_asset_transfer",
+    "after_asset_transfer",
+  ],
   tables: {
     locations: {
       name: "asset_locations",
@@ -649,6 +729,7 @@ ${links}
   return `${schemaPreamble(ctx)}
 ${tables}
 ${assetsFunctions(ctx)}
+${assetsCustodyAndHoldsSql(ctx)}
 ${meterReadingsSql(ctx)}
 ${dueChecksSql(ctx)}
 ${vehiclesSql(ctx)}
@@ -783,6 +864,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const id = "{id}";
 
   return [
+    ...assetsCustodyAndHoldsContract(ctx),
     {
       name: "list_assets",
       args: [

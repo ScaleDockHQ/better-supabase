@@ -23,6 +23,11 @@ import {
   variantReorderBranch,
   variantThreshold,
 } from "./inventory-reorder.ts";
+import {
+  stockPeriodCheckSql,
+  stockRequestGuardSql,
+  stockRequestSaveSql,
+} from "./inventory-request-guards.ts";
 
 /** A function, so a client bundle that never renders SQL drops the call. */
 const forbidden = (): string =>
@@ -464,7 +469,8 @@ export function stockFunctions(
 -- bin, lot, serial numbers or unit cost, as for move_stock. Returns the
 -- movement id and the level's on-hand and available quantities.
 drop function if exists ${fn("adjust_stock")}(uuid, uuid, integer, text, text);
-create or replace function ${fn("adjust_stock")}(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null)
+drop function if exists ${fn("adjust_stock")}(uuid, uuid, numeric, text, text, jsonb);
+create or replace function ${fn("adjust_stock")}(variant uuid, location uuid, quantity numeric, reason text, note text, detail jsonb default null, idempotency_key text default null, effective_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -476,6 +482,8 @@ declare
   v_movement uuid;
   v_on_hand numeric;
   v_available numeric;
+  v_fp text;
+  v_result jsonb;
 begin
   ${getLocation(ctx, "adjust_stock.location")}
   ${recordAccess(names, names.manage, "v_tenant", fail("INVENTORY_LOCATION_NOT_FOUND", "location not found", "P0002"))}
@@ -486,6 +494,15 @@ begin
   if adjust_stock.reason is null or adjust_stock.reason not in (${reasons}) then
     ${fail("INVENTORY_REASON_INVALID", `the reason must be one of ${ADJUST_REASONS.join(", ")}`, "22023")}
   end if;
+  v_fp := md5(adjust_stock.variant::text || '|' || adjust_stock.location::text || '|' || adjust_stock.quantity::text || '|' || adjust_stock.reason || '|' || coalesce(adjust_stock.detail::text, ''));
+  ${stockRequestGuardSql(ctx, {
+    tenant: "v_tenant",
+    key: "adjust_stock.idempotency_key",
+    fnName: "adjust_stock",
+    fingerprint: "v_fp",
+    returnExpr: "v_req.result",
+  })}
+  ${stockPeriodCheckSql(ctx, "v_tenant", "coalesce(adjust_stock.effective_at, now())")}
   ${ctx.hook("before_stock_adjust", [
     ["uuid", "adjust_stock.variant"],
     ["uuid", "adjust_stock.location"],
@@ -503,10 +520,18 @@ begin
     audit: false,
   })}
   ${ctx.hook("after_stock_adjust", [["uuid", "v_movement"]])}
-  return jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  v_result := jsonb_build_object('movementId', v_movement, 'onHand', v_on_hand, 'available', v_available);
+  ${stockRequestSaveSql(ctx, {
+    tenant: "v_tenant",
+    key: "adjust_stock.idempotency_key",
+    fnName: "adjust_stock",
+    fingerprint: "v_fp",
+    resultJson: "v_result",
+  })}
+  return v_result;
 end;
 $$;
-${userGrant(`${fn("adjust_stock")}(uuid, uuid, numeric, text, text, jsonb)`)}
+${userGrant(`${fn("adjust_stock")}(uuid, uuid, numeric, text, text, jsonb, text, timestamptz)`)}
 
 -- Sets on-hand to a counted quantity, writing the difference to the ledger.
 -- With a binId or lotId in detail it counts that bin or lot only; without,

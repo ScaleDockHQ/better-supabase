@@ -210,6 +210,11 @@ export interface CatalogBlock {
   readonly react: { readonly item: string; readonly source: string } | null;
   /** The docs page that covers the module. */
   readonly docs: string;
+  /** Derived table-mapping support from `names.tables[*].app` (D3). */
+  readonly mapping: {
+    readonly level: "full" | "partial" | "none";
+    readonly tables: readonly string[];
+  };
 }
 
 /** A named preset, for the home page's switcher and gallery. */
@@ -378,6 +383,22 @@ export function buildCatalog(): Catalog {
         ? { item: `@better-supabase/use-${module.name}`, source: reactSource }
         : null,
       docs: docsPage(module.name, pages),
+      mapping: (() => {
+        const entries = Object.entries(module.names?.tables ?? {});
+
+        const mappable = entries
+          .filter(([, t]) => t.app !== undefined)
+          .map(([k]) => k);
+
+        const level: "full" | "partial" | "none" =
+          entries.length === 0 || mappable.length === 0
+            ? "none"
+            : mappable.length === entries.length
+              ? "full"
+              : "partial";
+
+        return { level, tables: mappable };
+      })(),
     };
   });
 
