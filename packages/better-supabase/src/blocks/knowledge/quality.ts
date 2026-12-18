@@ -23,7 +23,7 @@ export type KnowledgeFeedbackReason =
 export interface KnowledgeQuality {
   readonly documentId: string;
   readonly title: string;
-  readonly status: "pending" | "ready" | "failed";
+  readonly status: "pending" | "ready" | "failed" | "stale";
   readonly chunkCount: number;
   readonly updatedAt: Temporal.Instant;
   /** None when nobody reviewed it yet; it then counts from `updatedAt`. */
@@ -144,7 +144,10 @@ function qualityOf(value: unknown): KnowledgeQuality {
   return {
     documentId: textOf(row["documentId"]),
     title: textOf(row["title"]),
-    status: status === "ready" || status === "failed" ? status : "pending",
+    status:
+      status === "ready" || status === "failed" || status === "stale"
+        ? status
+        : "pending",
     chunkCount: Number(row["chunkCount"]),
     updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
     ...(reviewedAt ? { reviewedAt } : {}),

@@ -1058,6 +1058,7 @@ may be your own enum or domain.
   - `better_supabase.usage_meter_prices`: `meter`, `currency`, `unit_amount`, `included`
   - `better_supabase.usage_billed_periods`: `tenant_id`, `period_start`, `period_end`, `invoice_id`, `billed_at`
   - `better_supabase.usage_quotas`: `id`, `tenant_id`, `plan`, `meter`, `limit`, `period`; typed: `period`
+  - `better_supabase.usage_leases`: `id`, `tenant_id`, `meter`, `idempotency_key`, `cap_quantity`, `status`, `settled_quantity`, `started_at`, `expires_at`, `settled_at`, `source`, `metadata`, `actor_id`
 - `vercel-marketplace`
   - `better_supabase.marketplace_installations`: `id`, `configuration_id`, `tenant`, `access_token_secret_id`, `status`; typed: `status`
   - `better_supabase.marketplace_resources`: `id`, `installation_id`, `external_id`, `name`, `status`, `tenant`; typed: `status`

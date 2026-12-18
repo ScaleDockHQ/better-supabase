@@ -130,6 +130,35 @@ describe("db.$search", () => {
     expect(result.error?.message).toContain('unknown table "missing"');
   });
 
+  it("passes model to the search function and rejects a blank model on vector queries", async () => {
+    const { client, last } = capturingClient(() => ({ body: [] }));
+
+    await betterSupabase
+      .connect(client)
+      .$search("notes", {
+        vector: [1, 0],
+        k: 2,
+        model: "text-embedding-3-small",
+      })
+      .orThrow();
+
+    expect(last().path).toBe("/rest/v1/rpc/search_notes");
+    expect(last().body).toMatchObject({
+      query: "[1,0]",
+      k: 2,
+      model: "text-embedding-3-small",
+    });
+
+    const blank = await betterSupabase
+      .connect(client)
+      .$search("notes", { vector: [1, 0], k: 2, model: "   " });
+
+    expect(blank.ok).toBe(false);
+    expect(blank.ok ? undefined : blank.error.hint).toBe(
+      "VECTOR_SEARCH_MODEL_REQUIRED",
+    );
+  });
+
   it("formats vectors as pgvector text", () => {
     expect(vectorLiteral([1, 0.5, -2])).toBe("[1,0.5,-2]");
     expect(vectorLiteral(" [1,2] ")).toBe("[1,2]");

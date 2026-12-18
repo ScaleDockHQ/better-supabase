@@ -192,6 +192,15 @@ export function searchTable(
       );
     }
 
+    if (!textOnly && args.model?.trim() === "") {
+      return err(
+        dbError("invalid_input", "db.$search() needs a nonblank model", {
+          table: table.key,
+          hint: "VECTOR_SEARCH_MODEL_REQUIRED",
+        }),
+      );
+    }
+
     const { builder } = runner.runtime;
 
     const fnArgs = {
@@ -200,13 +209,14 @@ export function searchTable(
       ...(args.filter === undefined ? {} : { filter: args.filter }),
       ...(args.text === undefined ? {} : { text_query: args.text }),
       ...(args.efSearch === undefined ? {} : { ef_search: args.efSearch }),
+      ...(args.model === undefined ? {} : { model: args.model }),
     };
 
     const hint = (error: DbError): DbError =>
       error.code === "PGRST202" || error.code === "42883"
         ? {
             ...error,
-            hint: `Add "${table.schema}.${table.name}" to vectorSearch in better-supabase.config.ts (with prefilter or hybrid for filter and text) and run \`better-supabase upgrade\`.`,
+            hint: `Add "${table.schema}.${table.name}" to vectorSearch in better-supabase.config.ts (with prefilter, hybrid or modelColumn as needed) and run \`better-supabase upgrade\`.`,
           }
         : error;
 

@@ -881,7 +881,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "distinct",
           "prices",
           "billed",
-          "quotas"
+          "quotas",
+          "leases"
         ]
       }
     },

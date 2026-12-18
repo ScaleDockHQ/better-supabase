@@ -1044,6 +1044,7 @@ const FLAT = {
           predicate: v.optional(v.string()),
           boostMode: v.optional(v.picklist(["multiply", "add"])),
           order: v.optional(v.string()),
+          modelColumn: v.optional(v.string()),
         }),
       ]),
     ),

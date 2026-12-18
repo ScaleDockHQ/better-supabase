@@ -28,6 +28,10 @@ function StatusBadge({ status }: { status: DocumentRow["status"] }) {
       return <Badge variant="secondary">{t("Embedding")}</Badge>;
     }
 
+    case "stale": {
+      return <Badge variant="secondary">{t("Stale")}</Badge>;
+    }
+
     case "ready": {
       return <Badge variant="outline">{t("Ready")}</Badge>;
     }

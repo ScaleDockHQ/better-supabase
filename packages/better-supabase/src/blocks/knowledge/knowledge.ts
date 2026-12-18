@@ -113,7 +113,19 @@ export interface KnowledgeSubject {
   readonly id: string;
 }
 
-export type KnowledgeStatus = "pending" | "ready" | "failed";
+export type KnowledgeStatus = "pending" | "ready" | "failed" | "stale";
+
+/** Distinct embedded document count for one embedding model. */
+export interface KnowledgeModelCount {
+  readonly model: string | null;
+  readonly documents: number;
+}
+
+/** Counts returned by `invalidateEmbeddings`. */
+export interface KnowledgeInvalidated {
+  readonly documents: number;
+  readonly chunks: number;
+}
 
 export interface KnowledgeDocument {
   readonly id: string;
@@ -480,6 +492,23 @@ export interface Knowledge extends KnowledgeQualityMethods {
     readonly organizationId?: string;
     readonly model?: string;
   }): AsyncResult<number>;
+  /**
+   * Counts distinct documents with at least one stored vector, grouped by
+   * embedding model (service role).
+   */
+  countEmbeddedByModel(options?: {
+    readonly organizationId?: string;
+  }): AsyncResult<readonly KnowledgeModelCount[]>;
+  /**
+   * Clears stored vectors matching `sourceModel` (or not matching `targetModel`
+   * when `sourceModel` is unset) in one transaction and returns how many
+   * documents and chunks were cleared (service role). Retries are no-ops.
+   */
+  invalidateEmbeddings(options?: {
+    readonly organizationId?: string;
+    readonly sourceModel?: string;
+    readonly targetModel?: string;
+  }): AsyncResult<KnowledgeInvalidated>;
 }
 
 const SCOPES: ReadonlySet<string> = new Set([
@@ -491,7 +520,13 @@ const SCOPES: ReadonlySet<string> = new Set([
   "subject",
 ]);
 
-const STATUSES: ReadonlySet<string> = new Set(["pending", "ready", "failed"]);
+const STATUSES: ReadonlySet<string> = new Set([
+  "pending",
+  "ready",
+  "failed",
+  "stale",
+]);
+
 const BREAKS = ["\n\n", "\n", ". ", " "] as const;
 
 const TEXT_TYPES =
@@ -1233,6 +1268,33 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
         "reembed_knowledge",
         { tenant: reembedOptions.organizationId, model: reembedOptions.model },
         Number,
+      ),
+    countEmbeddedByModel: (countOptions = {}) =>
+      service(
+        "count_knowledge_embedded_by_model",
+        { tenant: countOptions.organizationId },
+        (value): readonly KnowledgeModelCount[] =>
+          recordsOf(value, "count_knowledge_embedded_by_model").map((row) => ({
+            model: typeof row["model"] === "string" ? row["model"] : null,
+            documents: Number(row["documents"]),
+          })),
+      ),
+    invalidateEmbeddings: (invalidateOptions = {}) =>
+      service(
+        "invalidate_knowledge_embeddings",
+        {
+          tenant: invalidateOptions.organizationId,
+          source_model: invalidateOptions.sourceModel,
+          target_model: invalidateOptions.targetModel,
+        },
+        (value): KnowledgeInvalidated => {
+          const row = recordOf(value, "invalidate_knowledge_embeddings");
+
+          return {
+            documents: Number(row["documents"]),
+            chunks: Number(row["chunks"]),
+          };
+        },
       ),
   };
 

@@ -130,6 +130,8 @@ describe("knowledge module", () => {
       "fail_knowledge_document",
       "pending_knowledge_documents",
       "reembed_knowledge",
+      "count_knowledge_embedded_by_model",
+      "invalidate_knowledge_embeddings",
     ]) {
       expect(sql).toMatch(
         new RegExp(
@@ -250,5 +252,95 @@ describe("knowledge module", () => {
     });
 
     expect(bigint).toContain('"team_id" bigint,');
+  });
+
+  it("tracks chunk embedding_model and supports mapped stale invalidation", () => {
+    const sql = body();
+
+    expect(sql).toContain('"embedding_model" text,');
+    expect(sql).toContain('and t."embedding_model" = knowledge_search.model');
+    expect(sql).toContain('"count_knowledge_embedded_by_model"');
+    expect(sql).toContain('"invalidate_knowledge_embeddings"');
+
+    expect(() =>
+      rendered([], { knowledge: { options: { invalidateStatus: "stale" } } }),
+    ).toThrow(/mapped documents table/);
+
+    const mapped = renderBlocks(["knowledge", "queue"], {
+      ownTables: {
+        "public.knowledge_files": "supabase/schemas/knowledge.sql",
+        "public.knowledge_chunks": "supabase/schemas/knowledge.sql",
+      },
+      ownColumns: {
+        "public.knowledge_files": [
+          "id",
+          "organization_id",
+          "created_by",
+          "scope",
+          "scope_id",
+          "title",
+          "metadata",
+          "status",
+          "embedding_model",
+          "updated_at",
+        ],
+        "public.knowledge_chunks": [
+          "file_id",
+          "chunk_index",
+          "content",
+          "embedding",
+        ],
+      },
+      modules: {
+        queue: {},
+        knowledge: {
+          tables: {
+            documents: "public.knowledge_files",
+            chunks: "public.knowledge_chunks",
+          },
+          columns: {
+            documents: {
+              id: "id",
+              tenant: "organization_id",
+              owner: "created_by",
+              scope: "scope",
+              scopeId: "scope_id",
+              title: "title",
+              metadata: "metadata",
+              status: "status",
+              model: "embedding_model",
+              updatedAt: "updated_at",
+            },
+            chunks: {
+              document: "file_id",
+              index: "chunk_index",
+              content: "content",
+              embedding: "embedding",
+            },
+          },
+          options: {
+            invalidateStatus: "stale",
+            invalidateMetadataFlag: "platformReembed",
+          },
+        },
+      },
+    })
+      .filter((file) => file.module === "knowledge")
+      .map((file) => file.contents)
+      .join("\n");
+
+    // Mapped chunks without a model column fall back to document-only filtering.
+    expect(mapped).not.toContain(
+      'and t."embedding_model" = knowledge_search.model',
+    );
+    expect(mapped).toContain(`as_column_type('stale'`);
+    expect(mapped).toContain(`jsonb_build_object('platformReembed', true)`);
+
+    // Stale invalidation does not enqueue on the embed queue.
+    const invalidateBody = mapped.slice(
+      mapped.indexOf('"invalidate_knowledge_embeddings"'),
+    );
+
+    expect(invalidateBody).not.toContain("enqueue_job");
   });
 });

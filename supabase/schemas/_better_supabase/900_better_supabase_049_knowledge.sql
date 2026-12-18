@@ -1,6 +1,6 @@
 -- better-supabase module: knowledge
--- @bsb-block knowledge@9 managed
--- @bsb-hash sha256:ae5c29139db87c175e1667be776feb92a0dd6a4a726c4fde8055401e63c311fb
+-- @bsb-block knowledge@10 managed
+-- @bsb-hash sha256:78922cee203006cf510986dab8505c2955672e1edb5a4285c5c618f74e188cd1
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -579,6 +579,7 @@ create table "better_supabase"."knowledge_chunks" (
   "content" text not null constraint bsb_knowledge_chunks_content_check check (length("content") > 0),
   "token_count" integer,
   "embedding" extensions.vector(1536),
+  "embedding_model" text,
   "embedding_hash" text,
   "metadata" jsonb not null default '{}',
   "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
@@ -790,8 +791,9 @@ begin
     "content" = excluded."content",
     "token_count" = excluded."token_count",
     "metadata" = excluded."metadata",
-    "embedding" = case when v_keep and t."embedding_hash" = md5(excluded."content") then t."embedding" end,
-    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(excluded."content") then t."embedding_hash" end;
+    "embedding" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding" end,
+    "embedding_model" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_model" end,
+    "embedding_hash" = case when v_keep and t."embedding_hash" = md5(excluded."content") and (write_knowledge_chunks.model is null or t."embedding_model" = write_knowledge_chunks.model) then t."embedding_hash" end;
   delete from "better_supabase"."knowledge_chunks" x where x."document_id" = v_row."id" and x."idx" >= v_count;
   update "better_supabase"."knowledge_documents" x set
     "status" = case when exists (select 1 from "better_supabase"."knowledge_chunks" p where p."document_id" = x."id" and p."embedding" is null) then 'pending' else 'ready' end,
@@ -1211,7 +1213,7 @@ begin
   index_hits as materialized (
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
-    where knowledge_search.query_embedding is not null and t."embedding" is not null
+    where knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
       and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
@@ -1232,7 +1234,7 @@ begin
     select * from (
       select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
       from "better_supabase"."knowledge_chunks" t
-      where knowledge_search.query_embedding is not null and t."embedding" is not null
+      where knowledge_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = knowledge_search.model
       and t."document_id" = any(array(select docs.id from docs where docs.model = knowledge_search.model))
       order by (t."embedding" operator(extensions.<=>) knowledge_search.query_embedding) + 0
       limit v_candidates
@@ -1322,7 +1324,7 @@ begin
   for v_row in
     select t."document_id" as document_id, t."idx" as idx, t."embedding" as embedding, x."embedding_model" as model
     from "better_supabase"."knowledge_chunks" t join "better_supabase"."knowledge_documents" x on x."id" = t."document_id"
-    where t."embedding" is not null and x."embedding_model" is not null
+    where t."embedding" is not null and x."embedding_model" is not null and t."embedding_model" = x."embedding_model"
       and (x."tenant_id" = probe_knowledge_recall.tenant or x."tenant_id" is null)
     order by random()
     limit coalesce(probe_knowledge_recall.sample, 50)
@@ -1331,7 +1333,7 @@ begin
       execute 'explain (format json) ' || $query$with index_hits as materialized (
     select t."embedding" operator(extensions.<=>) $1 as distance
     from "better_supabase"."knowledge_chunks" t
-    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+    where t."embedding" is not null and t."embedding_model" = $5 and (t."document_id", t."idx") <> ($2, $3)
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
       and (select coalesce(sum(x."chunk_count"), 0) from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5) > 10000
     order by t."embedding" operator(extensions.<=>) $1
@@ -1343,7 +1345,7 @@ begin
     select * from (
       select t."embedding" operator(extensions.<=>) $1 as distance
       from "better_supabase"."knowledge_chunks" t
-      where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      where t."embedding" is not null and t."embedding_model" = $5 and (t."document_id", t."idx") <> ($2, $3)
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
       order by (t."embedding" operator(extensions.<=>) $1) + 0
       limit least($6 * 4, 400)
@@ -1359,7 +1361,7 @@ begin
     execute 'select array_agg(r.distance) from (' || $query$with index_hits as materialized (
     select t."embedding" operator(extensions.<=>) $1 as distance
     from "better_supabase"."knowledge_chunks" t
-    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+    where t."embedding" is not null and t."embedding_model" = $5 and (t."document_id", t."idx") <> ($2, $3)
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
       and (select coalesce(sum(x."chunk_count"), 0) from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5) > 10000
     order by t."embedding" operator(extensions.<=>) $1
@@ -1371,7 +1373,7 @@ begin
     select * from (
       select t."embedding" operator(extensions.<=>) $1 as distance
       from "better_supabase"."knowledge_chunks" t
-      where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+      where t."embedding" is not null and t."embedding_model" = $5 and (t."document_id", t."idx") <> ($2, $3)
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
       order by (t."embedding" operator(extensions.<=>) $1) + 0
       limit least($6 * 4, 400)
@@ -1385,7 +1387,7 @@ begin
     execute 'select array_agg(r.distance) from (' || $query$with vector_hits as (
     select t."embedding" operator(extensions.<=>) $1 as distance
     from "better_supabase"."knowledge_chunks" t
-    where t."embedding" is not null and (t."document_id", t."idx") <> ($2, $3)
+    where t."embedding" is not null and t."embedding_model" = $5 and (t."document_id", t."idx") <> ($2, $3)
       and t."document_id" in (select x."id" from "better_supabase"."knowledge_documents" x where (x."tenant_id" = $4 or x."tenant_id" is null) and x."embedding_model" = $5)
     order by t."embedding" operator(extensions.<=>) $1
     limit $6
@@ -1456,18 +1458,24 @@ as $$
 declare
   v_remaining integer;
   v_model text;
+  v_effective_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
   select x."embedding_model" into v_model from "better_supabase"."knowledge_documents" x where x."id" = set_knowledge_embeddings.document_id for update;
-  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+  v_effective_model := coalesce(set_knowledge_embeddings.model, v_model);
+  if v_effective_model is null then
     raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
   end if;
-  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
-    and exists (select 1 from "better_supabase"."knowledge_chunks" t where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is not null) then
+  if set_knowledge_embeddings.model is not null and v_model is not null
+    and set_knowledge_embeddings.model is distinct from v_model then
     raise exception 'document % is embedded by %, not %', set_knowledge_embeddings.document_id, v_model, set_knowledge_embeddings.model using errcode = '22023', hint = 'KNOWLEDGE_MODEL_MISMATCH';
+  end if;
+  if exists (select 1 from "better_supabase"."knowledge_chunks" t where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is not null and t."embedding_model" is distinct from v_effective_model) then
+    raise exception 'document % is embedded by %, not %', set_knowledge_embeddings.document_id, coalesce(v_model, 'another model'), v_effective_model using errcode = '22023', hint = 'KNOWLEDGE_MODEL_MISMATCH';
   end if;
   update "better_supabase"."knowledge_chunks" t set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
+    "embedding_model" = v_effective_model,
     "embedding_hash" = e.value ->> 'hash'
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t."document_id" = set_knowledge_embeddings.document_id and t."idx" = (e.value ->> 'idx')::integer
@@ -1476,7 +1484,7 @@ begin
   where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is null;
   update "better_supabase"."knowledge_documents" x set
     "status" = case when v_remaining = 0 then 'ready' else x."status" end,
-    "embedding_model" = coalesce(set_knowledge_embeddings.model, x."embedding_model"),
+    "embedding_model" = v_effective_model,
     "updated_at" = now()
   where x."id" = set_knowledge_embeddings.document_id;
   return v_remaining;
@@ -1564,13 +1572,13 @@ declare
   v_count integer := 0;
 begin
   for v_id in
-    update "better_supabase"."knowledge_documents" x set "status" = 'pending', "updated_at" = now()
+    update "better_supabase"."knowledge_documents" x set "status" = 'pending', "embedding_model" = reembed_knowledge.model, "updated_at" = now()
     where (reembed_knowledge.tenant is null or x."tenant_id" = reembed_knowledge.tenant)
-      and (reembed_knowledge.model is null or x."embedding_model" is distinct from reembed_knowledge.model)
+      and (reembed_knowledge.model is null or x."embedding_model" is distinct from reembed_knowledge.model or exists (select 1 from "better_supabase"."knowledge_chunks" p where p."document_id" = x."id" and p."embedding" is not null and p."embedding_model" is distinct from reembed_knowledge.model))
       and x."chunk_count" > 0
     returning x."id"
   loop
-    update "better_supabase"."knowledge_chunks" t set "embedding" = null, "embedding_hash" = null where t."document_id" = v_id;
+    update "better_supabase"."knowledge_chunks" t set "embedding" = null, "embedding_model" = null, "embedding_hash" = null where t."document_id" = v_id;
   perform "better_supabase"."enqueue_job"(queue => 'knowledge_embed', payload => jsonb_build_object('document_id', v_id), dedupe_key => 'knowledge:' || v_id::text, dedupe_running => false);
     v_count := v_count + 1;
   end loop;
@@ -1579,6 +1587,87 @@ end;
 $$;
 revoke execute on function "better_supabase"."reembed_knowledge"(uuid, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."reembed_knowledge"(uuid, text) to service_role;
+
+-- Counts distinct documents with at least one stored vector, grouped by
+-- embedding model.
+create or replace function "better_supabase"."count_knowledge_embedded_by_model"(tenant uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_agg(jsonb_build_object('model', m.model, 'documents', m.documents) order by m.model nulls last),
+    '[]'::jsonb
+  )
+  from (
+    select coalesce(t."embedding_model", x."embedding_model") as model,
+      count(distinct x."id")::integer as documents
+    from "better_supabase"."knowledge_documents" x
+    join "better_supabase"."knowledge_chunks" t on t."document_id" = x."id"
+    where t."embedding" is not null
+      and (count_knowledge_embedded_by_model.tenant is null or x."tenant_id" = count_knowledge_embedded_by_model.tenant)
+    group by 1
+  ) m
+$$;
+revoke execute on function "better_supabase"."count_knowledge_embedded_by_model"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."count_knowledge_embedded_by_model"(uuid) to service_role;
+
+-- Clears stored vectors matching source_model (or not matching target_model
+-- when source_model is null) in one transaction and returns { documents, chunks }.
+-- Retries are no-ops because only chunks with stored vectors are updated.
+create or replace function "better_supabase"."invalidate_knowledge_embeddings"(
+  tenant uuid default null,
+  source_model text default null,
+  target_model text default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_ids uuid[];
+  v_id uuid;
+  v_documents integer := 0;
+  v_chunks integer := 0;
+begin
+  with cleared as (
+    update "better_supabase"."knowledge_chunks" t set "embedding" = null, "embedding_model" = null, "embedding_hash" = null
+    from "better_supabase"."knowledge_documents" x
+    where t."document_id" = x."id"
+      and t."embedding" is not null
+      and (invalidate_knowledge_embeddings.tenant is null or x."tenant_id" = invalidate_knowledge_embeddings.tenant)
+      and (
+        (invalidate_knowledge_embeddings.source_model is not null and coalesce(t."embedding_model", x."embedding_model") = invalidate_knowledge_embeddings.source_model)
+        or (invalidate_knowledge_embeddings.source_model is null and (invalidate_knowledge_embeddings.target_model is null or coalesce(t."embedding_model", x."embedding_model") is distinct from invalidate_knowledge_embeddings.target_model))
+      )
+    returning t."document_id" as document_id
+  ),
+  affected as (
+    select distinct document_id from cleared
+  ),
+  updated as (
+    update "better_supabase"."knowledge_documents" x set
+      "status" = 'pending',
+      "embedding_model" = invalidate_knowledge_embeddings.target_model,
+      "updated_at" = now()
+    from affected a
+    where x."id" = a.document_id
+    returning x."id" as id
+  )
+  select array(select id from updated), (select count(*)::integer from cleared)
+  into v_ids, v_chunks;
+  v_documents := coalesce(cardinality(v_ids), 0);
+  foreach v_id in array coalesce(v_ids, array[]::uuid[]) loop
+  perform "better_supabase"."enqueue_job"(queue => 'knowledge_embed', payload => jsonb_build_object('document_id', v_id), dedupe_key => 'knowledge:' || v_id::text, dedupe_running => false);
+  end loop;
+  return jsonb_build_object('documents', v_documents, 'chunks', v_chunks);
+end;
+$$;
+revoke execute on function "better_supabase"."invalidate_knowledge_embeddings"(uuid, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."invalidate_knowledge_embeddings"(uuid, text, text) to service_role;
 -- When a document was last reviewed, by whom, and how often it should be.
 create table "better_supabase"."knowledge_document_reviews" (
   "document_id" uuid primary key references "better_supabase"."knowledge_documents" ("id") on delete cascade,
@@ -2139,6 +2228,25 @@ set search_path = ''
 as $$ select "better_supabase"."reembed_knowledge"($1, $2) $$;
 revoke execute on function "api"."reembed_knowledge"(uuid, text) from public, anon, authenticated;
 grant execute on function "api"."reembed_knowledge"(uuid, text) to service_role;
+
+create or replace function "api"."count_knowledge_embedded_by_model"(tenant uuid default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."count_knowledge_embedded_by_model"($1) $$;
+revoke execute on function "api"."count_knowledge_embedded_by_model"(uuid) from public, anon, authenticated;
+grant execute on function "api"."count_knowledge_embedded_by_model"(uuid) to service_role;
+
+create or replace function "api"."invalidate_knowledge_embeddings"(tenant uuid default null, source_model text default null, target_model text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."invalidate_knowledge_embeddings"($1, $2, $3) $$;
+revoke execute on function "api"."invalidate_knowledge_embeddings"(uuid, text, text) from public, anon, authenticated;
+grant execute on function "api"."invalidate_knowledge_embeddings"(uuid, text, text) to service_role;
 
 create or replace function "api"."knowledge_document_quality"(document_id uuid, default_days integer default 180)
 returns jsonb

@@ -478,4 +478,161 @@ describe.skipIf(!live)("knowledge module", () => {
       await s.close();
     }
   });
+
+  it("tracks chunk embedding models, rejects late writes, counts by model and invalidates atomically", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      const ownerA = await s.user("owner-a");
+      const ownerB = await s.user("owner-b");
+      const tenantA = await s.organization(ownerA);
+      const tenantB = await s.organization(ownerB);
+
+      const vecA = `[${Array.from({ length: 1536 }, (_, i) => (i === 0 ? 1 : 0)).join(",")}]`;
+      const vecB = `[${Array.from({ length: 1536 }, (_, i) => (i === 1 ? 1 : 0)).join(",")}]`;
+
+      await s.as(ownerA);
+
+      const docA = await s.value<string>(
+        "(better_supabase.create_knowledge_document($1, 'Alpha', 'organization') ->> 'id')",
+        [tenantA],
+      );
+
+      await s.value("better_supabase.write_knowledge_chunks($1, $2::jsonb)", [
+        docA,
+        JSON.stringify([{ content: "alpha handbook" }]),
+      ]);
+
+      await s.as(ownerB);
+
+      const docB = await s.value<string>(
+        "(better_supabase.create_knowledge_document($1, 'Beta', 'organization') ->> 'id')",
+        [tenantB],
+      );
+
+      await s.value("better_supabase.write_knowledge_chunks($1, $2::jsonb)", [
+        docB,
+        JSON.stringify([{ content: "beta handbook" }]),
+      ]);
+
+      // Service embeds both docs under model-a.
+      await s.service();
+
+      const pendingA = await s.value<{ idx: number; hash: string }[]>(
+        "better_supabase.pending_knowledge_chunks($1, 10)",
+        [docA],
+      );
+
+      const pendingB = await s.value<{ idx: number; hash: string }[]>(
+        "better_supabase.pending_knowledge_chunks($1, 10)",
+        [docB],
+      );
+
+      await s.value(
+        "better_supabase.set_knowledge_embeddings($1, $2::jsonb, $3)",
+        [
+          docA,
+          JSON.stringify([
+            { idx: pendingA[0]!.idx, hash: pendingA[0]!.hash, embedding: vecA },
+          ]),
+          "model-a",
+        ],
+      );
+      await s.value(
+        "better_supabase.set_knowledge_embeddings($1, $2::jsonb, $3)",
+        [
+          docB,
+          JSON.stringify([
+            { idx: pendingB[0]!.idx, hash: pendingB[0]!.hash, embedding: vecA },
+          ]),
+          "model-a",
+        ],
+      );
+
+      // Chunk stores embedding_model and counts group by model and tenant.
+      expect(
+        await s.value<string>(
+          "(select embedding_model from better_supabase.knowledge_chunks where document_id = $1)",
+          [docA],
+        ),
+      ).toBe("model-a");
+      expect(
+        await s.value<{ model: string; documents: number }[]>(
+          "better_supabase.count_knowledge_embedded_by_model($1)",
+          [tenantA],
+        ),
+      ).toEqual([{ model: "model-a", documents: 1 }]);
+      expect(
+        await s.value<{ model: string; documents: number }[]>(
+          "better_supabase.count_knowledge_embedded_by_model(null)",
+        ),
+      ).toEqual([{ model: "model-a", documents: 2 }]);
+
+      // Invalidate tenantA only from model-a to model-b.
+      expect(
+        await s.value<{ documents: number; chunks: number }>(
+          "better_supabase.invalidate_knowledge_embeddings($1, $2, $3)",
+          [tenantA, "model-a", "model-b"],
+        ),
+      ).toEqual({ documents: 1, chunks: 1 });
+
+      // Retry is a no-op; tenantB is untouched.
+      expect(
+        await s.value<{ documents: number; chunks: number }>(
+          "better_supabase.invalidate_knowledge_embeddings($1, $2, $3)",
+          [tenantA, "model-a", "model-b"],
+        ),
+      ).toEqual({ documents: 0, chunks: 0 });
+      expect(
+        await s.value<{ model: string; documents: number }[]>(
+          "better_supabase.count_knowledge_embedded_by_model($1)",
+          [tenantB],
+        ),
+      ).toEqual([{ model: "model-a", documents: 1 }]);
+
+      // Late write from old model-a is rejected even though chunk vectors are null.
+      expect(
+        await s.hint(
+          `select better_supabase.set_knowledge_embeddings('${docA}', '${JSON.stringify([{ idx: pendingA[0]!.idx, embedding: vecA }])}'::jsonb, 'model-a')`,
+        ),
+      ).toBe("KNOWLEDGE_MODEL_MISMATCH");
+
+      // Re-embedding with target model-b succeeds and search filters by model.
+      const pendingAfter = await s.value<{ idx: number; hash: string }[]>(
+        "better_supabase.pending_knowledge_chunks($1, 10)",
+        [docA],
+      );
+
+      await s.value(
+        "better_supabase.set_knowledge_embeddings($1, $2::jsonb, $3)",
+        [
+          docA,
+          JSON.stringify([
+            {
+              idx: pendingAfter[0]!.idx,
+              hash: pendingAfter[0]!.hash,
+              embedding: vecB,
+            },
+          ]),
+          "model-b",
+        ],
+      );
+
+      await s.as(ownerA);
+      expect(
+        await s.value<unknown[]>(
+          "better_supabase.knowledge_search($1, $2::extensions.vector, k => 5, model => $3)",
+          [tenantA, vecB, "model-a"],
+        ),
+      ).toEqual([]);
+      expect(
+        await s.value<unknown[]>(
+          "better_supabase.knowledge_search($1, $2::extensions.vector, k => 5, model => $3)",
+          [tenantA, vecB, "model-b"],
+        ),
+      ).toHaveLength(1);
+    } finally {
+      await s.close();
+    }
+  });
 });

@@ -1,6 +1,6 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_018_vector_search.sql
 -- better-supabase module: vector-search
--- @bsb-block vector-search@2 managed
+-- @bsb-block vector-search@3 managed
 -- @bsb-hash sha256:e63191e90b20d75e69c0d1bc61cf1bb40e0129a1b59e2289d48975889f784d9f
 -- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -17,7 +17,7 @@ create extension if not exists vector with schema extensions;
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_018_vector_search.sql
 -- better-supabase module: vector-search
 -- @bsb-block-data vector-search
--- @bsb-hash sha256:f0bfec18205b7f1d189f070ed799f686ca698e9cb76ddbfb73ba4dd0f3d30137
+-- @bsb-hash sha256:c592da3fc473661549d92a72117ff004485e20bf722042f45b06c08415f7097c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -26,13 +26,13 @@ create extension if not exists vector with schema extensions;
 create extension if not exists "vector" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vector-search', 2, 'managed')
+values ('vector-search', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_018_vector_search.sql
 -- better-supabase module: vector-search
--- @bsb-block vector-search@2 managed
+-- @bsb-block vector-search@3 managed
 -- @bsb-hash sha256:e63191e90b20d75e69c0d1bc61cf1bb40e0129a1b59e2289d48975889f784d9f
 -- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -49,7 +49,7 @@ create extension if not exists vector with schema extensions;
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_018_vector_search.sql
 -- better-supabase module: vector-search
 -- @bsb-block-data vector-search
--- @bsb-hash sha256:f0bfec18205b7f1d189f070ed799f686ca698e9cb76ddbfb73ba4dd0f3d30137
+-- @bsb-hash sha256:c592da3fc473661549d92a72117ff004485e20bf722042f45b06c08415f7097c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -58,13 +58,13 @@ create extension if not exists vector with schema extensions;
 create extension if not exists "vector" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vector-search', 2, 'managed')
+values ('vector-search', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_018_vector_search.sql
 -- better-supabase module: vector-search
--- @bsb-block vector-search@2 managed
+-- @bsb-block vector-search@3 managed
 -- @bsb-hash sha256:27ed4d7510967875ded5e97b295889d07d3ffce2b1d7691161237715aa0137cf
 -- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -86,7 +86,7 @@ create extension if not exists vector with schema extensions;
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_018_vector_search.sql
 -- better-supabase module: vector-search
 -- @bsb-block-data vector-search
--- @bsb-hash sha256:f0bfec18205b7f1d189f070ed799f686ca698e9cb76ddbfb73ba4dd0f3d30137
+-- @bsb-hash sha256:c592da3fc473661549d92a72117ff004485e20bf722042f45b06c08415f7097c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -95,13 +95,13 @@ create extension if not exists vector with schema extensions;
 create extension if not exists "vector" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vector-search', 2, 'managed')
+values ('vector-search', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_018_vector_search.sql
 -- better-supabase module: vector-search
--- @bsb-block vector-search@2 managed
+-- @bsb-block vector-search@3 managed
 -- @bsb-hash sha256:e63191e90b20d75e69c0d1bc61cf1bb40e0129a1b59e2289d48975889f784d9f
 -- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -118,7 +118,7 @@ create extension if not exists vector with schema extensions;
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_018_vector_search.sql
 -- better-supabase module: vector-search
 -- @bsb-block-data vector-search
--- @bsb-hash sha256:f0bfec18205b7f1d189f070ed799f686ca698e9cb76ddbfb73ba4dd0f3d30137
+-- @bsb-hash sha256:c592da3fc473661549d92a72117ff004485e20bf722042f45b06c08415f7097c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -127,6 +127,6 @@ create extension if not exists vector with schema extensions;
 create extension if not exists "vector" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vector-search', 2, 'managed')
+values ('vector-search', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

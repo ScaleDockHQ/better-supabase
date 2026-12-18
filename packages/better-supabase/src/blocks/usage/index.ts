@@ -17,6 +17,11 @@ export {
   type UsagePeriod,
   type UsageQuota,
   type UsageRecorded,
+  type UsageLease,
+  type UsageLeaseSettlement,
+  type UsageLeaseStatus,
+  type StartUsageLeaseInput,
+  type SettleUsageLeaseInput,
   type UsageStatus,
 } from "./usage.ts";
 

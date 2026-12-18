@@ -1251,4 +1251,153 @@ describe.skipIf(!live)("billing a usage period", () => {
       await s.close();
     }
   });
+
+  it("settles durable metering-only leases before and after expiry without double-charging", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      const owner = await s.user("owner");
+      const organization = await s.organization(owner);
+      const usage = createUsage({ transport: sqlTransport(s.sql) });
+
+      await s.service();
+
+      // Set a quota smaller than capQuantity to prove startLease neither charges
+      // nor reserves quota.
+      await s.rows(
+        `insert into better_supabase.usage_quotas (tenant_id, meter, "limit", period)
+         values ($1, 'voice_seconds', 50, 'month')`,
+        [organization],
+      );
+
+      const futureExpiry = Temporal.Now.instant().add({ minutes: 10 });
+
+      const started = await usage
+        .startLease({
+          organizationId: organization,
+          meter: "voice_seconds",
+          capQuantity: 120,
+          expiresAt: futureExpiry,
+          idempotencyKey: "call-1",
+          source: "realtime:voice",
+        })
+        .orThrow();
+
+      expect(started).toMatchObject({
+        created: true,
+        status: "open",
+        capQuantity: 120,
+        meter: "voice_seconds",
+      });
+      expect(
+        await usage
+          .current({ organizationId: organization, meter: "voice_seconds" })
+          .orThrow(),
+      ).toMatchObject({ used: 0, remaining: 50 });
+
+      // Replay returns original lease without extending expiresAt.
+      const replayed = await usage
+        .startLease({
+          organizationId: organization,
+          meter: "voice_seconds",
+          capQuantity: 120,
+          expiresAt: futureExpiry.add({ minutes: 30 }),
+          idempotencyKey: "call-1",
+        })
+        .orThrow();
+
+      expect(replayed).toMatchObject({
+        id: started.id,
+        created: false,
+        expiresAt: started.expiresAt,
+      });
+
+      // Settle before expiry charges actual quantity (35) once; replay is a no-op.
+      const settled = await usage
+        .settleLease({ leaseId: started.id, actualQuantity: 35 })
+        .orThrow();
+
+      expect(settled).toMatchObject({
+        id: started.id,
+        status: "settled",
+        settled: true,
+        settledQuantity: 35,
+        recorded: true,
+        used: 35,
+      });
+      expect(
+        await usage
+          .settleLease({ leaseId: started.id, actualQuantity: 99 })
+          .orThrow(),
+      ).toMatchObject({
+        id: started.id,
+        status: "settled",
+        settled: false,
+        settledQuantity: 35,
+      });
+
+      // Start two more leases and force them past expiry to test close-after-expiry
+      // and sweep settlement (both charge capQuantity, each once).
+      const expiredClose = await usage
+        .startLease({
+          organizationId: organization,
+          meter: "voice_seconds",
+          capQuantity: 60,
+          expiresAt: futureExpiry,
+          idempotencyKey: "call-2",
+        })
+        .orThrow();
+
+      const expiredSweep = await usage
+        .startLease({
+          organizationId: organization,
+          meter: "voice_seconds",
+          capQuantity: 40,
+          expiresAt: futureExpiry,
+          idempotencyKey: "call-3",
+        })
+        .orThrow();
+
+      await s.rows(
+        `update better_supabase.usage_leases
+           set started_at = now() - interval '20 minutes',
+               expires_at = now() - interval '5 minutes'
+         where id = any($1::uuid[])`,
+        [[expiredClose.id, expiredSweep.id]],
+      );
+
+      // Late close after expiry charges cap (60), not actual (10), even before sweep.
+      const late = await usage
+        .settleLease({ leaseId: expiredClose.id, actualQuantity: 10 })
+        .orThrow();
+
+      expect(late).toMatchObject({
+        status: "expired",
+        settled: true,
+        settledQuantity: 60,
+        recorded: true,
+      });
+
+      // Sweep settles the remaining expired lease (40) and skips already-settled ones.
+      expect(await usage.sweepExpiredLeases({ batch: 50 }).orThrow()).toBe(1);
+      expect(await usage.sweepExpiredLeases({ batch: 50 }).orThrow()).toBe(0);
+
+      // Total counter is 35 + 60 + 40 = 135 (single increment per lease).
+      expect(
+        await usage
+          .current({ organizationId: organization, meter: "voice_seconds" })
+          .orThrow(),
+      ).toMatchObject({ used: 135 });
+
+      // Authenticated callers cannot call lease RPCs directly.
+      await s.asRole(owner);
+      expect(
+        await s.hint(
+          `select better_supabase.start_usage_lease('${organization}', 'voice_seconds', 10, now() + interval '5 minutes', 'k')`,
+        ),
+      ).toContain("permission denied");
+    } finally {
+      await s.close();
+    }
+  });
 });
