@@ -360,26 +360,29 @@ describe("parseSnapshot", () => {
     );
   });
 
-  it("rejects documents that are not v2 snapshots", async () => {
+  it("rejects documents that are not v3 snapshots", async () => {
     await expect(parseSnapshot(null, "s.json")).rejects.toThrow(
-      "s.json is not a version 2 or 3 snapshot.",
+      "s.json is not a version 3 snapshot.",
     );
     await expect(parseSnapshot({ version: 1 })).rejects.toThrow(
-      "snapshot is not a version 2 or 3 snapshot.",
+      "snapshot is not a version 3 snapshot.",
     );
     await expect(parseSnapshot({ version: 2, schemas: [] })).rejects.toThrow(
+      "snapshot is not a version 3 snapshot.",
+    );
+    await expect(parseSnapshot({ version: 3, schemas: [] })).rejects.toThrow(
       'snapshot is missing "schemas" or "extras".',
     );
     await expect(
-      parseSnapshot({ version: 2, schemas: "x", extras: { tables: [] } }),
+      parseSnapshot({ version: 3, schemas: "x", extras: { tables: [] } }),
     ).rejects.toThrow('is missing "schemas" or "extras"');
     await expect(
-      parseSnapshot({ version: 2, schemas: [], extras: { tables: {} } }),
+      parseSnapshot({ version: 3, schemas: [], extras: { tables: {} } }),
     ).rejects.toThrow('is missing "schemas" or "extras"');
     await expect(
       parseSnapshot(
         {
-          version: 2,
+          version: 3,
           schemas: [],
           generator: { version: 9 },
           extras: { tables: [] },
@@ -389,16 +392,16 @@ describe("parseSnapshot", () => {
     ).rejects.toThrow(/^old\.json has invalid "generator" metadata: /);
   });
 
-  it("fills in what older snapshots lack and keeps what newer ones carry", async () => {
-    const older = await parseSnapshot({
-      version: 2,
+  it("fills in optional extras on v3 snapshots and keeps what newer ones carry", async () => {
+    const minimal = await parseSnapshot({
+      version: 3,
       schemas: ["public"],
       generator: fixture.generator,
       extras: { tables: [] },
     });
 
-    expect(older.version).toBe(3);
-    expect(older.extras).toEqual({ tables: [], buckets: [], realtime: [] });
+    expect(minimal.version).toBe(3);
+    expect(minimal.extras).toEqual({ tables: [], buckets: [], realtime: [] });
 
     const current = await parseSnapshot({
       version: 3,

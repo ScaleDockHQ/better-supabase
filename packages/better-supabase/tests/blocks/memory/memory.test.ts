@@ -51,8 +51,10 @@ function fakeTransport(handlers: Record<string, Handler>) {
 }
 
 const embedder: Embedder = {
+  apiVersion: 2,
   model: "m1",
-  embed: (values) => Promise.resolve(values.map((value) => [value.length, 1])),
+  embed: (values) =>
+    Promise.resolve({ embeddings: values.map((value) => [value.length, 1]) }),
 };
 
 describe("createMemory", () => {
@@ -502,6 +504,7 @@ describe("createMemory", () => {
       transport: user.transport,
       service: server.transport,
       embedder: {
+        apiVersion: 2,
         model: embedder.model,
         embed: (values) => {
           batches.push(values);
@@ -655,7 +658,11 @@ describe("createMemory", () => {
       transport: fakeTransport({
         pending_memory_embeddings: () => [{ id: "m1", content: "a" }],
       }).transport,
-      embedder: { model: "m1", embed: () => Promise.resolve([]) },
+      embedder: {
+        apiVersion: 2,
+        model: "m1",
+        embed: () => Promise.resolve({ embeddings: [] }),
+      },
     });
 
     const shortResult = await short.embedPending();
@@ -667,7 +674,11 @@ describe("createMemory", () => {
       transport: fakeTransport({
         pending_memory_embeddings: () => [{ id: "m1", content: "a" }],
       }).transport,
-      embedder: { model: "m1", embed: () => Promise.reject(new Error("down")) },
+      embedder: {
+        apiVersion: 2,
+        model: "m1",
+        embed: () => Promise.reject(new Error("down")),
+      },
     });
 
     expect((await broken.embedPending()).ok).toBe(false);

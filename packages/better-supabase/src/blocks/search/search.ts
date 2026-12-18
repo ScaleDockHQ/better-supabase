@@ -138,11 +138,7 @@ async function embedAll(
     return embedder(texts);
   }
 
-  if (embedder.apiVersion === 2) {
-    return (await embedder.embed(texts)).embeddings;
-  }
-
-  return embedder.embed(texts);
+  return (await embedder.embed(texts)).embeddings;
 }
 
 export interface Search {

@@ -56,17 +56,7 @@ interface EmbedderBase {
   readonly model: string;
 }
 
-/** The first embedder contract: `embed` returns the vectors. */
-export interface EmbedderV1 extends EmbedderBase {
-  /** Omitted means 1. */
-  readonly apiVersion?: 1;
-  embed(
-    values: readonly string[],
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<readonly (readonly number[])[]>;
-}
-
-/** The second embedder contract: `embed` returns the vectors and the usage. */
+/** The embedder contract: `embed` returns the vectors and optional usage. */
 export interface EmbedderV2 extends EmbedderBase {
   readonly apiVersion: 2;
   embed(
@@ -77,23 +67,17 @@ export interface EmbedderV2 extends EmbedderBase {
 
 /**
  * Turns texts into vectors. `model` is stored with each document, so a document
- * embedded by another model can be found and embedded again. Version 1 returns
- * the vectors; version 2 returns `{ embeddings, usage }`, and the blocks accept
- * both.
+ * embedded by another model can be found and embedded again.
  */
-export type Embedder = EmbedderV1 | EmbedderV2;
+export type Embedder = EmbedderV2;
 
-/** Embeds `values` with either embedder version and returns the version 2 shape. */
+/** Embeds `values` with `embedder` and returns `{ embeddings, usage }`. */
 export async function embedVectors(
   embedder: Embedder,
   values: readonly string[],
   options?: { readonly signal?: AbortSignal },
 ): Promise<EmbedResult> {
-  if (embedder.apiVersion === 2) {
-    return embedder.embed(values, options);
-  }
-
-  return { embeddings: await embedder.embed(values, options) };
+  return embedder.embed(values, options);
 }
 
 export type KnowledgeScope =

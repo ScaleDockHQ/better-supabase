@@ -302,7 +302,7 @@ describe.skipIf(!live)("memory module", () => {
       const editing = createMemory({
         transport: sqlTransport(s.sql),
         embedder: {
-          apiVersion: 1,
+          apiVersion: 2,
           model: embedder.model,
           embed: async (values, options) => {
             await s.client.query(
@@ -310,7 +310,7 @@ describe.skipIf(!live)("memory module", () => {
               [fact.id],
             );
 
-            return (await embedVectors(embedder, values, options)).embeddings;
+            return embedVectors(embedder, values, options);
           },
         },
       });

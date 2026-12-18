@@ -472,7 +472,7 @@ export function supabaseEmbed(options: SupabaseEmbedOptions = {}): Embedder {
   let session = options.session;
 
   return {
-    apiVersion: 1,
+    apiVersion: 2,
     model: `supabase/${name}`,
     embed: async (values) => {
       session ??= supabaseSession(name);
@@ -496,7 +496,7 @@ export function supabaseEmbed(options: SupabaseEmbedOptions = {}): Embedder {
         vectors.push(output);
       }
 
-      return vectors;
+      return { embeddings: vectors };
     },
   };
 }

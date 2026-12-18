@@ -5,7 +5,6 @@ export {
   type ChunkOptions,
   type EmbedResult,
   type Embedder,
-  type EmbedderV1,
   type EmbedderV2,
   embedVectors,
   type Knowledge,
