@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:ef10f676298fcba9f42ee3b994db513544a99a861f523b3165b268ecdd4093a4
+-- @bsb-hash sha256:b827bc74241c7b703dc2630e47b2d35bcae09fdd93c257cfb46b64719506f91c
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -437,7 +437,7 @@ begin
     from (
       select a.* from "better_supabase"."assets" a
       where a."tenant_id" = list_available_rental_assets.tenant
-        and a."retired_at" is null and a."status" <> 'retired'
+        and a."retired_at" is null and a."status" in ('active', 'maintenance')
         and (list_available_rental_assets.kind is null or a."kind" = list_available_rental_assets.kind)
         and not exists (
       select 1 from "better_supabase"."rentals" o
@@ -1907,7 +1907,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:2f18b8a2fbb5fe3761aef3ef74170d8bb030a8b205cb4df8709d220e98b5dec7
+-- @bsb-hash sha256:2ccf440e40c2b14531d13391143abe317f53db2c07d201cae5f32e461d5bcd29
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2363,7 +2363,7 @@ begin
     from (
       select a.* from "better_supabase"."assets" a
       where a."tenant_id" = list_available_rental_assets.tenant
-        and a."retired_at" is null and a."status" <> 'retired'
+        and a."retired_at" is null and a."status" in ('active', 'maintenance')
         and (list_available_rental_assets.kind is null or a."kind" = list_available_rental_assets.kind)
         and not exists (
       select 1 from "better_supabase"."rentals" o
@@ -4190,7 +4190,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:12c832a4b0116633bff6cb97eb7f59289b9c58474e58f1cd62919c4bd4e63add
+-- @bsb-hash sha256:b22528119d98cdc8213d7a26d1a8ed53ae8faf2951962af4f5cc8308c446d5b6
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4631,7 +4631,7 @@ begin
     from (
       select a.* from "better_supabase"."assets" a
       where a."tenant_id" = list_available_rental_assets.tenant
-        and a."retired_at" is null and a."status" <> 'retired'
+        and a."retired_at" is null and a."status" in ('active', 'maintenance')
         and (list_available_rental_assets.kind is null or a."kind" = list_available_rental_assets.kind)
         and not exists (
       select 1 from "app_private"."rentals" o
@@ -6101,7 +6101,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:210c55de9b72644937d583ebe99f35348ba12996976716827308f4da27633736
+-- @bsb-hash sha256:f10d56bf6bd54b59f35590ab4d5196f03288f553ebd829300d5506307fd30bd5
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6537,7 +6537,7 @@ begin
     from (
       select a.* from "better_supabase"."assets" a
       where a."tenant_id" = list_available_rental_assets.tenant
-        and a."retired_at" is null and a."status" <> 'retired'
+        and a."retired_at" is null and a."status" in ('active', 'maintenance')
         and (list_available_rental_assets.kind is null or a."kind" = list_available_rental_assets.kind)
         and not exists (
       select 1 from "better_supabase"."rentals" o
@@ -8228,7 +8228,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:7c98c8937b483f9e4ee86cfd8b895994206d445ac482499367b5baf0da6a4def
+-- @bsb-hash sha256:6770a94be865dc88459abc48f922bda0753058e9e41c48ac13dd01fde08eef9e
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8630,7 +8630,7 @@ begin
     from (
       select a.* from "better_supabase"."assets" a
       where a."tenant_id" = list_available_rental_assets.tenant
-        and a."retired_at" is null and a."status" <> 'retired'
+        and a."retired_at" is null and a."status" in ('active', 'maintenance')
         and (list_available_rental_assets.kind is null or a."kind" = list_available_rental_assets.kind)
         and not exists (
       select 1 from "better_supabase"."rentals" o
@@ -10100,7 +10100,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:d24bd69144e3fe3681e535faba4478276c89c1eb0e48e13089a7c67409c79df7
+-- @bsb-hash sha256:84deb3132139500efea43682d024fbe3c893ff0c83af266f13d2a90e68580225
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10536,7 +10536,7 @@ begin
     from (
       select a.* from "better_supabase"."assets" a
       where a."org_id" = list_available_rental_assets.tenant
-        and a."retired_at" is null and a."status" <> 'retired'
+        and a."retired_at" is null and a."status" in ('active', 'maintenance')
         and (list_available_rental_assets.kind is null or a."kind" = list_available_rental_assets.kind)
         and not exists (
       select 1 from "better_supabase"."rentals" o

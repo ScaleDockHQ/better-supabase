@@ -59,7 +59,10 @@ function agentKindsOf(value: unknown, at: string): readonly AgentKind[] {
 /** What `blocks.tasks.options` `needs`, `claims` and `hold` resolve to. */
 export interface Coordination {
   /** The prerequisite rules, or null when the app keeps no `waiting_on`. */
-  readonly needs: { readonly refuse: "claims" | "started" | "none" } | null;
+  readonly needs: {
+    readonly refuse: "claims" | "started" | "none";
+    readonly canceled: "blocks" | "clears";
+  } | null;
   readonly lease: number;
   readonly maxLease: number;
   /**
@@ -183,8 +186,9 @@ export function coordinationOf(
   if (needs !== undefined && needs !== false) {
     const rules = record(needs, `${at}.needs`);
 
-    only(rules, `${at}.needs`, ["kind", "refuse"]);
+    only(rules, `${at}.needs`, ["kind", "refuse", "canceled"]);
     const refuse = rules["refuse"] ?? "claims";
+    const canceled = rules["canceled"] ?? "clears";
 
     if (rules["kind"] !== "blocks") {
       throw new TypeError(`${at}.needs.kind must be "blocks"`);
@@ -194,6 +198,10 @@ export function coordinationOf(
       throw new TypeError(
         `${at}.needs.refuse must be "claims", "started" or "none"`,
       );
+    }
+
+    if (canceled !== "blocks" && canceled !== "clears") {
+      throw new TypeError(`${at}.needs.canceled must be "blocks" or "clears"`);
     }
 
     if (!ctx.installed("relations")) {
@@ -206,7 +214,7 @@ export function coordinationOf(
       );
     }
 
-    resolved = { refuse };
+    resolved = { refuse, canceled };
   }
 
   return {
@@ -372,16 +380,26 @@ function needsSql(
   const rc = (column: string): string => r.col("relations", column);
   const rel = r.table("relations");
 
-  const completed = (alias: string): string =>
-    ctx.is("items", "state", `${alias}.${w("state")}`, ["completed"]);
+  const done = (alias: string): string =>
+    ctx.is(
+      "items",
+      "state",
+      `${alias}.${w("state")}`,
+      n.co.needs?.canceled === "blocks"
+        ? ["completed"]
+        : ["completed", "canceled"],
+    );
+
+  const blockers = ctx.table("blockers");
+  const bkItem = ctx.col("blockers", "item");
 
   const counting = ctx.has("items", "waitingOn");
 
   const maintain = counting
     ? `
--- Recounts the open prerequisites of the tasks in ids and records task.unblocked
--- for each open task whose count reaches zero. Cancelled and failed
--- prerequisites keep their dependents waiting.
+-- Recounts the open prerequisites and open external blockers of the tasks in
+-- ids and records task.unblocked for each open task whose count reaches zero.
+-- ${n.co.needs?.canceled === "blocks" ? "Cancelled and failed prerequisites keep their dependents waiting." : "Cancelled and failed prerequisites no longer count."}
 create or replace function ${fn("recount_task_needs")}(ids uuid[])
 returns void
 language plpgsql
@@ -400,7 +418,8 @@ begin
     where r.${rc("tenant")} = v_row.${w("tenant")} and r.${rc("kind")} = 'blocks'
       and r.${rc("sourceType")} = ${type} and r.${rc("targetType")} = ${type}
       and r.${rc("targetId")} = v_row.${w("id")}::text
-      and not (${completed("p")});
+      and not (${done("p")});
+    v_next := v_next + (select count(*)::integer from ${blockers} b where b.${bkItem} = v_row.${w("id")} and b.released_at is null);
     v_was := v_row.${w("waitingOn")};
     if v_next is distinct from v_was then
       update ${t("items")} x set ${w("waitingOn")} = v_next where x.${w("id")} = v_row.${w("id")} returning * into v_row;
@@ -449,6 +468,42 @@ drop trigger if exists ${ctx.trigger("task_needs_relation")} on ${rel};
 create trigger ${ctx.trigger("task_needs_relation")}
   after insert or delete on ${rel}
   for each row execute function ${fn("task_needs_changed")}();
+
+-- Recounts the tasks whose external blockers a statement added, released or
+-- removed, so a blocker written straight to the table counts too. No role is
+-- granted the table, so only the owner and the block's functions write it, and
+-- the trigger runs as invoker.
+create or replace function ${fn("task_blockers_changed")}()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    perform ${fn("recount_task_needs")}(array(select c.${bkItem} from changed c union select p.${bkItem} from previous p));
+  else
+    perform ${fn("recount_task_needs")}(array(select distinct c.${bkItem} from changed c));
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function ${fn("task_blockers_changed")}() from public, anon, authenticated;
+drop trigger if exists ${ctx.trigger("task_blockers_count")} on ${blockers};
+drop trigger if exists ${ctx.trigger("task_blockers_insert")} on ${blockers};
+create trigger ${ctx.trigger("task_blockers_insert")}
+  after insert on ${blockers}
+  referencing new table as changed
+  for each statement execute function ${fn("task_blockers_changed")}();
+drop trigger if exists ${ctx.trigger("task_blockers_update")} on ${blockers};
+create trigger ${ctx.trigger("task_blockers_update")}
+  after update on ${blockers}
+  referencing old table as previous new table as changed
+  for each statement execute function ${fn("task_blockers_changed")}();
+drop trigger if exists ${ctx.trigger("task_blockers_delete")} on ${blockers};
+create trigger ${ctx.trigger("task_blockers_delete")}
+  after delete on ${blockers}
+  referencing old table as changed
+  for each statement execute function ${fn("task_blockers_changed")}();
 `
     : "";
 

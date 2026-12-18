@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:65087b98e80058bb66aa57e3c82d3260c97aad1988da55b2c7bc37f9774fcff1
+-- @bsb-hash sha256:5a7cfb096c808ddbd2849fca3aaba36f84de9ec432b3e8024e108752352e0b06
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -43,7 +43,7 @@ create table "better_supabase"."stock_levels" (
   "available" numeric(20, 6) generated always as ("on_hand" - "reserved" - "held") stored,
   "reorder_point" numeric(20, 6) constraint bsb_stock_levels_reorder_point_check check ("reorder_point" >= 0),
   "reorder_quantity" numeric(20, 6) constraint bsb_stock_levels_reorder_quantity check ("reorder_quantity" > 0),
-  "max_level" numeric(18, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
+  "max_level" numeric(20, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
   "reorder_supplier_type" text,
   "reorder_supplier_id" text,
   constraint bsb_stock_levels_reorder_supplier check (("reorder_supplier_type" is null) = ("reorder_supplier_id" is null)),
@@ -2100,9 +2100,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_tenant and q.request_key = adjust_stock.idempotency_key;
       if found then
         if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -4434,9 +4434,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_row.tenant and q.request_key = add_serial_cost.idempotency_key;
       if found then
         if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -4540,9 +4540,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_line.tenant and q.request_key = return_to_supplier.idempotency_key;
       if found then
         if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -7190,7 +7190,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:21ffa82fcab226b1c6f3cce7b2d3e1089900673500f83f75643068f0469a7716
+-- @bsb-hash sha256:ba481029af632f8d2fbdd9c58fc1cfe1272803aad8e6ef93f1f53223e8631d74
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7232,7 +7232,7 @@ create table "better_supabase"."stock_levels" (
   "available" numeric(20, 6) generated always as ("on_hand" - "reserved" - "held") stored,
   "reorder_point" numeric(20, 6) constraint bsb_stock_levels_reorder_point_check check ("reorder_point" >= 0),
   "reorder_quantity" numeric(20, 6) constraint bsb_stock_levels_reorder_quantity check ("reorder_quantity" > 0),
-  "max_level" numeric(18, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
+  "max_level" numeric(20, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
   "reorder_supplier_type" text,
   "reorder_supplier_id" text,
   constraint bsb_stock_levels_reorder_supplier check (("reorder_supplier_type" is null) = ("reorder_supplier_id" is null)),
@@ -9299,9 +9299,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_tenant and q.request_key = adjust_stock.idempotency_key;
       if found then
         if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -11670,9 +11670,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_row.tenant and q.request_key = add_serial_cost.idempotency_key;
       if found then
         if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -11779,9 +11779,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_line.tenant and q.request_key = return_to_supplier.idempotency_key;
       if found then
         if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -14591,7 +14591,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:d3f0a3e11962b8dffaaac5020e09f58590109e4167ca8569e455b8f861ecb11d
+-- @bsb-hash sha256:b5f5a32427d1cddb03eda216fb8684d150751745a6353f9ff40fd6b9a8812c64
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14638,7 +14638,7 @@ create table "app_private"."stock_levels" (
   "available" numeric(20, 6) generated always as ("on_hand" - "reserved" - "held") stored,
   "reorder_point" numeric(20, 6) constraint bsb_stock_levels_reorder_point_check check ("reorder_point" >= 0),
   "reorder_quantity" numeric(20, 6) constraint bsb_stock_levels_reorder_quantity check ("reorder_quantity" > 0),
-  "max_level" numeric(18, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
+  "max_level" numeric(20, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
   "reorder_supplier_type" text,
   "reorder_supplier_id" text,
   constraint bsb_stock_levels_reorder_supplier check (("reorder_supplier_type" is null) = ("reorder_supplier_id" is null)),
@@ -16695,9 +16695,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "app_private"."stock_requests"
-        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "app_private"."stock_requests" q
+        where q.tenant_id = v_tenant and q.request_key = adjust_stock.idempotency_key;
       if found then
         if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -19029,9 +19029,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "app_private"."stock_requests"
-        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "app_private"."stock_requests" q
+        where q.tenant_id = v_row.tenant and q.request_key = add_serial_cost.idempotency_key;
       if found then
         if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -19135,9 +19135,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "app_private"."stock_requests"
-        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "app_private"."stock_requests" q
+        where q.tenant_id = v_line.tenant and q.request_key = return_to_supplier.idempotency_key;
       if found then
         if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -21785,7 +21785,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:885930cbdb6675d86e364518cd9c409fd8d931879f88d9bacfe91c692c960db6
+-- @bsb-hash sha256:f85b4f8608c1ed5838175f92e030ab5ab65fc8a92daf253fa1e4a514bb1893f1
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21827,7 +21827,7 @@ create table "better_supabase"."stock_levels" (
   "available" numeric(20, 6) generated always as ("on_hand" - "reserved" - "held") stored,
   "reorder_point" numeric(20, 6) constraint bsb_stock_levels_reorder_point_check check ("reorder_point" >= 0),
   "reorder_quantity" numeric(20, 6) constraint bsb_stock_levels_reorder_quantity check ("reorder_quantity" > 0),
-  "max_level" numeric(18, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
+  "max_level" numeric(20, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
   "reorder_supplier_type" text,
   "reorder_supplier_id" text,
   constraint bsb_stock_levels_reorder_supplier check (("reorder_supplier_type" is null) = ("reorder_supplier_id" is null)),
@@ -23884,9 +23884,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_tenant and q.request_key = adjust_stock.idempotency_key;
       if found then
         if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -26218,9 +26218,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_row.tenant and q.request_key = add_serial_cost.idempotency_key;
       if found then
         if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -26324,9 +26324,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_line.tenant and q.request_key = return_to_supplier.idempotency_key;
       if found then
         if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -29746,7 +29746,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:15755dcea463bc16aeb99d6f4d0e115ece58d5d34507585cf49a148d60a59939
+-- @bsb-hash sha256:4cc2de90e81a6aa1bfddbde6e5bb301ba24ba6cff2efca519187d82f9e7567c3
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29785,7 +29785,7 @@ alter table "better_supabase"."stock_levels" add column if not exists "incoming"
 alter table "better_supabase"."stock_levels" add column if not exists "available" numeric(20, 6) generated always as ("on_hand" - "reserved" - "held") stored;
 alter table "better_supabase"."stock_levels" add column if not exists "reorder_point" numeric(20, 6) constraint bsb_stock_levels_reorder_point_check check ("reorder_point" >= 0);
 alter table "better_supabase"."stock_levels" add column if not exists "reorder_quantity" numeric(20, 6) constraint bsb_stock_levels_reorder_quantity check ("reorder_quantity" > 0);
-alter table "better_supabase"."stock_levels" add column if not exists "max_level" numeric(18, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0);
+alter table "better_supabase"."stock_levels" add column if not exists "max_level" numeric(20, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0);
 alter table "better_supabase"."stock_levels" add column if not exists "reorder_supplier_type" text;
 alter table "better_supabase"."stock_levels" add column if not exists "reorder_supplier_id" text;
 alter table "better_supabase"."stock_levels" add column if not exists "updated_at" timestamptz not null default now();
@@ -31805,9 +31805,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_tenant and q.request_key = adjust_stock.idempotency_key;
       if found then
         if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -34142,9 +34142,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_row.tenant and q.request_key = add_serial_cost.idempotency_key;
       if found then
         if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -34248,9 +34248,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where tenant_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.tenant_id = v_line.tenant and q.request_key = return_to_supplier.idempotency_key;
       if found then
         if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -36834,7 +36834,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:18c4e14a0cc034e3d21bdc035a0be06407436583fbc54e5b1620019370efafa9
+-- @bsb-hash sha256:a539234dbb19cea5a85c9764004ec13bb8d34597dbbaa0c9aee9acd1fbfa4f36
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -36876,7 +36876,7 @@ create table "better_supabase"."stock_levels" (
   "available" numeric(20, 6) generated always as ("on_hand" - "reserved" - "held") stored,
   "reorder_point" numeric(20, 6) constraint bsb_stock_levels_reorder_point_check check ("reorder_point" >= 0),
   "reorder_quantity" numeric(20, 6) constraint bsb_stock_levels_reorder_quantity check ("reorder_quantity" > 0),
-  "max_level" numeric(18, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
+  "max_level" numeric(20, 6) constraint bsb_stock_levels_max_level check ("max_level" > 0),
   "reorder_supplier_type" text,
   "reorder_supplier_id" text,
   constraint bsb_stock_levels_reorder_supplier check (("reorder_supplier_type" is null) = ("reorder_supplier_id" is null)),
@@ -38933,9 +38933,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where org_id = v_tenant and request_key = adjust_stock.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.org_id = v_tenant and q.request_key = adjust_stock.idempotency_key;
       if found then
         if v_req.fn_name <> 'adjust_stock' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -41267,9 +41267,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where org_id = v_row.tenant and request_key = add_serial_cost.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.org_id = v_row.tenant and q.request_key = add_serial_cost.idempotency_key;
       if found then
         if v_req.fn_name <> 'add_serial_cost' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';
@@ -41373,9 +41373,9 @@ begin
     declare
       v_req record;
     begin
-      select fn_name, fingerprint, result into v_req
-        from "better_supabase"."stock_requests"
-        where org_id = v_line.tenant and request_key = return_to_supplier.idempotency_key;
+      select q.fn_name, q.fingerprint, q.result into v_req
+        from "better_supabase"."stock_requests" q
+        where q.org_id = v_line.tenant and q.request_key = return_to_supplier.idempotency_key;
       if found then
         if v_req.fn_name <> 'return_to_supplier' or v_req.fingerprint <> v_fp then
           raise exception 'idempotency key was already used with different arguments' using errcode = '23505', hint = 'STOCK_REQUEST_REUSED';

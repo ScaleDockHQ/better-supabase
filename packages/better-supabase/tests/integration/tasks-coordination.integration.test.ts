@@ -27,6 +27,7 @@ const MODULES = [
 const layout = (
   claims?: Record<string, unknown>,
   hold?: Record<string, unknown>,
+  needs?: Record<string, unknown>,
 ): BlockSqlLayout => ({
   subjects: withBlockSubjects({}, ["tasks"], {
     tasks: { tables: { projects: "work_projects" } },
@@ -35,7 +36,7 @@ const layout = (
     tasks: {
       tables: { projects: "work_projects" },
       options: {
-        needs: { kind: "blocks" },
+        needs: needs ?? { kind: "blocks" },
         claims: { lease: 60, maxLease: 600, ...(claims ?? { next: "any" }) },
         ...(hold === undefined ? {} : { hold }),
       },
@@ -55,12 +56,13 @@ describe.skipIf(!live)("task coordination", () => {
   const setup = async (
     claims?: Record<string, unknown>,
     hold?: Record<string, unknown>,
+    needs?: Record<string, unknown>,
   ) => {
     const s = await BlockSession.open(pool);
     const owner = await s.user("owner");
     const alice = await s.user("alice");
     const bob = await s.user("bob");
-    await s.install(MODULES, layout(claims, hold));
+    await s.install(MODULES, layout(claims, hold, needs));
     const org = await s.organization(owner, { member: alice, member2: bob });
     const transport = sqlTransport(s.sql);
     const tasks = createTasks({ transport });
@@ -154,22 +156,138 @@ describe.skipIf(!live)("task coordination", () => {
       expect(await ready()).toEqual(["Build API", "seed"]);
       expect(await waiting()).toEqual(["Build UI"]);
 
-      // A cancelled prerequisite keeps its dependents blocked.
+      // A canceled prerequisite no longer blocks its dependents.
       await tasks
         .cancel({ taskId: api.id, stageId: stage("canceled") })
         .orThrow();
-      expect((await tasks.getTask(ui.id).orThrow()).waitingOn).toBe(1);
-      expect(await waiting()).toEqual(["Build UI"]);
+      expect((await tasks.getTask(ui.id).orThrow()).waitingOn).toBe(0);
+      expect(await waiting()).toEqual([]);
 
       expect(
         hint(await tasks.setNeeds({ taskId: schema.id, needs: [ui.id] })),
       ).toBe("RELATION_CYCLE");
+    } finally {
+      await env.s.close();
+    }
+  });
+
+  it("counts external blockers next to prerequisites, written by function or straight to the table", async () => {
+    const env = await setup();
+
+    try {
+      const { s, tasks, org, team } = env;
+      const stage = await stages(env);
+      await s.as(env.owner);
+
+      const make = (title: string, needs?: string[]) =>
+        tasks
+          .create({
+            organizationId: org,
+            input: { title, teamId: team },
+            ...(needs === undefined ? {} : { needs }),
+          })
+          .orThrow();
+
+      const waitingOn = async (id: string) =>
+        (await tasks.getTask(id).orThrow()).waitingOn;
+
+      const first = await make("First");
+      const second = await make("Second");
+      const last = await make("Last", [first.id, second.id]);
+
+      expect(last.waitingOn).toBe(2);
+
+      await s.value(
+        "better_supabase.add_task_blocker($1, 'parts', 'order', 'o-1')",
+        [last.id],
+      );
+      expect(await waitingOn(last.id)).toBe(3);
+
+      await tasks.complete({ taskId: first.id }).orThrow();
+      expect(await waitingOn(last.id)).toBe(2);
+
+      await tasks
+        .cancel({ taskId: second.id, stageId: stage("canceled") })
+        .orThrow();
+      expect(await waitingOn(last.id)).toBe(1);
+
+      await s.value("better_supabase.release_task_blockers('order', 'o-1')");
+      expect(await waitingOn(last.id)).toBe(0);
+
+      await s.service();
+
+      const [blocker] = await s.rows<{ id: string }>(
+        "insert into better_supabase.task_blockers (tenant_id, task_id, kind, subject_type, subject_id) values ($1, $2, 'parts', 'order', 'o-2') returning id::text",
+        [org, last.id],
+      );
+
+      await s.as(env.owner);
+      expect(await waitingOn(last.id)).toBe(1);
+
+      await s.service();
+      await s.rows(
+        "update better_supabase.task_blockers set released_at = now() where id = $1",
+        [blocker!.id],
+      );
+      await s.as(env.owner);
+      expect(await waitingOn(last.id)).toBe(0);
+
+      const unblocked = await s.rows<{ n: number }>(
+        "select count(*)::int as n from better_supabase.outbox_events where tenant_id = $1 and type = 'task.unblocked' and payload ->> 'taskId' = $2",
+        [org, last.id],
+      );
+
+      expect(unblocked[0]!.n).toBe(2);
+    } finally {
+      await env.s.close();
+    }
+  });
+
+  it("keeps canceled prerequisites blocking with needs.canceled blocks", async () => {
+    const env = await setup(undefined, undefined, {
+      kind: "blocks",
+      canceled: "blocks",
+    });
+
+    try {
+      const { s, tasks, org, team } = env;
+      const stage = await stages(env);
+      await s.as(env.owner);
+
+      const first = await tasks
+        .create({
+          organizationId: org,
+          input: { title: "First", teamId: team },
+        })
+        .orThrow();
+
+      const last = await tasks
+        .create({
+          organizationId: org,
+          input: { title: "Last", teamId: team },
+          needs: [first.id],
+        })
+        .orThrow();
+
+      await tasks
+        .cancel({ taskId: first.id, stageId: stage("canceled") })
+        .orThrow();
+      expect((await tasks.getTask(last.id).orThrow()).waitingOn).toBe(1);
 
       // A closed task leaves the waiting list even while it still waits.
       await tasks
-        .cancel({ taskId: ui.id, stageId: stage("canceled") })
+        .cancel({ taskId: last.id, stageId: stage("canceled") })
         .orThrow();
-      expect(await waiting()).toEqual([]);
+
+      const waiting = await tasks
+        .page({
+          organizationId: org,
+          filters: { waiting: ["true"] },
+          limit: 50,
+        })
+        .orThrow();
+
+      expect(waiting.items).toEqual([]);
     } finally {
       await env.s.close();
     }

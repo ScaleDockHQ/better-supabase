@@ -44,6 +44,28 @@ describe("tasks coordination options", () => {
     expect(render({ needs: false })).not.toContain("recount_task_needs");
   });
 
+  it("counts open external blockers and clears canceled prerequisites by default", () => {
+    const sql = render({ needs: { kind: "blocks" } }, ["relations"]);
+    const recount = sql.slice(sql.indexOf("recount_task_needs"));
+
+    expect(recount).toContain("b.released_at is null");
+    expect(recount).toContain(
+      `and not (p."state" in ('completed', 'canceled'));`,
+    );
+    expect(sql).toContain(
+      "referencing old table as previous new table as changed",
+    );
+    expect(sql).not.toMatch(/waiting_on", 0\) \+ 1/u);
+  });
+
+  it("keeps canceled prerequisites blocking with needs.canceled blocks", () => {
+    const sql = render({ needs: { kind: "blocks", canceled: "blocks" } }, [
+      "relations",
+    ]);
+
+    expect(sql).toMatch(/and not \(p\."state" = 'completed'\);/u);
+  });
+
   it("treats only an agent act claim as an agent by default", () => {
     const sql = render({});
 
@@ -107,6 +129,9 @@ describe("tasks coordination options", () => {
     expect(() => render({ needs: { kind: "blocks", refuse: "all" } })).toThrow(
       `${at}.needs.refuse must be "claims", "started" or "none"`,
     );
+    expect(() =>
+      render({ needs: { kind: "blocks", canceled: "skip" } }, ["relations"]),
+    ).toThrow(`${at}.needs.canceled must be "blocks" or "clears"`);
     expect(() => render({ needs: { kind: "blocks" } })).toThrow(
       `${at}.needs needs the relations block`,
     );

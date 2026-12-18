@@ -481,7 +481,7 @@ begin
       where y.${d("tenant")} = list_subscription_charges_due.tenant and x.${s("autopay")} and not x.${s("inException")} and x.${s("status")} = 'active'
         and y.${d("chargeStatus")} in ('pending', 'retry')
         and (y.${d("nextAttemptAt")} is null or y.${d("nextAttemptAt")} <= coalesce(list_subscription_charges_due.as_of, now()))
-        and i.${iv("status")} in ('issued', 'partially_paid') and i.${iv("total")} - i.${iv("paidTotal")} - i.${iv("creditedTotal")} > 0
+        and ${invoices.is("invoices", "status", `i.${iv("status")}`, ["issued", "partially_paid"])} and i.${iv("total")} - i.${iv("paidTotal")} - i.${iv("creditedTotal")} > 0
       order by y.${d("invoicedOn")}, y.${d("id")}
       limit least(greatest(coalesce(list_subscription_charges_due.max_rows, 100), 1), 1000)
     ) z
@@ -613,7 +613,7 @@ begin
     where x.${s("tenant")} = close_overdue_subscriptions.tenant and x.${s("status")} in ('active', 'paused') and pl.${p("closeAfterDays")} is not null
       and exists (
         select 1 from ${periods} y join ${ivTable} i on i.${iv("id")} = y.${d("invoice")}
-        where y.${d("subscription")} = x.${s("id")} and i.${iv("status")} in ('issued', 'partially_paid')
+        where y.${d("subscription")} = x.${s("id")} and ${invoices.is("invoices", "status", `i.${iv("status")}`, ["issued", "partially_paid"])}
           and i.${iv("dueOn")} + pl.${p("graceDays")} + pl.${p("closeAfterDays")} < v_as_of)
     order by x.${s("id")}
     for update of x

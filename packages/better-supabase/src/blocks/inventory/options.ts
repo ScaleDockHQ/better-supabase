@@ -132,8 +132,13 @@ export type InventorySqlOptions = {
   readonly incoming?: unknown;
   /** Enforces at most one open allocation per document line (B1). */
   readonly oneAllocationPerLine?: boolean;
-  /** Enables serial-backed asset unit lifecycle helpers (B2). */
-  readonly serialAssets?: boolean;
+  /**
+   * Enables serial-backed asset unit lifecycle helpers (B2). `upsertAsset`
+   * names an app function `(tenant, variant uuid, serial text, asset jsonb)`
+   * returning jsonb with an `id`, which `receive_asset_unit` calls instead of
+   * the assets block's `create_asset` or the `asset.id` it is given.
+   */
+  readonly serialAssets?: boolean | { readonly upsertAsset?: string };
   /** Time zone or function used for period checks on effective dates (B1). */
   readonly timeZone?: unknown;
 };
@@ -164,6 +169,6 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     counts: option.unknown(),
     incoming: option.unknown(),
     oneAllocationPerLine: option.boolean({ default: false }),
-    serialAssets: option.boolean({ default: false }),
+    serialAssets: option.unknown<boolean | { readonly upsertAsset?: string }>(),
     timeZone: option.unknown(),
   });
