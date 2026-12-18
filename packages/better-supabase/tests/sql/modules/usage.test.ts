@@ -232,4 +232,30 @@ describe("usage partitioned history", () => {
     expect(sql).toContain("distinct on");
     expect(sql).not.toContain("usage_status(usage_overview.tenant");
   });
+
+  it("adds durable metering-only usage leases and schedules the expiry sweep", () => {
+    const files = renderBlocks(["usage"]);
+
+    const sql = files.find(
+      (file) => file.module === "usage" && file.kind === "schema",
+    )!.contents;
+
+    const housekeeping = files.find(
+      (file) => file.module === "housekeeping" && file.kind === "schema",
+    )!.contents;
+
+    expect(sql).toContain('create table "better_supabase"."usage_leases" (');
+    expect(sql).toContain('"better_supabase"."start_usage_lease"(');
+    expect(sql).toContain('"better_supabase"."settle_usage_lease"(');
+    expect(sql).toContain('"better_supabase"."sweep_expired_usage_leases"(');
+    expect(sql).toContain("USAGE_LEASE_METER_KIND");
+    expect(sql).toContain("for update skip locked");
+    expect(sql).toContain(
+      `revoke execute on function "better_supabase"."start_usage_lease"(`,
+    );
+    expect(sql).toContain(
+      `revoke execute on function "better_supabase"."settle_usage_lease"(uuid, bigint) from public, anon, authenticated;`,
+    );
+    expect(housekeeping).toContain("sweep_expired_usage_leases");
+  });
 });

@@ -16,6 +16,11 @@ async function run(
   code: string,
   files: Record<string, string>,
   database?: DoctorContext["database"],
+  enums?: readonly {
+    readonly schema: string;
+    readonly name: string;
+    readonly enums: readonly string[];
+  }[],
 ) {
   await primeStatements(Object.values(files));
 
@@ -26,9 +31,10 @@ async function run(
     configToml: supabaseConfigFromText(PGDELTA),
     sqlFiles: Object.entries(files).map(([path, text]) => ({ path, text })),
     ...(database === undefined ? {} : { database }),
+    snapshot: { generator: { types: enums ?? [] } },
   };
 
-  // SAFETY: these rules read only `config`, `configToml`, `sqlFiles` and `database`.
+  // SAFETY: these rules read only `config`, `configToml`, `sqlFiles`, `database` and `snapshot`.
   return rule.check(context as unknown as DoctorContext);
 }
 
@@ -226,5 +232,86 @@ describe("pg-delta trap rules (BS735 to BS738)", () => {
         ].join("\n"),
       }),
     ).toEqual([]);
+  });
+
+  it("BS741 accepts appended enum labels and skips new types or missing baselines", async () => {
+    const types = [
+      { schema: "public", name: "meter", enums: ["tokens", "requests"] },
+    ];
+
+    expect(
+      await run(
+        "BS741",
+        {
+          [schema("types.sql")]: [
+            "create type public.meter as enum ('tokens', 'requests', 'voice_seconds');",
+            "create type public.brand_new as enum ('a', 'b');",
+          ].join("\n"),
+        },
+        undefined,
+        types,
+      ),
+    ).toEqual([]);
+
+    expect(
+      await run("BS741", {
+        [schema("types.sql")]:
+          "create type public.meter as enum ('requests', 'tokens');",
+      }),
+    ).toEqual([]);
+  });
+
+  it("BS741 distinguishes middle insertions from destructive reorders and removals", async () => {
+    const types = [
+      { schema: "public", name: "meter", enums: ["tokens", "requests"] },
+    ];
+
+    const inserted = await run(
+      "BS741",
+      {
+        [schema("types.sql")]:
+          "\ncreate type public.meter as enum ('tokens', 'voice_seconds', 'requests');",
+      },
+      undefined,
+      types,
+    );
+
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]?.target).toBe("public.meter");
+    expect(inserted[0]?.location).toEqual({
+      file: schema("types.sql"),
+      line: 2,
+    });
+    expect(inserted[0]?.message).toContain(
+      "inserts enum label 'voice_seconds' before 'requests'",
+    );
+    expect(inserted[0]?.message).toContain("add value 'voice_seconds' before");
+
+    const reordered = await run(
+      "BS741",
+      {
+        [schema("types.sql")]:
+          "create type public.meter as enum ('requests', 'tokens');",
+      },
+      undefined,
+      types,
+    );
+
+    expect(reordered).toHaveLength(1);
+    expect(reordered[0]?.message).toContain(
+      "reorders enum public.meter at 'requests' (expected 'tokens'",
+    );
+    expect(reordered[0]?.message).toContain("destructive type rebuild");
+
+    const removed = await run(
+      "BS741",
+      { [schema("types.sql")]: "create type public.meter as enum ('tokens');" },
+      undefined,
+      types,
+    );
+
+    expect(removed).toHaveLength(1);
+    expect(removed[0]?.message).toContain("removes enum label 'requests'");
+    expect(removed[0]?.message).toContain("destructive type rebuild");
   });
 });

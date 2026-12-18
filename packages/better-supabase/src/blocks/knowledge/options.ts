@@ -40,6 +40,18 @@ export type KnowledgeSqlOptions = {
    * Default `false`.
    */
   readonly driveNodes?: boolean;
+  /**
+   * Status written by `invalidateEmbeddings`: `"pending"` (default) enqueues
+   * documents on the embed queue; `"stale"` applies only to a mapped documents
+   * table and leaves reprocessing to the app.
+   */
+  readonly invalidateStatus?: "pending" | "stale";
+  /**
+   * Optional JSONB metadata key set to `true` by `invalidateEmbeddings` on
+   * affected documents (for example `"platformReembed"`), preserving all other
+   * metadata keys. Requires the `metadata` column on the documents table.
+   */
+  readonly invalidateMetadataFlag?: string;
 };
 
 export const knowledgeSqlOptions: BlockOptionsSchema<KnowledgeSqlOptions> =
@@ -55,4 +67,8 @@ export const knowledgeSqlOptions: BlockOptionsSchema<KnowledgeSqlOptions> =
     priorityDirection: option.string<"asc" | "desc">({ default: "desc" }),
     chunkIds: option.string<"key" | "uuid">({ default: "key" }),
     driveNodes: option.boolean({ default: false }),
+    invalidateStatus: option.string<"pending" | "stale">({
+      default: "pending",
+    }),
+    invalidateMetadataFlag: option.string(),
   });

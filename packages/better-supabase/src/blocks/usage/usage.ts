@@ -116,6 +116,52 @@ export interface UsageRecorded {
   readonly used: number;
 }
 
+export type UsageLeaseStatus = "open" | "settled" | "expired";
+
+export interface UsageLease {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly meter: string;
+  readonly idempotencyKey: string;
+  readonly capQuantity: number;
+  readonly status: UsageLeaseStatus;
+  readonly settledQuantity: number | undefined;
+  readonly startedAt: Temporal.Instant;
+  readonly expiresAt: Temporal.Instant;
+  readonly settledAt: Temporal.Instant | undefined;
+  /** False when `startLease` replayed an existing lease for the same key. */
+  readonly created?: boolean;
+}
+
+export interface UsageLeaseSettlement extends UsageLease {
+  /** False when the lease had already been settled or expired earlier. */
+  readonly settled: boolean;
+  readonly recorded?: boolean;
+  readonly used?: number;
+  readonly today?: number;
+}
+
+export interface StartUsageLeaseInput {
+  readonly organizationId: string;
+  readonly meter: string;
+  readonly capQuantity: number;
+  readonly expiresAt: Temporal.Instant | string;
+  readonly idempotencyKey: string;
+  readonly source?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly actor?: string;
+}
+
+export interface SettleUsageLeaseInput {
+  readonly leaseId: string;
+  /**
+   * Quantity to record when settling before `expiresAt` (0 through
+   * `capQuantity`). Ignored at or after `expiresAt`, which charges
+   * `capQuantity`.
+   */
+  readonly actualQuantity?: number;
+}
+
 /**
  * A quota period: a UTC calendar period, or `billing` for the window the app's
  * `usage_billing_period(tenant)` function returns.
@@ -318,6 +364,26 @@ export interface Usage {
     readonly history?: PurgeUsageOptions;
     readonly events?: PurgeUsageOptions;
   }): JobHandler<unknown>;
+  /**
+   * Opens a durable metering lease for an additive counter meter without
+   * charging or reserving quota (service role). Retrying with the same key
+   * returns the original lease without extending `expiresAt`.
+   */
+  startLease(input: StartUsageLeaseInput): AsyncResult<UsageLease>;
+  /**
+   * Settles an open usage lease in one transaction (service role). Before
+   * `expiresAt` it records `actualQuantity` (0 through `capQuantity`); at or
+   * after `expiresAt` it records `capQuantity`. Replays return the stored
+   * outcome.
+   */
+  settleLease(input: SettleUsageLeaseInput): AsyncResult<UsageLeaseSettlement>;
+  /**
+   * Settles up to `batch` (default 500) expired open leases at their
+   * `capQuantity` (service role); returns how many.
+   */
+  sweepExpiredLeases(options?: {
+    readonly batch?: number;
+  }): AsyncResult<number>;
 }
 
 export interface PurgeUsageOptions {
@@ -332,6 +398,26 @@ const numberOf = (value: unknown): number =>
 
 const optionalNumber = (value: unknown): number | undefined =>
   value === null || value === undefined ? undefined : numberOf(value);
+
+const leaseOf = (value: unknown, fn: string): UsageLease => {
+  const row = recordOf(value, fn);
+  const status = textOf(row["status"]);
+  const settledAt = optionalText(row["settled_at"]);
+
+  return {
+    id: textOf(row["id"]),
+    organizationId: textOf(tenantOf(row)),
+    meter: textOf(row["meter"]),
+    idempotencyKey: textOf(row["idempotency_key"]),
+    capQuantity: numberOf(row["cap_quantity"]),
+    status: status === "settled" || status === "expired" ? status : "open",
+    settledQuantity: optionalNumber(row["settled_quantity"]),
+    startedAt: toInstant(textOf(row["started_at"])),
+    expiresAt: toInstant(textOf(row["expires_at"])),
+    settledAt: settledAt ? toInstant(settledAt) : undefined,
+    ...(typeof row["created"] === "boolean" ? { created: row["created"] } : {}),
+  };
+};
 
 const PERIODS: ReadonlySet<string> = new Set([
   "day",
@@ -565,6 +651,57 @@ export function createUsage(options: UsageOptions): Usage {
         history: await purgeHistory(jobOptions.history).orThrow(),
         events: await purgeEvents(jobOptions.events).orThrow(),
       }),
+    startLease: ({
+      organizationId,
+      meter,
+      capQuantity,
+      expiresAt,
+      idempotencyKey,
+      source,
+      metadata,
+      actor,
+    }) =>
+      call(
+        "start_usage_lease",
+        {
+          tenant: organizationId,
+          meter,
+          cap_quantity: capQuantity,
+          expires_at:
+            typeof expiresAt === "string" ? expiresAt : expiresAt.toString(),
+          idempotency_key: idempotencyKey,
+          source,
+          metadata,
+          actor,
+        },
+        (value) => leaseOf(value, "start_usage_lease"),
+      ),
+    settleLease: ({ leaseId, actualQuantity }) =>
+      call(
+        "settle_usage_lease",
+        { lease_id: leaseId, actual_quantity: actualQuantity },
+        (value) => {
+          const row = recordOf(value, "settle_usage_lease");
+          const used = optionalNumber(row["used"]);
+          const today = optionalNumber(row["today"]);
+
+          return {
+            ...leaseOf(value, "settle_usage_lease"),
+            settled: row["settled"] === true,
+            ...(typeof row["recorded"] === "boolean"
+              ? { recorded: row["recorded"] }
+              : {}),
+            ...(used === undefined ? {} : { used }),
+            ...(today === undefined ? {} : { today }),
+          };
+        },
+      ),
+    sweepExpiredLeases: (sweepOptions = {}) =>
+      call(
+        "sweep_expired_usage_leases",
+        { batch: sweepOptions.batch },
+        (value) => Number(value ?? 0),
+      ),
     record: ({ organizationId, meter, ...record }) =>
       call("record_usage", args(organizationId, meter, record), recordedOf),
     track: ({ organizationId, meter, subject, ...trackOptions }) =>

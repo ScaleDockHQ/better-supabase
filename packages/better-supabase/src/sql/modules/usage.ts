@@ -1,14 +1,22 @@
+import type { UsageEvents } from "../../blocks/usage/events.ts";
 import type {
   BlockSqlContext,
   BlockSqlContractFunction,
+  BlockSqlEvents,
   BlockSqlNames,
 } from "../context.ts";
+import type { BlockMachine } from "../machines.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { requireTouched, whenUntouched } from "../record-guard.ts";
+import {
+  loadRecordUnguarded,
+  requireTouched,
+  whenUntouched,
+} from "../record-guard.ts";
 import {
   defaultPartition,
   defaultPartitionName,
@@ -39,8 +47,13 @@ import {
   publicCatalog,
 } from "./usage-meters.ts";
 
+const EVENTS: BlockSqlEvents<UsageEvents> = {
+  "usage_lease.status_changed": statusEvent("usage-leases"),
+};
+
 const NAMES: BlockSqlNames = {
   options: ["meters", "history", "partitioned"],
+  events: EVENTS,
   hooks: ["usage_billing_period"],
   tables: {
     counters: {
@@ -138,6 +151,26 @@ const NAMES: BlockSqlNames = {
       optional: ["createdAt"],
       typed: ["period"],
     },
+    leases: {
+      name: "usage_leases",
+      app: { writes: false },
+      lifecycle: { user: "actor", tenant: "tenant" },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        meter: "meter",
+        key: "idempotency_key",
+        cap: "cap_quantity",
+        status: "status",
+        settledQuantity: "settled_quantity",
+        startedAt: "started_at",
+        expiresAt: "expires_at",
+        settledAt: "settled_at",
+        source: "source",
+        metadata: "metadata",
+        actor: "actor_id",
+      },
+    },
   },
 };
 
@@ -155,6 +188,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const cc = (logical: string): string => ctx.col("counters", logical);
   const ec = (logical: string): string => ctx.col("events", logical);
   const qc = (logical: string): string => ctx.col("quotas", logical);
+  const leases = ctx.table("leases");
+  const lc = (logical: string): string => ctx.col("leases", logical);
   const history = ctx.table("history");
   const hc = (logical: string): string => ctx.col("history", logical);
   const keepHistory = ctx.flag("history", false);
@@ -1312,6 +1347,218 @@ as $$
   select count(*)::integer from gone
 $$;
 
+-- Durable metering leases: start records a positive cap and expiry without
+-- charging or reserving quota; settle or the expiry sweep records once via
+-- record_usage.
+create table if not exists ${leases} (
+  ${lc("id")} uuid primary key default gen_random_uuid(),
+  ${lc("tenant")} ${id} not null,
+  ${lc("meter")} text not null check (${lc("meter")} ~ ${METER}),
+  ${lc("key")} text not null check (length(${lc("key")}) between 1 and 255),
+  ${lc("cap")} bigint not null check (${lc("cap")} > 0),
+  ${lc("status")} text not null default 'open' check (${statesCheck(ctx, USAGE_MACHINES, "leases")}),
+  ${lc("settledQuantity")} bigint check (${lc("settledQuantity")} is null or ${lc("settledQuantity")} >= 0),
+  ${lc("startedAt")} timestamptz not null default now(),
+  ${lc("expiresAt")} timestamptz not null check (${lc("expiresAt")} > ${lc("startedAt")}),
+  ${lc("settledAt")} timestamptz,
+  ${lc("source")} text,
+  ${lc("metadata")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${lc("metadata")}) = 'object'),
+  ${lc("actor")} uuid references auth.users (id) on delete set null,
+  unique (${lc("tenant")}, ${lc("meter")}, ${lc("key")})
+);
+${
+  ctx.owns("leases")
+    ? ""
+    : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("leases").name}_key_key`)} on ${leases} (${lc("tenant")}, ${lc("meter")}, ${lc("key")});\n`
+}create index if not exists usage_leases_open_expires_idx on ${leases} (${lc("expiresAt")}) where ${lc("status")} = 'open';
+create index if not exists usage_leases_actor_idx on ${leases} (${lc("actor")}) where ${lc("actor")} is not null;
+${lockTable(leases)}
+
+-- Opens a durable metering lease for an additive counter meter (service role).
+-- Does not charge or reserve quota. Retrying with the same (tenant, meter,
+-- idempotency_key) returns the original lease without extending its expiry.
+create or replace function ${fn("start_usage_lease")}(
+  tenant ${id},
+  meter text,
+  cap_quantity bigint,
+  expires_at timestamptz,
+  idempotency_key text,
+  source text default null,
+  metadata jsonb default null,
+  actor uuid default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row ${leases}%rowtype;
+  v_created boolean := false;
+begin
+  if not ${SERVICE_CALLER} then
+    ${fail("USAGE_FORBIDDEN", "Only the service role may start usage leases")}
+  end if;
+  if cap_quantity is null or cap_quantity <= 0 then
+    ${fail("USAGE_LEASE_CAP", "cap_quantity must be greater than zero", "22023")}
+  end if;
+  if expires_at is null or expires_at <= now() then
+    ${fail("USAGE_LEASE_EXPIRY", "expires_at must be in the future", "22023")}
+  end if;
+  if idempotency_key is null or length(btrim(idempotency_key)) = 0 or length(idempotency_key) > 255 then
+    ${fail("USAGE_LEASE_KEY", "idempotency_key must be between 1 and 255 characters", "22023")}
+  end if;${meterCheck}
+  if coalesce(${fn("usage_meters")}() -> meter ->> 'kind', 'counter') <> 'counter' then
+    ${fail("USAGE_LEASE_METER_KIND", "Usage leases apply only to additive counter meters", "22023")}
+  end if;
+  insert into ${leases} (${lc("tenant")}, ${lc("meter")}, ${lc("key")}, ${lc("cap")}, ${lc("expiresAt")}, ${lc("source")}, ${lc("metadata")}, ${lc("actor")})
+  values (tenant, meter, idempotency_key, cap_quantity, expires_at, source, coalesce(metadata, '{}'::jsonb), actor)
+  on conflict (${lc("tenant")}, ${lc("meter")}, ${lc("key")}) do nothing
+  returning * into v_row;
+  if found then
+    v_created := true;
+  else
+    select * into v_row from ${leases} x
+    where x.${lc("tenant")} = start_usage_lease.tenant
+      and x.${lc("meter")} = start_usage_lease.meter
+      and x.${lc("key")} = start_usage_lease.idempotency_key;
+  end if;
+  return jsonb_build_object(
+    'id', v_row.${lc("id")},
+    'organization_id', v_row.${lc("tenant")},
+    'meter', v_row.${lc("meter")},
+    'idempotency_key', v_row.${lc("key")},
+    'cap_quantity', v_row.${lc("cap")},
+    'status', v_row.${lc("status")},
+    'settled_quantity', v_row.${lc("settledQuantity")},
+    'started_at', v_row.${lc("startedAt")},
+    'expires_at', v_row.${lc("expiresAt")},
+    'settled_at', v_row.${lc("settledAt")},
+    'created', v_created
+  );
+end;
+$$;
+
+-- Settles an open usage lease in one transaction (service role). Locks the
+-- lease first, then checks database time: before expires_at it records
+-- actual_quantity (0..cap_quantity); at or after expires_at it records
+-- cap_quantity even if the sweep has not run. Replays return the stored outcome.
+create or replace function ${fn("settle_usage_lease")}(
+  lease_id uuid,
+  actual_quantity bigint default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row ${leases}%rowtype;
+  v_now timestamptz;
+  v_charge bigint;
+  v_status text;
+  v_recorded jsonb;
+begin
+  if not ${SERVICE_CALLER} then
+    ${fail("USAGE_FORBIDDEN", "Only the service role may settle usage leases")}
+  end if;
+  ${loadRecordUnguarded(
+    `select * into v_row from ${leases} x where x.${lc("id")} = settle_usage_lease.lease_id for update;`,
+    fail("USAGE_LEASE_NOT_FOUND", "Usage lease not found", "P0002"),
+    "service caller",
+  )}
+  if v_row.${lc("status")} <> 'open' then
+    return jsonb_build_object(
+      'id', v_row.${lc("id")},
+      'organization_id', v_row.${lc("tenant")},
+      'meter', v_row.${lc("meter")},
+      'idempotency_key', v_row.${lc("key")},
+      'cap_quantity', v_row.${lc("cap")},
+      'status', v_row.${lc("status")},
+      'settled_quantity', v_row.${lc("settledQuantity")},
+      'started_at', v_row.${lc("startedAt")},
+      'expires_at', v_row.${lc("expiresAt")},
+      'settled_at', v_row.${lc("settledAt")},
+      'settled', false
+    );
+  end if;
+  v_now := now();
+  if v_now >= v_row.${lc("expiresAt")} then
+    v_charge := v_row.${lc("cap")};
+    v_status := 'expired';
+  else
+    if settle_usage_lease.actual_quantity is null or settle_usage_lease.actual_quantity < 0 or settle_usage_lease.actual_quantity > v_row.${lc("cap")} then
+      ${fail("USAGE_LEASE_QUANTITY", "actual_quantity must be between 0 and cap_quantity", "22023")}
+    end if;
+    v_charge := settle_usage_lease.actual_quantity;
+    v_status := 'settled';
+  end if;
+  v_recorded := ${fn("record_usage")}(
+    v_row.${lc("tenant")},
+    v_row.${lc("meter")},
+    v_charge,
+    'lease:' || v_row.${lc("id")}::text,
+    v_row.${lc("source")},
+    v_row.${lc("metadata")} || jsonb_build_object('lease_id', v_row.${lc("id")}, 'lease_status', v_status),
+    v_row.${lc("actor")}
+  );
+  update ${leases} x set
+    ${lc("status")} = v_status,
+    ${lc("settledQuantity")} = v_charge,
+    ${lc("settledAt")} = v_now
+  where x.${lc("id")} = v_row.${lc("id")}
+  returning * into v_row;
+  return jsonb_build_object(
+    'id', v_row.${lc("id")},
+    'organization_id', v_row.${lc("tenant")},
+    'meter', v_row.${lc("meter")},
+    'idempotency_key', v_row.${lc("key")},
+    'cap_quantity', v_row.${lc("cap")},
+    'status', v_row.${lc("status")},
+    'settled_quantity', v_row.${lc("settledQuantity")},
+    'started_at', v_row.${lc("startedAt")},
+    'expires_at', v_row.${lc("expiresAt")},
+    'settled_at', v_row.${lc("settledAt")},
+    'settled', true,
+    'recorded', (v_recorded ->> 'recorded')::boolean,
+    'used', v_recorded -> 'used',
+    'today', v_recorded -> 'today'
+  );
+end;
+$$;
+
+-- Settles up to batch expired open leases at their cap_quantity (service role).
+create or replace function ${fn("sweep_expired_usage_leases")}(batch integer default 500)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  if not ${SERVICE_CALLER} then
+    ${fail("USAGE_FORBIDDEN", "Only the service role may sweep usage leases")}
+  end if;
+  for v_id in
+    select x.${lc("id")}
+    from ${leases} x
+    where x.${lc("status")} = 'open' and x.${lc("expiresAt")} <= now()
+    order by x.${lc("expiresAt")}
+    limit least(greatest(coalesce(sweep_expired_usage_leases.batch, 500), 1), 5000)
+    for update skip locked
+  loop
+    perform ${fn("settle_usage_lease")}(v_id, null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
 revoke execute on function ${fn("usage_history")}(${id}, text, integer, bigint) from public, anon;
 revoke execute on function ${fn("usage_breakdown")}(${id}, text) from public, anon;
 revoke execute on function ${fn("purge_usage_history")}(interval, integer) from public, anon, authenticated;
@@ -1360,6 +1607,12 @@ revoke execute on function ${fn("unreported_usage_scope")}(integer) from public,
 grant execute on function ${fn("unreported_usage_scope")}(integer) to service_role;
 revoke execute on function ${fn("mark_usage_reported_batch")}(jsonb) from public, anon, authenticated;
 grant execute on function ${fn("mark_usage_reported_batch")}(jsonb) to service_role;
+revoke execute on function ${fn("start_usage_lease")}(${id}, text, bigint, timestamptz, text, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function ${fn("start_usage_lease")}(${id}, text, bigint, timestamptz, text, text, jsonb, uuid) to service_role;
+revoke execute on function ${fn("settle_usage_lease")}(uuid, bigint) from public, anon, authenticated;
+grant execute on function ${fn("settle_usage_lease")}(uuid, bigint) to service_role;
+revoke execute on function ${fn("sweep_expired_usage_leases")}(integer) from public, anon, authenticated;
+grant execute on function ${fn("sweep_expired_usage_leases")}(integer) to service_role;
 ${usageKindsSql(ctx)}${usageBillingSql(ctx)}`;
 }
 
@@ -1435,8 +1688,45 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     { name: "unreported_usage_scope", args: ["integer"], returns: "jsonb" },
     { name: "mark_usage_reported_batch", args: ["jsonb"], returns: "integer" },
+    {
+      name: "start_usage_lease",
+      args: [
+        "{id}",
+        "text",
+        "bigint",
+        "timestamptz",
+        "text",
+        "text",
+        "jsonb",
+        "uuid",
+      ],
+      returns: "jsonb",
+    },
+    { name: "settle_usage_lease", args: ["uuid", "bigint"], returns: "jsonb" },
+    {
+      name: "sweep_expired_usage_leases",
+      args: ["integer"],
+      returns: "integer",
+    },
   ];
 }
+
+const USAGE_LEASE_STATES: readonly string[] = ["open", "settled", "expired"];
+
+const USAGE_MACHINES: readonly BlockMachine[] = [
+  {
+    entity: "usage_lease",
+    subject: "usage-leases",
+    table: "leases",
+    states: USAGE_LEASE_STATES,
+    initial: ["open"],
+    final: ["settled", "expired"],
+    transitions: {
+      settle: { from: ["open"], to: "settled" },
+      expire: { from: ["open"], to: "expired" },
+    },
+  },
+];
 
 export const USAGE: BlockSqlDefinition = {
   contributes: USAGE_CONTRIBUTES,
@@ -1450,9 +1740,18 @@ export const USAGE: BlockSqlDefinition = {
   providerFunctions: ["memberIds"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 9,
+  version: 10,
+  upgrades: [
+    {
+      from: 9,
+      description:
+        "Adds durable metering-only usage leases (usage_leases, start_usage_lease, settle_usage_lease and the scheduled sweep_expired_usage_leases housekeeping job).",
+      sql: () => "",
+    },
+  ],
   names: NAMES,
   contract,
+  machines: USAGE_MACHINES,
   build,
   data,
 };

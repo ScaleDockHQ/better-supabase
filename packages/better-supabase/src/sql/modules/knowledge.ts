@@ -31,6 +31,12 @@ import {
   knowledgeCollectionsSql,
 } from "./knowledge-collections.ts";
 import { autoEmbedSql } from "./knowledge-embed.ts";
+import {
+  invalidationConfig,
+  knowledgeChunkModelUpgradeSql,
+  knowledgeDocumentModelUpgradeSql,
+  knowledgeModelRpcSql,
+} from "./knowledge-models.ts";
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
 import { QUALITY_TABLES, qualitySql } from "./knowledge-quality.ts";
 import { knowledgeRecallSql } from "./knowledge-recall.ts";
@@ -67,6 +73,7 @@ const CHUNKS = {
   content: "content",
   tokens: "token_count",
   embedding: "embedding",
+  model: "embedding_model",
   hash: "embedding_hash",
   metadata: "metadata",
   tsv: "tsv",
@@ -92,6 +99,8 @@ const NAMES: BlockSqlNames = {
     "priorityDirection",
     "chunkIds",
     "driveNodes",
+    "invalidateStatus",
+    "invalidateMetadataFlag",
   ],
   tables: {
     documents: {
@@ -130,7 +139,7 @@ const NAMES: BlockSqlNames = {
     chunks: {
       name: "knowledge_chunks",
       columns: CHUNKS,
-      optional: ["id", "tokens", "hash", "metadata", "tsv"],
+      optional: ["id", "tokens", "model", "hash", "metadata", "tsv"],
       app: {},
     },
   },
@@ -215,6 +224,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   const chunk = (column: keyof typeof CHUNKS): boolean =>
     ctx.has("chunks", column);
+
+  const invalidation = invalidationConfig(ctx, doc("metadata"));
 
   const collected = doc("collection");
 
@@ -379,13 +390,20 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     ? `t.${c.hash} = md5(excluded.${c.content})`
     : `t.${c.content} = excluded.${c.content}`;
 
+  const keepChunk = chunk("model")
+    ? `v_keep and ${unchanged} and (write_knowledge_chunks.model is null or t.${c.model} = write_knowledge_chunks.model)`
+    : `v_keep and ${unchanged}`;
+
   const chunkUpdate = [
     `${c.content} = excluded.${c.content}`,
     ...(chunk("tokens") ? [`${c.tokens} = excluded.${c.tokens}`] : []),
     ...(chunk("metadata") ? [`${c.metadata} = excluded.${c.metadata}`] : []),
-    `${c.embedding} = case when v_keep and ${unchanged} then t.${c.embedding} end`,
+    `${c.embedding} = case when ${keepChunk} then t.${c.embedding} end`,
+    ...(chunk("model")
+      ? [`${c.model} = case when ${keepChunk} then t.${c.model} end`]
+      : []),
     ...(chunk("hash")
-      ? [`${c.hash} = case when v_keep and ${unchanged} then t.${c.hash} end`]
+      ? [`${c.hash} = case when ${keepChunk} then t.${c.hash} end`]
       : []),
   ];
 
@@ -554,7 +572,7 @@ create table if not exists ${chunks} (
   ${c.document} uuid not null references ${documents} (${d.id}) on delete cascade,
   ${c.index} integer not null check (${c.index} >= 0),
   ${c.content} text not null check (length(${c.content}) > 0),${line(chunk("tokens"), `${c.tokens} integer`)}
-  ${c.embedding} ${embedding.column},${line(chunk("hash"), `${c.hash} text`)}${line(chunk("metadata"), `${c.metadata} jsonb not null default '{}'`)}${line(chunk("tsv"), `${c.tsv} tsvector generated always as (to_tsvector(${config}::regconfig, ${c.content})) stored`)}
+  ${c.embedding} ${embedding.column},${line(chunk("model"), `${c.model} text`)}${line(chunk("hash"), `${c.hash} text`)}${line(chunk("metadata"), `${c.metadata} jsonb not null default '{}'`)}${line(chunk("tsv"), `${c.tsv} tsvector generated always as (to_tsvector(${config}::regconfig, ${c.content})) stored`)}
   primary key (${c.document}, ${c.index})
 );${unique("chunks", "index", `${c.document}, ${c.index}`)}
 ${
@@ -853,7 +871,7 @@ begin
     from: `${chunks} t`,
     column: `t.${c.embedding}`,
     query: "knowledge_search.query_embedding",
-    where: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null
+    where: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null${chunk("model") ? ` and t.${c.model} = knowledge_search.model` : ""}
       and t.${c.document} in (select x.${d.id} from ${documents} x where ${searched} and x.${d.model} = knowledge_search.model)`,
     limit: "v_candidates",
     ...(doc("chunkCount")
@@ -862,7 +880,7 @@ begin
             "(select coalesce(sum(docs.chunks), 0) from docs where docs.model = knowledge_search.model)",
         }
       : {}),
-    exactWhere: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null
+    exactWhere: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null${chunk("model") ? ` and t.${c.model} = knowledge_search.model` : ""}
       and t.${c.document} = any(array(${modelDocuments}))`,
   })},
   vector_ranked as (
@@ -939,18 +957,27 @@ as $$
 declare
   v_remaining integer;
   v_model text;
+  v_effective_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
   select x.${d.model} into v_model from ${documents} x where x.${d.id} = set_knowledge_embeddings.document_id for update;
-  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+  v_effective_model := coalesce(set_knowledge_embeddings.model, v_model);
+  if v_effective_model is null then
     ${raise("embeddings need the model that made them", "22023", "KNOWLEDGE_MODEL_REQUIRED")}
   end if;
-  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
-    and exists (select 1 from ${chunks} t where t.${c.document} = set_knowledge_embeddings.document_id and t.${c.embedding} is not null) then
+  if set_knowledge_embeddings.model is not null and v_model is not null
+    and set_knowledge_embeddings.model is distinct from v_model then
     ${raise("document % is embedded by %, not %", "22023", "KNOWLEDGE_MODEL_MISMATCH", "set_knowledge_embeddings.document_id", "v_model", "set_knowledge_embeddings.model")}
-  end if;
+  end if;${
+    chunk("model")
+      ? `
+  if exists (select 1 from ${chunks} t where t.${c.document} = set_knowledge_embeddings.document_id and t.${c.embedding} is not null and t.${c.model} is distinct from v_effective_model) then
+    ${raise("document % is embedded by %, not %", "22023", "KNOWLEDGE_MODEL_MISMATCH", "set_knowledge_embeddings.document_id", "coalesce(v_model, 'another model')", "v_effective_model")}
+  end if;`
+      : ""
+  }
   update ${chunks} t set
-    ${c.embedding} = (e.value ->> 'embedding')::${embedding.column}${chunk("hash") ? `,\n    ${c.hash} = e.value ->> 'hash'` : ""}
+    ${c.embedding} = (e.value ->> 'embedding')::${embedding.column}${chunk("model") ? `,\n    ${c.model} = v_effective_model` : ""}${chunk("hash") ? `,\n    ${c.hash} = e.value ->> 'hash'` : ""}
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t.${c.document} = set_knowledge_embeddings.document_id and t.${c.index} = (e.value ->> 'idx')::integer
     and md5(t.${c.content}) = e.value ->> 'hash';
@@ -958,7 +985,7 @@ begin
   where t.${c.document} = set_knowledge_embeddings.document_id and t.${c.embedding} is null;
   update ${documents} x set
     ${d.status} = ${status(`case when v_remaining = 0 then 'ready' else ${asText(ctx, "documents", `x.${d.status}`)} end`)},
-    ${d.model} = coalesce(set_knowledge_embeddings.model, x.${d.model}),
+    ${d.model} = v_effective_model,
     ${d.updatedAt} = now()
   where x.${d.id} = set_knowledge_embeddings.document_id;
   return v_remaining;
@@ -1039,31 +1066,19 @@ ${userGrant(`${fn("queue_knowledge_file")}(${id}, uuid, text, text, uuid, text, 
 
 `
     : ""
-}-- Clears the embeddings of a tenant's documents (all tenants when null)
--- that another model embedded, so the worker embeds them again.
-create or replace function ${fn("reembed_knowledge")}(tenant ${id} default null, model text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_id uuid;
-  v_count integer := 0;
-begin
-  for v_id in
-    update ${documents} x set ${d.status} = 'pending', ${d.updatedAt} = now()
-    where (reembed_knowledge.tenant is null or x.${d.tenant} = reembed_knowledge.tenant)
-      ${doc("model") ? `and (reembed_knowledge.model is null or x.${d.model} is distinct from reembed_knowledge.model)\n      ` : ""}and ${doc("chunkCount") ? `x.${d.chunkCount} > 0` : `exists (select 1 from ${chunks} p where p.${c.document} = x.${d.id})`}
-    returning x.${d.id}
-  loop
-    update ${chunks} t set ${c.embedding} = null${chunk("hash") ? `, ${c.hash} = null` : ""} where t.${c.document} = v_id;${enqueue("v_id")}
-    v_count := v_count + 1;
-  end loop;
-  return v_count;
-end;
-$$;
-${serviceGrant(`${fn("reembed_knowledge")}(${id}, text)`)}${autoEmbedSql(ctx)}${qualitySql(ctx)}`;
+}${knowledgeModelRpcSql({
+    ctx,
+    documents,
+    chunks,
+    d,
+    c,
+    hasDocChunkCount: doc("chunkCount"),
+    hasChunkModel: chunk("model"),
+    hasChunkHash: chunk("hash"),
+    status,
+    enqueue,
+    invalidation,
+  })}${autoEmbedSql(ctx)}${qualitySql(ctx)}`;
 }
 
 export const KNOWLEDGE: BlockSqlDefinition = {
@@ -1075,9 +1090,15 @@ export const KNOWLEDGE: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "vector-search"],
   integrates: ["ai-chat", "ai-files", "drive", "queue", "subjects", "teams"],
   target: "schema",
-  version: 9,
+  version: 10,
   names: NAMES,
   upgrades: [
+    {
+      from: 9,
+      description:
+        "knowledge_chunks gains an optional embedding_model column, backfilled from knowledge_documents.embedding_model for stored vectors; vectors without a known model are cleared and their documents marked pending. search, recall probes and set_knowledge_embeddings enforce the chunk model and reject late writes after a model switch. Adds count_knowledge_embedded_by_model and invalidate_knowledge_embeddings.",
+      sql: knowledgeChunkModelUpgradeSql,
+    },
     {
       from: 8,
       description:
@@ -1088,27 +1109,7 @@ export const KNOWLEDGE: BlockSqlDefinition = {
       from: 7,
       description:
         "Embeddings are pinned to their model. knowledge_search takes a model argument and compares a query embedding only with chunks of documents that model embedded; a query embedding without a model fails with KNOWLEDGE_MODEL_REQUIRED. set_knowledge_embeddings refuses embeddings without a model and a second model on a document that still holds vectors of the first (KNOWLEDGE_MODEL_MISMATCH). knowledge_documents.embedding_model is no longer optional. Documents whose chunks have embeddings but no model are set back to pending with their embeddings cleared, so the next drain or embed job embeds them again with a model.",
-      sql: (ctx) => {
-        const documents = ctx.table("documents");
-        const chunks = ctx.table("chunks");
-        const id = ctx.col("documents", "id");
-        const model = ctx.col("documents", "model");
-        const status = ctx.col("documents", "status");
-        const updatedAt = ctx.col("documents", "updatedAt");
-        const document = ctx.col("chunks", "document");
-        const embedding = ctx.col("chunks", "embedding");
-
-        const hash = ctx.has("chunks", "hash")
-          ? `, ${ctx.col("chunks", "hash")} = null`
-          : "";
-
-        return `with unpinned as (
-  update ${documents} x set ${status} = 'pending', ${updatedAt} = now()
-  where x.${model} is null and exists (select 1 from ${chunks} p where p.${document} = x.${id} and p.${embedding} is not null)
-  returning x.${id} as id
-)
-update ${chunks} t set ${embedding} = null${hash} from unpinned u where t.${document} = u.id;`;
-      },
+      sql: knowledgeDocumentModelUpgradeSql,
     },
   ],
   build,

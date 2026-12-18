@@ -3577,6 +3577,9 @@
     "transfer.status_changed.v1": {
       "$ref": "#/$defs/StatusChangedEventData"
     },
+    "usage_lease.status_changed.v1": {
+      "$ref": "#/$defs/StatusChangedEventData"
+    },
     "value_movement.consumed.v1": {
       "$ref": "#/$defs/ValueMovementEventData"
     },

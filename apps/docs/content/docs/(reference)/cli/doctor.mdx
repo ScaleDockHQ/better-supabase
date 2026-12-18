@@ -4325,3 +4325,17 @@ await invoices.sendEInvoice({
 
 The finding names the artefact set (`e-invoicing.peppolBis`,
 `e-invoicing.nlcius` or `e-invoicing.xrechnung`).
+
+### BS741
+
+**Warning: enum label order changed in a schema file.** A declarative schema
+file under pg-delta declares `create type ... as enum` labels in a different
+order than the database baseline (live or saved snapshot). Appending new labels
+to the end of the `create type` list keeps existing sort order. Inserting a new
+label in the middle causes pg-delta to emit `alter type ... add value ...
+before`, which changes enum comparison order. Reordering or removing an
+existing label (for example, moving a label that an applied migration already
+appended) forces pg-delta to plan a destructive type rebuild
+(`__pgdelta_replaced`). Run `better-supabase doctor` before syncing, and align
+the `create type` list with the database order without rewriting applied
+migrations.

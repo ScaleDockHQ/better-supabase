@@ -631,6 +631,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "billing",
         "data-lifecycle",
         "invoices",
+        "state-machine",
         "housekeeping"
       ],
       "manifest": "usage",
@@ -638,7 +639,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tenant"
       ],
       "contributes": [
-        "housekeeping"
+        "housekeeping",
+        "state-machine"
       ]
     },
     {
@@ -44907,7 +44909,13 @@ export const PRESET_CATALOG: PresetCatalog = {
       "consumes": {},
       "provides": [
         "meter"
-      ]
+      ],
+      "events": {
+        "type": "UsageEvents",
+        "types": [
+          "usage_lease.status_changed"
+        ]
+      }
     },
     {
       "name": "vector-search",

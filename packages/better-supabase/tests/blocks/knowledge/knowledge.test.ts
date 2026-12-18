@@ -983,3 +983,64 @@ describe("search hits under sql.tenantColumn", () => {
     expect(hits[0]?.organizationId).toBe("o1");
   });
 });
+
+describe("embedding model counts, invalidation and stale status", () => {
+  it("counts embedded documents by model, invalidates vectors and decodes stale status", async () => {
+    const { transport, calls } = fakeTransport({
+      count_knowledge_embedded_by_model: () => [
+        { model: "text-embedding-3-small", documents: 3 },
+        { model: null, documents: 1 },
+      ],
+      invalidate_knowledge_embeddings: () => ({ documents: 3, chunks: 12 }),
+      get_knowledge_document: () => ({
+        id: "d1",
+        organization_id: "o1",
+        owner_id: "u1",
+        scope: "organization",
+        scope_id: null,
+        title: "Guide",
+        metadata: { platformReembed: true },
+        status: "stale",
+        chunk_count: 4,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+      }),
+    });
+
+    const knowledge = createKnowledge({ transport });
+
+    const counts = await knowledge
+      .countEmbeddedByModel({ organizationId: "o1" })
+      .orThrow();
+
+    expect(counts).toEqual([
+      { model: "text-embedding-3-small", documents: 3 },
+      { model: null, documents: 1 },
+    ]);
+    expect(calls[0]).toEqual({
+      fn: "count_knowledge_embedded_by_model",
+      args: { tenant: "o1" },
+    });
+
+    const cleared = await knowledge
+      .invalidateEmbeddings({
+        organizationId: "o1",
+        sourceModel: "text-embedding-3-small",
+        targetModel: "text-embedding-3-large",
+      })
+      .orThrow();
+
+    expect(cleared).toEqual({ documents: 3, chunks: 12 });
+    expect(calls[1]).toEqual({
+      fn: "invalidate_knowledge_embeddings",
+      args: {
+        tenant: "o1",
+        source_model: "text-embedding-3-small",
+        target_model: "text-embedding-3-large",
+      },
+    });
+
+    const doc = await knowledge.documents.get("d1").orThrow();
+    expect(doc.status).toBe("stale");
+  });
+});

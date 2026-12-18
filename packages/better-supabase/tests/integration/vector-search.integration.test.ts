@@ -78,8 +78,8 @@ describe.skipIf(!live)("vector search over a shared table", () => {
           select tenant_id, 'organization', 'Handbook', 'ready', count(*), 'test' from public.${TABLE} group by tenant_id
           returning id, tenant_id
         )
-        insert into better_supabase.knowledge_chunks (document_id, idx, content, embedding)
-        select d.id, row_number() over (partition by d.id), 'text', r.embedding
+        insert into better_supabase.knowledge_chunks (document_id, idx, content, embedding, embedding_model)
+        select d.id, row_number() over (partition by d.id), 'text', r.embedding, 'test'
         from public.${TABLE} r join documents d on d.tenant_id = r.tenant_id;
 
         -- What a planner with wrong statistics picks, with a scan that gives up
