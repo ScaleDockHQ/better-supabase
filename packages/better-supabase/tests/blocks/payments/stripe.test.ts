@@ -400,5 +400,71 @@ describe("Stripe Accounts v2 thin webhooks and stripeClient", () => {
     expect(
       stripePaymentsEvents(envelope("mandate.updated", { id: "mandate_only" })),
     ).toEqual([]);
+
+    const disputeFallback = stripePaymentsEvents({
+      id: "evt_disp_fb",
+      type: "charge.dispute.updated",
+      data: {
+        object: {
+          id: "dp_fb",
+          payment_intent: "pi_fb",
+          status: "unknown_status",
+        },
+      },
+    });
+
+    expect(disputeFallback).toEqual([
+      {
+        kind: "dispute",
+        id: "evt_disp_fb",
+        type: "dispute.updated",
+        paymentId: "pi_fb",
+        disputeId: "dp_fb",
+        status: "needs_response",
+      },
+    ]);
+
+    const payoutFallback = stripePaymentsEvents({
+      id: "evt_po_fb",
+      type: "payout.updated",
+      data: {
+        object: {
+          id: "po_fb",
+          amount: 500,
+          currency: "eur",
+          status: "unknown_status",
+        },
+      },
+    });
+
+    expect(payoutFallback[0]).toMatchObject({
+      kind: "payout",
+      type: "payout.updated",
+      status: "pending",
+      payoutId: "po_fb",
+    });
+
+    const mandateFallback = stripePaymentsEvents({
+      id: "evt_m_fb",
+      type: "mandate.updated",
+      data: {
+        object: {
+          id: "mandate_fb",
+          status: "pending",
+          payment_method: { id: "pm_obj_1" },
+        },
+      },
+    });
+
+    expect(mandateFallback).toEqual([
+      {
+        kind: "mandate",
+        id: "evt_m_fb",
+        mandateId: "mandate_fb",
+        reference: "mandate_fb",
+        status: "pending",
+        paymentMethodId: "pm_obj_1",
+      },
+    ]);
   });
 });

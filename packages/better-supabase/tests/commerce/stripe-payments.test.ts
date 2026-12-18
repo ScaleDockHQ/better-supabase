@@ -1701,5 +1701,128 @@ describe("stripePayments v3 (Connect, fees, iDEAL mandates, charge refunds)", ()
     const badWebhook = await provider.parseWebhook({ body: "{}", headers: {} });
 
     expect(badWebhook.ok).toBe(false);
+
+    piCreateMode = "rpm";
+
+    const zeroFee = await provider
+      .createPayment({
+        amount: money(1000, "EUR"),
+        applicationFeeAmount: money(0, "EUR"),
+        reference: "r-zero-fee",
+      })
+      .orThrow();
+
+    expect(zeroFee.id).toBe("pi_m");
+
+    const badRefundCurrency = await provider.refund("pi_1", {
+      amount: money(100, "USD"),
+    });
+
+    expect(badRefundCurrency.ok).toBe(false);
+
+    let refundVariant: "bad_currency" | "weird_status" = "bad_currency";
+
+    const edgeClient: StripePaymentsClient = {
+      ...client,
+      paymentIntents: {
+        ...client.paymentIntents,
+        create: async (params) => {
+          throw Object.assign(new Error("Declined"), {
+            type: "StripeCardError",
+            payment_intent: {
+              id: "pi_card_min",
+              status: "requires_payment_method",
+              amount: params.amount,
+              amount_received: 0,
+              currency: "eur",
+            },
+          });
+        },
+        retrieve: async (id) => ({
+          id,
+          status: "succeeded",
+          amount: 100,
+          amount_received: 100,
+          currency: "eur",
+          customer: "cus_1",
+          metadata: { pre_notification_days: "not-a-number" },
+          latest_charge: {
+            payment_method_details: {
+              ideal: {
+                generated_sepa_debit: "pm_gen_1",
+                generated_sepa_debit_mandate: "mandate_gen_1",
+              },
+            },
+          },
+        }),
+      },
+      refunds: {
+        create: async () =>
+          refundVariant === "bad_currency"
+            ? { id: "re_bad", amount: 100, currency: "xx", status: "succeeded" }
+            : {
+                id: "re_weird",
+                amount: 100,
+                currency: "eur",
+                status: "unknown",
+              },
+        list: async () => ({ data: [], has_more: false }),
+      },
+      mandates: { retrieve: async (id) => ({ id, status: "inactive" }) },
+      paymentMethods: {
+        retrieve: async (id) => ({ id, type: "card", customer: "cus_1" }),
+        list: async (params) => ({
+          data:
+            params["type"] === "card"
+              ? [{ id: "pm_c_min", type: "card", customer: "cus_1", card: {} }]
+              : [
+                  {
+                    id: "pm_s_min",
+                    type: "sepa_debit",
+                    customer: "cus_1",
+                    sepa_debit: { country: "NL" },
+                  },
+                ],
+        }),
+      },
+    };
+
+    const edgeProvider = stripePayments({
+      stripe: edgeClient,
+      webhookSecret: SECRET,
+    });
+
+    const badRef = await edgeProvider.refund("pi_1");
+
+    expect(badRef.ok).toBe(false);
+
+    refundVariant = "weird_status";
+
+    const weirdRef = await edgeProvider.refund("pi_1").orThrow();
+
+    expect(weirdRef.status).toBe("pending");
+
+    const edgeMethods = await edgeProvider
+      .listPaymentMethods("cus_1")
+      .orThrow();
+
+    expect(edgeMethods.map((m) => m.id)).toEqual(["pm_c_min", "pm_s_min"]);
+
+    const completed =
+      await edgeProvider.completeMandateSetup!("pi_ideal_gen").orThrow();
+
+    expect(completed.status).toBe("inactive");
+    expect(completed.reference).toBe("mandate_gen_1");
+
+    const cardMin = await edgeProvider
+      .chargeSavedMethod({
+        customer: "cus_1",
+        paymentMethod: "pm_1",
+        amount: money(1000, "EUR"),
+        reference: "r-min",
+      })
+      .orThrow();
+
+    expect(cardMin.failure?.reason).toBe("other");
   });
 });
