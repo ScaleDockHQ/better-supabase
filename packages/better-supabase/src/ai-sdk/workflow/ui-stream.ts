@@ -206,27 +206,27 @@ export async function preFlushUIChunks(
     }
   })();
 
-  for (const part of parts) {
-    const carries =
-      part.type === "error" ||
-      part.type === "tool-error" ||
-      (part.type === "tool-call" && part.invalid === true);
+  try {
+    for (const part of parts) {
+      const carries =
+        part.type === "error" ||
+        part.type === "tool-error" ||
+        (part.type === "tool-call" && part.invalid === true);
 
-    await writer.write(
-      carries ? { ...part, error: errorMapper(part.error) } : part,
-    );
+      await writer.write(
+        carries ? { ...part, error: errorMapper(part.error) } : part,
+      );
+    }
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    return [...emitted];
+  } finally {
+    await writer.abort().catch(() => undefined);
+    await collecting.catch(() => undefined);
   }
-
-  await new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
-
-  const prefix = [...emitted];
-
-  await writer.abort().catch(() => undefined);
-  await collecting.catch(() => undefined);
-
-  return prefix;
 }
 
 /**
