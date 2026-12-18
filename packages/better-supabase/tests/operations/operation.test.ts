@@ -467,4 +467,71 @@ describe("defineOperation and projections (O1, O7)", () => {
 
     expect(actionFail).toMatchObject({ ok: false });
   });
+
+  it("covers invokeBlockRpc success, error, and hooks branches", async () => {
+    const [adjust] = inventoryOperations({
+      operationHooks: {},
+      permissions: { "inventory.adjust": "custom.adjust" },
+    });
+
+    if (adjust === undefined) {
+      throw new Error("expected inventory.adjust operation");
+    }
+
+    // Missing db.rpc
+    const noDb = await adjust.handler({}, {});
+    expect(noDb).toMatchObject({ ok: false, error: { kind: "unexpected" } });
+
+    // Success with idempotencyKey + expectedVersion
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { ok: true }, error: null })
+      .mockResolvedValueOnce({
+        data: null,
+        error: dbError("conflict", "stale"),
+      })
+      .mockResolvedValueOnce({ data: null, error: { message: "pg boom" } })
+      .mockResolvedValueOnce({ data: null, error: "string error" });
+
+    const okRes = await adjust.handler(
+      { quantity: 1 },
+      { db: { rpc }, idempotencyKey: "k-1", expectedVersion: "2026-01-01" },
+    );
+
+    expect(okRes).toMatchObject({ ok: true, data: { ok: true } });
+
+    // DbError response triggers operationHooks
+    const dbErrRes = await adjust.handler({ quantity: 1 }, { db: { rpc } });
+    expect(dbErrRes).toMatchObject({ ok: false, error: { kind: "conflict" } });
+
+    // Object with message
+    const objErrRes = await adjust.handler({ quantity: 1 }, { db: { rpc } });
+    expect(objErrRes).toMatchObject({
+      ok: false,
+      error: { kind: "unexpected", message: "pg boom" },
+    });
+
+    // Non-object error
+    const strErrRes = await adjust.handler({ quantity: 1 }, { db: { rpc } });
+    expect(strErrRes).toMatchObject({
+      ok: false,
+      error: { kind: "unexpected" },
+    });
+
+    // Block operation with no hooks
+    const [rentalOp] = rentalsOperations();
+
+    if (rentalOp === undefined) {
+      throw new Error("expected rental operation");
+    }
+
+    const rpc2 = vi.fn().mockResolvedValue({ data: { ok: true }, error: null });
+
+    const verRes = await rentalOp.handler(
+      {},
+      { db: { rpc: rpc2 }, expectedVersion: "2026-01-01" },
+    );
+
+    expect(verRes).toMatchObject({ ok: true, data: { ok: true } });
+  });
 });
