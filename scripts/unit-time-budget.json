@@ -3077,7 +3077,7 @@
       "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > tasks renders the golden SQL": 27235,
       "packages/better-supabase/tests/sql/render-golden.test.ts > SQL module output > renders the same files whatever order the modules come in": 45619,
       "packages/better-supabase/tests/sql/render.property.test.ts > renderBlocks properties > keeps every table locked and indexed and every definer pinned, for any options": 12325,
-      "packages/better-supabase/tests/sql/render.property.test.ts > renderBlocks properties > renders the same files for the same options, in any module order": 8161,
+      "packages/better-supabase/tests/sql/render.property.test.ts > renderBlocks properties > renders the same files for the same options, in any module order": 17000,
       "packages/better-supabase/tests/sql/search-path.test.ts > function search paths > fixes the search_path of every module and pgTAP kit function": 36886,
       "packages/better-supabase/tests/sql/subject-foreign-keys.test.ts > typed subject columns in the database > holds the id, rejects ids of no row and cascades deletes": 9050,
       "packages/better-supabase/tests/sql/tenant-column.test.ts > sql.tenantColumn > names the tenant column of every table a block creates": 23616,
