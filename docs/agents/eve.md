@@ -61,10 +61,12 @@ approval; read versions with `pnpm view` when you bump.
   module version 11 only creates the columns and the empty tables (ADR 1458).
   0034 converts columns that the module's DDL already creates as
   `timestamp with time zone`, so the module needs no upgrade step for it.
-- A built eve server (`eve start`) can close a stream's socket mid-body
-  (`TypeError: terminated`), seen once in CI right after a session's `/end`.
-  The stream resumes from an index, so `tests/eve-world`'s client follows
-  again from the last whole line, at most twice, instead of failing.
+- eve 1.18 gives a session retention 0 unless telemetry records inputs and
+  outputs (`initial-entry.js`), so a built server (`eve start`) stamps
+  `$retention: "0"` and the World deletes a session's history when it ends: a
+  stream read after `/end` is cut mid-body or answers 410. `eve dev` keeps
+  sessions in memory, so only built servers show it. The `tests/eve-world`
+  agent sets `retention: "default"` unless `EVE_WORLD_RETENTION=0`.
 
 ## Part A: the World
 
