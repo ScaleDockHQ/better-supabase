@@ -10,17 +10,19 @@ numbers and the report records them once a maintainer runs it.
 
 ## Version line
 
-| Package                      | Floor                                                              | Passes `minimumReleaseAge` |
-| ---------------------------- | ------------------------------------------------------------------ | -------------------------- |
-| `eve`                        | 1.6.0 (bundles `@workflow/core` 5.8.0 and `@workflow/world` 5.4.0) | 2026-11-29 17:04 UTC       |
-| `workflow`, `@workflow/core` | 5.8.0                                                              | 2026-11-25 00:17 UTC       |
-| `@workflow/world`            | 5.4.0                                                              | 2026-11-25 00:16 UTC       |
-| `@workflow/world-postgres`   | 5.5.0                                                              | 2026-11-25 00:17 UTC       |
+| Package                      | Floor                                              | Passes `minimumReleaseAge` |
+| ---------------------------- | -------------------------------------------------- | -------------------------- |
+| `eve`                        | 1.18.0 (bundles a core that runs Workflow spec 11) | 2026-12-18 02:30 UTC       |
+| `workflow`, `@workflow/core` | 5.13.0                                             | 2026-12-17 22:24 UTC       |
+| `@workflow/world`            | 5.5.1                                              | 2026-12-16 22:36 UTC       |
+| `@workflow/world-postgres`   | 5.8.0                                              | 2026-12-16 22:39 UTC       |
 
 eve 1.1.0 bundles core 5.6.1 and world 5.2.2, so it is not the supported line.
-eve checks only the major of the `@workflow/world` range; eve 1.6.0 bundles the
-same world 5.4 the World speaks (ADR 1248, ADR 1270). It passes
-`minimumReleaseAge` at 2026-11-29 17:04 UTC, so the pin has no exclude entry.
+eve checks only the major of the `@workflow/world` range. eve 1.17 and later
+bundle a core that runs Workflow spec 11, which needs the 5.5 World line, so the
+floor moves with the World set (ADR 1458). The bundled core still creates spec 8
+runs on this World, which declares no `inBandFence`. eve 1.18.0 passes
+`minimumReleaseAge` at 2026-12-18 02:30 UTC, so the pin has no exclude entry.
 Never lower `minimumReleaseAge` or add an exclude entry without a maintainer's
 approval; read versions with `pnpm view` when you bump.
 
@@ -52,12 +54,19 @@ approval; read versions with `pnpm view` when you bump.
   turns on `rateLimits`, which needs `inBandFence`. The World mints spec 8 runs
   (ADR 1106), so it turns `rateLimits` off and module version 10 only creates
   the empty table (ADR 1248).
+- world-postgres 5.8.0 adds `workflow_runs.app_prefix`, the retention indexes
+  and `workflow_swept_runs` (0035), `workflow_events.consumed_through` (0036)
+  and the lock tables (0037), and turns on `consumedThrough` and `locks`. Both
+  are fenced in-band writes, so the World turns them off with `rateLimits` and
+  module version 11 only creates the columns and the empty tables (ADR 1458).
+  0034 converts columns that the module's DDL already creates as
+  `timestamp with time zone`, so the module needs no upgrade step for it.
 
 ## Part A: the World
 
 | Item                              | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Where                                                    | Test                                                                         |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| A1 Pins and migrations 0031, 0032 | done (ADR 1097): pins are 5.4.0 and 5.5.0 (ADR 1248), the module is at version 10 (6 adds the tables and the `wake_pending` backfill, 7 the projection, 8 the dispatcher headers and `vercel-queue`, ADR 1100; 9 the purge backstops; 10 `workflow_rate_limits`), and a stub manifest carries the range                                                                                                                                                                                                                                                                                                                                | `src/workflow-sdk/world/types.ts`, `pnpm-workspace.yaml` | `tests/workflow-sdk/world/manifest.test.ts`                                  |
+| A1 Pins and migrations 0031, 0032 | done (ADR 1097): pins are 5.5.1 and 5.8.0 (ADR 1458), the module is at version 11 (6 adds the tables and the `wake_pending` backfill, 7 the projection, 8 the dispatcher headers and `vercel-queue`, ADR 1100; 9 the purge backstops; 10 `workflow_rate_limits`; 11 the world-postgres 5.8 columns, indexes and tables), and a stub manifest carries the range                                                                                                                                                                                                                                                                         | `src/workflow-sdk/world/types.ts`, `pnpm-workspace.yaml` | `tests/workflow-sdk/world/manifest.test.ts`                                  |
 | A2 eve loads the World            | partly: default export and `createWorld()` exist; eve skips its major-version check for a subpath specifier; the Vercel build is unproven (the World is bundled with `pg` unless `better-supabase` is in `build.externalDependencies`)                                                                                                                                                                                                                                                                                                                                                                                                 | `src/workflow-sdk/world/index.ts`                        | `tests/workflow-sdk/world` ("shares one World per connection and namespace") |
 | A3 eve's required capabilities    | done on the local stack: `tests/eve-world` runs eve 1.6.0 on the World (40 tests) and passes start, tool call (every step at attempt 1), approval park and resume, compaction with handoff (hook retained), session end, queued input, steering, stream resume from an index, a parked hook across a restart, idle timeout, retention 0 and default, in `eve dev` and `eve start`, poll and transaction connection, and `pg_net` delivery, plus `$eve.stream_version` on a new run and one outbox subscription delivery; `vercel-queue` delivery cannot run locally and is unproven under eve                                          | `src/workflow-sdk/world/world.ts`                        | `tests/integration/workflow-world-conformance`, `workflow-world-eve`         |
 | A4 Delivery                       | done for poll and `pg_net` under eve; `vercel-queue` mode is tested with a fake client only; no Vercel build was run                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/workflow-sdk/world/`                                | `tests/workflow-sdk/world`                                                   |

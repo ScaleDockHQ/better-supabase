@@ -92,7 +92,7 @@ breaking changes of each release are in the
 - `queueSchedules` starts the sessions from the eve schedule's own task, so
   a drain is bounded by `budgetMs` (50 seconds by default). Jobs left over
   wait for the next minute.
-- The tested range starts at eve 1.6.0, which peers on `@vercel/connect` 2.9
-  and bundles Workflow 5.8 (ADRs 1023, 1097 and 1270).
+- The tested range starts at eve 1.18.0, which bundles a Workflow core that
+  runs spec 11 and needs the World on `@workflow/world` 5.5 (ADR 1458).
 - `vercel-queue` delivery, the Vercel build and the live inbox channel have not
   run against real services (see `docs/agents/eve.md` in the repository).

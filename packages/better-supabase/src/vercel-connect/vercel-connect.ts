@@ -468,7 +468,7 @@ export function vercelConnectCredentials(
       if (!isChatModule(value)) {
         chatLoaded = undefined;
         throw new TypeError(
-          "@vercel/connect/chat needs @vercel/connect 2.2 or later: pnpm add @vercel/connect",
+          "@vercel/connect/chat needs @vercel/connect 3.0.3 or later: pnpm add @vercel/connect",
         );
       }
 

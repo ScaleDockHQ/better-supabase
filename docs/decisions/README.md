@@ -803,6 +803,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1455](1455-shared-hold-calendar-per-asset.md) | Add `blocks.assets.options.holds` with `asset_holds`, a `btree_gist` exclusion constraint, availability queries and expiry. | accepted | 2026-12-17 |
 | [1456](1456-owner-statements-block.md) | Add the `owner-statements` block (`better-supabase/blocks/owner-statements`) for periodic asset owner payouts across leases and rentals. | accepted | 2026-12-17 |
 | [1457](1457-durable-harness-agents-on-the-supabase-world.md) | Run harness chats as durable HarnessAgent v2 sessions on the Supabase World | accepted | 2026-12-18 |
+| [1458](1458-move-the-supabase-world-to-world-postgres-5-8.md) | World set to workflow 5.13, `@workflow/world` 5.5.1, world-postgres 5.8.0, eve 1.18.0; module version 11; locks stay off | accepted | 2026-12-18 |
 
 ## Archive
 
