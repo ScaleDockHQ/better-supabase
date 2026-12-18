@@ -11,8 +11,11 @@ const ROOT = "supabase/migrations/";
 
 const VALIDATION = /^(tests\/validation-[^/]+\/supabase\/migrations\/)[^/]+$/u;
 
+// File lists outgrow execFileSync's 1 MiB default output buffer.
+const MAX_BUFFER = 64 * 1024 * 1024;
+
 const git = (...args: readonly string[]): string =>
-  execFileSync("git", args, { encoding: "utf-8" });
+  execFileSync("git", args, { encoding: "utf-8", maxBuffer: MAX_BUFFER });
 
 /** The migrations folder of a path, or undefined for any other file. */
 export function folderOf(path: string): string | undefined {
@@ -111,7 +114,11 @@ function main(): number {
   }
 
   const fork = git("merge-base", ref, "HEAD").trim();
-  const base = byFolder(lines(git("ls-tree", "-r", "--name-only", ref)));
+
+  // Only the folders `folderOf` reads: the root stack and the validation projects.
+  const base = byFolder(
+    lines(git("ls-tree", "-r", "--name-only", ref, "--", ROOT, "tests/")),
+  );
 
   const added = byFolder([
     ...lines(git("diff", "--name-only", "--diff-filter=A", fork)),
