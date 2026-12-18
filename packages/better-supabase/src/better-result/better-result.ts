@@ -36,7 +36,7 @@ import type {
   WriteOptions,
   WriteManyOptions,
 } from "../core/repository-types.ts";
-import type { BetterResultApi } from "../core/result.ts";
+import type { BetterResultApi, Result } from "../core/result.ts";
 import type { TextSearchParams, SearchScore } from "../core/search.ts";
 import type { InferResult, QuerySpec } from "../core/spec.ts";
 import type {
@@ -225,7 +225,9 @@ export interface BetterResultHelpers<
   /** The `db` this view wraps, for everything that returns plain results. */
   readonly $db: Db<M, F, E, C>;
   /** Converts any `AsyncResult`, such as one from a plugin method or `$with`. */
-  $from<T>(result: AsyncResult<T>): Out<T, Err>;
+  $from<T>(
+    result: AsyncResult<T> | Result<T> | PromiseLike<Result<T>>,
+  ): Out<T, Err>;
   $rpc<N extends PlainName<F>>(
     name: N,
     ...rest: [...RpcParams<F, N>, options: RawRpcOptions]
@@ -303,6 +305,84 @@ type Callable = (...args: unknown[]) => unknown;
 
 const HELPERS = ["$rpc", "$run", "$many", "$search"] as const;
 
+function isSettledDbResult(value: unknown): value is Result<unknown> {
+  if (typeof value !== "object" || value === null || !("ok" in value)) {
+    return false;
+  }
+
+  // SAFETY: checked non-null object with "ok" property.
+  const record = value as { ok: unknown; data?: unknown; error?: unknown };
+
+  if (record.ok === true) {
+    return "data" in record;
+  }
+
+  if (record.ok === false) {
+    return (
+      typeof record.error === "object" &&
+      record.error !== null &&
+      "kind" in record.error &&
+      "message" in record.error
+    );
+  }
+
+  return false;
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    (typeof value === "object" || typeof value === "function") &&
+    value !== null &&
+    "then" in value &&
+    // SAFETY: checked non-null object/function with "then" property.
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
+function isAsyncResultLike(value: unknown): value is AsyncResult<unknown> {
+  if (value instanceof AsyncResult) {
+    return true;
+  }
+
+  return (
+    isThenable(value) &&
+    "orThrow" in value &&
+    "map" in value &&
+    // SAFETY: checked thenable object with orThrow/map properties.
+    typeof (value as { orThrow?: unknown }).orThrow === "function" &&
+    // SAFETY: checked thenable object with orThrow/map properties.
+    typeof (value as { map?: unknown }).map === "function"
+  );
+}
+
+function coerceAsyncResult(value: unknown): AsyncResult<unknown> {
+  if (value instanceof AsyncResult) {
+    return value;
+  }
+
+  if (isSettledDbResult(value)) {
+    return AsyncResult.from(() => Promise.resolve(value));
+  }
+
+  if (isThenable(value)) {
+    return AsyncResult.from(async () => {
+      const settled = await value;
+
+      if (!isSettledDbResult(settled)) {
+        throw new TypeError(
+          "better-supabase: expected a database Result from $from()",
+        );
+      }
+
+      return settled;
+    });
+  }
+
+  throw new TypeError(
+    "better-supabase: expected an AsyncResult, Result, or PromiseLike<Result> in $from()",
+  );
+}
+
 function converterOf(toResult: BetterResultConverter): Convert {
   if (typeof toResult === "function") {
     return (result) => toResult(result);
@@ -321,8 +401,10 @@ interface DbLike {
 }
 
 function view(db: DbLike, convert: Convert): object {
+  const from = (value: unknown): unknown => convert(coerceAsyncResult(value));
+
   const wrap = (value: unknown): unknown =>
-    value instanceof AsyncResult ? convert(value) : value;
+    isAsyncResultLike(value) || isSettledDbResult(value) ? from(value) : value;
 
   const call = (target: object, method: unknown, name: string): Callable => {
     if (typeof method !== "function") {
@@ -365,7 +447,7 @@ function view(db: DbLike, convert: Convert): object {
 
   const result: Record<PropertyKey, unknown> = {
     $db: db,
-    $from: convert,
+    $from: from,
     $table: (name: string): object => repository(db.$table(name), name),
     $list: (
       list: { run(db: object, query: unknown, extra?: unknown): unknown },

@@ -110,9 +110,10 @@ describe("aiErrorToDbError", () => {
       "AI_GATEWAY_AUTH",
     ]);
     expect(pick(gateway("failed_dependency"))).toEqual([
-      "network",
-      "AI_PROVIDER_UNAVAILABLE",
+      "invalid_request",
+      "AI_GATEWAY_FAILED_DEPENDENCY",
     ]);
+    expect(aiErrorToDbError(gateway("failed_dependency")).status).toBe(424);
     expect(pick(gateway("internal_server_error"))).toEqual([
       "network",
       "AI_PROVIDER_UNAVAILABLE",

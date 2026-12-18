@@ -84,6 +84,12 @@ export function purchaseStandaloneApprovals(ctx: BlockSqlContext): boolean {
       );
     }
 
+    if (ctx.flag("tenantPolicyOnly", false)) {
+      throw new TypeError(
+        "blocks.invoices.options.tenantPolicyOnly needs standaloneApprovals",
+      );
+    }
+
     return false;
   }
 
@@ -221,6 +227,8 @@ export function approvalSql(
   const { i } = h;
   const has = (column: string): boolean => ctx.has("invoices", column);
   const policy = purchaseInvoicePolicy(ctx);
+
+  const tenantPolicyOnly = ctx.flag("tenantPolicyOnly", false);
 
   const required = appFunction(
     ctx,
@@ -365,7 +373,7 @@ declare
   v_row ${t("invoices")};
   v_issued_on date := coalesce(submit_purchase_invoice.issued_on, current_date);
   v_payload jsonb;
-  v_needed boolean := true;
+  v_needed boolean := ${tenantPolicyOnly ? "false" : "true"};
   v_policy jsonb;
   v_request jsonb;
   v_result jsonb;
@@ -406,7 +414,7 @@ begin
     'purchaseOrderId', ${poExpr},
     'issuedOn', v_issued_on
   );${
-    required === undefined
+    tenantPolicyOnly || required === undefined
       ? ""
       : `
   v_needed := coalesce(${required}(v_row.${i("tenant")}, v_row.${i("id")}), true);`

@@ -52,9 +52,14 @@ export function templateRowPolicies(
 ): string {
   const read = templates.permission("read", OPERATIONS["templates.read"]);
   const manage = templates.permission("manage", OPERATIONS["templates.manage"]);
+  const create = templates.permission("create", manage);
+  const update = templates.permission("update", manage);
+  const del = templates.permission("delete", manage);
   const live = `${args.template} is null`;
   const reads = `${live} or ${templates.scope.check(args.tenant, read)}`;
-  const writes = `${live} or ${templates.scope.check(args.tenant, manage)}`;
+  const creates = `${live} or ${templates.scope.check(args.tenant, create)}`;
+  const updates = `${live} or ${templates.scope.check(args.tenant, update)}`;
+  const deletes = `${live} or ${templates.scope.check(args.tenant, del)}`;
 
   const make = (
     command: "select" | "insert" | "update" | "delete",
@@ -77,8 +82,8 @@ export function templateRowPolicies(
 
   return [
     make("select", "read", reads, null),
-    make("insert", "insert", null, writes),
-    make("update", "update", writes, writes),
-    make("delete", "delete", writes, null),
+    make("insert", "insert", null, creates),
+    make("update", "update", updates, updates),
+    make("delete", "delete", deletes, null),
   ].join("\n");
 }

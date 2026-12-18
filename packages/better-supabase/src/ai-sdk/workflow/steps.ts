@@ -65,58 +65,104 @@ async function* chunksOf(
   }
 }
 
+function recordUiExtra(
+  chunk: Record<string, unknown>,
+  data: Map<string, AiDataPart>,
+  metadata: Record<string, unknown>,
+): boolean {
+  const type = typeof chunk["type"] === "string" ? chunk["type"] : "";
+
+  if (type === "message-metadata" && isRecord(chunk["messageMetadata"])) {
+    Object.assign(metadata, chunk["messageMetadata"]);
+
+    return true;
+  }
+
+  if (type.startsWith("data-") && "data" in chunk) {
+    if (chunk["transient"] === true) {
+      return true;
+    }
+
+    const name = type.slice("data-".length);
+    const id = typeof chunk["id"] === "string" ? chunk["id"] : undefined;
+
+    // A later chunk with the same id replaces the earlier one, preserving
+    // first-seen order in the Map.
+    data.set(`${name}:${id ?? data.size}`, {
+      type: "data",
+      name,
+      ...(id === undefined ? {} : { id }),
+      data: chunk["data"],
+    });
+
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * What only the UI stream carries: the persistent `data-*` parts and the
- * message metadata of every segment. `undefined` when a stream can't be read;
- * the answer is then saved from the model messages alone. The workflow UI
- * transform drops `data-*` parts up to `@ai-sdk/workflow` 2.0.122 and throws on
- * them from 2.0.123 (vercel/ai#24978, vercel/ai#25873).
+ * message metadata of every segment. Extracts `data-*` and `message-metadata`
+ * before `createModelCallToUIChunkTransform`, because `@ai-sdk/workflow`
+ * 2.0.123+ rejects `data-*` parts (vercel/ai#24978, vercel/ai#25873). Read
+ * failures propagate so the workflow step can retry instead of silently saving
+ * a model-only message.
  */
 async function uiExtras(
   workflowRunId: string,
   streamIds: readonly string[],
-): Promise<UIExtras | undefined> {
+): Promise<UIExtras> {
   const data = new Map<string, AiDataPart>();
   const metadata: Record<string, unknown> = {};
 
-  try {
-    for (const namespace of streamIds) {
-      const chunks = getRun(workflowRunId)
-        .getReadable<ModelCallStreamPart>({ namespace })
-        .pipeThrough(createModelCallToUIChunkTransform());
+  for (const namespace of streamIds) {
+    const raw = getRun(workflowRunId).getReadable<ModelCallStreamPart>({
+      namespace,
+    });
 
-      for await (const chunk of normalizeUIMessageStreamParts(
-        chunksOf(chunks),
-      )) {
-        if (
-          chunk.type === "message-metadata" &&
-          isRecord(chunk.messageMetadata)
-        ) {
-          Object.assign(metadata, chunk.messageMetadata);
-        } else if (
-          chunk.type.startsWith("data-") &&
-          "data" in chunk &&
-          !("transient" in chunk && chunk.transient)
-        ) {
-          const name = chunk.type.slice("data-".length);
+    const passthrough: ModelCallStreamPart[] = [];
+    const reader = raw.getReader();
 
-          const id =
-            "id" in chunk && typeof chunk.id === "string"
-              ? chunk.id
-              : undefined;
+    try {
+      for (;;) {
+        const next = await reader.read();
 
-          // A later chunk with the same id replaces the earlier one, as in the client.
-          data.set(`${name}:${id ?? data.size}`, {
-            type: "data",
-            name,
-            ...(id === undefined ? {} : { id }),
-            data: chunk.data,
-          });
+        if (next.done) {
+          break;
         }
+
+        const part = next.value;
+
+        if (isRecord(part) && recordUiExtra(part, data, metadata)) {
+          continue;
+        }
+
+        passthrough.push(part);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    if (passthrough.length === 0) {
+      continue;
+    }
+
+    const chunks = new ReadableStream<ModelCallStreamPart>({
+      start(controller) {
+        for (const part of passthrough) {
+          controller.enqueue(part);
+        }
+
+        controller.close();
+      },
+    }).pipeThrough(createModelCallToUIChunkTransform());
+
+    for await (const chunk of normalizeUIMessageStreamParts(chunksOf(chunks))) {
+      if (isRecord(chunk)) {
+        recordUiExtra(chunk, data, metadata);
       }
     }
-  } catch {
-    return undefined;
   }
 
   return { data: [...data.values()], metadata };
@@ -131,10 +177,6 @@ async function withExtras(input: DurableSaveInput): Promise<AiMessage> {
     input.streams.workflowRunId,
     input.streams.streamIds,
   );
-
-  if (extras === undefined) {
-    return input.message;
-  }
 
   const metadata = { ...input.message.metadata, ...extras.metadata };
 

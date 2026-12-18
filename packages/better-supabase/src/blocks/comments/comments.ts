@@ -131,6 +131,14 @@ export interface CommentAssignment {
   readonly attrs?: Readonly<Record<string, unknown>>;
 }
 
+export interface CommentPage<F extends object = Record<never, never>> {
+  readonly items: readonly Comment<F>[];
+  readonly nextCursor: string | null;
+  readonly nextCursorId: string | null;
+  readonly hasMore: boolean;
+  readonly total?: number;
+}
+
 export interface ListCommentsOptions extends CursorPageOptions<Temporal.Instant> {
   /** Comments sent after this instant, for polling a thread. */
   readonly cursor?: Temporal.Instant;
@@ -213,6 +221,16 @@ export interface Comments<F extends object = Record<never, never>> {
   list(
     input: { subject: RecordRef } & ListCommentsOptions,
   ): AsyncResult<readonly Comment<F>[]>;
+  /**
+   * One cursor page of a record's comments, oldest first, with `hasMore`,
+   * `nextCursor` / `nextCursorId` and an optional `total` count.
+   */
+  page(
+    input: {
+      subject: RecordRef;
+      readonly includeTotal?: boolean | undefined;
+    } & ListCommentsOptions,
+  ): AsyncResult<CommentPage<F>>;
   /**
    * How many comments each subject has that the caller can read, deleted ones
    * left out, such as for a counter on each row of a list, keyed by
@@ -505,6 +523,35 @@ export function createComments<
           (value) => recordsOf(value, "list_comments").map(commentOf),
         ).andThen(fields.rows),
       ),
+    page: ({ subject, includeTotal, ...list }) => {
+      const limit = list.limit ?? 50;
+
+      return client
+        .list({ subject, ...list, limit: limit + 1 })
+        .andThen((rows) => {
+          const hasMore = rows.length > limit;
+          const items = hasMore ? rows.slice(0, limit) : rows;
+          const last = hasMore ? items.at(-1) : undefined;
+
+          const basePage: CommentPage<F> = {
+            items,
+            nextCursor: last ? last.createdAt.toString() : null,
+            nextCursorId: last ? last.id : null,
+            hasMore,
+          };
+
+          if (!includeTotal) {
+            return AsyncResult.ok(basePage);
+          }
+
+          return client
+            .counts([subject])
+            .map((counts) => ({
+              ...basePage,
+              total: counts[`${subject.type}:${subject.id}`] ?? 0,
+            }));
+        });
+    },
     anchoredTo: ({ attachmentId, ...list }) =>
       call(
         "list_file_comments",

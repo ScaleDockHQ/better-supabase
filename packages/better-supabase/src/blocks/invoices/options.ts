@@ -147,6 +147,13 @@ export type InvoicesSqlOptions = {
    * on. Defaults to one step for holders of `invoices.approve`.
    */
   readonly policy?: Readonly<Record<string, unknown>>;
+  /**
+   * `true` evaluates only matching tenant approval policies on
+   * `submit_purchase_invoice` and never contributes the block's default step:
+   * when no tenant policy matches, the bill issues immediately as
+   * `not_required`. Needs `standaloneApprovals`. Default `false`.
+   */
+  readonly tenantPolicyOnly?: boolean;
 };
 
 export const invoicesSqlOptions: BlockOptionsSchema<InvoicesSqlOptions> =
@@ -188,4 +195,5 @@ export const invoicesSqlOptions: BlockOptionsSchema<InvoicesSqlOptions> =
     standaloneApprovals: option.boolean({ default: false }),
     approvalRequired: option.string(),
     policy: option.unknown<NonNullable<InvoicesSqlOptions["policy"]>>(),
+    tenantPolicyOnly: option.boolean({ default: false }),
   });
