@@ -1011,14 +1011,21 @@ export function createOrders<
 
         payment = fetched.data;
       } else {
-        if (event.amount === undefined || event.type === "payment.reversed") {
+        if (
+          event.amount === undefined ||
+          event.type === "payment.reversed" ||
+          !(event.type in PAYMENT_EVENT_STATUS)
+        ) {
           return ignored(
             event.id,
-            event.amount === undefined ? "no amount" : "reversal",
+            event.amount === undefined ? "no amount" : event.type,
           );
         }
 
-        const status = PAYMENT_EVENT_STATUS[event.type];
+        // SAFETY: The guard above checked `event.type in PAYMENT_EVENT_STATUS`.
+        const status =
+          PAYMENT_EVENT_STATUS[event.type as keyof typeof PAYMENT_EVENT_STATUS];
+
         const zero = money(0, event.amount.currency);
         payment = {
           id: event.paymentId,

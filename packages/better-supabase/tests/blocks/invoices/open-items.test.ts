@@ -78,7 +78,6 @@ describe("invoices open items", () => {
     expect(items[0]?.balance).toEqual(eur(60_000n));
     expect(items[0]?.discountAmount).toEqual(eur(2000n));
     expect(items[0]?.discountDueOn?.toString()).toBe("2026-10-11");
-    expect(items[0]?.approvalStatus).toBe("approved");
     expect(items[1]?.balance).toEqual(eur(-500n));
     expect(items[1]?.bucket).toBe("unallocated");
   });
@@ -203,88 +202,88 @@ describe("invoices open items", () => {
     expect(row?.unallocatedAt).toBeDefined();
   });
 
-  it("reads where many bills stand in one call, keyed by id", async () => {
+  it("submits and withdraws a purchase invoice draft", async () => {
     const t = transport({
-      purchase_invoice_approval_statuses: () => ({
-        i1: { status: "approved", required: [1], approved: [1], pending: [] },
-        i2: {
-          status: "pending",
-          required: [1],
-          approved: [],
-          pending: [{ level: 1, approverId: "u1" }],
-        },
+      submit_purchase_invoice: (args) => ({
+        id: args["invoice"],
+        organization_id: "o",
+        kind: "invoice",
+        direction: "purchase",
+        title: "Supplier Bill",
+        status: "draft",
+        currency: "EUR",
+        list_total: "10000",
+        discount_total: "0",
+        subtotal: "10000",
+        tax_total: "2100",
+        total: "12100",
+        paid_total: "0",
+        credited_total: "0",
+        balance: "12100",
+        approval_id: "apr-1",
+        submitted_at: "2026-10-05T10:00:00Z",
+        submitted_by: "u1",
+        submitted_issued_on: "2026-10-05",
+        submitted_due_on: "2026-11-04",
+        rejection_reason: null,
+        created_at: "2026-10-05T09:00:00Z",
+        updated_at: "2026-10-05T10:00:00Z",
       }),
-    });
-
-    const statuses = await createInvoices({ transport: t })
-      .approvalStatuses(["i1", "i2", "i3"])
-      .orThrow();
-
-    expect(t.calls).toEqual([
-      [
-        "purchase_invoice_approval_statuses",
-        { invoice_ids: ["i1", "i2", "i3"] },
-      ],
-    ]);
-    expect(statuses.get("i1")?.status).toBe("approved");
-    expect(statuses.get("i2")?.pending).toEqual([
-      { level: 1, approverId: "u1" },
-    ]);
-    expect(statuses.has("i3")).toBe(false);
-  });
-
-  it("sets approval levels and reads where a bill stands", async () => {
-    const t = transport({
-      set_invoice_approval_levels: () => [
-        { level: 1, minAmount: "0", approverId: "u1" },
-        { level: 2, minAmount: "100000", currency: "EUR", approverId: "u2" },
-      ],
-      purchase_invoice_approval_status: () => ({
-        status: "pending",
-        required: [1, 2],
-        approved: [1],
-        pending: [{ level: 2, approverId: "u2", minAmount: "100000" }],
+      withdraw_purchase_invoice: (args) => ({
+        id: args["invoice"],
+        organization_id: "o",
+        kind: "invoice",
+        direction: "purchase",
+        title: "Supplier Bill",
+        status: "draft",
+        currency: "EUR",
+        list_total: "10000",
+        discount_total: "0",
+        subtotal: "10000",
+        tax_total: "2100",
+        total: "12100",
+        paid_total: "0",
+        credited_total: "0",
+        balance: "12100",
+        approval_id: null,
+        submitted_at: null,
+        submitted_by: null,
+        submitted_issued_on: null,
+        submitted_due_on: null,
+        rejection_reason: null,
+        created_at: "2026-10-05T09:00:00Z",
+        updated_at: "2026-10-05T10:05:00Z",
       }),
-      approve_purchase_invoice: (args) => ({ id: args["invoice"] }),
     });
 
     const invoices = createInvoices({ transport: t });
 
-    const levels = await invoices
-      .setApprovalLevels({
-        organizationId: "o",
-        levels: [
-          { minAmount: 0n, approverId: "u1" },
-          { minAmount: 100_000n, currency: "EUR", approverId: "u2" },
-        ],
-        legalEntityId: "le1",
+    const submitted = await invoices
+      .submitPurchaseInvoice({
+        invoiceId: "i1",
+        issuedOn: Temporal.PlainDate.from("2026-10-05"),
+        dueOn: Temporal.PlainDate.from("2026-11-04"),
       })
       .orThrow();
 
-    expect(t.calls[0]?.[1]).toEqual({
-      tenant: "o",
-      levels: [
-        { minAmount: "0", approverId: "u1" },
-        { minAmount: "100000", currency: "EUR", approverId: "u2" },
-      ],
-      legal_entity_id: "le1",
-    });
-    expect(levels[1]?.minAmount).toBe(100_000n);
+    expect(t.calls[0]).toEqual([
+      "submit_purchase_invoice",
+      { invoice: "i1", issued_on: "2026-10-05", due_on: "2026-11-04" },
+    ]);
+    expect(submitted.approvalId).toBe("apr-1");
+    expect(submitted.submittedBy).toBe("u1");
 
-    expect(await invoices.approvalStatus("i1").orThrow()).toEqual({
-      status: "pending",
-      required: [1, 2],
-      approved: [1],
-      pending: [{ level: 2, approverId: "u2" }],
-    });
+    const withdrawn = await invoices.withdrawPurchaseInvoice("i1").orThrow();
+
+    expect(t.calls[1]).toEqual([
+      "withdraw_purchase_invoice",
+      { invoice: "i1" },
+    ]);
+    expect(withdrawn.approvalId).toBeUndefined();
   });
 
-  it("reads the levels, approves without a comment and refuses an unknown bucket", async () => {
+  it("refuses an unknown bucket", async () => {
     const t = transport({
-      list_invoice_approval_levels: () => [
-        { level: 1, minAmount: "0", approverId: "u1" },
-      ],
-      approve_purchase_invoice: (args) => ({ id: args["invoice"] }),
       open_items_for_party: () => [
         {
           side: "customer",
@@ -303,9 +302,6 @@ describe("invoices open items", () => {
 
     const invoices = createInvoices({ transport: t });
 
-    expect(await invoices.approvalLevels("o").orThrow()).toHaveLength(1);
-    await invoices.approvePurchaseInvoice({ invoiceId: "i1" });
-    expect(t.calls.at(-1)?.[1]).toEqual({ invoice: "i1", comment: null });
     expect((await invoices.openItems({ organizationId: "o" })).ok).toBe(false);
   });
 
@@ -360,26 +356,10 @@ describe("invoices open items", () => {
       actor,
     });
     await invoices.allocations({ organizationId: "o", reference: "r" });
-    await invoices.setApprovalLevels({
-      organizationId: "o",
-      levels: [],
-      legalEntityId: "le1",
-    });
 
-    const status = await invoices.approvalStatus("i1").orThrow();
     const [item] = await invoices.openItems({ organizationId: "o" }).orThrow();
 
-    expect(status).toEqual({
-      status: "not_required",
-      required: [],
-      approved: [],
-      pending: [],
-    });
-    expect(item?.approvalStatus).toBe("pending");
     expect(item?.daysOverdue).toBe(0);
-    expect(t.calls.some(([, args]) => args["legal_entity_id"] === "le1")).toBe(
-      true,
-    );
     expect(t.calls.some(([, args]) => args["actor"] === actor)).toBe(true);
   });
 
@@ -521,9 +501,6 @@ describe("optional arguments left out", () => {
     const invoices = createInvoices({ transport: t });
 
     await invoices.allocations({ organizationId: "o" }).orThrow();
-    await invoices
-      .setApprovalLevels({ organizationId: "o", levels: [] })
-      .orThrow();
 
     const repair = await invoices
       .recomputeTotals({ organizationId: "o" })
@@ -546,8 +523,7 @@ describe("optional arguments left out", () => {
       reference: null,
       invoice_id: null,
     });
-    expect(t.calls[1]?.[1]).toMatchObject({ legal_entity_id: null });
     expect(repair.invoices[0]?.new.discountTotal).toEqual(eur(10n));
-    expect(t.calls[3]?.[1]).toMatchObject({ payment: { receivedOn: null } });
+    expect(t.calls[2]?.[1]).toMatchObject({ payment: { receivedOn: null } });
   });
 });

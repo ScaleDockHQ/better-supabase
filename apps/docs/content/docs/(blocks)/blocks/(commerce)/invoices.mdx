@@ -1152,28 +1152,33 @@ await invoices.allocatePayment(organizationId, {
 });
 ```
 
-### Purchase approval levels
+### Purchase invoice approvals
 
-`setApprovalLevels(organizationId, levels, { legalEntityId })` sets the levels
-by amount: a bill from `minAmount` up needs the approval of that level's
-`approverId`, and each legal entity can have its own list. A person with
-`invoices.approve` calls `approvePurchaseInvoice(invoiceId)` to sign the levels
-they are the approver of, and `approvalStatus(invoiceId)` reports `not_required`,
-`pending` or `approved` with the levels still open. A bill that waits for
-approval is skipped by [payment batches](/docs/blocks/banking#payment-batches).
+Enable `standaloneApprovals: true` on the `invoices` module when `approvals` is
+installed to route purchase invoices through locked draft submission instead of
+direct issuance. Call `submitPurchaseInvoice({ invoiceId, issuedOn, dueOn })`
+to lock the draft and open a `purchase_invoice/approve` approval request whose
+payload carries tax-inclusive minor-unit `amount`, `currency`, `partyId`,
+`legalEntityId`, `purchaseOrderId` and `issuedOn`.
 
-A list of bills reads where each stands in one call:
-`approvalStatuses(invoiceIds)` (`purchase_invoice_approval_statuses(invoice_ids)`)
-returns a map from invoice id to the same approval `approvalStatus` returns. A
-bill the caller cannot read has no entry.
+While the draft is locked, edits, line changes, deletion, direct `issue`,
+e-invoice acceptance and imports are refused. Sales invoices and credit notes
+still issue directly. Call `withdrawPurchaseInvoice(invoiceId)` to cancel a
+pending request and unlock the draft. Rejection requires a reason and unlocks
+the draft for editing and resubmission; final approval issues, numbers and
+posts the bill once.
+
+Configure organization rules in `approval_policies` for
+`subject_type = 'purchase_invoice'` and `action = 'approve'`. Tenant policies
+stack and take precedence over a negative `approvalRequired` callback;
+`approval_requirement` previews the same resolution path.
 
 ```ts
-const statuses = await invoices
-  .approvalStatuses(bills.map((bill) => bill.id))
+const submitted = await invoices
+  .submitPurchaseInvoice({ invoiceId, issuedOn, dueOn })
   .orThrow();
-const waiting = bills.filter(
-  (bill) => statuses.get(bill.id)?.status === "pending",
-);
+
+await invoices.withdrawPurchaseInvoice(submitted.id).orThrow();
 ```
 
 ### Purchase inbox
@@ -1276,7 +1281,10 @@ Aging has no separate read to add: `aging` already returns the buckets for sales
 | `invoice.dunning_paused`                                                                                                           | the same, with `until` and `reason`                                                                                                           |
 | `invoice.allocated`, `invoice.unallocated`                                                                                         | the invoice, with `reference`, `partyId`, `amount` and `balance`                                                                              |
 | `invoice.discount_applied`                                                                                                         | the invoice, with `reference`, `amount` and `balance`                                                                                         |
-| `invoice.approved`                                                                                                                 | the invoice, with `level` and `approvalStatus`                                                                                                |
+| `purchase_invoice.submitted`                                                                                                       | the invoice, with `approvalId`, `issuedOn` and `dueOn`                                                                                        |
+| `purchase_invoice.approved`                                                                                                        | the invoice, with `approvalId`                                                                                                                |
+| `purchase_invoice.rejected`                                                                                                        | the invoice, with `approvalId` and `reason`                                                                                                   |
+| `purchase_invoice.withdrawn`                                                                                                       | the invoice, with `approvalId`                                                                                                                |
 | `invoice.collection_started`                                                                                                       | the invoice, with `agencyPartyId`, `balance` and `level`                                                                                      |
 | `invoice.reminder_sent`                                                                                                            | the invoice, with `level`, `balance` and `historyId` (with `options.dunningEvidence`)                                                         |
 | `invoice.totals_corrected`                                                                                                         | the invoice, with `oldTotal`, `newTotal`, `oldTaxTotal`, `newTaxTotal` and `needsCorrectingEntry` (sent only with `options.correctionEvents`) |

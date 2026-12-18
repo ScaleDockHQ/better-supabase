@@ -22,10 +22,8 @@ import {
   userGrant,
   writeExtraColumns,
 } from "../shared.ts";
-import {
-  approvalConditions,
-  approvalConditionSql,
-} from "./approvals-conditions.ts";
+import { approvalConditions } from "./approvals-conditions.ts";
+import { effectivePolicySql, level } from "./approvals-effective.ts";
 import { approvalPolicies, floorsJson } from "./approvals-policies.ts";
 import { fieldsWithoutRequestColumns } from "./approvals-request-columns.ts";
 import { lockModuleTable } from "./over-app.ts";
@@ -354,6 +352,15 @@ export interface ApprovalRequestHelpers {
   readonly extras: readonly ExtraColumn[];
   /** Subject types whose block files the requests itself (`filedBy: "block"`). */
   readonly blockFiled: readonly string[];
+  /**
+   * Default policy snapshots of block-filed subjects, for
+   * `approval_requirement`.
+   */
+  readonly blockPolicies?: readonly {
+    readonly subject: string;
+    readonly action: string;
+    readonly policy: string;
+  }[];
 }
 
 /** Request_approval's leading argument types, before `fields`. */
@@ -368,144 +375,6 @@ const required = (p: string): string =>
   `(coalesce(${p} ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(${p} -> 'steps', '[]'::jsonb)) > 0)`;
 
 /** How strict a mode with its steps is: 0 asks nothing, 2 needs an approver. */
-const level = (mode: string, steps: string): string =>
-  `case when ${mode} = 'authorize' and jsonb_array_length(${steps}) > 0 then 2 when ${mode} = 'confirm' then 1 else 0 end`;
-
-function effectivePolicySql(ctx: BlockSqlContext): string {
-  const fn = (name: string): string => ctx.fn(name);
-  const signature = `${fn("approval_effective_policy")}(${ctx.idType}, text, text, jsonb)`;
-
-  if (!tenantPoliciesOn(ctx)) {
-    return `
--- The policy a request snapshots: options.policies, as tenant policies are off.
-create or replace function ${fn("approval_effective_policy")}(tenant ${ctx.idType}, subject_type text, action text, subject jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
-  select ${fn("approval_policy")}(approval_effective_policy.subject_type, approval_effective_policy.action)
-$$;
-revoke execute on function ${signature} from public, anon, authenticated;`;
-  }
-
-  const p = (column: string): string => ctx.col("policies", column);
-  const has = (column: string): boolean => ctx.has("policies", column);
-  const platform = platformPoliciesOn(ctx);
-  const payload = approvalConditions(ctx) === "payload";
-
-  const rules =
-    !payload && ctx.installed("automations")
-      ? ctx.of("automations")
-      : undefined;
-
-  const conditions = has("conditions")
-    ? payload
-      ? `
-    if v_row.${p("conditions")} is not null
-      and not ${fn("approval_condition")}(v_row.${p("conditions")}, coalesce(approval_effective_policy.subject, '{}'::jsonb)) then
-      continue;
-    end if;`
-      : rules === undefined
-        ? `
-    if v_row.${p("conditions")} is not null then
-      continue;
-    end if;`
-        : `
-    if v_row.${p("conditions")} is not null then
-      if v_fields is null then
-        v_fields := ${rules.fn("rule_field_map")}(approval_effective_policy.subject_type);
-      end if;
-      if not ${rules.fn("rule_matches")}(v_row.${p("conditions")}, coalesce(approval_effective_policy.subject, '{}'::jsonb), v_fields, 'UTC', now()) then
-        continue;
-      end if;
-    end if;`
-    : "";
-
-  const missingFloor = platform
-    ? `
-    v_floor := '{"steps": [], "selfApproval": true, "expiresIn": null, "run": null}'::jsonb;
-    v_matched := false;`
-    : `
-    return null;`;
-
-  return `
--- The policy a request snapshots: the options.policies floor, tightened by
--- every enabled tenant policy whose conditions match the request payload.
--- A policy matches its subject type and action, \`*\` for any, and the
--- floor's effects when it names one. Steps add up, the stricter mode wins,
--- self-approval needs every policy to allow it and the shortest expiry
--- applies.${platform ? "\n-- Platform policies (no tenant) come first and stand in for a missing floor." : ""}
-create or replace function ${fn("approval_effective_policy")}(tenant ${ctx.idType}, subject_type text, action text, subject jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-#variable_conflict use_column
-declare
-  v_floor jsonb := ${fn("approval_policy")}(approval_effective_policy.subject_type, approval_effective_policy.action);
-  v_row ${ctx.table("policies")}%rowtype;
-  v_steps jsonb;
-  v_level integer;
-  v_self boolean;
-  v_expires interval;
-  v_ids jsonb := '[]'::jsonb;
-  v_fields jsonb;
-  v_effects jsonb;
-  v_matched boolean := true;
-begin
-  if v_floor is null then${missingFloor}
-  end if;
-  v_effects := coalesce(v_floor -> 'effects', '[]'::jsonb);
-  v_steps := coalesce(v_floor -> 'steps', '[]'::jsonb);
-  v_level := ${level("coalesce(v_floor ->> 'mode', 'authorize')", "v_steps")};
-  v_self := coalesce((v_floor ->> 'selfApproval')::boolean, false);
-  v_expires := (v_floor ->> 'expiresIn')::interval;
-  for v_row in
-    select * from ${ctx.table("policies")} x
-    where (x.${p("tenant")} = approval_effective_policy.tenant${platform ? ` or x.${p("tenant")} is null` : ""})
-      and (x.${p("subjectType")} = approval_effective_policy.subject_type or x.${p("subjectType")} = '*')
-      and (x.${p("action")} = approval_effective_policy.action or x.${p("action")} = '*')${
-        has("effect")
-          ? `
-      and (x.${p("effect")} is null or v_effects ? x.${p("effect")})`
-          : ""
-      }
-      and x.${p("enabled")}
-    order by ${platform ? `x.${p("tenant")} is null desc, ` : ""}x.${p("createdAt")}, x.${p("id")}
-  loop${
-    platform
-      ? `
-    if not v_matched and v_row.${p("tenant")} is not null then
-      continue;
-    end if;`
-      : ""
-  }${conditions}
-    v_matched := true;
-    v_steps := v_steps || v_row.${p("steps")};
-    v_level := greatest(v_level, ${level(`v_row.${p("mode")}::text`, `v_row.${p("steps")}`)});
-    v_self := v_self and v_row.${p("selfApproval")};${
-      has("expiresIn")
-        ? `
-    v_expires := least(v_expires, v_row.${p("expiresIn")});`
-        : ""
-    }
-    v_ids := v_ids || to_jsonb(v_row.${p("id")});
-  end loop;
-  if not v_matched then
-    return null;
-  end if;
-  return jsonb_build_object(
-    'steps', v_steps, 'selfApproval', v_self, 'expiresIn', v_expires::text, 'run', v_floor -> 'run',
-    'mode', case when v_level = 1 then 'confirm' else 'authorize' end, 'policies', v_ids
-  ) || case when jsonb_array_length(v_effects) > 0 then jsonb_build_object('effects', v_effects) else '{}'::jsonb end;
-end;
-$$;
-revoke execute on function ${signature} from public, anon, authenticated;${payload ? approvalConditionSql(ctx) : ""}`;
-}
-
 /**
  * `steps` with `required: "all"` on a step that only lists users replaced by
  * their count and marked `all`, as the config parser does. A tenant can't set
@@ -670,9 +539,17 @@ ${renderPolicy(makePolicy({ table: t, name: ctx.naming.rename("approval_policies
     ? "f.value ->> 'subjectType' in (v_type, '*')"
     : "f.value ->> 'subjectType' = v_type";
 
-  // A tenant policy tightens a config floor, a declared `approval_floor` row (or, with platform policies, an
-  // enabled platform policy) for its subject type, action and effect; `*`
-  // matches any.
+  const blockActions = [
+    ...new Set([
+      "approve",
+      "*",
+      ...(helpers.blockPolicies ?? []).map((each) => each.action),
+    ]),
+  ];
+
+  // A tenant policy tightens a config floor, a declared `approval_floor` row,
+  // a block-filed subject (or, with platform policies, an enabled platform
+  // policy) for its subject type, action and effect; `*` matches any.
   const floorExists = `(exists (
       select 1 from jsonb_array_elements(${floors}) f
       where (v_type = '*' or ${floorType})
@@ -685,6 +562,10 @@ ${renderPolicy(makePolicy({ table: t, name: ctx.naming.rename("approval_policies
         and (v_action = '*' or split_part(f.subject, ':', 2) in (v_action, '*'))
         and (v_effect is null or f.value -> 'effects' ? v_effect)
     )${
+      helpers.blockFiled.length > 0
+        ? ` or (v_type in (${helpers.blockFiled.map((subject) => sqlString(subject)).join(", ")}) and v_action in (${blockActions.map((action) => sqlString(action)).join(", ")}) and v_effect is null)`
+        : ""
+    }${
       platform
         ? ` or (upsert_approval_policy.tenant is null) or exists (
       select 1 from ${t} f
@@ -909,7 +790,70 @@ function requestSql(
     ${fail("APPROVAL_TENANT_REQUIRED", "a request for this subject type needs an organization", "22023")}
   end if;`;
 
+  const blockPolicies = helpers.blockPolicies ?? [];
+
+  const blockCase =
+    blockPolicies.length === 0
+      ? ""
+      : `case\n${blockPolicies
+          .map(
+            (each) =>
+              `    when approval_requirement.subject_type = ${sqlString(each.subject)} and approval_requirement.action = ${sqlString(each.action)} then ${sqlString(each.policy)}::jsonb`,
+          )
+          .join("\n")}\n    else null\n  end`;
+
   return `
+-- Resolves the policy snapshot for a block-filed request: tightens the block's
+-- own policy with every matching tenant policy (steps append, stricter mode,
+-- stricter selfApproval, shorter expiry, matched policy ids kept). When
+-- include_own is false (for example an app approvalRequired function answered
+-- false), a matching tenant policy still wins; returns null only when nothing
+-- requires approval.
+create or replace function ${fn("approval_block_policy")}(tenant ${ctx.idType}, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant jsonb := ${fn("approval_effective_policy")}(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
+  v_own_steps jsonb;
+  v_tenant_steps jsonb;
+  v_level integer;
+  v_extra jsonb := '{}'::jsonb;
+begin
+  if approval_block_policy.own ? 'managerOf' then
+    v_extra := v_extra || jsonb_build_object('managerOf', approval_block_policy.own -> 'managerOf');
+  end if;
+  if approval_block_policy.own ? 'excludedUserIds' then
+    v_extra := v_extra || jsonb_build_object('excludedUserIds', approval_block_policy.own -> 'excludedUserIds');
+  end if;
+  if not approval_block_policy.include_own then
+    if v_tenant is null or not ${required("v_tenant")} then
+      return null;
+    end if;
+    return v_tenant || v_extra;
+  end if;
+  if v_tenant is null then
+    return approval_block_policy.own;
+  end if;
+  v_own_steps := coalesce(approval_block_policy.own -> 'steps', '[]'::jsonb);
+  v_tenant_steps := coalesce(v_tenant -> 'steps', '[]'::jsonb);
+  v_level := greatest(
+    ${level("coalesce(approval_block_policy.own ->> 'mode', 'authorize')", "v_own_steps")},
+    ${level("coalesce(v_tenant ->> 'mode', 'authorize')", "v_tenant_steps")}
+  );
+  return v_tenant || approval_block_policy.own || jsonb_build_object(
+    'steps', v_own_steps || v_tenant_steps,
+    'selfApproval', coalesce((approval_block_policy.own ->> 'selfApproval')::boolean, false) and coalesce((v_tenant ->> 'selfApproval')::boolean, false),
+    'expiresIn', least((approval_block_policy.own ->> 'expiresIn')::interval, (v_tenant ->> 'expiresIn')::interval)::text,
+    'mode', case when v_level = 1 then 'confirm' else 'authorize' end
+  );
+end;
+$$;
+revoke execute on function ${fn("approval_block_policy")}(${ctx.idType}, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
+
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null
 -- when nothing is required.
@@ -921,12 +865,19 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_policy jsonb;
+  v_policy jsonb;${blockPolicies.length === 0 ? "" : `\n  v_block jsonb := ${blockCase};`}
 begin
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", "approval_requirement.tenant", request)}${tenantless("approval_requirement")}) then
     ${fail("APPROVAL_FORBIDDEN", "checking an approval requirement needs approvals.request")}
-  end if;
-  v_policy := ${fn("approval_effective_policy")}(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject);
+  end if;${
+    blockPolicies.length === 0
+      ? `\n  v_policy := ${fn("approval_effective_policy")}(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject);`
+      : `\n  if v_block is not null then
+    v_policy := ${fn("approval_block_policy")}(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject, v_block, true);
+  else
+    v_policy := ${fn("approval_effective_policy")}(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject);
+  end if;`
+  }
   if v_policy is null or not ${required("v_policy")} then
     return null;
   end if;
@@ -1144,7 +1095,11 @@ export function approvalsTenantSql(
   helpers: ApprovalRequestHelpers,
 ): string {
   return `${tenantPoliciesOn(ctx) ? tenantPoliciesSql(ctx, helpers) : ""}
-${effectivePolicySql(ctx)}
+${effectivePolicySql(ctx, {
+  tenantPolicies: tenantPoliciesOn(ctx),
+  platformPolicies: platformPoliciesOn(ctx),
+  blockFiled: helpers.blockFiled,
+})}
 ${requestSql(ctx, helpers)}
 ${consumeSql(ctx, helpers)}`;
 }

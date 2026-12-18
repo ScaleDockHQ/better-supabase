@@ -42,6 +42,7 @@ import type {
 import type {
   PaymentProvider,
   PaymentProviderV2,
+  PaymentProviderV3,
   TaxProvider,
 } from "../../src/commerce/index.ts";
 import type {
@@ -200,11 +201,15 @@ describe("extension interfaces", () => {
     expectTypeOf<NotificationChannel["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<DeliveryTransport["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<AuthorizationHooks["apiVersion"]>().toEqualTypeOf<1>();
-    expectTypeOf(stripePayments).returns.toExtend<PaymentProviderV2>();
+    expectTypeOf(stripePayments).returns.toExtend<PaymentProviderV3>();
     expectTypeOf<PaymentProvider["apiVersion"]>().toEqualTypeOf<1>();
     expectTypeOf<PaymentProviderV2["apiVersion"]>().toEqualTypeOf<2>();
+    expectTypeOf<PaymentProviderV3["apiVersion"]>().toEqualTypeOf<3>();
     expectTypeOf<Omit<PaymentProviderV2, "apiVersion">>().toExtend<
       Omit<PaymentProvider, "apiVersion">
+    >();
+    expectTypeOf<Omit<PaymentProviderV3, "apiVersion">>().toExtend<
+      Omit<PaymentProviderV2, "apiVersion">
     >();
     expectTypeOf(fixedRates).returns.toExtend<TaxProvider>();
     expectTypeOf(stripeTax).returns.toExtend<TaxProvider>();

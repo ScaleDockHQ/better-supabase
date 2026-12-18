@@ -129,6 +129,24 @@ export type InvoicesSqlOptions = {
    * Default `false`.
    */
   readonly dunningEvidence?: boolean;
+  /**
+   * Sends draft purchase invoices through the `approvals` block before they can
+   * be issued. Needs the `approvals` block and `columns.invoices.direction`.
+   * Default `false`.
+   */
+  readonly standaloneApprovals?: boolean;
+  /**
+   * `"schema.function"`: an app function `(tenant, invoice_id uuid) returns
+   * boolean` whose `false` skips the block's default approval step for a
+   * purchase invoice. Matching tenant approval policies still apply. Needs
+   * `standaloneApprovals`.
+   */
+  readonly approvalRequired?: string;
+  /**
+   * Default approval policy for purchase invoices when `standaloneApprovals` is
+   * on. Defaults to one step for holders of `invoices.approve`.
+   */
+  readonly policy?: Readonly<Record<string, unknown>>;
 };
 
 export const invoicesSqlOptions: BlockOptionsSchema<InvoicesSqlOptions> =
@@ -167,4 +185,7 @@ export const invoicesSqlOptions: BlockOptionsSchema<InvoicesSqlOptions> =
     templates: option.boolean({ default: false }),
     dunningEvidence: option.boolean({ default: false }),
     requireParty: option.boolean({ default: false }),
+    standaloneApprovals: option.boolean({ default: false }),
+    approvalRequired: option.string(),
+    policy: option.unknown<NonNullable<InvoicesSqlOptions["policy"]>>(),
   });

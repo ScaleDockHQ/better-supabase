@@ -121,6 +121,7 @@ export interface StatusTimesheetNames {
 /** The approvals block, for weeks it decides while the status column stays. */
 export interface LinkedTimesheetApprovals {
   readonly open: string;
+  readonly blockPolicy: string;
   readonly requests: string;
   readonly a: (column: string) => string;
   readonly subject: string;
@@ -352,7 +353,7 @@ as $$
 declare
   v_me uuid := auth.uid();
   v_week date := date_trunc('week', submit_timesheet.week)::date;
-  v_sheet ${timesheets}%rowtype;${by ? `\n  v_mine uuid := ${owner.mine("submit_timesheet.tenant")};\n  v_owner uuid := coalesce(submit_timesheet.employee_id, v_mine);` : ""}${atOnce.declare}
+  v_sheet ${timesheets}%rowtype;${by ? `\n  v_mine uuid := ${owner.mine("submit_timesheet.tenant")};\n  v_owner uuid := coalesce(submit_timesheet.employee_id, v_mine);` : ""}${linked === undefined ? "" : "\n  v_payload jsonb;\n  v_policy jsonb;"}${atOnce.declare}
 begin
 ${
   by
@@ -405,12 +406,19 @@ ${
     linked === undefined
       ? ""
       : `${atOnce.decide}
-  ${atOnce.open(`perform ${linked.open}(
-    submit_timesheet.tenant, ${sqlString(linked.subject)}, v_sheet.${t("id")}::text, 'approve',
-    ${sqlString(linked.policy)}::jsonb || jsonb_build_object('managerOf', v_owner::text), submit_timesheet.note,
-    jsonb_build_object('userId', ${owner.userOf("v_owner")}, 'employeeId', v_owner, 'week', v_week),
-    ${owner.userOf("v_owner")}, true
-  );`)}`
+  v_payload := jsonb_build_object('userId', ${owner.userOf("v_owner")}, 'employeeId', v_owner, 'week', v_week);
+  v_policy := ${linked.blockPolicy}(
+    submit_timesheet.tenant, ${sqlString(linked.subject)}, 'approve', v_payload,
+    ${sqlString(linked.policy)}::jsonb || jsonb_build_object('managerOf', v_owner::text),
+    ${atOnce.decide === "" ? "true" : "not v_at_once"}
+  );
+  if v_policy is not null then${atOnce.decide === "" ? "" : "\n    v_at_once := false;"}
+    perform ${linked.open}(
+      submit_timesheet.tenant, ${sqlString(linked.subject)}, v_sheet.${t("id")}::text, 'approve',
+      v_policy, submit_timesheet.note, v_payload,
+      ${owner.userOf("v_owner")}, true
+    );
+  end if;`
   }
   ${timesheetRecord("timesheet.submitted", "v_sheet", "submitted a timesheet")}${atOnce.approve(`perform ${fn("timesheet_approval_decided")}(v_sheet.${t("id")}, true, null, auth.uid());
     select * into v_sheet from ${timesheets} s where s.${t("id")} = v_sheet.${t("id")};`)}

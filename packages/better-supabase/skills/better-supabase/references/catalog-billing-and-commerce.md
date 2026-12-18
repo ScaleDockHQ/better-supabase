@@ -111,11 +111,11 @@ Invoices an organization sends its own customers and bills from its suppliers: d
 - Client: `invoicesBlock` from `better-supabase/blocks/invoices`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `ledger`
-- Works with: `automations`, `document-links`, `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `contracts`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `time-entries`, `templates`, `tasks`, `state-machine`, `imports`
+- Works with: `automations`, `document-links`, `outbox`, `promotions`, `audit`, `catalog`, `notifications`, `numbering`, `legal-entities`, `quotes`, `contracts`, `relations`, `accounting`, `tax`, `inventory`, `contacts`, `orders`, `shipments`, `billable-time`, `time-entries`, `templates`, `tasks`, `approvals`, `employees`, `state-machine`, `imports`
 - Entities: `invoice`
 - Tables: `invoices`
 - Permission keys: `invoices.read`, `invoices.write`, `invoices.manage`, `invoices.purchase`, `invoices.override_match`, `invoices.collect`, `invoices.approve`, `invoices.send`
-- Events (`InvoicesEvents`): `invoice.allocated`, `invoice.approved`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_approved`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_responded`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.status_changed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
+- Events (`InvoicesEvents`): `invoice.allocated`, `invoice.charge_removed`, `invoice.charged`, `invoice.collection_started`, `invoice.created`, `invoice.credit_applied`, `invoice.credited`, `invoice.deleted`, `invoice.discount_applied`, `invoice.dunning_escalated`, `invoice.dunning_paused`, `invoice.e_invoice_approved`, `invoice.e_invoice_delivered`, `invoice.e_invoice_received`, `invoice.e_invoice_rejected`, `invoice.e_invoice_responded`, `invoice.e_invoice_sent`, `invoice.issued`, `invoice.match_checked`, `invoice.paid`, `invoice.payment_recorded`, `invoice.payment_reversed`, `invoice.status_changed`, `invoice.unallocated`, `invoice.uncollected`, `invoice.updated`, `invoice.voided`
 - Actions: `invoices.from_order`
 
 ## reviews

@@ -86,6 +86,18 @@ export interface PaymentMandateEventData {
   readonly requestDue: boolean;
 }
 
+/** A provider payout to a tenant's bank account as its events carry it. */
+export interface PaymentPayoutEventData {
+  readonly organizationId: string;
+  readonly id: string;
+  readonly accountId: string | null;
+  readonly provider: string;
+  readonly reference: string;
+  readonly amount: string;
+  readonly currency: string;
+  readonly status: "pending" | "in_transit" | "paid" | "failed" | "canceled";
+}
+
 /** The events of the `payments` block: type to data. */
 export type PaymentsEvents = {
   readonly "payment.created": PaymentEventData;
@@ -108,6 +120,11 @@ export type PaymentsEvents = {
   readonly "payment_mandate.revoked": PaymentMandateEventData;
   readonly "payment_mandate.collected": PaymentMandateEventData;
   readonly "payment_mandate.reversed": PaymentMandateEventData;
+  readonly "payment_payout.created": PaymentPayoutEventData;
+  readonly "payment_payout.updated": PaymentPayoutEventData;
+  readonly "payment_payout.paid": PaymentPayoutEventData;
+  readonly "payment_payout.failed": PaymentPayoutEventData;
+  readonly "payment_payout.canceled": PaymentPayoutEventData;
   readonly "payment.status_changed": StatusChangedEventData;
   readonly "payment_refund.status_changed": StatusChangedEventData;
   readonly "payment_dispute.status_changed": StatusChangedEventData;
@@ -136,6 +153,11 @@ export const paymentsEvents: Events<PaymentsEvents> = defineEvents({
   "payment_mandate.revoked": event<PaymentMandateEventData>(),
   "payment_mandate.collected": event<PaymentMandateEventData>(),
   "payment_mandate.reversed": event<PaymentMandateEventData>(),
+  "payment_payout.created": event<PaymentPayoutEventData>(),
+  "payment_payout.updated": event<PaymentPayoutEventData>(),
+  "payment_payout.paid": event<PaymentPayoutEventData>(),
+  "payment_payout.failed": event<PaymentPayoutEventData>(),
+  "payment_payout.canceled": event<PaymentPayoutEventData>(),
   "payment.status_changed": event<StatusChangedEventData>(),
   "payment_refund.status_changed": event<StatusChangedEventData>(),
   "payment_dispute.status_changed": event<StatusChangedEventData>(),

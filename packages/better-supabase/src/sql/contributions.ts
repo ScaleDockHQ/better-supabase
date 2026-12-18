@@ -245,6 +245,14 @@ export interface ApprovalContribution {
    * so `request_approval` refuses them from anyone but the service role.
    */
   readonly filedBy?: "block";
+  /**
+   * The contributing block's default policy snapshot (JSON), used by
+   * `approval_requirement` so callers can preview who must approve before
+   * submitting a block-filed record.
+   */
+  readonly policy?: string;
+  /** The approval action the block files under. Defaults to `"approve"`. */
+  readonly action?: string;
   /** Statements `approval_finalize` runs once a request is approved. */
   readonly approve: (request: ApprovalRequestSql) => string;
   /** Statements `decide_approval` runs when a request is rejected. */
@@ -254,6 +262,8 @@ export interface ApprovalContribution {
    * pending request; `approver` is the caller.
    */
   readonly cancel?: (request: ApprovalRequestSql) => string;
+  /** Statements `expire_approvals` runs when a pending request expires. */
+  readonly expire?: (request: ApprovalRequestSql) => string;
   /** A boolean expression: whether the request can still be decided. */
   readonly approvable?: (request: ApprovalRequestSql) => string;
   /**

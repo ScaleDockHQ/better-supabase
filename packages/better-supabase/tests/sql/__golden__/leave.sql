@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:0d69024876b8df5367e1baa5d8358bd081860ce65adeb519fa3c339005622329
+-- @bsb-hash sha256:ec6a398bbe66fea4c282e43a0b038093b4055ae550dbe8ac59872ea53fd401c2
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -663,6 +663,8 @@ declare
   v_row "better_supabase"."leave_requests"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -731,11 +733,17 @@ begin
   values (request_leave.tenant, v_me, v_type."id", request_leave.starts_on, request_leave.ends_on, v_partial, v_amount, nullif(trim(request_leave.note), ''))
   returning * into v_row;
   v_at_once := coalesce(v_type."auto_approve", false);
-  if not v_at_once then
+  v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+  v_policy := "better_supabase"."approval_block_policy"(
+    request_leave.tenant, 'leave_request', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+    not v_at_once
+  );
+  if v_policy is not null then
+    v_at_once := false;
     v_request := "better_supabase"."open_approval"(
       request_leave.tenant, 'leave_request', v_row."id"::text, 'approve',
-      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-      jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+      v_policy, v_row."note", v_payload
     );
     update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
       where x."id" = v_row."id"
@@ -901,6 +909,8 @@ declare
   v_ends date;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -990,11 +1000,17 @@ begin
     update "better_supabase"."approval_requests" p set "status" = 'cancelled', "decided_at" = now()
       where p."id" = v_row."approval_id" and p."status" = 'pending';
     v_at_once := coalesce(v_type."auto_approve", false);
-    if not v_at_once then
+    v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+    v_policy := "better_supabase"."approval_block_policy"(
+      v_row."tenant_id", 'leave_request', 'approve', v_payload,
+      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+      not v_at_once
+    );
+    if v_policy is not null then
+      v_at_once := false;
       v_request := "better_supabase"."open_approval"(
         v_row."tenant_id", 'leave_request', v_row."id"::text, 'approve',
-        '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-        jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+        v_policy, v_row."note", v_payload
       );
       update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
         where x."id" = v_row."id"
@@ -1637,7 +1653,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:0eedbff0ec022a5a5ffb687c7de853ba441d33f3fb4e8fc396ccb63ed1ccc23a
+-- @bsb-hash sha256:3ad6a9e51fcd9d3d398d5d43e6ee2e8d6959f50ea35f696da64b276f56fb8eb5
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2373,6 +2389,8 @@ declare
   v_row "better_supabase"."leave_requests"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -2442,11 +2460,17 @@ begin
   values (request_leave.tenant, v_me, v_type."id", request_leave.starts_on, request_leave.ends_on, v_partial, v_amount, nullif(trim(request_leave.note), ''))
   returning * into v_row;
   v_at_once := coalesce(v_type."auto_approve", false);
-  if not v_at_once then
+  v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+  v_policy := "better_supabase"."approval_block_policy"(
+    request_leave.tenant, 'leave_request', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+    not v_at_once
+  );
+  if v_policy is not null then
+    v_at_once := false;
     v_request := "better_supabase"."open_approval"(
       request_leave.tenant, 'leave_request', v_row."id"::text, 'approve',
-      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-      jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+      v_policy, v_row."note", v_payload
     );
     update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
       where x."id" = v_row."id"
@@ -2671,6 +2695,8 @@ declare
   v_ends date;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -2760,11 +2786,17 @@ begin
     update "better_supabase"."approval_requests" p set "status" = 'cancelled', "decided_at" = now()
       where p."id" = v_row."approval_id" and p."status" = 'pending';
     v_at_once := coalesce(v_type."auto_approve", false);
-    if not v_at_once then
+    v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+    v_policy := "better_supabase"."approval_block_policy"(
+      v_row."tenant_id", 'leave_request', 'approve', v_payload,
+      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+      not v_at_once
+    );
+    if v_policy is not null then
+      v_at_once := false;
       v_request := "better_supabase"."open_approval"(
         v_row."tenant_id", 'leave_request', v_row."id"::text, 'approve',
-        '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-        jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+        v_policy, v_row."note", v_payload
       );
       update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
         where x."id" = v_row."id"
@@ -3658,7 +3690,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:7f8858cbe5dcc0a69ba4586053cfec0cb801230b9b96790f48519b8217d6eb04
+-- @bsb-hash sha256:d6d5572e81ba0ec9a284b19364242d2319621a394757c3d55c0ef841be1548f6
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4325,6 +4357,8 @@ declare
   v_row "app_private"."leave_requests"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -4393,11 +4427,17 @@ begin
   values (request_leave.tenant, v_me, v_type."id", request_leave.starts_on, request_leave.ends_on, v_partial, v_amount, nullif(trim(request_leave.note), ''))
   returning * into v_row;
   v_at_once := coalesce(v_type."auto_approve", false);
-  if not v_at_once then
+  v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+  v_policy := "better_supabase"."approval_block_policy"(
+    request_leave.tenant, 'leave_request', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+    not v_at_once
+  );
+  if v_policy is not null then
+    v_at_once := false;
     v_request := "better_supabase"."open_approval"(
       request_leave.tenant, 'leave_request', v_row."id"::text, 'approve',
-      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-      jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+      v_policy, v_row."note", v_payload
     );
     update "app_private"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
       where x."id" = v_row."id"
@@ -4563,6 +4603,8 @@ declare
   v_ends date;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -4652,11 +4694,17 @@ begin
     update "better_supabase"."approval_requests" p set "status" = 'cancelled', "decided_at" = now()
       where p."id" = v_row."approval_id" and p."status" = 'pending';
     v_at_once := coalesce(v_type."auto_approve", false);
-    if not v_at_once then
+    v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+    v_policy := "better_supabase"."approval_block_policy"(
+      v_row."tenant_id", 'leave_request', 'approve', v_payload,
+      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+      not v_at_once
+    );
+    if v_policy is not null then
+      v_at_once := false;
       v_request := "better_supabase"."open_approval"(
         v_row."tenant_id", 'leave_request', v_row."id"::text, 'approve',
-        '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-        jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+        v_policy, v_row."note", v_payload
       );
       update "app_private"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
         where x."id" = v_row."id"
@@ -5299,7 +5347,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:1ffb58161db60a78809f3dd5d283b3d07aadcf178b3e0fef4fbd16830f3ceff0
+-- @bsb-hash sha256:d4da761cc8139d9b327425bcb4ca6a302b020172fcb8d8197cb659bdaa8ce98c
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5961,6 +6009,8 @@ declare
   v_row "better_supabase"."leave_requests"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -6029,11 +6079,17 @@ begin
   values (request_leave.tenant, v_me, v_type."id", request_leave.starts_on, request_leave.ends_on, v_partial, v_amount, nullif(trim(request_leave.note), ''))
   returning * into v_row;
   v_at_once := coalesce(v_type."auto_approve", false);
-  if not v_at_once then
+  v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+  v_policy := "better_supabase"."approval_block_policy"(
+    request_leave.tenant, 'leave_request', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+    not v_at_once
+  );
+  if v_policy is not null then
+    v_at_once := false;
     v_request := "better_supabase"."open_approval"(
       request_leave.tenant, 'leave_request', v_row."id"::text, 'approve',
-      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-      jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+      v_policy, v_row."note", v_payload
     );
     update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
       where x."id" = v_row."id"
@@ -6199,6 +6255,8 @@ declare
   v_ends date;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -6288,11 +6346,17 @@ begin
     update "better_supabase"."approval_requests" p set "status" = 'cancelled', "decided_at" = now()
       where p."id" = v_row."approval_id" and p."status" = 'pending';
     v_at_once := coalesce(v_type."auto_approve", false);
-    if not v_at_once then
+    v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+    v_policy := "better_supabase"."approval_block_policy"(
+      v_row."tenant_id", 'leave_request', 'approve', v_payload,
+      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+      not v_at_once
+    );
+    if v_policy is not null then
+      v_at_once := false;
       v_request := "better_supabase"."open_approval"(
         v_row."tenant_id", 'leave_request', v_row."id"::text, 'approve',
-        '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-        jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+        v_policy, v_row."note", v_payload
       );
       update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
         where x."id" = v_row."id"
@@ -7130,7 +7194,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:8402f34c7910bd0831f06209754b7bddbb9b95a19f0cdc985297e3a3eea1962c
+-- @bsb-hash sha256:fbaef913e9ec3f03a4b49070fe05718be652f9ef27b1563453158a906c937b2a
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7786,6 +7850,8 @@ declare
   v_row "better_supabase"."leave_requests"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -7852,15 +7918,22 @@ begin
   insert into "better_supabase"."leave_requests" ("tenant_id", "user_id", "type_id", "starts_on", "ends_on", "partial", "amount", "note")
   values (request_leave.tenant, v_me, v_type."id", request_leave.starts_on, request_leave.ends_on, better_supabase.as_column_type(v_partial, (null::"better_supabase"."leave_requests")."partial"), v_amount, nullif(trim(request_leave.note), ''))
   returning * into v_row;
-  v_request := "better_supabase"."open_approval"(
-    request_leave.tenant, 'leave_request', v_row."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-    jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+  v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+  v_policy := "better_supabase"."approval_block_policy"(
+    request_leave.tenant, 'leave_request', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+    true
   );
-  update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
-    where x."id" = v_row."id"
-    returning * into v_row;
-  select * into v_approval from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id";
+  if v_policy is not null then
+    v_request := "better_supabase"."open_approval"(
+      request_leave.tenant, 'leave_request', v_row."id"::text, 'approve',
+      v_policy, v_row."note", v_payload
+    );
+    update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
+      where x."id" = v_row."id"
+      returning * into v_row;
+    select * into v_approval from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id";
+  end if;
   null;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_leave_request"(uuid)');
@@ -8016,6 +8089,8 @@ declare
   v_ends date;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -8103,15 +8178,22 @@ begin
   if v_status = 'pending' then
     update "better_supabase"."approval_requests" p set "status" = 'cancelled', "decided_at" = now()
       where p."id" = v_row."approval_id" and p."status" = 'pending';
-    v_request := "better_supabase"."open_approval"(
-      v_row."tenant_id", 'leave_request', v_row."id"::text, 'approve',
-      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-      jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+    v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+    v_policy := "better_supabase"."approval_block_policy"(
+      v_row."tenant_id", 'leave_request', 'approve', v_payload,
+      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+      true
     );
-    update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
-      where x."id" = v_row."id"
-      returning * into v_row;
-    select * into v_approval from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id";
+    if v_policy is not null then
+      v_request := "better_supabase"."open_approval"(
+        v_row."tenant_id", 'leave_request', v_row."id"::text, 'approve',
+        v_policy, v_row."note", v_payload
+      );
+      update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
+        where x."id" = v_row."id"
+        returning * into v_row;
+      select * into v_approval from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id";
+    end if;
   end if;
   null;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'typeId', v_row."type_id", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'partial', v_row."partial", 'amount', v_row."amount"::text, 'note', case when (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_row."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.approve'), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'leave.manage'), false)) then v_row."note" end, 'status', case when v_row."cancelled_at" is not null then 'cancelled' when v_row."approved_at" is not null then 'approved' when v_row."rejected_at" is not null then 'rejected' when v_approval."status" in ('rejected', 'expired') then 'rejected' when v_approval."status" = 'cancelled' then 'cancelled' else 'pending' end, 'approvalId', v_row."approval_id", 'approvedAt', v_row."approved_at", 'cancelledAt', v_row."cancelled_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -8744,7 +8826,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:be834658f3bea27ea536f6299b0163db0942620e7e77038a3709e06af8059944
+-- @bsb-hash sha256:da51d78e41d885e950599ea666a1bf904232038bd961784c6623223cf54e6098
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9406,6 +9488,8 @@ declare
   v_row "better_supabase"."leave_requests"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -9474,11 +9558,17 @@ begin
   values (request_leave.tenant, v_me, v_type."id", request_leave.starts_on, request_leave.ends_on, v_partial, v_amount, nullif(trim(request_leave.note), ''))
   returning * into v_row;
   v_at_once := coalesce(v_type."auto_approve", false);
-  if not v_at_once then
+  v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+  v_policy := "better_supabase"."approval_block_policy"(
+    request_leave.tenant, 'leave_request', 'approve', v_payload,
+    '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+    not v_at_once
+  );
+  if v_policy is not null then
+    v_at_once := false;
     v_request := "better_supabase"."open_approval"(
       request_leave.tenant, 'leave_request', v_row."id"::text, 'approve',
-      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-      jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+      v_policy, v_row."note", v_payload
     );
     update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
       where x."id" = v_row."id"
@@ -9644,6 +9734,8 @@ declare
   v_ends date;
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_at_once boolean;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -9733,11 +9825,17 @@ begin
     update "better_supabase"."approval_requests" p set "status" = 'cancelled', "decided_at" = now()
       where p."id" = v_row."approval_id" and p."status" = 'pending';
     v_at_once := coalesce(v_type."auto_approve", false);
-    if not v_at_once then
+    v_payload := jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit");
+    v_policy := "better_supabase"."approval_block_policy"(
+      v_row."org_id", 'leave_request', 'approve', v_payload,
+      '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb,
+      not v_at_once
+    );
+    if v_policy is not null then
+      v_at_once := false;
       v_request := "better_supabase"."open_approval"(
         v_row."org_id", 'leave_request', v_row."id"::text, 'approve',
-        '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-        jsonb_build_object('userId', v_me, 'typeId', v_type."id", 'type', v_type."name", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'amount', v_amount::text, 'unit', v_type."unit")
+        v_policy, v_row."note", v_payload
       );
       update "better_supabase"."leave_requests" x set "approval_id" = (v_request ->> 'id')::uuid
         where x."id" = v_row."id"

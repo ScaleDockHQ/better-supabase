@@ -116,21 +116,22 @@ export const voidInvoice = bsb.blockAction(
   (voided) => voided.status,
 );
 
-/** Approves a purchase bill for payment at the caller's approval level. */
-export const approvePayable = bsb.blockAction(
+/**
+ * Submits a draft purchase bill for approval, issuing it immediately when no
+ * approval is required.
+ */
+export const submitPayable = bsb.blockAction(
   ({ db }) => db.invoices,
-  "approvePurchaseInvoice",
+  "submitPurchaseInvoice",
   {
-    input: v.object({ invoiceId: Id, comment: v.optional(Text(300)) }),
+    input: v.object({ invoiceId: Id }),
     requireTenant: true,
-    permission: "invoices.approve",
+    permission: "invoices.write",
     tags: () => TAGS,
     refresh: true,
-    args: ({ invoiceId, comment }) => [
-      { invoiceId, ...(comment === undefined ? {} : { comment }) },
-    ],
+    args: ({ invoiceId }) => [{ invoiceId }],
   },
-  (approved) => approved.status,
+  (submitted) => submitted.status,
 );
 
 /** Stops writes into an open period without closing it. */

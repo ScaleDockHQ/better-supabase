@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:00f3bdc6fbe3fe846971cbb77a1889e03be15c1f8b18d2e3d203ea9253dad29b
+-- @bsb-hash sha256:8494086e4a06d950870fbb8d4d8b561380477ed0c61c37717424e214511273ca
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -820,6 +820,8 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_violations jsonb;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -845,10 +847,11 @@ begin
   if jsonb_array_length(v_violations) > 0 then
     raise exception 'the report breaks the spend policy: %', v_violations::text using errcode = '22023', hint = 'EXPENSE_POLICY_VIOLATION';
   end if;
+  v_payload := jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency");
+  v_policy := "better_supabase"."approval_block_policy"(v_row."tenant_id", 'expense_report', 'approve', v_payload, '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true);
   v_request := "better_supabase"."open_approval"(
     v_row."tenant_id", 'expense_report', v_row."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-    jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency")
+    v_policy, v_row."note", v_payload
   );
   update "better_supabase"."expense_reports" x set "approval_id" = (v_request ->> 'id')::uuid, "submitted_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
@@ -1397,7 +1400,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:3e1fbad4dc289c1ab400205e04527de0655fd6afa98135818fdaf41b1713859d
+-- @bsb-hash sha256:4cdb8aded54fa070509f0335603cb635759bdcac16ada9aa313f0a5b2f67cc88
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2241,6 +2244,8 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_violations jsonb;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -2266,10 +2271,11 @@ begin
   if jsonb_array_length(v_violations) > 0 then
     raise exception 'the report breaks the spend policy: %', v_violations::text using errcode = '22023', hint = 'EXPENSE_POLICY_VIOLATION';
   end if;
+  v_payload := jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency");
+  v_policy := "better_supabase"."approval_block_policy"(v_row."tenant_id", 'expense_report', 'approve', v_payload, '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true);
   v_request := "better_supabase"."open_approval"(
     v_row."tenant_id", 'expense_report', v_row."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-    jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency")
+    v_policy, v_row."note", v_payload
   );
   update "better_supabase"."expense_reports" x set "approval_id" = (v_request ->> 'id')::uuid, "submitted_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
@@ -2916,7 +2922,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:3a9e093d123349cb2ed77a2e50ccd1691689586cbb61f14aa1ad2129200288b5
+-- @bsb-hash sha256:d404b8308b3990b2cc1a1c1efc5e63bd8e85d075894427d1dcf3a227896cca6d
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3740,6 +3746,8 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_violations jsonb;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3765,10 +3773,11 @@ begin
   if jsonb_array_length(v_violations) > 0 then
     raise exception 'the report breaks the spend policy: %', v_violations::text using errcode = '22023', hint = 'EXPENSE_POLICY_VIOLATION';
   end if;
+  v_payload := jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "app_private"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency");
+  v_policy := "better_supabase"."approval_block_policy"(v_row."tenant_id", 'expense_report', 'approve', v_payload, '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true);
   v_request := "better_supabase"."open_approval"(
     v_row."tenant_id", 'expense_report', v_row."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-    jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "app_private"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency")
+    v_policy, v_row."note", v_payload
   );
   update "app_private"."expense_reports" x set "approval_id" = (v_request ->> 'id')::uuid, "submitted_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
@@ -4317,7 +4326,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:f34fc1584bd8da9815579fbd50ae945e0cf94ba32b87a0d89d6467d20647b6ff
+-- @bsb-hash sha256:f9987b0eeac093faf27927295f22c6360cd67c74fb4cd054c417b452eaf09484
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5136,6 +5145,8 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_violations jsonb;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -5161,10 +5172,11 @@ begin
   if jsonb_array_length(v_violations) > 0 then
     raise exception 'the report breaks the spend policy: %', v_violations::text using errcode = '22023', hint = 'EXPENSE_POLICY_VIOLATION';
   end if;
+  v_payload := jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency");
+  v_policy := "better_supabase"."approval_block_policy"(v_row."tenant_id", 'expense_report', 'approve', v_payload, '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true);
   v_request := "better_supabase"."open_approval"(
     v_row."tenant_id", 'expense_report', v_row."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-    jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency")
+    v_policy, v_row."note", v_payload
   );
   update "better_supabase"."expense_reports" x set "approval_id" = (v_request ->> 'id')::uuid, "submitted_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
@@ -5870,7 +5882,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:1f59fa3730576f52b6616ab4e773aa320c8c46872229be84937cd3ac7d259ecf
+-- @bsb-hash sha256:93293f5fab9f3183aa74013e95be71bc9b486a23ee950109d28d4fcadbf92735
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6684,6 +6696,8 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_violations jsonb;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -6709,10 +6723,11 @@ begin
   if jsonb_array_length(v_violations) > 0 then
     raise exception 'the report breaks the spend policy: %', v_violations::text using errcode = '22023', hint = 'EXPENSE_POLICY_VIOLATION';
   end if;
+  v_payload := jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency");
+  v_policy := "better_supabase"."approval_block_policy"(v_row."tenant_id", 'expense_report', 'approve', v_payload, '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true);
   v_request := "better_supabase"."open_approval"(
     v_row."tenant_id", 'expense_report', v_row."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-    jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency")
+    v_policy, v_row."note", v_payload
   );
   update "better_supabase"."expense_reports" x set "approval_id" = (v_request ->> 'id')::uuid, "submitted_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
@@ -7261,7 +7276,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:bccbb61d0766aac1e4b57d25c6b8bfb65fad042048d0beb899474784f28e3c76
+-- @bsb-hash sha256:8eb23be66ef23d4d9362fc084c8e5ae8e4048f8ed9e3258aecf53e51e6f24d8c
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8080,6 +8095,8 @@ declare
   v_approval "better_supabase"."approval_requests"%rowtype;
   v_violations jsonb;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -8105,10 +8122,11 @@ begin
   if jsonb_array_length(v_violations) > 0 then
     raise exception 'the report breaks the spend policy: %', v_violations::text using errcode = '22023', hint = 'EXPENSE_POLICY_VIOLATION';
   end if;
+  v_payload := jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency");
+  v_policy := "better_supabase"."approval_block_policy"(v_row."org_id", 'expense_report', 'approve', v_payload, '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, true);
   v_request := "better_supabase"."open_approval"(
     v_row."org_id", 'expense_report', v_row."id"::text, 'approve',
-    '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb, v_row."note",
-    jsonb_build_object('userId', v_row."user_id", 'title', v_row."title", 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency")
+    v_policy, v_row."note", v_payload
   );
   update "better_supabase"."expense_reports" x set "approval_id" = (v_request ->> 'id')::uuid, "submitted_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"

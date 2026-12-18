@@ -802,6 +802,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1454](1454-isolate-failing-tenants-in-outbox.md) | Default `blocks.outbox.options.isolateTenants` to `true`, add dead-letter replay and `keyRetention`, and acknowledge succeeded events in `relay()`. | accepted | 2026-12-17 |
 | [1455](1455-shared-hold-calendar-per-asset.md) | Add `blocks.assets.options.holds` with `asset_holds`, a `btree_gist` exclusion constraint, availability queries and expiry. | accepted | 2026-12-17 |
 | [1456](1456-owner-statements-block.md) | Add the `owner-statements` block (`better-supabase/blocks/owner-statements`) for periodic asset owner payouts across leases and rentals. | accepted | 2026-12-17 |
+| [1457](1457-outbound-payment-model-and-stripe-treasury.md) | Propose an extensible outbound payment model in the banking block and an experimental Stripe Treasury for platforms rail adapter for review before implementation. | proposed | 2026-12-18 |
 
 ## Archive
 

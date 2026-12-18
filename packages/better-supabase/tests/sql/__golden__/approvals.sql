@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:ef460c3257b0984dff175fe086139e1ff23aa093f7db8731dd706a0dae018073
+-- @bsb-hash sha256:ff49dd6c1752f21804bbeb4662a5c67c5d2a41e51c688112b90d27dba2b69cd7
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -506,6 +506,57 @@ as $$
   select "better_supabase"."approval_policy"(approval_effective_policy.subject_type, approval_effective_policy.action)
 $$;
 revoke execute on function "better_supabase"."approval_effective_policy"(uuid, text, text, jsonb) from public, anon, authenticated;
+
+-- Resolves the policy snapshot for a block-filed request: tightens the block's
+-- own policy with every matching tenant policy (steps append, stricter mode,
+-- stricter selfApproval, shorter expiry, matched policy ids kept). When
+-- include_own is false (for example an app approvalRequired function answered
+-- false), a matching tenant policy still wins; returns null only when nothing
+-- requires approval.
+create or replace function "better_supabase"."approval_block_policy"(tenant uuid, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant jsonb := "better_supabase"."approval_effective_policy"(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
+  v_own_steps jsonb;
+  v_tenant_steps jsonb;
+  v_level integer;
+  v_extra jsonb := '{}'::jsonb;
+begin
+  if approval_block_policy.own ? 'managerOf' then
+    v_extra := v_extra || jsonb_build_object('managerOf', approval_block_policy.own -> 'managerOf');
+  end if;
+  if approval_block_policy.own ? 'excludedUserIds' then
+    v_extra := v_extra || jsonb_build_object('excludedUserIds', approval_block_policy.own -> 'excludedUserIds');
+  end if;
+  if not approval_block_policy.include_own then
+    if v_tenant is null or not (coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_tenant -> 'steps', '[]'::jsonb)) > 0) then
+      return null;
+    end if;
+    return v_tenant || v_extra;
+  end if;
+  if v_tenant is null then
+    return approval_block_policy.own;
+  end if;
+  v_own_steps := coalesce(approval_block_policy.own -> 'steps', '[]'::jsonb);
+  v_tenant_steps := coalesce(v_tenant -> 'steps', '[]'::jsonb);
+  v_level := greatest(
+    case when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_own_steps) > 0 then 2 when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end,
+    case when coalesce(v_tenant ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_tenant_steps) > 0 then 2 when coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end
+  );
+  return v_tenant || approval_block_policy.own || jsonb_build_object(
+    'steps', v_own_steps || v_tenant_steps,
+    'selfApproval', coalesce((approval_block_policy.own ->> 'selfApproval')::boolean, false) and coalesce((v_tenant ->> 'selfApproval')::boolean, false),
+    'expiresIn', least((approval_block_policy.own ->> 'expiresIn')::interval, (v_tenant ->> 'expiresIn')::interval)::text,
+    'mode', case when v_level = 1 then 'confirm' else 'authorize' end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
 
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null
@@ -2300,7 +2351,7 @@ rollback;
 -- ==== with every module: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:62a72cffd87ec9364a315fb44ce4338dad02ecbaa162f7eb133e30b1c6957881
+-- @bsb-hash sha256:a08b01fd51d9c9c284d1fe9bbeae4f1cfa9b3756449dfa0379731c186127f723
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3066,6 +3117,57 @@ as $$
 $$;
 revoke execute on function "better_supabase"."approval_effective_policy"(uuid, text, text, jsonb) from public, anon, authenticated;
 
+-- Resolves the policy snapshot for a block-filed request: tightens the block's
+-- own policy with every matching tenant policy (steps append, stricter mode,
+-- stricter selfApproval, shorter expiry, matched policy ids kept). When
+-- include_own is false (for example an app approvalRequired function answered
+-- false), a matching tenant policy still wins; returns null only when nothing
+-- requires approval.
+create or replace function "better_supabase"."approval_block_policy"(tenant uuid, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant jsonb := "better_supabase"."approval_effective_policy"(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
+  v_own_steps jsonb;
+  v_tenant_steps jsonb;
+  v_level integer;
+  v_extra jsonb := '{}'::jsonb;
+begin
+  if approval_block_policy.own ? 'managerOf' then
+    v_extra := v_extra || jsonb_build_object('managerOf', approval_block_policy.own -> 'managerOf');
+  end if;
+  if approval_block_policy.own ? 'excludedUserIds' then
+    v_extra := v_extra || jsonb_build_object('excludedUserIds', approval_block_policy.own -> 'excludedUserIds');
+  end if;
+  if not approval_block_policy.include_own then
+    if v_tenant is null or not (coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_tenant -> 'steps', '[]'::jsonb)) > 0) then
+      return null;
+    end if;
+    return v_tenant || v_extra;
+  end if;
+  if v_tenant is null then
+    return approval_block_policy.own;
+  end if;
+  v_own_steps := coalesce(approval_block_policy.own -> 'steps', '[]'::jsonb);
+  v_tenant_steps := coalesce(v_tenant -> 'steps', '[]'::jsonb);
+  v_level := greatest(
+    case when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_own_steps) > 0 then 2 when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end,
+    case when coalesce(v_tenant ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_tenant_steps) > 0 then 2 when coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end
+  );
+  return v_tenant || approval_block_policy.own || jsonb_build_object(
+    'steps', v_own_steps || v_tenant_steps,
+    'selfApproval', coalesce((approval_block_policy.own ->> 'selfApproval')::boolean, false) and coalesce((v_tenant ->> 'selfApproval')::boolean, false),
+    'expiresIn', least((approval_block_policy.own ->> 'expiresIn')::interval, (v_tenant ->> 'expiresIn')::interval)::text,
+    'mode', case when v_level = 1 then 'confirm' else 'authorize' end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
+
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null
 -- when nothing is required.
@@ -3078,11 +3180,21 @@ set search_path = ''
 as $$
 declare
   v_policy jsonb;
+  v_block jsonb := case
+    when approval_requirement.subject_type = 'timesheet' and approval_requirement.action = 'approve' then '{"steps":[{"approvers":{"permission":"time_entries.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb
+    when approval_requirement.subject_type = 'leave_request' and approval_requirement.action = 'approve' then '{"steps":[{"approvers":{"permission":"leave.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb
+    when approval_requirement.subject_type = 'expense_report' and approval_requirement.action = 'approve' then '{"steps":[{"approvers":{"permission":"expenses.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb
+    else null
+  end;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approval_requirement.tenant, 'approvals.request'), false)) then
     raise exception 'checking an approval requirement needs approvals.request' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
   end if;
-  v_policy := "better_supabase"."approval_effective_policy"(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject);
+  if v_block is not null then
+    v_policy := "better_supabase"."approval_block_policy"(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject, v_block, true);
+  else
+    v_policy := "better_supabase"."approval_effective_policy"(approval_requirement.tenant, approval_requirement.subject_type, approval_requirement.action, approval_requirement.subject);
+  end if;
   if v_policy is null or not (coalesce(v_policy ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_policy -> 'steps', '[]'::jsonb)) > 0) then
     return null;
   end if;
@@ -3194,7 +3306,7 @@ begin
   if request_approval.policy is not null and not v_service then
     raise exception 'only the service role files a request under its own policy' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
   end if;
-  if not v_service and request_approval.subject_type in ('timesheet', 'leave_request') then
+  if not v_service and request_approval.subject_type in ('timesheet', 'leave_request', 'expense_report') then
     raise exception 'the block that owns this subject type files its approval requests' using errcode = '42501', hint = 'APPROVAL_SUBJECT_BLOCK_FILED';
   end if;
   if request_approval.requested_by is not null and not v_service and request_approval.requested_by is distinct from auth.uid() then
@@ -5022,7 +5134,7 @@ rollback;
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:2410c983138dd223ad488da1e120fcb359bd4e4131196b928b69cec7dbf105d5
+-- @bsb-hash sha256:ef7188291cdbab2ae4e635c1e0e16e3ce6fa8b63a20dd59d897e60943d297a59
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5532,6 +5644,57 @@ as $$
   select "app_private"."approval_policy"(approval_effective_policy.subject_type, approval_effective_policy.action)
 $$;
 revoke execute on function "app_private"."approval_effective_policy"(uuid, text, text, jsonb) from public, anon, authenticated;
+
+-- Resolves the policy snapshot for a block-filed request: tightens the block's
+-- own policy with every matching tenant policy (steps append, stricter mode,
+-- stricter selfApproval, shorter expiry, matched policy ids kept). When
+-- include_own is false (for example an app approvalRequired function answered
+-- false), a matching tenant policy still wins; returns null only when nothing
+-- requires approval.
+create or replace function "app_private"."approval_block_policy"(tenant uuid, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant jsonb := "app_private"."approval_effective_policy"(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
+  v_own_steps jsonb;
+  v_tenant_steps jsonb;
+  v_level integer;
+  v_extra jsonb := '{}'::jsonb;
+begin
+  if approval_block_policy.own ? 'managerOf' then
+    v_extra := v_extra || jsonb_build_object('managerOf', approval_block_policy.own -> 'managerOf');
+  end if;
+  if approval_block_policy.own ? 'excludedUserIds' then
+    v_extra := v_extra || jsonb_build_object('excludedUserIds', approval_block_policy.own -> 'excludedUserIds');
+  end if;
+  if not approval_block_policy.include_own then
+    if v_tenant is null or not (coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_tenant -> 'steps', '[]'::jsonb)) > 0) then
+      return null;
+    end if;
+    return v_tenant || v_extra;
+  end if;
+  if v_tenant is null then
+    return approval_block_policy.own;
+  end if;
+  v_own_steps := coalesce(approval_block_policy.own -> 'steps', '[]'::jsonb);
+  v_tenant_steps := coalesce(v_tenant -> 'steps', '[]'::jsonb);
+  v_level := greatest(
+    case when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_own_steps) > 0 then 2 when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end,
+    case when coalesce(v_tenant ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_tenant_steps) > 0 then 2 when coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end
+  );
+  return v_tenant || approval_block_policy.own || jsonb_build_object(
+    'steps', v_own_steps || v_tenant_steps,
+    'selfApproval', coalesce((approval_block_policy.own ->> 'selfApproval')::boolean, false) and coalesce((v_tenant ->> 'selfApproval')::boolean, false),
+    'expiresIn', least((approval_block_policy.own ->> 'expiresIn')::interval, (v_tenant ->> 'expiresIn')::interval)::text,
+    'mode', case when v_level = 1 then 'confirm' else 'authorize' end
+  );
+end;
+$$;
+revoke execute on function "app_private"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
 
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null
@@ -7326,7 +7489,7 @@ rollback;
 -- ==== api schema: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:a81768b46bb604bd0cb4e3d4215faeddcf48ddbbb69d4ca56b8054478d5c0167
+-- @bsb-hash sha256:4febc73b22efa4d43871dd8497a4656108cbac7c8ff710e83c1e1aebda6f66df
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7831,6 +7994,57 @@ as $$
   select "better_supabase"."approval_policy"(approval_effective_policy.subject_type, approval_effective_policy.action)
 $$;
 revoke execute on function "better_supabase"."approval_effective_policy"(uuid, text, text, jsonb) from public, anon, authenticated;
+
+-- Resolves the policy snapshot for a block-filed request: tightens the block's
+-- own policy with every matching tenant policy (steps append, stricter mode,
+-- stricter selfApproval, shorter expiry, matched policy ids kept). When
+-- include_own is false (for example an app approvalRequired function answered
+-- false), a matching tenant policy still wins; returns null only when nothing
+-- requires approval.
+create or replace function "better_supabase"."approval_block_policy"(tenant uuid, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant jsonb := "better_supabase"."approval_effective_policy"(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
+  v_own_steps jsonb;
+  v_tenant_steps jsonb;
+  v_level integer;
+  v_extra jsonb := '{}'::jsonb;
+begin
+  if approval_block_policy.own ? 'managerOf' then
+    v_extra := v_extra || jsonb_build_object('managerOf', approval_block_policy.own -> 'managerOf');
+  end if;
+  if approval_block_policy.own ? 'excludedUserIds' then
+    v_extra := v_extra || jsonb_build_object('excludedUserIds', approval_block_policy.own -> 'excludedUserIds');
+  end if;
+  if not approval_block_policy.include_own then
+    if v_tenant is null or not (coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_tenant -> 'steps', '[]'::jsonb)) > 0) then
+      return null;
+    end if;
+    return v_tenant || v_extra;
+  end if;
+  if v_tenant is null then
+    return approval_block_policy.own;
+  end if;
+  v_own_steps := coalesce(approval_block_policy.own -> 'steps', '[]'::jsonb);
+  v_tenant_steps := coalesce(v_tenant -> 'steps', '[]'::jsonb);
+  v_level := greatest(
+    case when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_own_steps) > 0 then 2 when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end,
+    case when coalesce(v_tenant ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_tenant_steps) > 0 then 2 when coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end
+  );
+  return v_tenant || approval_block_policy.own || jsonb_build_object(
+    'steps', v_own_steps || v_tenant_steps,
+    'selfApproval', coalesce((approval_block_policy.own ->> 'selfApproval')::boolean, false) and coalesce((v_tenant ->> 'selfApproval')::boolean, false),
+    'expiresIn', least((approval_block_policy.own ->> 'expiresIn')::interval, (v_tenant ->> 'expiresIn')::interval)::text,
+    'mode', case when v_level = 1 then 'confirm' else 'authorize' end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
 
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null
@@ -9913,7 +10127,7 @@ rollback;
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:73096ea8e1728c5dd32a93da6db7a459c9830cbe6600cf50cdb15a69991a57a6
+-- @bsb-hash sha256:167ed6adf25a81f8a26f85c14933161910aad318ab308986e4f7d1497aaac87e
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10414,6 +10628,57 @@ as $$
   select "better_supabase"."approval_policy"(approval_effective_policy.subject_type, approval_effective_policy.action)
 $$;
 revoke execute on function "better_supabase"."approval_effective_policy"(uuid, text, text, jsonb) from public, anon, authenticated;
+
+-- Resolves the policy snapshot for a block-filed request: tightens the block's
+-- own policy with every matching tenant policy (steps append, stricter mode,
+-- stricter selfApproval, shorter expiry, matched policy ids kept). When
+-- include_own is false (for example an app approvalRequired function answered
+-- false), a matching tenant policy still wins; returns null only when nothing
+-- requires approval.
+create or replace function "better_supabase"."approval_block_policy"(tenant uuid, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant jsonb := "better_supabase"."approval_effective_policy"(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
+  v_own_steps jsonb;
+  v_tenant_steps jsonb;
+  v_level integer;
+  v_extra jsonb := '{}'::jsonb;
+begin
+  if approval_block_policy.own ? 'managerOf' then
+    v_extra := v_extra || jsonb_build_object('managerOf', approval_block_policy.own -> 'managerOf');
+  end if;
+  if approval_block_policy.own ? 'excludedUserIds' then
+    v_extra := v_extra || jsonb_build_object('excludedUserIds', approval_block_policy.own -> 'excludedUserIds');
+  end if;
+  if not approval_block_policy.include_own then
+    if v_tenant is null or not (coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_tenant -> 'steps', '[]'::jsonb)) > 0) then
+      return null;
+    end if;
+    return v_tenant || v_extra;
+  end if;
+  if v_tenant is null then
+    return approval_block_policy.own;
+  end if;
+  v_own_steps := coalesce(approval_block_policy.own -> 'steps', '[]'::jsonb);
+  v_tenant_steps := coalesce(v_tenant -> 'steps', '[]'::jsonb);
+  v_level := greatest(
+    case when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_own_steps) > 0 then 2 when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end,
+    case when coalesce(v_tenant ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_tenant_steps) > 0 then 2 when coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end
+  );
+  return v_tenant || approval_block_policy.own || jsonb_build_object(
+    'steps', v_own_steps || v_tenant_steps,
+    'selfApproval', coalesce((approval_block_policy.own ->> 'selfApproval')::boolean, false) and coalesce((v_tenant ->> 'selfApproval')::boolean, false),
+    'expiresIn', least((approval_block_policy.own ->> 'expiresIn')::interval, (v_tenant ->> 'expiresIn')::interval)::text,
+    'mode', case when v_level = 1 then 'confirm' else 'authorize' end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
 
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null
@@ -12208,7 +12473,7 @@ rollback;
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:a7775b74c160006b0a7f49808fff35ee3354d70bff8ea2ae01959d3b499d97ee
+-- @bsb-hash sha256:5c126f25758d9784b6794c5422051ebbeb452ce554d430d5d2f4cc89ef0e84a3
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12713,6 +12978,57 @@ as $$
   select "better_supabase"."approval_policy"(approval_effective_policy.subject_type, approval_effective_policy.action)
 $$;
 revoke execute on function "better_supabase"."approval_effective_policy"(uuid, text, text, jsonb) from public, anon, authenticated;
+
+-- Resolves the policy snapshot for a block-filed request: tightens the block's
+-- own policy with every matching tenant policy (steps append, stricter mode,
+-- stricter selfApproval, shorter expiry, matched policy ids kept). When
+-- include_own is false (for example an app approvalRequired function answered
+-- false), a matching tenant policy still wins; returns null only when nothing
+-- requires approval.
+create or replace function "better_supabase"."approval_block_policy"(tenant uuid, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant jsonb := "better_supabase"."approval_effective_policy"(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
+  v_own_steps jsonb;
+  v_tenant_steps jsonb;
+  v_level integer;
+  v_extra jsonb := '{}'::jsonb;
+begin
+  if approval_block_policy.own ? 'managerOf' then
+    v_extra := v_extra || jsonb_build_object('managerOf', approval_block_policy.own -> 'managerOf');
+  end if;
+  if approval_block_policy.own ? 'excludedUserIds' then
+    v_extra := v_extra || jsonb_build_object('excludedUserIds', approval_block_policy.own -> 'excludedUserIds');
+  end if;
+  if not approval_block_policy.include_own then
+    if v_tenant is null or not (coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' or jsonb_array_length(coalesce(v_tenant -> 'steps', '[]'::jsonb)) > 0) then
+      return null;
+    end if;
+    return v_tenant || v_extra;
+  end if;
+  if v_tenant is null then
+    return approval_block_policy.own;
+  end if;
+  v_own_steps := coalesce(approval_block_policy.own -> 'steps', '[]'::jsonb);
+  v_tenant_steps := coalesce(v_tenant -> 'steps', '[]'::jsonb);
+  v_level := greatest(
+    case when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_own_steps) > 0 then 2 when coalesce(approval_block_policy.own ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end,
+    case when coalesce(v_tenant ->> 'mode', 'authorize') = 'authorize' and jsonb_array_length(v_tenant_steps) > 0 then 2 when coalesce(v_tenant ->> 'mode', 'authorize') = 'confirm' then 1 else 0 end
+  );
+  return v_tenant || approval_block_policy.own || jsonb_build_object(
+    'steps', v_own_steps || v_tenant_steps,
+    'selfApproval', coalesce((approval_block_policy.own ->> 'selfApproval')::boolean, false) and coalesce((v_tenant ->> 'selfApproval')::boolean, false),
+    'expiresIn', least((approval_block_policy.own ->> 'expiresIn')::interval, (v_tenant ->> 'expiresIn')::interval)::text,
+    'mode', case when v_level = 1 then 'confirm' else 'authorize' end
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
 
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null

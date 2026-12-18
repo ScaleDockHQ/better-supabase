@@ -71,8 +71,6 @@ export const CONTROL_TABLES: readonly string[] = [
   "drive.grants",
   "drive.driveGrants",
   "inspections.members",
-  "invoices.approvalLevels",
-  "invoices.approvals",
   "knowledge.collectionGrants",
   "messaging.members",
   "deals.members",

@@ -153,6 +153,71 @@ const EVENTS: BlockSqlEvents<PaymentsEvents> = {
     subject: "payment-mandates",
     payload: MANDATE_PAYLOAD,
   },
+  "payment_payout.created": {
+    subject: "payment-payouts",
+    payload: [
+      "organizationId",
+      "id",
+      "accountId",
+      "provider",
+      "reference",
+      "amount",
+      "currency",
+      "status",
+    ],
+  },
+  "payment_payout.updated": {
+    subject: "payment-payouts",
+    payload: [
+      "organizationId",
+      "id",
+      "accountId",
+      "provider",
+      "reference",
+      "amount",
+      "currency",
+      "status",
+    ],
+  },
+  "payment_payout.paid": {
+    subject: "payment-payouts",
+    payload: [
+      "organizationId",
+      "id",
+      "accountId",
+      "provider",
+      "reference",
+      "amount",
+      "currency",
+      "status",
+    ],
+  },
+  "payment_payout.failed": {
+    subject: "payment-payouts",
+    payload: [
+      "organizationId",
+      "id",
+      "accountId",
+      "provider",
+      "reference",
+      "amount",
+      "currency",
+      "status",
+    ],
+  },
+  "payment_payout.canceled": {
+    subject: "payment-payouts",
+    payload: [
+      "organizationId",
+      "id",
+      "accountId",
+      "provider",
+      "reference",
+      "amount",
+      "currency",
+      "status",
+    ],
+  },
   "payment.status_changed": statusEvent("payments"),
   "payment_refund.status_changed": statusEvent("payment-refunds"),
   "payment_dispute.status_changed": statusEvent("payment-disputes"),
@@ -167,6 +232,7 @@ const NAMES: BlockSqlNames = {
     payment_account: { table: "accounts", singular: "payment_account" },
     payment_method: { table: "methods", singular: "payment_method" },
     payment_mandate: { table: "mandates", singular: "payment_mandate" },
+    payment_payout: { table: "payouts", singular: "payment_payout" },
   },
   events: EVENTS,
   tables: {
@@ -256,6 +322,26 @@ const NAMES: BlockSqlNames = {
         reason: "reason",
         evidenceDueAt: "evidence_due_at",
         closedAt: "closed_at",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
+    },
+    payouts: {
+      name: "payment_payouts",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        account: "account_id",
+        provider: "provider",
+        reference: "reference",
+        amount: "amount",
+        currency: "currency",
+        status: "status",
+        arrivalDate: "arrival_date",
+        failureCode: "failure_code",
+        failureReason: "failure_reason",
         createdAt: "created_at",
         updatedAt: "updated_at",
       },
@@ -509,6 +595,28 @@ create table if not exists ${events} (
 );
 create index if not exists ${index("providerEvents", "target_idx")} on ${events} (${e("payment")}) where ${e("payment")} is not null;
 ${lockTable(events)}
+
+-- Provider payouts to a tenant's bank account (stored from payout.* webhooks;
+-- bank-feed matching is handled separately by the outbound/banking layer).
+create table if not exists ${ctx.table("payouts")} (
+  ${ctx.col("payouts", "id")} uuid primary key default gen_random_uuid(),
+  ${ctx.col("payouts", "tenant")} ${ctx.idType} not null,
+  ${ctx.col("payouts", "account")} uuid references ${accounts} (${a("id")}) on delete set null,
+  ${ctx.col("payouts", "provider")} text not null check (length(${ctx.col("payouts", "provider")}) between 1 and 40),
+  ${ctx.col("payouts", "reference")} text not null check (length(${ctx.col("payouts", "reference")}) between 1 and 255),
+  ${ctx.col("payouts", "amount")} bigint not null,
+  ${currency(ctx.col("payouts", "currency"))},
+  ${ctx.col("payouts", "status")} text not null default 'pending' check (${ctx.col("payouts", "status")} in ('pending', 'in_transit', 'paid', 'failed', 'canceled')),
+  ${ctx.col("payouts", "arrivalDate")} date,
+  ${ctx.col("payouts", "failureCode")} text check (${ctx.col("payouts", "failureCode")} is null or length(${ctx.col("payouts", "failureCode")}) <= 100),
+  ${ctx.col("payouts", "failureReason")} text check (${ctx.col("payouts", "failureReason")} is null or length(${ctx.col("payouts", "failureReason")}) <= 1000),
+  ${ctx.col("payouts", "createdAt")} timestamptz not null default now(),
+  ${ctx.col("payouts", "updatedAt")} timestamptz not null default now(),
+  unique (${ctx.col("payouts", "provider")}, ${ctx.col("payouts", "reference")})
+);
+create index if not exists ${index("payouts", "tenant_idx")} on ${ctx.table("payouts")} (${ctx.col("payouts", "tenant")}, ${ctx.col("payouts", "status")}, ${ctx.col("payouts", "createdAt")} desc);
+${lockTable(ctx.table("payouts"), { read: true })}
+${readPolicy("payouts", ctx.table("payouts"), ctx.col("payouts", "tenant"))}
 ${mandateTable(ctx)}`;
 }
 
@@ -618,6 +726,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     { name: "list_payment_refunds", args: ["uuid"], returns: "jsonb" },
     { name: "list_payment_disputes", args: ["{id}", "text"], returns: "jsonb" },
+    { name: "list_payment_payouts", args: ["{id}", "text"], returns: "jsonb" },
     {
       name: "save_payment_method",
       args: ["{id}", "text", "text", "text", "jsonb"],

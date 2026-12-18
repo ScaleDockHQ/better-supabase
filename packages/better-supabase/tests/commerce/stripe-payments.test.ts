@@ -5,6 +5,7 @@ import type {
   Payment,
   PaymentProvider,
   PaymentProviderV2,
+  PaymentProviderV3,
   StripePaymentIntent,
   StripePaymentsClient,
   StripeRefund,
@@ -224,7 +225,7 @@ describe("stripePayments", () => {
     });
 
     expect(report.subject).toBe('PaymentProvider "stripe"');
-    expect(report.checks).toHaveLength(10);
+    expect(report.checks).toHaveLength(11);
   });
 
   it("runs the kit on a currency Stripe counts differently", async () => {
@@ -517,7 +518,14 @@ describe("stripePayments webhooks", () => {
       stripePaymentEvents(
         JSON.parse(event("refund.created", { ...refund, status: "pending" })),
       ),
-    ).toEqual([]);
+    ).toEqual([
+      expect.objectContaining({
+        type: "refund.pending",
+        paymentId: "pi_1",
+        refundId: "re_1",
+        amount: money(300, "EUR"),
+      }),
+    ]);
     expect(
       stripePaymentEvents(JSON.parse(event("customer.created", { id: "c" }))),
     ).toEqual([]);
@@ -667,7 +675,7 @@ describe("testPaymentProvider", () => {
   it("fails a provider that loses the reference", async () => {
     const { provider } = setup();
 
-    const lossy: PaymentProviderV2 = {
+    const lossy: PaymentProviderV3 = {
       ...provider,
       createPayment: (input, options) =>
         provider
@@ -676,5 +684,321 @@ describe("testPaymentProvider", () => {
     };
 
     await expect(testPaymentProvider(lossy)).rejects.toThrow(ConformanceError);
+  });
+});
+
+describe("stripePayments v3 (Connect, fees, iDEAL mandates, charge refunds)", () => {
+  it("binds stripeAccount on reads and writes, forwards application fees, and omits payment_method_types", async () => {
+    const calls: { method: string; params: unknown; options: unknown }[] = [];
+
+    const client: StripePaymentsClient = {
+      paymentIntents: {
+        create: async (params, options) => {
+          calls.push({ method: "pi.create", params, options });
+
+          return {
+            id: "pi_conn_1",
+            status: "requires_payment_method",
+            amount: params.amount,
+            amount_received: 0,
+            currency: params.currency,
+            metadata:
+              (params["metadata"] as Record<string, string> | undefined) ?? {},
+            client_secret: "pi_conn_1_secret",
+          };
+        },
+        retrieve: async (id, params, options) => {
+          calls.push({
+            method: "pi.retrieve",
+            params: { id, params },
+            options,
+          });
+
+          return {
+            id,
+            status: "succeeded",
+            amount: 5000,
+            amount_received: 5000,
+            currency: "eur",
+            metadata: { better_supabase_reference: "ref-1" },
+          };
+        },
+        capture: async (id, params, options) => {
+          calls.push({ method: "pi.capture", params, options });
+
+          return {
+            id,
+            status: "succeeded",
+            amount: 5000,
+            amount_received: 5000,
+            currency: "eur",
+            metadata: {},
+          };
+        },
+        cancel: async (id, params, options) => {
+          calls.push({ method: "pi.cancel", params, options });
+
+          return {
+            id,
+            status: "canceled",
+            amount: 5000,
+            amount_received: 0,
+            currency: "eur",
+            metadata: {},
+          };
+        },
+      },
+      refunds: {
+        create: async (params, options) => {
+          calls.push({ method: "refund.create", params, options });
+
+          return {
+            id: "re_conn_1",
+            status: "succeeded",
+            amount: Number(params["amount"] ?? 5000),
+            currency: "eur",
+            payment_intent: String(params["payment_intent"] ?? ""),
+          };
+        },
+      },
+      setupIntents: {
+        create: async () => ({
+          id: "seti_1",
+          status: "requires_payment_method",
+          customer: "cus_1",
+        }),
+      },
+      mandates: { retrieve: async (id) => ({ id, status: "active" }) },
+      paymentMethods: {
+        retrieve: async (id) => ({ id, type: "card" }),
+        list: async () => ({ data: [] }),
+      },
+      customers: {
+        retrieve: async (id) => ({ id }),
+        update: async (id) => ({ id }),
+      },
+    };
+
+    const provider = stripePayments({
+      stripe: client,
+      webhookSecret: "whsec_test",
+      stripeAccount: "acct_connected_1",
+    });
+
+    expect(provider.apiVersion).toBe(3);
+    expect(provider.accountId).toBe("acct_connected_1");
+
+    await provider
+      .createPayment(
+        {
+          amount: money(5000, "EUR"),
+          reference: "ref-1",
+          applicationFeeAmount: money(250, "EUR"),
+        },
+        { idempotencyKey: "pay-1" },
+      )
+      .orThrow();
+
+    await provider.get!("pi_conn_1").orThrow();
+
+    await provider
+      .refund(
+        "pi_conn_1",
+        { amount: money(2000, "EUR"), refundApplicationFee: true },
+        { idempotencyKey: "ref-1" },
+      )
+      .orThrow();
+
+    expect(calls[0]?.params).toMatchObject({
+      amount: 5000,
+      currency: "eur",
+      application_fee_amount: 250,
+    });
+    expect(calls[0]?.params).not.toHaveProperty("payment_method_types");
+    expect(calls[0]?.options).toEqual({
+      idempotencyKey: "pay-1",
+      stripeAccount: "acct_connected_1",
+    });
+    expect(calls[1]?.options).toEqual({ stripeAccount: "acct_connected_1" });
+    expect(calls[2]?.options).toEqual({ stripeAccount: "acct_connected_1" });
+    expect(calls[3]?.params).toMatchObject({
+      payment_intent: "pi_conn_1",
+      amount: 2000,
+      refund_application_fee: true,
+    });
+    expect(calls[3]?.options).toEqual({
+      idempotencyKey: "ref-1",
+      stripeAccount: "acct_connected_1",
+    });
+  });
+
+  it("supports iDEAL mandate setup and verifies completion before returning the SEPA method", async () => {
+    const createCalls: unknown[] = [];
+
+    const client: StripePaymentsClient = {
+      paymentIntents: {
+        create: async (params) => {
+          createCalls.push(params);
+
+          return {
+            id: "pi_ideal_1",
+            status: "requires_action",
+            amount: params.amount,
+            amount_received: 0,
+            currency: params.currency,
+            metadata:
+              (params["metadata"] as Record<string, string> | undefined) ?? {},
+            client_secret: "pi_ideal_1_secret",
+          };
+        },
+        retrieve: async (id) => ({
+          id,
+          status: "succeeded",
+          amount: 100,
+          amount_received: 100,
+          currency: "eur",
+          customer: "cus_nl_1",
+          metadata: {},
+          latest_charge: {
+            payment_method_details: {
+              ideal: {
+                generated_sepa_debit: "pm_sepa_generated_1",
+                generated_sepa_debit_mandate: "mandate_sepa_1",
+              },
+            },
+          },
+        }),
+        capture: async (id) => ({
+          id,
+          status: "succeeded",
+          amount: 100,
+          amount_received: 100,
+          currency: "eur",
+          metadata: {},
+        }),
+        cancel: async (id) => ({
+          id,
+          status: "canceled",
+          amount: 100,
+          amount_received: 0,
+          currency: "eur",
+          metadata: {},
+        }),
+      },
+      refunds: {
+        create: async () => ({
+          id: "re_1",
+          status: "succeeded",
+          amount: 100,
+          currency: "eur",
+          payment_intent: "pi_ideal_1",
+        }),
+      },
+      setupIntents: {
+        create: async () => ({
+          id: "seti_1",
+          status: "requires_payment_method",
+          customer: "cus_nl_1",
+        }),
+      },
+      mandates: {
+        retrieve: async (id) => ({
+          id,
+          status: "active",
+          payment_method: "pm_sepa_generated_1",
+          payment_method_details: { sepa_debit: { reference: "MND-SEPA-1" } },
+          customer_acceptance: { accepted_at: 1_765_000_000 },
+        }),
+      },
+      paymentMethods: {
+        retrieve: async (id) => ({ id, type: "sepa_debit" }),
+        list: async () => ({ data: [] }),
+      },
+      customers: {
+        retrieve: async (id) => ({ id }),
+        update: async (id) => ({ id }),
+      },
+    };
+
+    const provider = stripePayments({
+      stripe: client,
+      webhookSecret: "whsec_test",
+    });
+
+    const mandate = await provider
+      .createMandate({
+        customer: "cus_nl_1",
+        scheme: "sepa_core",
+        accountHolder: "Ada Lovelace",
+        setupMethod: "ideal",
+        setupAmount: money(100, "EUR"),
+        returnUrl: "https://app.example.com/mandate/return",
+        acceptance: {
+          ipAddress: "203.0.113.10",
+          userAgent: "Mozilla/5.0",
+          acceptedAt: Temporal.Instant.from("2026-10-05T10:00:00Z"),
+        },
+      })
+      .orThrow();
+
+    expect(mandate.id).toBe("pi_ideal_1");
+    expect(mandate.clientSecret).toBe("pi_ideal_1_secret");
+    expect(createCalls[0]).toMatchObject({
+      customer: "cus_nl_1",
+      amount: 100,
+      currency: "eur",
+      setup_future_usage: "off_session",
+      allowed_payment_method_types: ["ideal"],
+    });
+
+    const completed =
+      await provider.completeMandateSetup!("pi_ideal_1").orThrow();
+
+    expect(completed).toMatchObject({
+      id: "mandate_sepa_1",
+      customer: "cus_nl_1",
+      status: "active",
+      reference: "MND-SEPA-1",
+      paymentMethodId: "pm_sepa_generated_1",
+    });
+  });
+
+  it("ignores payment_intent.partially_funded and attaches accountId to payment events", () => {
+    expect(
+      stripePaymentEvents({
+        id: "evt_partial",
+        type: "payment_intent.partially_funded",
+        created: 1_765_000_000,
+        account: "acct_1",
+        data: {
+          object: {
+            id: "pi_bt_1",
+            status: "requires_action",
+            amount: 10_000,
+            amount_received: 5000,
+            currency: "eur",
+          },
+        },
+      }),
+    ).toEqual([]);
+
+    const [succeeded] = stripePaymentEvents({
+      id: "evt_conn_ok",
+      type: "payment_intent.succeeded",
+      created: 1_765_000_000,
+      account: "acct_1",
+      data: {
+        object: {
+          id: "pi_conn_1",
+          status: "succeeded",
+          amount: 5000,
+          amount_received: 5000,
+          currency: "eur",
+          metadata: { better_supabase_reference: "p1" },
+        },
+      },
+    });
+
+    expect(succeeded?.accountId).toBe("acct_1");
   });
 });

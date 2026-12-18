@@ -475,4 +475,87 @@ end;
 $$;`),
     ).resolves.toBeUndefined();
   });
+
+  it("scopes payment events by accountId, reconciles refund races, updates mandates and stores payouts", async () => {
+    await expect(
+      run(`
+do $$
+declare
+  v_invoice uuid;
+  v_payment jsonb;
+  v_refund jsonb;
+  v_method jsonb;
+  v_res jsonb;
+  v_payouts jsonb;
+begin
+  ${SERVICE}
+  v_invoice := (better_supabase.issue_invoice((better_supabase.create_invoice('${TENANT}', '{"title": "Connect Sale", "currency": "EUR"}'::jsonb,
+    '[{"description": "Item", "quantity": 1, "unitAmount": "10000"}]'::jsonb) ->> 'id')::uuid, current_date) ->> 'id')::uuid;
+
+  ${as(ALICE)}
+  perform better_supabase.save_payment_account('${TENANT}', 'stripe', 'acct_tenant_A', 'active');
+  v_payment := better_supabase.open_payment('${TENANT}', 'invoice', v_invoice::text, 10000, 'EUR', 'conn-1', 'stripe');
+  perform better_supabase.sync_payment((v_payment ->> 'id')::uuid, 'pi_conn_1', 'requires_action');
+
+  v_method := better_supabase.save_payment_method('${TENANT}', 'invoice', v_invoice::text, 'stripe',
+    '{"reference": "pm_sepa_1", "type": "sepa_debit", "mandateReference": "mandate_1", "mandateStatus": "pending"}'::jsonb);
+
+  ${SERVICE}
+  -- Event carrying a different connected accountId is ignored (cross-tenant isolation).
+  v_res := better_supabase.apply_payment_event('stripe',
+    '{"id": "evt_wrong_acct", "type": "payment.succeeded", "paymentId": "pi_conn_1", "accountId": "acct_other", "amount": "10000"}'::jsonb);
+  if v_res ->> 'outcome' <> 'ignored' then
+    raise exception 'event from another accountId was not ignored: %', v_res;
+  end if;
+
+  -- Event carrying the matching accountId settles the payment.
+  v_res := better_supabase.apply_payment_event('stripe',
+    '{"id": "evt_right_acct", "type": "payment.succeeded", "paymentId": "pi_conn_1", "accountId": "acct_tenant_A", "amount": "10000"}'::jsonb);
+  if v_res ->> 'outcome' <> 'applied' then
+    raise exception 'event from matching accountId was not applied: %', v_res;
+  end if;
+
+  -- Webhook-before-response refund race: open a local refund without provider
+  -- reference yet, then receive refund.succeeded before sync_payment_refund.
+  ${as(ALICE)}
+  v_refund := better_supabase.open_payment_refund((v_payment ->> 'id')::uuid, 4000, 'partial', 'ref-key-1');
+
+  ${SERVICE}
+  v_res := better_supabase.apply_payment_event('stripe',
+    '{"id": "evt_re_race", "type": "refund.succeeded", "paymentId": "pi_conn_1", "accountId": "acct_tenant_A", "refundId": "re_race_1", "amount": "4000"}'::jsonb);
+  if v_res ->> 'outcome' <> 'applied' or v_res -> 'result' ->> 'id' <> v_refund ->> 'id' then
+    raise exception 'refund webhook did not bind to pending local refund: %', v_res;
+  end if;
+  if (select count(*) from better_supabase.payment_refunds where payment_id = (v_payment ->> 'id')::uuid) <> 1 then
+    raise exception 'refund race created a duplicate refund row';
+  end if;
+
+  -- mandate.updated updates payment_methods.mandate_status.
+  v_res := better_supabase.apply_payment_event('stripe',
+    '{"id": "evt_mnd_upd", "type": "mandate.updated", "accountId": "acct_tenant_A", "mandate": {"reference": "mandate_1", "status": "active"}}'::jsonb);
+  if v_res ->> 'outcome' <> 'applied' or v_res -> 'result' ->> 'mandateStatus' <> 'active' then
+    raise exception 'mandate.updated did not update payment method: %', v_res;
+  end if;
+
+  -- payout.created and payout.paid upsert payment_payouts and emit events.
+  v_res := better_supabase.apply_payment_event('stripe',
+    '{"id": "evt_po_1", "type": "payout.created", "accountId": "acct_tenant_A", "payout": {"id": "po_1", "amount": "9500", "currency": "EUR", "status": "pending", "arrivalDate": "2026-10-10"}}'::jsonb);
+  if v_res ->> 'outcome' <> 'applied' then
+    raise exception 'payout.created was not applied: %', v_res;
+  end if;
+  v_res := better_supabase.apply_payment_event('stripe',
+    '{"id": "evt_po_2", "type": "payout.paid", "accountId": "acct_tenant_A", "payout": {"id": "po_1", "amount": "9500", "currency": "EUR", "status": "paid", "arrivalDate": "2026-10-10"}}'::jsonb);
+  if v_res ->> 'outcome' <> 'applied' or v_res -> 'result' ->> 'status' <> 'paid' then
+    raise exception 'payout.paid was not applied: %', v_res;
+  end if;
+
+  ${as(ALICE)}
+  v_payouts := better_supabase.list_payment_payouts('${TENANT}', 'paid');
+  if jsonb_array_length(v_payouts) <> 1 or v_payouts -> 0 ->> 'reference' <> 'po_1' then
+    raise exception 'list_payment_payouts did not return po_1: %', v_payouts;
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
 });

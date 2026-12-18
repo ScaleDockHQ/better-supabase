@@ -1720,9 +1720,6 @@
     "invoice.allocated.v1": {
       "$ref": "#/$defs/InvoiceEventData"
     },
-    "invoice.approved.v1": {
-      "$ref": "#/$defs/InvoiceEventData"
-    },
     "invoice.archived.v1": {
       "$ref": "#/$defs/InvoiceEventData"
     },
@@ -2437,6 +2434,21 @@
     "payment_method.deleted.v1": {
       "$ref": "#/$defs/PaymentMethodEventData"
     },
+    "payment_payout.canceled.v1": {
+      "$ref": "#/$defs/PaymentPayoutEventData"
+    },
+    "payment_payout.created.v1": {
+      "$ref": "#/$defs/PaymentPayoutEventData"
+    },
+    "payment_payout.failed.v1": {
+      "$ref": "#/$defs/PaymentPayoutEventData"
+    },
+    "payment_payout.paid.v1": {
+      "$ref": "#/$defs/PaymentPayoutEventData"
+    },
+    "payment_payout.updated.v1": {
+      "$ref": "#/$defs/PaymentPayoutEventData"
+    },
     "payment_refund.created.v1": {
       "$ref": "#/$defs/PaymentRefundEventData"
     },
@@ -2697,6 +2709,18 @@
     },
     "prompt_label.changed.v1": {
       "$ref": "#/$defs/PromptLabelChangedData"
+    },
+    "purchase_invoice.approved.v1": {
+      "$ref": "#/$defs/InvoiceEventData"
+    },
+    "purchase_invoice.rejected.v1": {
+      "$ref": "#/$defs/InvoiceEventData"
+    },
+    "purchase_invoice.submitted.v1": {
+      "$ref": "#/$defs/InvoiceEventData"
+    },
+    "purchase_invoice.withdrawn.v1": {
+      "$ref": "#/$defs/InvoiceEventData"
     },
     "purchase_order.cancelled.v1": {
       "$ref": "#/$defs/CommerceEventData"
@@ -12715,7 +12739,21 @@
             "string",
             "null"
           ],
-          "description": "For `invoice.approved`: the status after the approval."
+          "description": "Deprecated legacy field retained on `invoice.*.v1` schemas."
+        },
+        "approvalId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `purchase_invoice.*`: the approval request id, when filed."
+        },
+        "issuedOn": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For `purchase_invoice.submitted`: the requested issue date."
         },
         "channel": {
           "type": [
@@ -15684,6 +15722,54 @@
         "payerId",
         "provider",
         "type"
+      ]
+    },
+    "PaymentPayoutEventData": {
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "accountId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "reference": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "canceled",
+            "failed",
+            "in_transit",
+            "paid",
+            "pending"
+          ]
+        }
+      },
+      "required": [
+        "organizationId",
+        "id",
+        "accountId",
+        "provider",
+        "reference",
+        "amount",
+        "currency",
+        "status"
       ]
     },
     "PaymentRefundEventData": {

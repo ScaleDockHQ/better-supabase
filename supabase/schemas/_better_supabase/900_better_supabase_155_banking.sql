@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:3a2bf564e56f250bb13627c1892f233af0e1f584f3f990eb8ead26fc1dcec12a
+-- @bsb-hash sha256:e6876bf2b5804efea7d746e764f2562f22debea47708c34b69f539d7e59019c8
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1292,13 +1292,12 @@ revoke execute on function "better_supabase"."notify_bank_consents"(integer) fro
 grant execute on function "better_supabase"."notify_bank_consents"(integer) to service_role;
 
 
--- Selects the approved open supplier bills due by a date and writes them as a
+-- Selects the open supplier bills due by a date and writes them as a
 -- draft payment batch of one bank account. input: { accountId, dueBy,
 -- executionOn (default today), reference, invoiceIds (only these bills),
 -- creditors: { "<partyId>": { name, iban, bic? } } }. A bill with an early
 -- payment discount still open on the execution date is paid less the discount,
 -- and is selected when its discount date falls by dueBy even if it is due later.
--- Bills that wait for approval are left out; naming one refuses the batch.
 create or replace function "better_supabase"."create_payment_batch"(tenant uuid, input jsonb)
 returns jsonb
 language plpgsql
@@ -1353,18 +1352,13 @@ begin
       r."discountDueOn" as discount_due_on, coalesce(r."discountAmount", 0)::bigint as discount_amount
     from jsonb_to_recordset("better_supabase"."open_items_for_party"(create_payment_batch.tenant, null, current_date, 'supplier'))
       as r("documentType" text, "documentId" uuid, "partyId" text, identifier text, currency text, "dueOn" date, balance bigint,
-        "discountDueOn" date, "discountAmount" bigint, "approvalStatus" text)
+        "discountDueOn" date, "discountAmount" bigint)
     where r."documentType" = 'invoice' and r.currency = v_account."currency" and r.balance > 0
       and (v_ids is null or r."documentId" = any (v_ids))
-      and (v_ids is not null or coalesce(r."approvalStatus", 'not_required') <> 'pending')
       and (r."dueOn" <= v_due or (r."discountDueOn" is not null and r."discountDueOn" >= v_exec and r."discountDueOn" <= v_due and r."discountAmount" > 0))
       and not exists (select 1 from "better_supabase"."payment_batch_items" y where y."invoice_id" = r."documentId" and y."status" in ('open', 'posted'))
     order by r."partyId", r."dueOn", r."documentId"
   loop
-    if coalesce("better_supabase"."invoice_approval_state"(v_item.invoice_id) ->> 'status', 'not_required') = 'pending' then
-      raise exception 'a bill in the batch still needs approval' using errcode = '55000', hint = 'PAYMENT_BATCH_APPROVAL_REQUIRED',
-        detail = jsonb_build_object('invoiceId', v_item.invoice_id)::text;
-    end if;
     v_creditor := create_payment_batch.input -> 'creditors' -> v_item.party;
     if jsonb_typeof(v_creditor) is distinct from 'object' or coalesce(trim(v_creditor ->> 'name'), '') = '' then
       raise exception 'a creditor is missing for a supplier in the batch' using errcode = '22023', hint = 'PAYMENT_BATCH_CREDITOR_MISSING',
@@ -1704,7 +1698,6 @@ set search_path = ''
 as $$
 declare
   v_batch "better_supabase"."payment_batches"%rowtype;
-  v_item record;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
     raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
@@ -1720,12 +1713,6 @@ begin
     raise exception 'only a draft batch is posted' using errcode = '55000', hint = 'PAYMENT_BATCH_STATUS_INVALID',
       detail = jsonb_build_object('status', v_batch."status")::text;
   end if;
-  for v_item in select y."invoice_id" as invoice_id from "better_supabase"."payment_batch_items" y where y."batch_id" = v_batch."id" loop
-    if coalesce("better_supabase"."invoice_approval_state"(v_item.invoice_id) ->> 'status', 'not_required') = 'pending' then
-      raise exception 'a bill in the batch still needs approval' using errcode = '55000', hint = 'PAYMENT_BATCH_APPROVAL_REQUIRED',
-        detail = jsonb_build_object('invoiceId', v_item.invoice_id)::text;
-    end if;
-  end loop;
   update "better_supabase"."payment_batch_items" y set "status" = 'posted' where y."batch_id" = v_batch."id" and y."status" = 'open';
   update "better_supabase"."payment_batches" y set "status" = 'posted', "posted_at" = now() where y."id" = v_batch."id" returning * into v_batch;
   perform "better_supabase".emit_event('payment_batch.posted', jsonb_build_object('organizationId', v_batch."tenant_id", 'id', v_batch."id", 'accountId', v_batch."bank_account_id", 'total', v_batch."total"::text, 'currency', v_batch."currency", 'itemCount', v_batch."item_count", 'status', v_batch."status"), 'payment-batches/' || v_batch."id"::text, (v_batch."tenant_id")::text, null, 'better-supabase/banking');

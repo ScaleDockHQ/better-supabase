@@ -18,7 +18,7 @@ from (values ('00000000-0000-4000-8000-0000000000a1'::uuid, 'owner'),
 join better_supabase.roles r on r.key = m.role;
 insert into public.subscriptions (organization_id, plan_key, status, current_period_end)
 values ('00000000-0000-4000-8000-000000f10001', 'pro', 'active', now() + interval '18 days');
-select plan(32);
+select plan(26);
 
 select set_config(
   'request.jwt.claims',
@@ -204,59 +204,10 @@ select is(
   'unallocating restores the balance including the discount'
 );
 
--- Approval: bills from 60 000 up need the owner's approval.
-select is(
-  (select jsonb_array_length(better_supabase.set_invoice_approval_levels('00000000-0000-4000-8000-000000f10001',
-    jsonb_build_array(jsonb_build_object('minAmount', '60000', 'approverId', '00000000-0000-4000-8000-0000000000a1')))) ),
-  1,
-  'the organization sets one approval level'
-);
-select is(
-  (select jsonb_build_array(better_supabase.purchase_invoice_approval_status((select id from ids where name = 'BILL-1')) ->> 'status',
-    better_supabase.purchase_invoice_approval_status((select id from ids where name = 'BILL-2')) ->> 'status')),
-  '["pending", "not_required"]'::jsonb,
-  'a bill over the level is pending, one under it needs nothing'
-);
-select is(
-  (select better_supabase.purchase_invoice_approval_statuses(array[
-    (select id from ids where name = 'BILL-1'), (select id from ids where name = 'BILL-2'), gen_random_uuid()])),
-  jsonb_build_object(
-    (select id::text from ids where name = 'BILL-1'), better_supabase.purchase_invoice_approval_status((select id from ids where name = 'BILL-1')),
-    (select id::text from ids where name = 'BILL-2'), better_supabase.purchase_invoice_approval_status((select id from ids where name = 'BILL-2'))),
-  'the batch read answers each readable bill as the single read does, keyed by id'
-);
-
 insert into ids values ('journal', (select id from better_supabase.accounting_journals
   where tenant_id = '00000000-0000-4000-8000-000000f10001' and code = 'BNK'));
 insert into ids values ('account', (better_supabase.upsert_bank_account('00000000-0000-4000-8000-000000f10001',
   jsonb_build_object('name', 'Main', 'iban', 'NL91ABNA0417164300', 'currency', 'EUR', 'journalId', (select id from ids where name = 'journal'))) ->> 'id')::uuid);
-
-select throws_ok(
-  format($$select better_supabase.create_payment_batch('00000000-0000-4000-8000-000000f10001', jsonb_build_object(
-    'accountId', %L, 'dueBy', '2026-10-31', 'invoiceIds', jsonb_build_array(%L),
-    'creditors', jsonb_build_object(%L, jsonb_build_object('name', 'Open item supplier', 'iban', 'NL02ABNA0123456789'))))$$,
-    (select id from ids where name = 'account'), (select id from ids where name = 'BILL-1'), (select id from ids where name = 'supplier')),
-  '55000',
-  'a bill in the batch still needs approval',
-  'naming a pending bill refuses the batch'
-);
-
-insert into ids values ('batch1', (better_supabase.create_payment_batch('00000000-0000-4000-8000-000000f10001', jsonb_build_object(
-  'accountId', (select id from ids where name = 'account'), 'dueBy', '2026-10-31', 'executionOn', '2026-10-26',
-  'creditors', jsonb_build_object((select id::text from ids where name = 'supplier'), jsonb_build_object('name', 'Open item supplier', 'iban', 'NL02ABNA0123456789')))) ->> 'id')::uuid);
-select is(
-  (select jsonb_agg(i ->> 'invoiceId' order by i ->> 'invoiceId')
-   from jsonb_array_elements(better_supabase.get_payment_batch((select id from ids where name = 'batch1')) -> 'items') i),
-  jsonb_build_array((select id::text from ids where name = 'BILL-2')),
-  'without approval only the bill that needs none is selected'
-);
-
-select is(
-  (better_supabase.approve_purchase_invoice((select id from ids where name = 'BILL-1'), 'ok') -> 'approval' ->> 'status'),
-  'approved',
-  'the approver signs the bill'
-);
-select better_supabase.cancel_payment_batch((select id from ids where name = 'batch1'));
 
 -- A supplier with a registered bank account is paid only to that account.
 reset role;

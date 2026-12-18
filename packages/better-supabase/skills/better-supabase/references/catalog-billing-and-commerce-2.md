@@ -104,10 +104,10 @@ Provider payments over any payable record (an invoice, an order, a booking): eac
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
 - Works with: `document-links`, `outbox`, `audit`, `invoices`, `orders`, `state-machine`
-- Entities: `payment`, `payment_refund`, `payment_dispute`, `payment_account`, `payment_method`, `payment_mandate`
-- Tables: `payments`, `payment_refunds`, `payment_disputes`, `payment_accounts`, `payment_methods`, `payment_mandates`
+- Entities: `payment`, `payment_refund`, `payment_dispute`, `payment_account`, `payment_method`, `payment_mandate`, `payment_payout`
+- Tables: `payments`, `payment_refunds`, `payment_disputes`, `payment_accounts`, `payment_methods`, `payment_mandates`, `payment_payouts`
 - Permission keys: `payments.read`, `payments.write`, `payments.manage`
-- Events (`PaymentsEvents`): `payment.authorized`, `payment.cancelled`, `payment.created`, `payment.failed`, `payment.status_changed`, `payment.succeeded`, `payment_account.created`, `payment_account.updated`, `payment_dispute.closed`, `payment_dispute.created`, `payment_dispute.status_changed`, `payment_dispute.updated`, `payment_mandate.activated`, `payment_mandate.collected`, `payment_mandate.created`, `payment_mandate.reversed`, `payment_mandate.revoked`, `payment_mandate.status_changed`, `payment_method.created`, `payment_method.deleted`, `payment_refund.created`, `payment_refund.failed`, `payment_refund.status_changed`, `payment_refund.succeeded`
+- Events (`PaymentsEvents`): `payment.authorized`, `payment.cancelled`, `payment.created`, `payment.failed`, `payment.status_changed`, `payment.succeeded`, `payment_account.created`, `payment_account.updated`, `payment_dispute.closed`, `payment_dispute.created`, `payment_dispute.status_changed`, `payment_dispute.updated`, `payment_mandate.activated`, `payment_mandate.collected`, `payment_mandate.created`, `payment_mandate.reversed`, `payment_mandate.revoked`, `payment_mandate.status_changed`, `payment_method.created`, `payment_method.deleted`, `payment_payout.canceled`, `payment_payout.created`, `payment_payout.failed`, `payment_payout.paid`, `payment_payout.updated`, `payment_refund.created`, `payment_refund.failed`, `payment_refund.status_changed`, `payment_refund.succeeded`
 
 ## credits
 

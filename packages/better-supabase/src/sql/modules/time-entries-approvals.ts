@@ -26,6 +26,7 @@ import {
   atOnceSql,
   TIMESHEET_SUBJECT,
   timesheetAtOnce,
+  timesheetPolicy,
 } from "./time-entries-options.ts";
 import { byEmployee, entryLive, timeOwner } from "./time-entries-owner.ts";
 
@@ -41,6 +42,7 @@ export interface ApprovalTimesheetNames {
   readonly track: string;
   readonly manage: string;
   readonly openApproval: string;
+  readonly blockPolicy: string;
   readonly subject: string;
   readonly policy: string;
   readonly entryJson: (row: string) => string;
@@ -166,6 +168,8 @@ declare
   v_sheet ${timesheets}%rowtype;
   v_approval ${ar}%rowtype;
   v_request jsonb;
+  v_payload jsonb;
+  v_policy jsonb;
   v_seconds bigint;${atOnce.declare}
 begin
   if v_me is null or not ${ctx.can("tenant", "submit_timesheet.tenant", track)} then
@@ -201,11 +205,17 @@ begin
     from ${entries} x
     where x.${e("tenant")} = submit_timesheet.tenant and x.${e("user")} = v_me
       and ${weekOf(`x.${e("startedAt")}`, `x.${e("user")}`)} = v_week and ${entryLive(ctx, "x")};${atOnce.decide}
-  ${atOnce.open(`v_request := ${names.openApproval}(
-    submit_timesheet.tenant, ${sqlString(names.subject)}, v_sheet.${t("id")}::text, 'approve',
-    ${sqlString(policy)}::jsonb, submit_timesheet.note,
-    jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds)
-  );`)}
+  v_payload := jsonb_build_object('userId', v_me, 'week', v_week, 'seconds', v_seconds);
+  v_policy := ${names.blockPolicy}(
+    submit_timesheet.tenant, ${sqlString(names.subject)}, 'approve', v_payload,
+    ${sqlString(policy)}::jsonb, ${atOnce.decide === "" ? "true" : "not v_at_once"}
+  );
+  if v_policy is not null then${atOnce.decide === "" ? "" : "\n    v_at_once := false;"}
+    v_request := ${names.openApproval}(
+      submit_timesheet.tenant, ${sqlString(names.subject)}, v_sheet.${t("id")}::text, 'approve',
+      v_policy, submit_timesheet.note, v_payload
+    );
+  end if;
   update ${timesheets} s
   set ${t("approval")} = (v_request ->> 'id')::uuid, ${t("note")} = submit_timesheet.note, ${t("submittedAt")} = now()
   where s.${t("id")} = v_sheet.${t("id")}
@@ -391,6 +401,7 @@ export const TIME_ENTRIES_CONTRIBUTES: BlockContributes = {
           subject: TIMESHEET_SUBJECT,
           access: "declared",
           filedBy: "block",
+          policy: timesheetPolicy(own),
           approve: ({ subjectId, comment, approver }) =>
             `perform ${own.fn("timesheet_approval_decided")}(${subjectUuid(subjectId)}, true, ${comment}, ${approver});`,
           reject: ({ subjectId, comment, approver }) =>
@@ -407,6 +418,7 @@ export const TIME_ENTRIES_CONTRIBUTES: BlockContributes = {
         subject: TIMESHEET_SUBJECT,
         access: "declared",
         filedBy: "block",
+        policy: timesheetPolicy(own),
         approve: ({ id, subjectId }) =>
           `perform ${own.fn("approve_timesheet")}(${subjectUuid(subjectId)})
     where exists (select 1 from ${own.table("timesheets")} s where s.${own.col("timesheets", "id")} = ${subjectUuid(subjectId)} and s.${own.col("timesheets", "approval")} = ${id});`,

@@ -28,6 +28,7 @@ import {
   EXPENSE_REPORT_RESERVED,
   EXPENSE_REPORT_SUBJECT,
   expenseApprovals,
+  expensePolicy,
   expensesFunctions,
 } from "./expenses-functions.ts";
 import { standaloneContract } from "./expenses-standalone-contract.ts";
@@ -35,6 +36,7 @@ import {
   EXPENSE_SUBJECT,
   expensesStandalone,
   standaloneApprovals,
+  standalonePolicy,
 } from "./expenses-standalone-policy.ts";
 import { EXPENSE_TABLE } from "./expenses-standalone.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
@@ -459,6 +461,7 @@ const CONTRIBUTES: BlockContributes = {
             subject: EXPENSE_SUBJECT,
             access: "declared",
             filedBy: "block",
+            policy: standalonePolicy(own),
             approve: ({ subjectId, comment, approver }) =>
               `perform ${own.fn("expense_approval_decided")}(${subjectUuid(subjectId)}, true, ${comment}, ${approver});`,
             reject: ({ subjectId, comment, approver }) =>
@@ -506,6 +509,8 @@ const CONTRIBUTES: BlockContributes = {
             {
               subject: EXPENSE_REPORT_SUBJECT,
               access: "declared",
+              filedBy: "block",
+              policy: expensePolicy(own),
               approve: ({ subjectId }) =>
                 `perform ${own.fn("approve_expense_report")}(${subjectId}::uuid);`,
             },

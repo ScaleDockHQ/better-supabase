@@ -79,8 +79,18 @@ export function testPaymentProvider(
   const amount = options.amount ?? money(1000n, "EUR");
   const reference = (): string => `conformance-${crypto.randomUUID()}`;
   const { authorize, webhook } = options;
-  const saved = provider.apiVersion === 2 ? options.savedMethods : undefined;
-  const v2 = provider.apiVersion === 2 ? provider : undefined;
+
+  const saved =
+    provider.apiVersion === 2 || provider.apiVersion === 3
+      ? options.savedMethods
+      : undefined;
+
+  const v2 =
+    provider.apiVersion === 2 || provider.apiVersion === 3
+      ? provider
+      : undefined;
+
+  const v3 = provider.apiVersion === 3 ? provider : undefined;
 
   const authorized = async (): Promise<Payment> => {
     const created = await provider
@@ -92,18 +102,52 @@ export function testPaymentProvider(
     return created;
   };
 
+  const v3Checks: [string, () => Promise<void>][] = v3
+    ? [
+        [
+          "refuses a negative or mismatched-currency applicationFeeAmount",
+          async () => {
+            const negative = await v3.createPayment({
+              amount,
+              reference: reference(),
+              applicationFeeAmount: { amount: -1n, currency: amount.currency },
+            });
+
+            expect(
+              kindOf(negative) === "invalid_input",
+              `negative fee gave ${kindOf(negative)}`,
+            );
+
+            const otherCurrency = amount.currency === "EUR" ? "USD" : "EUR";
+
+            const mismatch = await v3.createPayment({
+              amount,
+              reference: reference(),
+              applicationFeeAmount: { amount: 100n, currency: otherCurrency },
+            });
+
+            expect(
+              kindOf(mismatch) === "invalid_input",
+              `currency mismatch fee gave ${kindOf(mismatch)}`,
+            );
+          },
+        ],
+      ]
+    : [];
+
   return conform(`PaymentProvider "${provider.name}"`, [
     [
-      "has apiVersion 1 or 2 and a name",
+      "has apiVersion 1, 2 or 3 and a name",
       () => {
         const version: unknown = provider.apiVersion;
         expect(
-          version === 1 || version === 2,
+          version === 1 || version === 2 || version === 3,
           `apiVersion is ${String(version)}`,
         );
         expect(provider.name.length > 0, "name is empty");
       },
     ],
+    ...v3Checks,
     [
       "refuses a zero amount and a number instead of Money",
       async () => {

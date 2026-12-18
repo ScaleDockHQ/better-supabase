@@ -49,6 +49,11 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { linked } from "./banking-sql.ts";
+import {
+  purchaseApprovalIssueGuard,
+  purchaseApprovalLockedGuard,
+  purchaseStandaloneApprovals,
+} from "./invoices-approval.ts";
 import { invoiceFromQuote } from "./invoices-from-quote.ts";
 import { invoiceLedger, paymentKey } from "./invoices-ledger.ts";
 import {
@@ -602,7 +607,7 @@ begin
   ${load("v_row", "update_invoice.invoice", n.update, "edit")}
   if ${st(`v_row.${i("status")}`, ["draft"], true)} then
     ${fail("INVOICE_NOT_DRAFT", "only a draft changes", "55000")}
-  end if;
+  end if;${purchaseApprovalLockedGuard(ctx, "v_row")}
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     ${fail("INVOICE_ATTRS_INVALID", "attrs is an object, and a title isn't empty", "22023")}
@@ -646,7 +651,7 @@ begin
   ${load("v_row", "delete_invoice.invoice", n.remove, "delete")}
   if ${st(`v_row.${i("status")}`, ["draft"], true)} then
     ${fail("INVOICE_NOT_DRAFT", "only a draft is deleted; void an issued invoice", "55000")}
-  end if;${
+  end if;${purchaseApprovalLockedGuard(ctx, "v_row")}${
     charges
       ? `
   delete from ${t("charges")} y where y.${ch("invoice")} = v_row.${i("id")};`
@@ -842,7 +847,7 @@ ${userGrant(`${fn("delete_invoice_charge")}(uuid, jsonb)`)}
       "v_issued_on::timestamptz",
       {
         scope: scopeSql(ctx, "invoices", `v_row.${i("tenant")}`, "v_row"),
-        fixed: `issue_invoice.fixed_number`,
+        fixed: `issue_invoice_row.fixed_number`,
       },
     );
 
@@ -967,7 +972,9 @@ ${updateInvoiceSql()}${lineItemsSql(
     {
       lines: "lines",
       parent: "invoices",
-      frozen: st(`p.${i("status")}`, ["draft"], true),
+      frozen: purchaseStandaloneApprovals(ctx)
+        ? `(${st(`p.${i("status")}`, ["draft"], true)} or p.${i("approval")} is not null)`
+        : st(`p.${i("status")}`, ["draft"], true),
       extras: n.lineExtras,
       totals: !n.appTotals,
       parentHas: has,
@@ -994,10 +1001,10 @@ ${updateInvoiceSql()}${lineItemsSql(
 drop function if exists ${fn("issue_invoice")}(uuid, date);
 drop function if exists ${fn("issue_invoice")}(uuid, date, date);
 drop function if exists ${fn("issue_invoice")}(uuid, date, date, jsonb);
--- fixed_number: a historical number to keep as is, only while an import runs
--- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
--- of its series (kind, direction, legal entity, period) rises to it.
-create or replace function ${fn("issue_invoice")}(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
+-- Private helper shared by issue_invoice, submit_purchase_invoice (immediate
+-- approval) and purchase_invoice_approval_decided (final approval). Caller has
+-- already authorized the transition and checked approval requirements.
+create or replace function ${fn("issue_invoice_row")}(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1008,11 +1015,14 @@ declare
   v_original ${t("invoices")};
   v_seq bigint;
   v_identifier text;
-  v_issued_on date := coalesce(issue_invoice.issued_on, current_date);
+  v_issued_on date := coalesce(issue_invoice_row.issued_on, current_date);
   v_was text;
   v_warnings jsonb;${early.declare}
 begin
-  ${load("v_row", "issue_invoice.invoice", n.issue, "issue")}
+  select * into v_row from ${t("invoices")} x where x.${i("id")} = issue_invoice_row.invoice for update;
+  if v_row.${i("id")} is null then
+    ${fail("INVOICE_NOT_FOUND", "no such invoice", "P0002")}
+  end if;
   ${invoiceTemplatesOn(ctx) ? `if v_row.${i("template")} is not null then\n    ${fail("INVOICE_TEMPLATE", "a template invoice cannot be issued", "22023")}\n  end if;` : ""}
   if ${st(`v_row.${i("status")}`, ["draft"], true)} then
     ${conflict("INVOICE_NOT_DRAFT", "the invoice was already issued")}
@@ -1020,10 +1030,10 @@ begin
   if not exists (select 1 from ${t("lines")} x where x.${l("parent")} = v_row.${i("id")}) then
     ${fail("INVOICE_EMPTY", "an invoice needs a line before it is issued", "23514")}
   end if;
-  if issue_invoice.due_on < v_issued_on then
+  if issue_invoice_row.due_on < v_issued_on then
     ${fail("INVOICE_DUE_INVALID", "an invoice falls due on or after its issue date", "22023")}
   end if;
-  ${transitionActorSql("issue_invoice.actor", "INVOICE_ACTOR_INVALID")}
+  ${transitionActorSql("issue_invoice_row.actor", "INVOICE_ACTOR_INVALID")}
   ${ctx.hook("before_invoice_issue", [["uuid", `v_row.${i("id")}`]])}${taxIssue(ctx, "v_row", "v_issued_on")}${early.load}
   if ${kd(`v_row.${i("kind")}`, ["credit_note"])} then
     select * into v_original from ${t("invoices")} x where x.${i("id")} = v_row.${i("original")} for update;
@@ -1036,7 +1046,7 @@ begin
   end if;${p.issue("v_row")}
   update ${t("invoices")} x set ${i("status")} = ${ctx.value("invoices", "status", "issued")}, ${i("number")} = v_seq, ${i("identifier")} = v_identifier,
     ${i("issuedOn")} = v_issued_on,
-    ${i("dueOn")} = coalesce(issue_invoice.due_on, v_issued_on + x.${i("termsDays")}),${early.set}
+    ${i("dueOn")} = coalesce(issue_invoice_row.due_on, v_issued_on + x.${i("termsDays")}),${early.set}
     ${i("updatedAt")} = now()
   where x.${i("id")} = v_row.${i("id")}
   returning * into v_row;
@@ -1061,6 +1071,24 @@ begin
   ${bookSource(ctx, "invoice", `v_row.${i("id")}`)}
   ${ctx.hook("after_invoice_issue", [["uuid", `v_row.${i("id")}`]])}
   return ${row("v_row")}|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
+end;
+$$;
+revoke execute on function ${fn("issue_invoice_row")}(uuid, date, date, jsonb, text) from public, anon, authenticated;
+
+-- fixed_number: a historical number to keep as is, only while an import runs
+-- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
+-- of its series (kind, direction, legal entity, period) rises to it.
+create or replace function ${fn("issue_invoice")}(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t("invoices")};
+begin
+  ${load("v_row", "issue_invoice.invoice", n.issue, "issue")}${purchaseApprovalIssueGuard(ctx, "v_row", kd(`v_row.${i("kind")}`, ["invoice"]))}
+  return ${fn("issue_invoice_row")}(v_row.${i("id")}, issue_invoice.issued_on, issue_invoice.due_on, issue_invoice.actor, issue_invoice.fixed_number);
 end;
 $$;
 ${userGrant(`${fn("issue_invoice")}(uuid, date, date, jsonb, text)`)}

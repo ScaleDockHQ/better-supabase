@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_193_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:ff7f46365409af2e3d2f31b5b99bbaf9e9337da1cc1a614028efaf058abdd926
+-- @bsb-hash sha256:9ec43ebfb4c74565c45196266fecd9a4f829f23afaae6b7a8d69470427f96bd0
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -186,6 +186,33 @@ create index "payment_provider_events_target_idx" on "better_supabase"."payment_
 alter table "better_supabase"."payment_provider_events" enable row level security;
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
 grant all on "better_supabase"."payment_provider_events" to service_role;
+
+-- Provider payouts to a tenant's bank account (stored from payout.* webhooks;
+-- bank-feed matching is handled separately by the outbound/banking layer).
+create table "better_supabase"."payment_payouts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "account_id" uuid references "better_supabase"."payment_accounts" ("id") on delete set null,
+  "provider" text not null constraint bsb_payment_payouts_provider_check check (length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_payouts_reference_check check (length("reference") >= 1 and length("reference") <= 255),
+  "amount" bigint not null,
+  "currency" char(3) not null constraint bsb_payment_payouts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'canceled')),
+  "arrival_date" date,
+  "failure_code" text constraint bsb_payment_payouts_failure_code_check check ("failure_code" is null or length("failure_code") <= 100),
+  "failure_reason" text constraint bsb_payment_payouts_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 1000),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("provider", "reference")
+);
+create index "payment_payouts_tenant_idx" on "better_supabase"."payment_payouts" ("tenant_id", "status", "created_at" desc);
+alter table "better_supabase"."payment_payouts" enable row level security;
+revoke all on "better_supabase"."payment_payouts" from public, anon, authenticated;
+grant select on "better_supabase"."payment_payouts" to authenticated;
+grant all on "better_supabase"."payment_payouts" to service_role;
+create policy bsb_payment_payouts_read on "better_supabase"."payment_payouts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
@@ -1004,6 +1031,26 @@ $$;
 revoke execute on function "better_supabase"."list_payment_disputes"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_payment_disputes"(uuid, text) to authenticated, service_role;
 
+-- The tenant's payouts, newest first, optionally of one status.
+create or replace function "better_supabase"."list_payment_payouts"(tenant uuid, status text default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_payouts.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'tenantId', x."tenant_id", 'accountId', x."account_id", 'provider', x."provider", 'reference', x."reference", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'arrivalDate', x."arrival_date", 'failureCode', x."failure_code", 'failureReason', x."failure_reason", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
+    from "better_supabase"."payment_payouts" x where x."tenant_id" = list_payment_payouts.tenant
+      and (list_payment_payouts.status is null or x."status" = list_payment_payouts.status)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_payouts"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_payment_payouts"(uuid, text) to authenticated, service_role;
+
 -- Saves a payment method the provider holds for a payer (a registered
 -- subject). method: { reference, type, customer, brand, last4, expires
 -- (YYYY-MM), mandateReference, mandateStatus, isDefault }. Only references and
@@ -1156,6 +1203,9 @@ declare
   v_old_dispute "better_supabase"."payment_disputes"%rowtype;
   v_account "better_supabase"."payment_accounts"%rowtype;
   v_old_account "better_supabase"."payment_accounts"%rowtype;
+  v_method "better_supabase"."payment_methods"%rowtype;
+  v_payout "better_supabase"."payment_payouts"%rowtype;
+  v_account_ref text := nullif(trim(apply_payment_event.event ->> 'accountId'), '');
   v_amount bigint;
   v_outcome text := 'applied';
   v_result jsonb;
@@ -1201,13 +1251,89 @@ begin
       'isDefault', v_account."is_default", 'credentialRef', v_account."credential_ref",
       'createdAt', v_account."created_at", 'updatedAt', v_account."updated_at");
     end if;
+  elsif v_type = 'mandate.updated' and coalesce(apply_payment_event.event -> 'mandate' ->> 'status', '') in ('pending', 'active', 'inactive') then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    end if;
+    update "better_supabase"."payment_methods" x set
+      "mandate_reference" = coalesce(nullif(trim(apply_payment_event.event -> 'mandate' ->> 'reference'), ''), x."mandate_reference"),
+      "mandate_status" = apply_payment_event.event -> 'mandate' ->> 'status',
+      "updated_at" = now()
+    where x."provider" = apply_payment_event.provider
+      and (v_account_ref is null or x."tenant_id" = v_account."tenant_id")
+      and (
+        (coalesce(apply_payment_event.event -> 'mandate' ->> 'reference', '') <> '' and x."mandate_reference" = apply_payment_event.event -> 'mandate' ->> 'reference')
+        or (coalesce(apply_payment_event.event -> 'mandate' ->> 'paymentMethodId', '') <> '' and x."reference" = apply_payment_event.event -> 'mandate' ->> 'paymentMethodId')
+      )
+    returning * into v_method;
+    if found then
+      v_result := jsonb_build_object('id', v_method."id", 'organizationId', v_method."tenant_id", 'payerType', v_method."payer_type",
+      'payerId', v_method."payer_id", 'provider', v_method."provider", 'customer', v_method."customer",
+      'reference', v_method."reference", 'type', v_method."type", 'brand', v_method."brand", 'last4', v_method."last4",
+      'expires', v_method."expires", 'mandateReference', v_method."mandate_reference", 'mandateStatus', v_method."mandate_status",
+      'isDefault', v_method."is_default", 'createdAt', v_method."created_at", 'updatedAt', v_method."updated_at");
+    else
+      v_outcome := 'ignored';
+    end if;
+  elsif v_type in ('payout.created', 'payout.updated', 'payout.paid', 'payout.failed', 'payout.canceled')
+    and coalesce(apply_payment_event.event -> 'payout' ->> 'id', '') <> '' then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    else
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."is_default"
+        order by x."created_at" limit 1;
+    end if;
+    if v_account."id" is null then
+      v_outcome := 'ignored';
+    else
+      insert into "better_supabase"."payment_payouts" as x ("tenant_id", "account_id", "provider", "reference", "amount", "currency", "status", "arrival_date", "failure_code", "failure_reason")
+      values (
+        v_account."tenant_id",
+        v_account."id",
+        apply_payment_event.provider,
+        apply_payment_event.event -> 'payout' ->> 'id',
+        coalesce((apply_payment_event.event -> 'payout' ->> 'amount')::bigint, v_amount, 0),
+        coalesce(nullif(upper(trim(apply_payment_event.event -> 'payout' ->> 'currency')), ''), 'EUR'),
+        case when apply_payment_event.event -> 'payout' ->> 'status' in ('pending', 'in_transit', 'paid', 'failed', 'canceled')
+          then apply_payment_event.event -> 'payout' ->> 'status' else 'pending' end,
+        (apply_payment_event.event -> 'payout' ->> 'arrivalDate')::date,
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureCode'), ''), 100),
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureReason'), ''), 1000)
+      )
+      on conflict ("provider", "reference") do update set
+        "amount" = excluded."amount",
+        "currency" = excluded."currency",
+        "status" = case when x."status" in ('paid', 'failed', 'canceled') then x."status" else excluded."status" end,
+        "arrival_date" = coalesce(excluded."arrival_date", x."arrival_date"),
+        "failure_code" = coalesce(excluded."failure_code", x."failure_code"),
+        "failure_reason" = coalesce(excluded."failure_reason", x."failure_reason"),
+        "updated_at" = now()
+      returning * into v_payout;
+      if v_type = 'payout.created' then
+        null;
+      elsif v_type = 'payout.updated' then
+        null;
+      elsif v_type = 'payout.paid' then
+        null;
+      elsif v_type = 'payout.failed' then
+        null;
+      elsif v_type = 'payout.canceled' then
+        null;
+      end if;
+      v_result := jsonb_build_object('id', v_payout."id", 'tenantId', v_payout."tenant_id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount", 'currency', v_payout."currency", 'status', v_payout."status", 'arrivalDate', v_payout."arrival_date", 'failureCode', v_payout."failure_code", 'failureReason', v_payout."failure_reason", 'createdAt', v_payout."created_at", 'updatedAt', v_payout."updated_at");
+    end if;
   else
     select * into v_row from "better_supabase"."payments" x
-      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId';
+      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId'
+        and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     if not found and coalesce(apply_payment_event.event ->> 'reference', '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
       select * into v_row from "better_supabase"."payments" x
         where x."id" = (apply_payment_event.event ->> 'reference')::uuid and x."provider" = apply_payment_event.provider
-          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId');
+          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId')
+          and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     end if;
     if v_row."id" is null then
       v_outcome := 'ignored';
@@ -1215,9 +1341,17 @@ begin
       v_result := "better_supabase"."payment_apply"(v_row."id", apply_payment_event.event ->> 'paymentId', substr(v_type, 9),
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
-    elsif v_type in ('refund.succeeded', 'refund.failed') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+    elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
       select * into v_refund from "better_supabase"."payment_refunds" x
-        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId';
+        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId' for update;
+      if not found then
+        -- Reconcile webhook-before-response races: bind an open pending refund
+        -- row that has not stored its provider reference yet.
+        select * into v_refund from "better_supabase"."payment_refunds" x
+          where x."payment_id" = v_row."id" and x."reference" is null
+            and x."status" = 'pending' and (v_amount is null or x."amount" = v_amount)
+          order by x."created_at", x."id" limit 1 for update;
+      end if;
       if not found then
         -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
@@ -1889,6 +2023,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_disputes" as
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_disputes" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_payouts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_payouts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_payouts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_payouts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payment_methods" as restrictive
   for select to public
   using (
@@ -1934,6 +2084,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_refund
 create trigger bsb_updated_at before update on "better_supabase"."payment_disputes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_payouts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -1958,7 +2111,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_193_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:f40b3e146724147a59afd2f32d6fd360c101153d894064ca051dc96400ba07d3
+-- @bsb-hash sha256:20d1d4c2c59f12b2388f6d95b0b737869c160eb70519122fc932664aad86f19b
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2143,6 +2296,33 @@ create index "payment_provider_events_target_idx" on "better_supabase"."payment_
 alter table "better_supabase"."payment_provider_events" enable row level security;
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
 grant all on "better_supabase"."payment_provider_events" to service_role;
+
+-- Provider payouts to a tenant's bank account (stored from payout.* webhooks;
+-- bank-feed matching is handled separately by the outbound/banking layer).
+create table "better_supabase"."payment_payouts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "account_id" uuid references "better_supabase"."payment_accounts" ("id") on delete set null,
+  "provider" text not null constraint bsb_payment_payouts_provider_check check (length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_payouts_reference_check check (length("reference") >= 1 and length("reference") <= 255),
+  "amount" bigint not null,
+  "currency" char(3) not null constraint bsb_payment_payouts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'canceled')),
+  "arrival_date" date,
+  "failure_code" text constraint bsb_payment_payouts_failure_code_check check ("failure_code" is null or length("failure_code") <= 100),
+  "failure_reason" text constraint bsb_payment_payouts_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 1000),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("provider", "reference")
+);
+create index "payment_payouts_tenant_idx" on "better_supabase"."payment_payouts" ("tenant_id", "status", "created_at" desc);
+alter table "better_supabase"."payment_payouts" enable row level security;
+revoke all on "better_supabase"."payment_payouts" from public, anon, authenticated;
+grant select on "better_supabase"."payment_payouts" to authenticated;
+grant all on "better_supabase"."payment_payouts" to service_role;
+create policy bsb_payment_payouts_read on "better_supabase"."payment_payouts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
@@ -3029,6 +3209,26 @@ $$;
 revoke execute on function "better_supabase"."list_payment_disputes"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_payment_disputes"(uuid, text) to authenticated, service_role;
 
+-- The tenant's payouts, newest first, optionally of one status.
+create or replace function "better_supabase"."list_payment_payouts"(tenant uuid, status text default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_payouts.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'tenantId', x."tenant_id", 'accountId', x."account_id", 'provider', x."provider", 'reference', x."reference", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'arrivalDate', x."arrival_date", 'failureCode', x."failure_code", 'failureReason', x."failure_reason", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
+    from "better_supabase"."payment_payouts" x where x."tenant_id" = list_payment_payouts.tenant
+      and (list_payment_payouts.status is null or x."status" = list_payment_payouts.status)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_payouts"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_payment_payouts"(uuid, text) to authenticated, service_role;
+
 -- Saves a payment method the provider holds for a payer (a registered
 -- subject). method: { reference, type, customer, brand, last4, expires
 -- (YYYY-MM), mandateReference, mandateStatus, isDefault }. Only references and
@@ -3199,6 +3399,9 @@ declare
   v_old_dispute "better_supabase"."payment_disputes"%rowtype;
   v_account "better_supabase"."payment_accounts"%rowtype;
   v_old_account "better_supabase"."payment_accounts"%rowtype;
+  v_method "better_supabase"."payment_methods"%rowtype;
+  v_payout "better_supabase"."payment_payouts"%rowtype;
+  v_account_ref text := nullif(trim(apply_payment_event.event ->> 'accountId'), '');
   v_amount bigint;
   v_outcome text := 'applied';
   v_result jsonb;
@@ -3254,13 +3457,89 @@ begin
       'isDefault', v_account."is_default", 'credentialRef', v_account."credential_ref",
       'createdAt', v_account."created_at", 'updatedAt', v_account."updated_at");
     end if;
+  elsif v_type = 'mandate.updated' and coalesce(apply_payment_event.event -> 'mandate' ->> 'status', '') in ('pending', 'active', 'inactive') then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    end if;
+    update "better_supabase"."payment_methods" x set
+      "mandate_reference" = coalesce(nullif(trim(apply_payment_event.event -> 'mandate' ->> 'reference'), ''), x."mandate_reference"),
+      "mandate_status" = apply_payment_event.event -> 'mandate' ->> 'status',
+      "updated_at" = now()
+    where x."provider" = apply_payment_event.provider
+      and (v_account_ref is null or x."tenant_id" = v_account."tenant_id")
+      and (
+        (coalesce(apply_payment_event.event -> 'mandate' ->> 'reference', '') <> '' and x."mandate_reference" = apply_payment_event.event -> 'mandate' ->> 'reference')
+        or (coalesce(apply_payment_event.event -> 'mandate' ->> 'paymentMethodId', '') <> '' and x."reference" = apply_payment_event.event -> 'mandate' ->> 'paymentMethodId')
+      )
+    returning * into v_method;
+    if found then
+      v_result := jsonb_build_object('id', v_method."id", 'organizationId', v_method."tenant_id", 'payerType', v_method."payer_type",
+      'payerId', v_method."payer_id", 'provider', v_method."provider", 'customer', v_method."customer",
+      'reference', v_method."reference", 'type', v_method."type", 'brand', v_method."brand", 'last4', v_method."last4",
+      'expires', v_method."expires", 'mandateReference', v_method."mandate_reference", 'mandateStatus', v_method."mandate_status",
+      'isDefault', v_method."is_default", 'createdAt', v_method."created_at", 'updatedAt', v_method."updated_at");
+    else
+      v_outcome := 'ignored';
+    end if;
+  elsif v_type in ('payout.created', 'payout.updated', 'payout.paid', 'payout.failed', 'payout.canceled')
+    and coalesce(apply_payment_event.event -> 'payout' ->> 'id', '') <> '' then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    else
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."is_default"
+        order by x."created_at" limit 1;
+    end if;
+    if v_account."id" is null then
+      v_outcome := 'ignored';
+    else
+      insert into "better_supabase"."payment_payouts" as x ("tenant_id", "account_id", "provider", "reference", "amount", "currency", "status", "arrival_date", "failure_code", "failure_reason")
+      values (
+        v_account."tenant_id",
+        v_account."id",
+        apply_payment_event.provider,
+        apply_payment_event.event -> 'payout' ->> 'id',
+        coalesce((apply_payment_event.event -> 'payout' ->> 'amount')::bigint, v_amount, 0),
+        coalesce(nullif(upper(trim(apply_payment_event.event -> 'payout' ->> 'currency')), ''), 'EUR'),
+        case when apply_payment_event.event -> 'payout' ->> 'status' in ('pending', 'in_transit', 'paid', 'failed', 'canceled')
+          then apply_payment_event.event -> 'payout' ->> 'status' else 'pending' end,
+        (apply_payment_event.event -> 'payout' ->> 'arrivalDate')::date,
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureCode'), ''), 100),
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureReason'), ''), 1000)
+      )
+      on conflict ("provider", "reference") do update set
+        "amount" = excluded."amount",
+        "currency" = excluded."currency",
+        "status" = case when x."status" in ('paid', 'failed', 'canceled') then x."status" else excluded."status" end,
+        "arrival_date" = coalesce(excluded."arrival_date", x."arrival_date"),
+        "failure_code" = coalesce(excluded."failure_code", x."failure_code"),
+        "failure_reason" = coalesce(excluded."failure_reason", x."failure_reason"),
+        "updated_at" = now()
+      returning * into v_payout;
+      if v_type = 'payout.created' then
+        perform "better_supabase".emit_event('payment_payout.created', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+      elsif v_type = 'payout.updated' then
+        perform "better_supabase".emit_event('payment_payout.updated', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+      elsif v_type = 'payout.paid' then
+        perform "better_supabase".emit_event('payment_payout.paid', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+      elsif v_type = 'payout.failed' then
+        perform "better_supabase".emit_event('payment_payout.failed', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+      elsif v_type = 'payout.canceled' then
+        perform "better_supabase".emit_event('payment_payout.canceled', jsonb_build_object('organizationId', v_payout."tenant_id", 'id', v_payout."id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount"::text, 'currency', v_payout."currency", 'status', v_payout."status"), 'payment-payouts/' || v_payout."id"::text, (v_payout."tenant_id")::text, null, 'better-supabase/payments');
+      end if;
+      v_result := jsonb_build_object('id', v_payout."id", 'tenantId', v_payout."tenant_id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount", 'currency', v_payout."currency", 'status', v_payout."status", 'arrivalDate', v_payout."arrival_date", 'failureCode', v_payout."failure_code", 'failureReason', v_payout."failure_reason", 'createdAt', v_payout."created_at", 'updatedAt', v_payout."updated_at");
+    end if;
   else
     select * into v_row from "better_supabase"."payments" x
-      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId';
+      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId'
+        and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     if not found and coalesce(apply_payment_event.event ->> 'reference', '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
       select * into v_row from "better_supabase"."payments" x
         where x."id" = (apply_payment_event.event ->> 'reference')::uuid and x."provider" = apply_payment_event.provider
-          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId');
+          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId')
+          and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     end if;
     if v_row."id" is null then
       v_outcome := 'ignored';
@@ -3268,9 +3547,17 @@ begin
       v_result := "better_supabase"."payment_apply"(v_row."id", apply_payment_event.event ->> 'paymentId', substr(v_type, 9),
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
-    elsif v_type in ('refund.succeeded', 'refund.failed') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+    elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
       select * into v_refund from "better_supabase"."payment_refunds" x
-        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId';
+        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId' for update;
+      if not found then
+        -- Reconcile webhook-before-response races: bind an open pending refund
+        -- row that has not stored its provider reference yet.
+        select * into v_refund from "better_supabase"."payment_refunds" x
+          where x."payment_id" = v_row."id" and x."reference" is null
+            and x."status" = 'pending' and (v_amount is null or x."amount" = v_amount)
+          order by x."created_at", x."id" limit 1 for update;
+      end if;
       if not found then
         -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
@@ -4087,6 +4374,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_disputes" as
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_disputes" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_payouts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_payouts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_payouts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_payouts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payment_methods" as restrictive
   for select to public
   using (
@@ -4132,6 +4435,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_refund
 create trigger bsb_updated_at before update on "better_supabase"."payment_disputes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_payouts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -4146,6 +4452,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_account","event_prefix":"payment_account"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_methods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_method","event_prefix":"payment_method"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_mandates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_mandate","event_prefix":"payment_mandate"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_payouts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_payout","event_prefix":"payment_payout"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_193_payments.sql
 -- better-supabase module: payments
@@ -4164,7 +4471,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_193_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:7d394e94e7a315c7205f7e1f6e1c738a318241a155a48097fad85f4e1df41dd1
+-- @bsb-hash sha256:f27c3eb77c3427582d182ee674f6d8e90bc7a2ebe0d9ac9b1f3d62c8c11cd340
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4354,6 +4661,33 @@ create index "payment_provider_events_target_idx" on "app_private"."payment_prov
 alter table "app_private"."payment_provider_events" enable row level security;
 revoke all on "app_private"."payment_provider_events" from public, anon, authenticated;
 grant all on "app_private"."payment_provider_events" to service_role;
+
+-- Provider payouts to a tenant's bank account (stored from payout.* webhooks;
+-- bank-feed matching is handled separately by the outbound/banking layer).
+create table "app_private"."payment_payouts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "account_id" uuid references "app_private"."payment_accounts" ("id") on delete set null,
+  "provider" text not null constraint bsb_payment_payouts_provider_check check (length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_payouts_reference_check check (length("reference") >= 1 and length("reference") <= 255),
+  "amount" bigint not null,
+  "currency" char(3) not null constraint bsb_payment_payouts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'canceled')),
+  "arrival_date" date,
+  "failure_code" text constraint bsb_payment_payouts_failure_code_check check ("failure_code" is null or length("failure_code") <= 100),
+  "failure_reason" text constraint bsb_payment_payouts_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 1000),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("provider", "reference")
+);
+create index "payment_payouts_tenant_idx" on "app_private"."payment_payouts" ("tenant_id", "status", "created_at" desc);
+alter table "app_private"."payment_payouts" enable row level security;
+revoke all on "app_private"."payment_payouts" from public, anon, authenticated;
+grant select on "app_private"."payment_payouts" to authenticated;
+grant all on "app_private"."payment_payouts" to service_role;
+create policy bsb_payment_payouts_read on "app_private"."payment_payouts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
@@ -5172,6 +5506,26 @@ $$;
 revoke execute on function "app_private"."list_payment_disputes"(uuid, text) from public, anon;
 grant execute on function "app_private"."list_payment_disputes"(uuid, text) to authenticated, service_role;
 
+-- The tenant's payouts, newest first, optionally of one status.
+create or replace function "app_private"."list_payment_payouts"(tenant uuid, status text default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_payouts.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'tenantId', x."tenant_id", 'accountId', x."account_id", 'provider', x."provider", 'reference', x."reference", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'arrivalDate', x."arrival_date", 'failureCode', x."failure_code", 'failureReason', x."failure_reason", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
+    from "app_private"."payment_payouts" x where x."tenant_id" = list_payment_payouts.tenant
+      and (list_payment_payouts.status is null or x."status" = list_payment_payouts.status)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "app_private"."list_payment_payouts"(uuid, text) from public, anon;
+grant execute on function "app_private"."list_payment_payouts"(uuid, text) to authenticated, service_role;
+
 -- Saves a payment method the provider holds for a payer (a registered
 -- subject). method: { reference, type, customer, brand, last4, expires
 -- (YYYY-MM), mandateReference, mandateStatus, isDefault }. Only references and
@@ -5324,6 +5678,9 @@ declare
   v_old_dispute "app_private"."payment_disputes"%rowtype;
   v_account "app_private"."payment_accounts"%rowtype;
   v_old_account "app_private"."payment_accounts"%rowtype;
+  v_method "app_private"."payment_methods"%rowtype;
+  v_payout "app_private"."payment_payouts"%rowtype;
+  v_account_ref text := nullif(trim(apply_payment_event.event ->> 'accountId'), '');
   v_amount bigint;
   v_outcome text := 'applied';
   v_result jsonb;
@@ -5369,13 +5726,89 @@ begin
       'isDefault', v_account."is_default", 'credentialRef', v_account."credential_ref",
       'createdAt', v_account."created_at", 'updatedAt', v_account."updated_at");
     end if;
+  elsif v_type = 'mandate.updated' and coalesce(apply_payment_event.event -> 'mandate' ->> 'status', '') in ('pending', 'active', 'inactive') then
+    if v_account_ref is not null then
+      select * into v_account from "app_private"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    end if;
+    update "app_private"."payment_methods" x set
+      "mandate_reference" = coalesce(nullif(trim(apply_payment_event.event -> 'mandate' ->> 'reference'), ''), x."mandate_reference"),
+      "mandate_status" = apply_payment_event.event -> 'mandate' ->> 'status',
+      "updated_at" = now()
+    where x."provider" = apply_payment_event.provider
+      and (v_account_ref is null or x."tenant_id" = v_account."tenant_id")
+      and (
+        (coalesce(apply_payment_event.event -> 'mandate' ->> 'reference', '') <> '' and x."mandate_reference" = apply_payment_event.event -> 'mandate' ->> 'reference')
+        or (coalesce(apply_payment_event.event -> 'mandate' ->> 'paymentMethodId', '') <> '' and x."reference" = apply_payment_event.event -> 'mandate' ->> 'paymentMethodId')
+      )
+    returning * into v_method;
+    if found then
+      v_result := jsonb_build_object('id', v_method."id", 'organizationId', v_method."tenant_id", 'payerType', v_method."payer_type",
+      'payerId', v_method."payer_id", 'provider', v_method."provider", 'customer', v_method."customer",
+      'reference', v_method."reference", 'type', v_method."type", 'brand', v_method."brand", 'last4', v_method."last4",
+      'expires', v_method."expires", 'mandateReference', v_method."mandate_reference", 'mandateStatus', v_method."mandate_status",
+      'isDefault', v_method."is_default", 'createdAt', v_method."created_at", 'updatedAt', v_method."updated_at");
+    else
+      v_outcome := 'ignored';
+    end if;
+  elsif v_type in ('payout.created', 'payout.updated', 'payout.paid', 'payout.failed', 'payout.canceled')
+    and coalesce(apply_payment_event.event -> 'payout' ->> 'id', '') <> '' then
+    if v_account_ref is not null then
+      select * into v_account from "app_private"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    else
+      select * into v_account from "app_private"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."is_default"
+        order by x."created_at" limit 1;
+    end if;
+    if v_account."id" is null then
+      v_outcome := 'ignored';
+    else
+      insert into "app_private"."payment_payouts" as x ("tenant_id", "account_id", "provider", "reference", "amount", "currency", "status", "arrival_date", "failure_code", "failure_reason")
+      values (
+        v_account."tenant_id",
+        v_account."id",
+        apply_payment_event.provider,
+        apply_payment_event.event -> 'payout' ->> 'id',
+        coalesce((apply_payment_event.event -> 'payout' ->> 'amount')::bigint, v_amount, 0),
+        coalesce(nullif(upper(trim(apply_payment_event.event -> 'payout' ->> 'currency')), ''), 'EUR'),
+        case when apply_payment_event.event -> 'payout' ->> 'status' in ('pending', 'in_transit', 'paid', 'failed', 'canceled')
+          then apply_payment_event.event -> 'payout' ->> 'status' else 'pending' end,
+        (apply_payment_event.event -> 'payout' ->> 'arrivalDate')::date,
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureCode'), ''), 100),
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureReason'), ''), 1000)
+      )
+      on conflict ("provider", "reference") do update set
+        "amount" = excluded."amount",
+        "currency" = excluded."currency",
+        "status" = case when x."status" in ('paid', 'failed', 'canceled') then x."status" else excluded."status" end,
+        "arrival_date" = coalesce(excluded."arrival_date", x."arrival_date"),
+        "failure_code" = coalesce(excluded."failure_code", x."failure_code"),
+        "failure_reason" = coalesce(excluded."failure_reason", x."failure_reason"),
+        "updated_at" = now()
+      returning * into v_payout;
+      if v_type = 'payout.created' then
+        null;
+      elsif v_type = 'payout.updated' then
+        null;
+      elsif v_type = 'payout.paid' then
+        null;
+      elsif v_type = 'payout.failed' then
+        null;
+      elsif v_type = 'payout.canceled' then
+        null;
+      end if;
+      v_result := jsonb_build_object('id', v_payout."id", 'tenantId', v_payout."tenant_id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount", 'currency', v_payout."currency", 'status', v_payout."status", 'arrivalDate', v_payout."arrival_date", 'failureCode', v_payout."failure_code", 'failureReason', v_payout."failure_reason", 'createdAt', v_payout."created_at", 'updatedAt', v_payout."updated_at");
+    end if;
   else
     select * into v_row from "app_private"."payments" x
-      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId';
+      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId'
+        and (v_account_ref is null or exists (select 1 from "app_private"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     if not found and coalesce(apply_payment_event.event ->> 'reference', '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
       select * into v_row from "app_private"."payments" x
         where x."id" = (apply_payment_event.event ->> 'reference')::uuid and x."provider" = apply_payment_event.provider
-          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId');
+          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId')
+          and (v_account_ref is null or exists (select 1 from "app_private"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     end if;
     if v_row."id" is null then
       v_outcome := 'ignored';
@@ -5383,9 +5816,17 @@ begin
       v_result := "app_private"."payment_apply"(v_row."id", apply_payment_event.event ->> 'paymentId', substr(v_type, 9),
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
-    elsif v_type in ('refund.succeeded', 'refund.failed') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+    elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
       select * into v_refund from "app_private"."payment_refunds" x
-        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId';
+        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId' for update;
+      if not found then
+        -- Reconcile webhook-before-response races: bind an open pending refund
+        -- row that has not stored its provider reference yet.
+        select * into v_refund from "app_private"."payment_refunds" x
+          where x."payment_id" = v_row."id" and x."reference" is null
+            and x."status" = 'pending' and (v_amount is null or x."amount" = v_amount)
+          order by x."created_at", x."id" limit 1 for update;
+      end if;
       if not found then
         -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
@@ -6057,6 +6498,22 @@ create policy bsb_tenant_scope_update on "app_private"."payment_disputes" as res
 create policy bsb_tenant_scope_delete on "app_private"."payment_disputes" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."payment_payouts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."payment_payouts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."payment_payouts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."payment_payouts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."payment_methods" as restrictive
   for select to public
   using (
@@ -6102,6 +6559,9 @@ create trigger bsb_updated_at before update on "app_private"."payment_refunds"
 create trigger bsb_updated_at before update on "app_private"."payment_disputes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."payment_payouts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "app_private"."payment_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -6126,7 +6586,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_193_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:f04a0f79ce473ea78b4fb5012c52dcd436195d4114d7b6b7ea3e5ba0e7ab259b
+-- @bsb-hash sha256:d46ed262cfbdfb00e194c881b68f3ac686cd315c175423789272062721de9075
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6311,6 +6771,33 @@ create index "payment_provider_events_target_idx" on "better_supabase"."payment_
 alter table "better_supabase"."payment_provider_events" enable row level security;
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
 grant all on "better_supabase"."payment_provider_events" to service_role;
+
+-- Provider payouts to a tenant's bank account (stored from payout.* webhooks;
+-- bank-feed matching is handled separately by the outbound/banking layer).
+create table "better_supabase"."payment_payouts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "account_id" uuid references "better_supabase"."payment_accounts" ("id") on delete set null,
+  "provider" text not null constraint bsb_payment_payouts_provider_check check (length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_payouts_reference_check check (length("reference") >= 1 and length("reference") <= 255),
+  "amount" bigint not null,
+  "currency" char(3) not null constraint bsb_payment_payouts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'canceled')),
+  "arrival_date" date,
+  "failure_code" text constraint bsb_payment_payouts_failure_code_check check ("failure_code" is null or length("failure_code") <= 100),
+  "failure_reason" text constraint bsb_payment_payouts_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 1000),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("provider", "reference")
+);
+create index "payment_payouts_tenant_idx" on "better_supabase"."payment_payouts" ("tenant_id", "status", "created_at" desc);
+alter table "better_supabase"."payment_payouts" enable row level security;
+revoke all on "better_supabase"."payment_payouts" from public, anon, authenticated;
+grant select on "better_supabase"."payment_payouts" to authenticated;
+grant all on "better_supabase"."payment_payouts" to service_role;
+create policy bsb_payment_payouts_read on "better_supabase"."payment_payouts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
@@ -7129,6 +7616,26 @@ $$;
 revoke execute on function "better_supabase"."list_payment_disputes"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_payment_disputes"(uuid, text) to authenticated, service_role;
 
+-- The tenant's payouts, newest first, optionally of one status.
+create or replace function "better_supabase"."list_payment_payouts"(tenant uuid, status text default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_payouts.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'tenantId', x."tenant_id", 'accountId', x."account_id", 'provider', x."provider", 'reference', x."reference", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'arrivalDate', x."arrival_date", 'failureCode', x."failure_code", 'failureReason', x."failure_reason", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
+    from "better_supabase"."payment_payouts" x where x."tenant_id" = list_payment_payouts.tenant
+      and (list_payment_payouts.status is null or x."status" = list_payment_payouts.status)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_payouts"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_payment_payouts"(uuid, text) to authenticated, service_role;
+
 -- Saves a payment method the provider holds for a payer (a registered
 -- subject). method: { reference, type, customer, brand, last4, expires
 -- (YYYY-MM), mandateReference, mandateStatus, isDefault }. Only references and
@@ -7281,6 +7788,9 @@ declare
   v_old_dispute "better_supabase"."payment_disputes"%rowtype;
   v_account "better_supabase"."payment_accounts"%rowtype;
   v_old_account "better_supabase"."payment_accounts"%rowtype;
+  v_method "better_supabase"."payment_methods"%rowtype;
+  v_payout "better_supabase"."payment_payouts"%rowtype;
+  v_account_ref text := nullif(trim(apply_payment_event.event ->> 'accountId'), '');
   v_amount bigint;
   v_outcome text := 'applied';
   v_result jsonb;
@@ -7326,13 +7836,89 @@ begin
       'isDefault', v_account."is_default", 'credentialRef', v_account."credential_ref",
       'createdAt', v_account."created_at", 'updatedAt', v_account."updated_at");
     end if;
+  elsif v_type = 'mandate.updated' and coalesce(apply_payment_event.event -> 'mandate' ->> 'status', '') in ('pending', 'active', 'inactive') then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    end if;
+    update "better_supabase"."payment_methods" x set
+      "mandate_reference" = coalesce(nullif(trim(apply_payment_event.event -> 'mandate' ->> 'reference'), ''), x."mandate_reference"),
+      "mandate_status" = apply_payment_event.event -> 'mandate' ->> 'status',
+      "updated_at" = now()
+    where x."provider" = apply_payment_event.provider
+      and (v_account_ref is null or x."tenant_id" = v_account."tenant_id")
+      and (
+        (coalesce(apply_payment_event.event -> 'mandate' ->> 'reference', '') <> '' and x."mandate_reference" = apply_payment_event.event -> 'mandate' ->> 'reference')
+        or (coalesce(apply_payment_event.event -> 'mandate' ->> 'paymentMethodId', '') <> '' and x."reference" = apply_payment_event.event -> 'mandate' ->> 'paymentMethodId')
+      )
+    returning * into v_method;
+    if found then
+      v_result := jsonb_build_object('id', v_method."id", 'organizationId', v_method."tenant_id", 'payerType', v_method."payer_type",
+      'payerId', v_method."payer_id", 'provider', v_method."provider", 'customer', v_method."customer",
+      'reference', v_method."reference", 'type', v_method."type", 'brand', v_method."brand", 'last4', v_method."last4",
+      'expires', v_method."expires", 'mandateReference', v_method."mandate_reference", 'mandateStatus', v_method."mandate_status",
+      'isDefault', v_method."is_default", 'createdAt', v_method."created_at", 'updatedAt', v_method."updated_at");
+    else
+      v_outcome := 'ignored';
+    end if;
+  elsif v_type in ('payout.created', 'payout.updated', 'payout.paid', 'payout.failed', 'payout.canceled')
+    and coalesce(apply_payment_event.event -> 'payout' ->> 'id', '') <> '' then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    else
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."is_default"
+        order by x."created_at" limit 1;
+    end if;
+    if v_account."id" is null then
+      v_outcome := 'ignored';
+    else
+      insert into "better_supabase"."payment_payouts" as x ("tenant_id", "account_id", "provider", "reference", "amount", "currency", "status", "arrival_date", "failure_code", "failure_reason")
+      values (
+        v_account."tenant_id",
+        v_account."id",
+        apply_payment_event.provider,
+        apply_payment_event.event -> 'payout' ->> 'id',
+        coalesce((apply_payment_event.event -> 'payout' ->> 'amount')::bigint, v_amount, 0),
+        coalesce(nullif(upper(trim(apply_payment_event.event -> 'payout' ->> 'currency')), ''), 'EUR'),
+        case when apply_payment_event.event -> 'payout' ->> 'status' in ('pending', 'in_transit', 'paid', 'failed', 'canceled')
+          then apply_payment_event.event -> 'payout' ->> 'status' else 'pending' end,
+        (apply_payment_event.event -> 'payout' ->> 'arrivalDate')::date,
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureCode'), ''), 100),
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureReason'), ''), 1000)
+      )
+      on conflict ("provider", "reference") do update set
+        "amount" = excluded."amount",
+        "currency" = excluded."currency",
+        "status" = case when x."status" in ('paid', 'failed', 'canceled') then x."status" else excluded."status" end,
+        "arrival_date" = coalesce(excluded."arrival_date", x."arrival_date"),
+        "failure_code" = coalesce(excluded."failure_code", x."failure_code"),
+        "failure_reason" = coalesce(excluded."failure_reason", x."failure_reason"),
+        "updated_at" = now()
+      returning * into v_payout;
+      if v_type = 'payout.created' then
+        null;
+      elsif v_type = 'payout.updated' then
+        null;
+      elsif v_type = 'payout.paid' then
+        null;
+      elsif v_type = 'payout.failed' then
+        null;
+      elsif v_type = 'payout.canceled' then
+        null;
+      end if;
+      v_result := jsonb_build_object('id', v_payout."id", 'tenantId', v_payout."tenant_id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount", 'currency', v_payout."currency", 'status', v_payout."status", 'arrivalDate', v_payout."arrival_date", 'failureCode', v_payout."failure_code", 'failureReason', v_payout."failure_reason", 'createdAt', v_payout."created_at", 'updatedAt', v_payout."updated_at");
+    end if;
   else
     select * into v_row from "better_supabase"."payments" x
-      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId';
+      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId'
+        and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     if not found and coalesce(apply_payment_event.event ->> 'reference', '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
       select * into v_row from "better_supabase"."payments" x
         where x."id" = (apply_payment_event.event ->> 'reference')::uuid and x."provider" = apply_payment_event.provider
-          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId');
+          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId')
+          and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     end if;
     if v_row."id" is null then
       v_outcome := 'ignored';
@@ -7340,9 +7926,17 @@ begin
       v_result := "better_supabase"."payment_apply"(v_row."id", apply_payment_event.event ->> 'paymentId', substr(v_type, 9),
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
-    elsif v_type in ('refund.succeeded', 'refund.failed') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+    elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
       select * into v_refund from "better_supabase"."payment_refunds" x
-        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId';
+        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId' for update;
+      if not found then
+        -- Reconcile webhook-before-response races: bind an open pending refund
+        -- row that has not stored its provider reference yet.
+        select * into v_refund from "better_supabase"."payment_refunds" x
+          where x."payment_id" = v_row."id" and x."reference" is null
+            and x."status" = 'pending' and (v_amount is null or x."amount" = v_amount)
+          order by x."created_at", x."id" limit 1 for update;
+      end if;
       if not found then
         -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
@@ -8014,6 +8608,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_disputes" as
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_disputes" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_payouts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_payouts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_payouts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_payouts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payment_methods" as restrictive
   for select to public
   using (
@@ -8057,6 +8667,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_refund
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_disputes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_payouts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
@@ -8164,6 +8777,16 @@ set search_path = ''
 as $$ select "better_supabase"."list_payment_disputes"($1, $2) $$;
 revoke execute on function "api"."list_payment_disputes"(uuid, text) from public, anon;
 grant execute on function "api"."list_payment_disputes"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."list_payment_payouts"(tenant uuid, status text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_payment_payouts"($1, $2) $$;
+revoke execute on function "api"."list_payment_payouts"(uuid, text) from public, anon;
+grant execute on function "api"."list_payment_payouts"(uuid, text) to authenticated, service_role;
 
 create or replace function "api"."save_payment_method"(tenant uuid, payer_type text, payer_id text, provider text, method jsonb)
 returns jsonb
@@ -8284,7 +8907,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_193_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:b410d7e04eb358c629d31767207a66aa65d85bf2828408321f0d74dc98795ea9
+-- @bsb-hash sha256:b4921ab205a1e50e9517fa688dfe470cfd22015b8ae0a7b707f1d4fd5dd909bd
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8453,6 +9076,32 @@ alter table "better_supabase"."payment_provider_events" add column if not exists
 create index if not exists "payment_provider_events_target_idx" on "better_supabase"."payment_provider_events" ("payment_id") where "payment_id" is not null;
 alter table "better_supabase"."payment_provider_events" enable row level security;
 grant all on "better_supabase"."payment_provider_events" to service_role;
+
+-- Provider payouts to a tenant's bank account (stored from payout.* webhooks;
+-- bank-feed matching is handled separately by the outbound/banking layer).
+-- better_supabase.payment_payouts is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."payment_payouts" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."payment_payouts" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."payment_payouts" add column if not exists "account_id" uuid references "better_supabase"."payment_accounts" ("id") on delete set null;
+alter table "better_supabase"."payment_payouts" add column if not exists "provider" text constraint bsb_payment_payouts_provider_check check (length("provider") >= 1 and length("provider") <= 40);
+alter table "better_supabase"."payment_payouts" add column if not exists "reference" text constraint bsb_payment_payouts_reference_check check (length("reference") >= 1 and length("reference") <= 255);
+alter table "better_supabase"."payment_payouts" add column if not exists "amount" bigint;
+alter table "better_supabase"."payment_payouts" add column if not exists "currency" char(3) constraint bsb_payment_payouts_currency_check check ("currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."payment_payouts" add column if not exists "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'canceled'));
+alter table "better_supabase"."payment_payouts" add column if not exists "arrival_date" date;
+alter table "better_supabase"."payment_payouts" add column if not exists "failure_code" text constraint bsb_payment_payouts_failure_code_check check ("failure_code" is null or length("failure_code") <= 100);
+alter table "better_supabase"."payment_payouts" add column if not exists "failure_reason" text constraint bsb_payment_payouts_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 1000);
+alter table "better_supabase"."payment_payouts" add column if not exists "created_at" timestamptz not null default now();
+alter table "better_supabase"."payment_payouts" add column if not exists "updated_at" timestamptz not null default now();
+create index if not exists "payment_payouts_id_idx" on "better_supabase"."payment_payouts" ("id");
+create index if not exists "payment_payouts_account_id_idx" on "better_supabase"."payment_payouts" ("account_id");
+create index if not exists "payment_payouts_tenant_idx" on "better_supabase"."payment_payouts" ("tenant_id", "status", "created_at" desc);
+alter table "better_supabase"."payment_payouts" enable row level security;
+grant select on "better_supabase"."payment_payouts" to authenticated;
+grant all on "better_supabase"."payment_payouts" to service_role;
+create policy bsb_payment_payouts_select on "better_supabase"."payment_payouts"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
@@ -9268,6 +9917,26 @@ $$;
 revoke execute on function "better_supabase"."list_payment_disputes"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_payment_disputes"(uuid, text) to authenticated, service_role;
 
+-- The tenant's payouts, newest first, optionally of one status.
+create or replace function "better_supabase"."list_payment_payouts"(tenant uuid, status text default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_payouts.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'tenantId', x."tenant_id", 'accountId', x."account_id", 'provider', x."provider", 'reference', x."reference", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'arrivalDate', x."arrival_date", 'failureCode', x."failure_code", 'failureReason', x."failure_reason", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
+    from "better_supabase"."payment_payouts" x where x."tenant_id" = list_payment_payouts.tenant
+      and (list_payment_payouts.status is null or x."status" = list_payment_payouts.status)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_payouts"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_payment_payouts"(uuid, text) to authenticated, service_role;
+
 -- Saves a payment method the provider holds for a payer (a registered
 -- subject). method: { reference, type, customer, brand, last4, expires
 -- (YYYY-MM), mandateReference, mandateStatus, isDefault }. Only references and
@@ -9420,6 +10089,9 @@ declare
   v_old_dispute "better_supabase"."payment_disputes"%rowtype;
   v_account "better_supabase"."payment_accounts"%rowtype;
   v_old_account "better_supabase"."payment_accounts"%rowtype;
+  v_method "better_supabase"."payment_methods"%rowtype;
+  v_payout "better_supabase"."payment_payouts"%rowtype;
+  v_account_ref text := nullif(trim(apply_payment_event.event ->> 'accountId'), '');
   v_amount bigint;
   v_outcome text := 'applied';
   v_result jsonb;
@@ -9465,13 +10137,89 @@ begin
       'isDefault', v_account."is_default", 'credentialRef', v_account."credential_ref",
       'createdAt', v_account."created_at", 'updatedAt', v_account."updated_at");
     end if;
+  elsif v_type = 'mandate.updated' and coalesce(apply_payment_event.event -> 'mandate' ->> 'status', '') in ('pending', 'active', 'inactive') then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    end if;
+    update "better_supabase"."payment_methods" x set
+      "mandate_reference" = coalesce(nullif(trim(apply_payment_event.event -> 'mandate' ->> 'reference'), ''), x."mandate_reference"),
+      "mandate_status" = apply_payment_event.event -> 'mandate' ->> 'status',
+      "updated_at" = now()
+    where x."provider" = apply_payment_event.provider
+      and (v_account_ref is null or x."tenant_id" = v_account."tenant_id")
+      and (
+        (coalesce(apply_payment_event.event -> 'mandate' ->> 'reference', '') <> '' and x."mandate_reference" = apply_payment_event.event -> 'mandate' ->> 'reference')
+        or (coalesce(apply_payment_event.event -> 'mandate' ->> 'paymentMethodId', '') <> '' and x."reference" = apply_payment_event.event -> 'mandate' ->> 'paymentMethodId')
+      )
+    returning * into v_method;
+    if found then
+      v_result := jsonb_build_object('id', v_method."id", 'organizationId', v_method."tenant_id", 'payerType', v_method."payer_type",
+      'payerId', v_method."payer_id", 'provider', v_method."provider", 'customer', v_method."customer",
+      'reference', v_method."reference", 'type', v_method."type", 'brand', v_method."brand", 'last4', v_method."last4",
+      'expires', v_method."expires", 'mandateReference', v_method."mandate_reference", 'mandateStatus', v_method."mandate_status",
+      'isDefault', v_method."is_default", 'createdAt', v_method."created_at", 'updatedAt', v_method."updated_at");
+    else
+      v_outcome := 'ignored';
+    end if;
+  elsif v_type in ('payout.created', 'payout.updated', 'payout.paid', 'payout.failed', 'payout.canceled')
+    and coalesce(apply_payment_event.event -> 'payout' ->> 'id', '') <> '' then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    else
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."is_default"
+        order by x."created_at" limit 1;
+    end if;
+    if v_account."id" is null then
+      v_outcome := 'ignored';
+    else
+      insert into "better_supabase"."payment_payouts" as x ("tenant_id", "account_id", "provider", "reference", "amount", "currency", "status", "arrival_date", "failure_code", "failure_reason")
+      values (
+        v_account."tenant_id",
+        v_account."id",
+        apply_payment_event.provider,
+        apply_payment_event.event -> 'payout' ->> 'id',
+        coalesce((apply_payment_event.event -> 'payout' ->> 'amount')::bigint, v_amount, 0),
+        coalesce(nullif(upper(trim(apply_payment_event.event -> 'payout' ->> 'currency')), ''), 'EUR'),
+        case when apply_payment_event.event -> 'payout' ->> 'status' in ('pending', 'in_transit', 'paid', 'failed', 'canceled')
+          then apply_payment_event.event -> 'payout' ->> 'status' else 'pending' end,
+        (apply_payment_event.event -> 'payout' ->> 'arrivalDate')::date,
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureCode'), ''), 100),
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureReason'), ''), 1000)
+      )
+      on conflict ("provider", "reference") do update set
+        "amount" = excluded."amount",
+        "currency" = excluded."currency",
+        "status" = case when x."status" in ('paid', 'failed', 'canceled') then x."status" else excluded."status" end,
+        "arrival_date" = coalesce(excluded."arrival_date", x."arrival_date"),
+        "failure_code" = coalesce(excluded."failure_code", x."failure_code"),
+        "failure_reason" = coalesce(excluded."failure_reason", x."failure_reason"),
+        "updated_at" = now()
+      returning * into v_payout;
+      if v_type = 'payout.created' then
+        null;
+      elsif v_type = 'payout.updated' then
+        null;
+      elsif v_type = 'payout.paid' then
+        null;
+      elsif v_type = 'payout.failed' then
+        null;
+      elsif v_type = 'payout.canceled' then
+        null;
+      end if;
+      v_result := jsonb_build_object('id', v_payout."id", 'tenantId', v_payout."tenant_id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount", 'currency', v_payout."currency", 'status', v_payout."status", 'arrivalDate', v_payout."arrival_date", 'failureCode', v_payout."failure_code", 'failureReason', v_payout."failure_reason", 'createdAt', v_payout."created_at", 'updatedAt', v_payout."updated_at");
+    end if;
   else
     select * into v_row from "better_supabase"."payments" x
-      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId';
+      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId'
+        and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     if not found and coalesce(apply_payment_event.event ->> 'reference', '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
       select * into v_row from "better_supabase"."payments" x
         where x."id" = (apply_payment_event.event ->> 'reference')::uuid and x."provider" = apply_payment_event.provider
-          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId');
+          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId')
+          and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     end if;
     if v_row."id" is null then
       v_outcome := 'ignored';
@@ -9479,9 +10227,17 @@ begin
       v_result := "better_supabase"."payment_apply"(v_row."id", apply_payment_event.event ->> 'paymentId', substr(v_type, 9),
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
-    elsif v_type in ('refund.succeeded', 'refund.failed') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+    elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
       select * into v_refund from "better_supabase"."payment_refunds" x
-        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId';
+        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId' for update;
+      if not found then
+        -- Reconcile webhook-before-response races: bind an open pending refund
+        -- row that has not stored its provider reference yet.
+        select * into v_refund from "better_supabase"."payment_refunds" x
+          where x."payment_id" = v_row."id" and x."reference" is null
+            and x."status" = 'pending' and (v_amount is null or x."amount" = v_amount)
+          order by x."created_at", x."id" limit 1 for update;
+      end if;
       if not found then
         -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
@@ -10017,6 +10773,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_disputes" as
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_disputes" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_payouts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_payouts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_payouts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_payouts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payment_methods" as restrictive
   for select to public
   using (
@@ -10062,6 +10834,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_refund
 create trigger bsb_updated_at before update on "better_supabase"."payment_disputes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_payouts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -10086,7 +10861,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_193_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:0878910e12dc3b2e59c0777e18d873861eab0408d64cec72e4328b513083908d
+-- @bsb-hash sha256:60697f3f76eb79c4cfa44c2dcb452aee0874f26413e1bd3452afb8ecd696b1fd
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10271,6 +11046,33 @@ create index "payment_provider_events_target_idx" on "better_supabase"."payment_
 alter table "better_supabase"."payment_provider_events" enable row level security;
 revoke all on "better_supabase"."payment_provider_events" from public, anon, authenticated;
 grant all on "better_supabase"."payment_provider_events" to service_role;
+
+-- Provider payouts to a tenant's bank account (stored from payout.* webhooks;
+-- bank-feed matching is handled separately by the outbound/banking layer).
+create table "better_supabase"."payment_payouts" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "account_id" uuid references "better_supabase"."payment_accounts" ("id") on delete set null,
+  "provider" text not null constraint bsb_payment_payouts_provider_check check (length("provider") >= 1 and length("provider") <= 40),
+  "reference" text not null constraint bsb_payment_payouts_reference_check check (length("reference") >= 1 and length("reference") <= 255),
+  "amount" bigint not null,
+  "currency" char(3) not null constraint bsb_payment_payouts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "status" text not null default 'pending' constraint bsb_payment_payouts_status_check check ("status" in ('pending', 'in_transit', 'paid', 'failed', 'canceled')),
+  "arrival_date" date,
+  "failure_code" text constraint bsb_payment_payouts_failure_code_check check ("failure_code" is null or length("failure_code") <= 100),
+  "failure_reason" text constraint bsb_payment_payouts_failure_reason_check check ("failure_reason" is null or length("failure_reason") <= 1000),
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  unique ("provider", "reference")
+);
+create index "payment_payouts_tenant_idx" on "better_supabase"."payment_payouts" ("org_id", "status", "created_at" desc);
+alter table "better_supabase"."payment_payouts" enable row level security;
+revoke all on "better_supabase"."payment_payouts" from public, anon, authenticated;
+grant select on "better_supabase"."payment_payouts" to authenticated;
+grant all on "better_supabase"."payment_payouts" to service_role;
+create policy bsb_payment_payouts_read on "better_supabase"."payment_payouts"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))));
 
 -- A SEPA direct debit mandate the tenant keeps for a payer (a registered
 -- subject): the unique mandate reference (MndtId), the day the debtor signed,
@@ -11089,6 +11891,26 @@ $$;
 revoke execute on function "better_supabase"."list_payment_disputes"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."list_payment_disputes"(uuid, text) to authenticated, service_role;
 
+-- The tenant's payouts, newest first, optionally of one status.
+create or replace function "better_supabase"."list_payment_payouts"(tenant uuid, status text default null)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_payment_payouts.tenant, 'payments.read'), false)) then
+    raise exception 'not allowed to read payments' using errcode = '42501', hint = 'PAYMENTS_FORBIDDEN';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'tenantId', x."org_id", 'accountId', x."account_id", 'provider', x."provider", 'reference', x."reference", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'arrivalDate', x."arrival_date", 'failureCode', x."failure_code", 'failureReason', x."failure_reason", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
+    from "better_supabase"."payment_payouts" x where x."org_id" = list_payment_payouts.tenant
+      and (list_payment_payouts.status is null or x."status" = list_payment_payouts.status)), '[]'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."list_payment_payouts"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."list_payment_payouts"(uuid, text) to authenticated, service_role;
+
 -- Saves a payment method the provider holds for a payer (a registered
 -- subject). method: { reference, type, customer, brand, last4, expires
 -- (YYYY-MM), mandateReference, mandateStatus, isDefault }. Only references and
@@ -11241,6 +12063,9 @@ declare
   v_old_dispute "better_supabase"."payment_disputes"%rowtype;
   v_account "better_supabase"."payment_accounts"%rowtype;
   v_old_account "better_supabase"."payment_accounts"%rowtype;
+  v_method "better_supabase"."payment_methods"%rowtype;
+  v_payout "better_supabase"."payment_payouts"%rowtype;
+  v_account_ref text := nullif(trim(apply_payment_event.event ->> 'accountId'), '');
   v_amount bigint;
   v_outcome text := 'applied';
   v_result jsonb;
@@ -11286,13 +12111,89 @@ begin
       'isDefault', v_account."is_default", 'credentialRef', v_account."credential_ref",
       'createdAt', v_account."created_at", 'updatedAt', v_account."updated_at");
     end if;
+  elsif v_type = 'mandate.updated' and coalesce(apply_payment_event.event -> 'mandate' ->> 'status', '') in ('pending', 'active', 'inactive') then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    end if;
+    update "better_supabase"."payment_methods" x set
+      "mandate_reference" = coalesce(nullif(trim(apply_payment_event.event -> 'mandate' ->> 'reference'), ''), x."mandate_reference"),
+      "mandate_status" = apply_payment_event.event -> 'mandate' ->> 'status',
+      "updated_at" = now()
+    where x."provider" = apply_payment_event.provider
+      and (v_account_ref is null or x."org_id" = v_account."org_id")
+      and (
+        (coalesce(apply_payment_event.event -> 'mandate' ->> 'reference', '') <> '' and x."mandate_reference" = apply_payment_event.event -> 'mandate' ->> 'reference')
+        or (coalesce(apply_payment_event.event -> 'mandate' ->> 'paymentMethodId', '') <> '' and x."reference" = apply_payment_event.event -> 'mandate' ->> 'paymentMethodId')
+      )
+    returning * into v_method;
+    if found then
+      v_result := jsonb_build_object('id', v_method."id", 'organizationId', v_method."org_id", 'payerType', v_method."payer_type",
+      'payerId', v_method."payer_id", 'provider', v_method."provider", 'customer', v_method."customer",
+      'reference', v_method."reference", 'type', v_method."type", 'brand', v_method."brand", 'last4', v_method."last4",
+      'expires', v_method."expires", 'mandateReference', v_method."mandate_reference", 'mandateStatus', v_method."mandate_status",
+      'isDefault', v_method."is_default", 'createdAt', v_method."created_at", 'updatedAt', v_method."updated_at");
+    else
+      v_outcome := 'ignored';
+    end if;
+  elsif v_type in ('payout.created', 'payout.updated', 'payout.paid', 'payout.failed', 'payout.canceled')
+    and coalesce(apply_payment_event.event -> 'payout' ->> 'id', '') <> '' then
+    if v_account_ref is not null then
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."reference" = v_account_ref;
+    else
+      select * into v_account from "better_supabase"."payment_accounts" x
+        where x."provider" = apply_payment_event.provider and x."is_default"
+        order by x."created_at" limit 1;
+    end if;
+    if v_account."id" is null then
+      v_outcome := 'ignored';
+    else
+      insert into "better_supabase"."payment_payouts" as x ("org_id", "account_id", "provider", "reference", "amount", "currency", "status", "arrival_date", "failure_code", "failure_reason")
+      values (
+        v_account."org_id",
+        v_account."id",
+        apply_payment_event.provider,
+        apply_payment_event.event -> 'payout' ->> 'id',
+        coalesce((apply_payment_event.event -> 'payout' ->> 'amount')::bigint, v_amount, 0),
+        coalesce(nullif(upper(trim(apply_payment_event.event -> 'payout' ->> 'currency')), ''), 'EUR'),
+        case when apply_payment_event.event -> 'payout' ->> 'status' in ('pending', 'in_transit', 'paid', 'failed', 'canceled')
+          then apply_payment_event.event -> 'payout' ->> 'status' else 'pending' end,
+        (apply_payment_event.event -> 'payout' ->> 'arrivalDate')::date,
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureCode'), ''), 100),
+        left(nullif(trim(apply_payment_event.event -> 'payout' ->> 'failureReason'), ''), 1000)
+      )
+      on conflict ("provider", "reference") do update set
+        "amount" = excluded."amount",
+        "currency" = excluded."currency",
+        "status" = case when x."status" in ('paid', 'failed', 'canceled') then x."status" else excluded."status" end,
+        "arrival_date" = coalesce(excluded."arrival_date", x."arrival_date"),
+        "failure_code" = coalesce(excluded."failure_code", x."failure_code"),
+        "failure_reason" = coalesce(excluded."failure_reason", x."failure_reason"),
+        "updated_at" = now()
+      returning * into v_payout;
+      if v_type = 'payout.created' then
+        null;
+      elsif v_type = 'payout.updated' then
+        null;
+      elsif v_type = 'payout.paid' then
+        null;
+      elsif v_type = 'payout.failed' then
+        null;
+      elsif v_type = 'payout.canceled' then
+        null;
+      end if;
+      v_result := jsonb_build_object('id', v_payout."id", 'tenantId', v_payout."org_id", 'accountId', v_payout."account_id", 'provider', v_payout."provider", 'reference', v_payout."reference", 'amount', v_payout."amount", 'currency', v_payout."currency", 'status', v_payout."status", 'arrivalDate', v_payout."arrival_date", 'failureCode', v_payout."failure_code", 'failureReason', v_payout."failure_reason", 'createdAt', v_payout."created_at", 'updatedAt', v_payout."updated_at");
+    end if;
   else
     select * into v_row from "better_supabase"."payments" x
-      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId';
+      where x."provider" = apply_payment_event.provider and x."reference" = apply_payment_event.event ->> 'paymentId'
+        and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     if not found and coalesce(apply_payment_event.event ->> 'reference', '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
       select * into v_row from "better_supabase"."payments" x
         where x."id" = (apply_payment_event.event ->> 'reference')::uuid and x."provider" = apply_payment_event.provider
-          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId');
+          and (x."reference" is null or x."reference" = apply_payment_event.event ->> 'paymentId')
+          and (v_account_ref is null or exists (select 1 from "better_supabase"."payment_accounts" a where a."id" = x."account_id" and a."reference" = v_account_ref));
     end if;
     if v_row."id" is null then
       v_outcome := 'ignored';
@@ -11300,9 +12201,17 @@ begin
       v_result := "better_supabase"."payment_apply"(v_row."id", apply_payment_event.event ->> 'paymentId', substr(v_type, 9),
         case when v_type = 'payment.succeeded' then v_amount end, null,
         apply_payment_event.event ->> 'failureCode', apply_payment_event.event ->> 'failureReason');
-    elsif v_type in ('refund.succeeded', 'refund.failed') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
+    elsif v_type in ('refund.pending', 'refund.succeeded', 'refund.failed', 'refund.canceled') and coalesce(apply_payment_event.event ->> 'refundId', '') <> '' then
       select * into v_refund from "better_supabase"."payment_refunds" x
-        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId';
+        where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event ->> 'refundId' for update;
+      if not found then
+        -- Reconcile webhook-before-response races: bind an open pending refund
+        -- row that has not stored its provider reference yet.
+        select * into v_refund from "better_supabase"."payment_refunds" x
+          where x."payment_id" = v_row."id" and x."reference" is null
+            and x."status" = 'pending' and (v_amount is null or x."amount" = v_amount)
+          order by x."created_at", x."id" limit 1 for update;
+      end if;
       if not found then
         -- A refund made at the provider, such as from its dashboard.
         if coalesce(v_amount, 0) <= 0 then
@@ -11974,6 +12883,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."payment_disputes" as
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_disputes" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."payment_payouts" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('payments.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."payment_payouts" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."payment_payouts" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."payment_payouts" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payment_methods" as restrictive
   for select to public
   using (
@@ -12017,6 +12942,9 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_refund
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_disputes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_payouts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."payment_methods"

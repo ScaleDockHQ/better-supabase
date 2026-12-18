@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { stripePaymentsEvents } from "../../../src/blocks/payments/index.ts";
+import {
+  STRIPE_ACCOUNTS_V2_THIN_EVENTS,
+  stripeAccountsV2Event,
+  stripePaymentsEvents,
+  verifyStripeThinWebhook,
+} from "../../../src/blocks/payments/index.ts";
+import { stripeClient } from "../../../src/blocks/stripe.ts";
+import { signStripeWebhook } from "../../../src/blocks/webhooks/verify.ts";
 import { money } from "../../../src/commerce/money.ts";
 
 const envelope = (type: string, object: Record<string, unknown>) => ({
@@ -110,5 +117,177 @@ describe("stripePaymentsEvents", () => {
     expect(stripePaymentsEvents(envelope("customer.created", {}))).toEqual([]);
     expect(stripePaymentsEvents(null)).toEqual([]);
     expect(stripePaymentsEvents(envelope("account.updated", {}))).toEqual([]);
+  });
+
+  it("maps mandate.updated and all five payout.* events with accountId", () => {
+    const [mandate] = stripePaymentsEvents({
+      ...envelope("mandate.updated", {
+        id: "mandate_1",
+        payment_method: "pm_sepa_1",
+        status: "active",
+      }),
+      account: "acct_1",
+    });
+
+    expect(mandate).toEqual({
+      kind: "mandate",
+      id: "evt_1",
+      accountId: "acct_1",
+      mandateId: "mandate_1",
+      reference: "mandate_1",
+      paymentMethodId: "pm_sepa_1",
+      status: "active",
+    });
+
+    for (const suffix of [
+      "created",
+      "updated",
+      "paid",
+      "failed",
+      "canceled",
+    ] as const) {
+      const [payout] = stripePaymentsEvents({
+        ...envelope(`payout.${suffix}`, {
+          id: "po_1",
+          amount: 12_500,
+          currency: "eur",
+          status: suffix === "created" ? "pending" : suffix,
+          arrival_date: 1_766_000_000,
+          failure_code: suffix === "failed" ? "account_closed" : null,
+          failure_message: suffix === "failed" ? "Bank account closed" : null,
+        }),
+        account: "acct_1",
+      });
+
+      expect(payout).toMatchObject({
+        kind: "payout",
+        id: "evt_1",
+        type: `payout.${suffix}`,
+        accountId: "acct_1",
+        payoutId: "po_1",
+        amount: money(12_500n, "EUR"),
+      });
+    }
+  });
+});
+
+describe("Stripe Accounts v2 thin webhooks and stripeClient", () => {
+  it("verifies thin webhooks with a separate secret and retrieves v2 accounts without v1 flags", async () => {
+    const secret = "whsec_thin_secret";
+
+    const body = JSON.stringify({
+      id: "evt_thin_1",
+      type: STRIPE_ACCOUNTS_V2_THIN_EVENTS[0],
+      related_object: { id: "acct_v2_1", type: "v2.core.account" },
+    });
+
+    const header = await signStripeWebhook(secret, body);
+
+    const verified = await verifyStripeThinWebhook(
+      { body, headers: { "stripe-signature": header } },
+      secret,
+    );
+
+    expect(verified.ok).toBe(true);
+
+    if (!verified.ok) {
+      return;
+    }
+
+    const wrong = await verifyStripeThinWebhook(
+      { body, headers: { "stripe-signature": header } },
+      "whsec_snapshot_secret",
+    );
+
+    expect(wrong.ok).toBe(false);
+
+    const retrieves: { id: string; include?: readonly string[] }[] = [];
+
+    const mapped = await stripeAccountsV2Event(
+      {
+        v2: {
+          core: {
+            accounts: {
+              retrieve: async (id, params) => {
+                retrieves.push({
+                  id,
+                  ...(params?.include ? { include: params.include } : {}),
+                });
+
+                return {
+                  id,
+                  configuration: {
+                    merchant: {
+                      capabilities: {
+                        card_payments: { status: "active" },
+                        sepa_debit_payments: { status: "pending" },
+                      },
+                    },
+                  },
+                  requirements: {
+                    summary: { minimum_deadline: { status: "currently_due" } },
+                  },
+                };
+              },
+            },
+          },
+        },
+      },
+      verified.data,
+    );
+
+    expect(retrieves).toEqual([
+      {
+        id: "acct_v2_1",
+        include: [
+          "configuration.merchant",
+          "configuration.customer",
+          "requirements",
+        ],
+      },
+    ]);
+    expect(mapped).toMatchObject({
+      kind: "account",
+      id: "evt_thin_1",
+      accountId: "acct_v2_1",
+      status: "active",
+    });
+  });
+
+  it("sets appInfo and preserves SDK default, explicit apiVersions and injected clients", async () => {
+    const defaultClient = await stripeClient({ secretKey: "sk_test_default" });
+
+    const pinEndive11 = await stripeClient({
+      secretKey: "sk_test_pin11",
+      apiVersion: "2026-11-18.endive",
+    });
+
+    const pinEndive12 = await stripeClient({
+      secretKey: "sk_test_pin12",
+      apiVersion: "2026-12-16.endive",
+    });
+
+    const injected = { custom: true } as unknown as Parameters<
+      typeof stripeClient
+    >[0];
+
+    const passthrough = await stripeClient(injected);
+
+    expect(passthrough).toBe(injected);
+    expect(
+      (
+        defaultClient as { getAppInfoAsString?: () => string }
+      ).getAppInfoAsString?.(),
+    ).toContain("better-supabase/");
+    expect(
+      (pinEndive11 as { getApiField?: (k: string) => unknown }).getApiField?.(
+        "version",
+      ),
+    ).toBe("2026-11-18.endive");
+    expect(
+      (pinEndive12 as { getApiField?: (k: string) => unknown }).getApiField?.(
+        "version",
+      ),
+    ).toBe("2026-12-16.endive");
   });
 });

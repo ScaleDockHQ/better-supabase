@@ -34,9 +34,6 @@ const BUCKETS: readonly OpenItemBucket[] = [
   "unallocated",
 ];
 
-/** Where a purchase invoice stands in approval. */
-export type InvoiceApprovalStatus = "not_required" | "pending" | "approved";
-
 /** One invoice, bill or unallocated payment a party still has open. */
 export interface OpenItem {
   readonly side: OpenItemSide;
@@ -61,8 +58,6 @@ export interface OpenItem {
   readonly discountDueOn?: Temporal.PlainDate;
   readonly discountAmount?: Money;
   readonly legalEntityId?: string;
-  /** Set on supplier bills when approval levels exist. */
-  readonly approvalStatus?: InvoiceApprovalStatus;
 }
 
 /** A party's open items summed per ageing bucket, in one currency. */
@@ -129,37 +124,6 @@ export interface PaymentAllocation {
   readonly allocations: readonly InvoiceAllocation[];
 }
 
-/** One approval level: bills from `minAmount` up need this approver. */
-export interface InvoiceApprovalLevel {
-  /** 1 for the lowest amount; levels number by `minAmount`. */
-  readonly level: number;
-  readonly legalEntityId?: string;
-  /** In minor units. */
-  readonly minAmount: bigint;
-  /** Limits the level to one currency; unset applies to every currency. */
-  readonly currency?: string;
-  readonly approverId: string;
-}
-
-/** A level as `setInvoiceApprovalLevels` takes it. */
-export interface InvoiceApprovalLevelInput {
-  readonly minAmount: bigint;
-  readonly currency?: string;
-  readonly approverId: string;
-}
-
-/** The approval of a purchase invoice. */
-export interface InvoiceApproval {
-  readonly status: InvoiceApprovalStatus;
-  /** The levels the bill's amount requires. */
-  readonly required: readonly number[];
-  readonly approved: readonly number[];
-  readonly pending: readonly {
-    readonly level: number;
-    readonly approverId: string;
-  }[];
-}
-
 /** The header totals of an invoice, in minor units. */
 export interface InvoiceTotalsSnapshot {
   readonly listTotal?: Money;
@@ -202,8 +166,8 @@ export interface InvoiceTotalsRepair {
   readonly invoices: readonly InvoiceTotalsCorrection[];
 }
 
-/** Open items, payment allocation and purchase approval on invoices. */
-export interface InvoiceOpenItems<I> {
+/** Open items and payment allocation on invoices. */
+export interface InvoiceOpenItems {
   /**
    * What a party owes or is owed as of a date (default today): open invoices
    * and bills, and unallocated payments as negative balances. Omit `partyId`
@@ -259,33 +223,6 @@ export interface InvoiceOpenItems<I> {
       readonly invoiceId?: string;
     },
   ): AsyncResult<readonly InvoiceAllocation[]>;
-  /** The approval levels of an organization. */
-  approvalLevels(
-    organizationId: string,
-  ): AsyncResult<readonly InvoiceApprovalLevel[]>;
-  /** Replaces the levels of an organization, or of one legal entity. */
-  setApprovalLevels(
-    input: {
-      organizationId: string;
-      levels: readonly InvoiceApprovalLevelInput[];
-    } & { readonly legalEntityId?: string },
-  ): AsyncResult<readonly InvoiceApprovalLevel[]>;
-  /** Where a purchase invoice stands in approval. */
-  approvalStatus(invoiceId: string): AsyncResult<InvoiceApproval>;
-  /**
-   * Where many purchase invoices stand in approval, in one read, keyed by
-   * invoice id. An invoice the caller cannot read has no entry.
-   */
-  approvalStatuses(
-    invoiceIds: readonly string[],
-  ): AsyncResult<ReadonlyMap<string, InvoiceApproval>>;
-  /**
-   * Approves the levels the signed-in user is the approver of. Needs
-   * `invoices.approve`. Payment batches skip bills until every level is done.
-   */
-  approvePurchaseInvoice(
-    input: { invoiceId: string } & { readonly comment?: string },
-  ): AsyncResult<I>;
   /**
    * Recounts the header totals of issued invoices with the credit restriction
    * of their payment terms, for invoices issued before the totals followed it.
@@ -320,10 +257,6 @@ function bucketOf(value: unknown): OpenItemBucket {
   return found;
 }
 
-function statusOf(value: unknown): InvoiceApprovalStatus {
-  return value === "pending" || value === "approved" ? value : "not_required";
-}
-
 function openItemOf(row: Readonly<Record<string, unknown>>): OpenItem {
   const currency = textOf(row["currency"]);
   const kind = row["documentType"];
@@ -347,10 +280,6 @@ function openItemOf(row: Readonly<Record<string, unknown>>): OpenItem {
         ? undefined
         : moneyOf(discount, currency, "open item discount"),
     legalEntityId: optionalText(row["legalEntityId"]),
-    approvalStatus:
-      row["approvalStatus"] === null || row["approvalStatus"] === undefined
-        ? undefined
-        : statusOf(row["approvalStatus"]),
   });
 }
 
@@ -393,18 +322,6 @@ function allocationsOf(
       unallocatedAt: optionalInstant(row["unallocatedAt"]),
     });
   });
-}
-
-function levelsOf(value: unknown): readonly InvoiceApprovalLevel[] {
-  return recordsOf(value, "invoice approval levels").map((row) =>
-    compact<InvoiceApprovalLevel>({
-      level: Number(row["level"]),
-      legalEntityId: optionalText(row["legalEntityId"]),
-      minAmount: BigInt(textOf(row["minAmount"])),
-      currency: optionalText(row["currency"]),
-      approverId: textOf(row["approverId"]),
-    }),
-  );
 }
 
 function snapshotOf(value: unknown, currency: string): InvoiceTotalsSnapshot {
@@ -461,31 +378,8 @@ function repairOf(value: unknown): InvoiceTotalsRepair {
   };
 }
 
-function approvalOf(value: unknown): InvoiceApproval {
-  const row = recordOf(value, "invoice approval");
-
-  const levels = (key: string): readonly number[] =>
-    Array.isArray(row[key]) ? row[key].map(Number) : [];
-
-  return {
-    status: statusOf(row["status"]),
-    required: levels("required"),
-    approved: levels("approved"),
-    pending: recordsOf(row["pending"], "pending approvals").map((level) => ({
-      level: Number(level["level"]),
-      approverId: textOf(level["approverId"]),
-    })),
-  };
-}
-
-/** The open item and approval methods of the invoices client. */
-export function invoiceOpenItems<I>(
-  call: BlockCall,
-  invoice: (
-    fn: string,
-    args: Readonly<Record<string, unknown>>,
-  ) => AsyncResult<I>,
-): InvoiceOpenItems<I> {
+/** The open item methods of the invoices client. */
+export function invoiceOpenItems(call: BlockCall): InvoiceOpenItems {
   return {
     openItems: ({ organizationId, ...options }) =>
       call(
@@ -587,50 +481,6 @@ export function invoiceOpenItems<I>(
         },
         (value) => allocationsOf(value, (row) => textOf(row["currency"])),
       ),
-    approvalLevels: (organizationId) =>
-      call(
-        "list_invoice_approval_levels",
-        { tenant: organizationId },
-        levelsOf,
-      ),
-    setApprovalLevels: ({ organizationId, levels, ...options }) =>
-      call(
-        "set_invoice_approval_levels",
-        {
-          tenant: organizationId,
-          levels: levels.map((level) => ({
-            minAmount: level.minAmount.toString(),
-            ...(level.currency === undefined
-              ? {}
-              : { currency: level.currency }),
-            approverId: level.approverId,
-          })),
-          legal_entity_id: options.legalEntityId ?? null,
-        },
-        levelsOf,
-      ),
-    approvalStatus: (invoiceId) =>
-      call(
-        "purchase_invoice_approval_status",
-        { invoice: invoiceId },
-        approvalOf,
-      ),
-    approvalStatuses: (invoiceIds) =>
-      call(
-        "purchase_invoice_approval_statuses",
-        { invoice_ids: invoiceIds },
-        (value) =>
-          new Map(
-            Object.entries(
-              recordOf(value, "purchase_invoice_approval_statuses"),
-            ).map(([id, approval]) => [id, approvalOf(approval)]),
-          ),
-      ),
-    approvePurchaseInvoice: ({ invoiceId, ...options }) =>
-      invoice("approve_purchase_invoice", {
-        invoice: invoiceId,
-        comment: options.comment ?? null,
-      }),
     recomputeTotals: ({ organizationId, ...options }) =>
       call(
         "recompute_invoice_totals",

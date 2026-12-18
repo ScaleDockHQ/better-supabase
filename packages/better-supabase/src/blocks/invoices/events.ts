@@ -32,7 +32,10 @@ export type InvoicesEvents = {
   readonly "invoice.allocated": InvoiceEventData;
   readonly "invoice.unallocated": InvoiceEventData;
   readonly "invoice.discount_applied": InvoiceEventData;
-  readonly "invoice.approved": InvoiceEventData;
+  readonly "purchase_invoice.submitted": InvoiceEventData;
+  readonly "purchase_invoice.approved": InvoiceEventData;
+  readonly "purchase_invoice.rejected": InvoiceEventData;
+  readonly "purchase_invoice.withdrawn": InvoiceEventData;
   readonly "invoice.e_invoice_sent": InvoiceEventData;
   readonly "invoice.e_invoice_delivered": InvoiceEventData;
   readonly "invoice.e_invoice_rejected": InvoiceEventData;
@@ -68,7 +71,10 @@ export const invoicesEvents: Events<InvoicesEvents> = defineEvents({
   "invoice.allocated": event<InvoiceEventData>(),
   "invoice.unallocated": event<InvoiceEventData>(),
   "invoice.discount_applied": event<InvoiceEventData>(),
-  "invoice.approved": event<InvoiceEventData>(),
+  "purchase_invoice.submitted": event<InvoiceEventData>(),
+  "purchase_invoice.approved": event<InvoiceEventData>(),
+  "purchase_invoice.rejected": event<InvoiceEventData>(),
+  "purchase_invoice.withdrawn": event<InvoiceEventData>(),
   "invoice.e_invoice_sent": event<InvoiceEventData>(),
   "invoice.e_invoice_delivered": event<InvoiceEventData>(),
   "invoice.e_invoice_rejected": event<InvoiceEventData>(),

@@ -86,8 +86,10 @@ export type PaymentEventType =
   | "payment.succeeded"
   | "payment.failed"
   | "payment.canceled"
+  | "refund.pending"
   | "refund.succeeded"
-  | "refund.failed";
+  | "refund.failed"
+  | "refund.canceled";
 
 /** A provider's webhook event in one shape for every provider. */
 export interface PaymentEvent {
@@ -98,6 +100,8 @@ export interface PaymentEvent {
   readonly id: string;
   readonly type: PaymentEventType;
   readonly paymentId: string;
+  /** The connected account id (e.g. Stripe `acct_...`), when scoped. */
+  readonly accountId?: string;
   /** The payment's `reference`, when the event carries it. */
   readonly reference?: string;
   /** The payment's amount, or the refund's for `refund.*`. */
@@ -189,7 +193,16 @@ export interface Mandate {
    * agreed otherwise.
    */
   readonly preNotificationDays: number;
+  /** Client secret for an in-progress redirect setup such as iDEAL. */
+  readonly clientSecret?: string;
+  /** Redirect URL for an in-progress mandate setup such as iDEAL. */
+  readonly redirectUrl?: string;
+  /** Initial setup payment id (e.g. PaymentIntent id for iDEAL mandate setup). */
+  readonly setupPaymentId?: string;
 }
+
+/** How a SEPA Direct Debit mandate is set up. */
+export type MandateSetupMethod = "sepa_debit" | "ideal";
 
 export interface CreateMandateInput {
   /** The provider's customer id. */
@@ -371,28 +384,112 @@ export interface PaymentProviderV2 extends Omit<PaymentProvider, "apiVersion"> {
   ): AsyncResult<SavedCharge>;
 }
 
-/** Either version of the provider interface. */
-export type AnyPaymentProvider = PaymentProvider | PaymentProviderV2;
+/** `CreatePaymentInput` for `PaymentProviderV3`, adding Connect fees. */
+export interface CreatePaymentInputV3 extends CreatePaymentInput {
+  /** Platform application fee in the same currency as `amount` (Connect). */
+  readonly applicationFeeAmount?: Money;
+}
+
+/** `ChargeSavedMethodInput` for `PaymentProviderV3`, adding Connect fees. */
+export interface ChargeSavedMethodInputV3 extends ChargeSavedMethodInput {
+  /** Platform application fee in the same currency as `amount` (Connect). */
+  readonly applicationFeeAmount?: Money;
+}
+
+/** `RefundInput` for `PaymentProviderV3`, adding fee refund control. */
+export interface RefundInputV3 extends RefundInput {
+  /** Whether to also refund the platform application fee (Connect). */
+  readonly refundApplicationFee?: boolean;
+}
+
+/** `CreateMandateInput` for `PaymentProviderV3`, adding iDEAL setup. */
+export interface CreateMandateInputV3 extends CreateMandateInput {
+  /** `"sepa_debit"` (default SetupIntent) or `"ideal"` (save during payment). */
+  readonly setupMethod?: MandateSetupMethod;
+  /** Initial EUR payment amount when `setupMethod` is `"ideal"`. */
+  readonly setupAmount?: Money;
+  /** Return URL after bank redirect when `setupMethod` is `"ideal"`. */
+  readonly returnUrl?: string;
+  /** Order/invoice reference for the initial iDEAL payment. */
+  readonly reference?: string;
+}
+
+/**
+ * `PaymentProvider` at `apiVersion: 3`: everything in version 2 plus connected
+ * account scoping (`accountId`), platform application fees, fee refunding and
+ * iDEAL-to-SEPA mandate setup (`setupMethod: "ideal"` +
+ * `completeMandateSetup`).
+ */
+export interface PaymentProviderV3 extends Omit<
+  PaymentProviderV2,
+  | "apiVersion"
+  | "createPayment"
+  | "refund"
+  | "createMandate"
+  | "chargeSavedMethod"
+> {
+  readonly apiVersion: 3;
+  /** Bound connected account id (such as Stripe `acct_...`), when scoped. */
+  readonly accountId?: string;
+  createPayment(
+    input: CreatePaymentInputV3,
+    options?: PaymentCallOptions,
+  ): AsyncResult<Payment>;
+  refund(
+    paymentId: string,
+    input?: RefundInputV3,
+    options?: PaymentCallOptions,
+  ): AsyncResult<Refund>;
+  createMandate(
+    input: CreateMandateInputV3,
+    options?: PaymentCallOptions,
+  ): AsyncResult<Mandate>;
+  /**
+   * Completes an iDEAL mandate setup after the initial payment succeeded,
+   * returning the generated SEPA Direct Debit method and mandate.
+   */
+  completeMandateSetup?(
+    setupPaymentId: string,
+    options?: PaymentCallOptions,
+  ): AsyncResult<Mandate>;
+  chargeSavedMethod(
+    input: ChargeSavedMethodInputV3,
+    options?: PaymentCallOptions,
+  ): AsyncResult<SavedCharge>;
+}
+
+/** Any version of the provider interface. */
+export type AnyPaymentProvider =
+  | PaymentProvider
+  | PaymentProviderV2
+  | PaymentProviderV3;
 
 /** Whether `provider` takes mandates and saved methods. */
 export function supportsSavedMethods(
   provider: AnyPaymentProvider,
-): provider is PaymentProviderV2 {
-  return provider.apiVersion === 2;
+): provider is PaymentProviderV2 | PaymentProviderV3 {
+  return provider.apiVersion === 2 || provider.apiVersion === 3;
+}
+
+/** Whether `provider` supports Connect fees, account scoping and iDEAL mandates. */
+export function supportsConnectPayments(
+  provider: AnyPaymentProvider,
+): provider is PaymentProviderV3 {
+  return provider.apiVersion === 3;
 }
 
 /**
- * Checks the provider's `apiVersion` (1 or 2) before a block uses it; throws a
- * `TypeError` for anything else.
+ * Checks the provider's `apiVersion` (1, 2 or 3) before a block uses it; throws
+ * a `TypeError` for anything else.
  */
 export function paymentProviderOf<T extends AnyPaymentProvider>(
   provider: T,
 ): T {
   const version: unknown = provider.apiVersion;
 
-  if (version !== 1 && version !== 2) {
+  if (version !== 1 && version !== 2 && version !== 3) {
     throw new TypeError(
-      `payments "${provider.name}" targets payment provider API ${String(version)}; this better-supabase supports 1 and 2. Upgrade better-supabase or use a release of the provider for API 1 or 2.`,
+      `payments "${provider.name}" targets payment provider API ${String(version)}; this better-supabase supports 1, 2 and 3. Upgrade better-supabase or use a release of the provider for API 1, 2 or 3.`,
     );
   }
 

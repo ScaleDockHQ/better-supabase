@@ -54,10 +54,6 @@ export type {
 
 export type {
   InvoiceAllocation,
-  InvoiceApproval,
-  InvoiceApprovalLevel,
-  InvoiceApprovalLevelInput,
-  InvoiceApprovalStatus,
   InvoiceOpenItems,
   InvoiceTotalsCorrection,
   InvoiceTotalsRepair,
