@@ -1,6 +1,6 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:dc74209f8bca1f6a88501ca6c42d54d092bde76e33fcdf7fad6d2d5e1fa7a120
+-- @bsb-hash sha256:7a7ce9ee2dc62136bd17eadbece5418371b590b5d726c5ad14f3b30585790297
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -717,6 +717,7 @@ language plpgsql
 security invoker
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_from text;
   v_to text;

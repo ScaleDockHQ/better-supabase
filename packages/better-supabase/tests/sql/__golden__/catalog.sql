@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:47cedfa432fc71d703088413e2f89b186bd6d8af8fbd482410892de364cf9967
+-- @bsb-hash sha256:8544d34479e5dc893d1c8b080e8cd7f38617f85baf55d5b57d9f5310c6817cf7
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3776,7 +3776,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from "better_supabase"."supplier_items"
-    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    where "tenant_id" = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -3786,7 +3786,7 @@ begin
 
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
-        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        "tenant_id", supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -3809,8 +3809,8 @@ begin
       _inserted := _inserted + 1;
     else
       update "better_supabase"."supplier_items" set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
@@ -3861,7 +3861,7 @@ begin
     from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -3910,7 +3910,7 @@ begin
       and (
         v."sku" = code
         or exists (
-          select 1 from "better_supabase".variant_identifiers vi
+          select 1 from "better_supabase"."product_identifiers" vi
           where vi.variant_id = v."id" and vi.value = code
         )
       )
@@ -4384,7 +4384,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:1faa34ce441dc1ffb4bf9caf20ab2b8a9ecdb0552a4c81d6358f9017681bd1ab
+-- @bsb-hash sha256:5808f6bdd3f559752970c5ba1fc9d81fe383e36d5faab17e09d59ebdb789c99a
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8393,7 +8393,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from "better_supabase"."supplier_items"
-    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    where "tenant_id" = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -8403,7 +8403,7 @@ begin
 
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
-        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        "tenant_id", supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -8426,8 +8426,8 @@ begin
       _inserted := _inserted + 1;
     else
       update "better_supabase"."supplier_items" set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
@@ -8478,7 +8478,7 @@ begin
     from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -8527,7 +8527,7 @@ begin
       and (
         v."sku" = code
         or exists (
-          select 1 from "better_supabase".variant_identifiers vi
+          select 1 from "better_supabase"."product_identifiers" vi
           where vi.variant_id = v."id" and vi.value = code
         )
       )
@@ -9022,7 +9022,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:443042ddd2f2093b8224ea5670aaccc8d2d4b7267ae8d39112b2b227b5216d13
+-- @bsb-hash sha256:81e059d6e3f3951a1e6eb1d894cc183694b5073c6d1567a9ab4ee24b282d76ff
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12802,7 +12802,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from "app_private"."supplier_items"
-    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    where "tenant_id" = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -12812,7 +12812,7 @@ begin
 
     if _existing_id is null then
       insert into "app_private"."supplier_items" (
-        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        "tenant_id", supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -12835,8 +12835,8 @@ begin
       _inserted := _inserted + 1;
     else
       update "app_private"."supplier_items" set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
@@ -12887,7 +12887,7 @@ begin
     from "app_private"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -12936,7 +12936,7 @@ begin
       and (
         v."sku" = code
         or exists (
-          select 1 from "app_private".variant_identifiers vi
+          select 1 from "app_private"."product_identifiers" vi
           where vi.variant_id = v."id" and vi.value = code
         )
       )
@@ -13410,7 +13410,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:0516a73dc9c51f318272ac979a319f8d76f4938358fbdebe2da41751f8bdf5cf
+-- @bsb-hash sha256:eea5093584d8d473dac7969f7aa74d2fedafed40085cb92d4d3fbdff524134e4
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17185,7 +17185,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from "better_supabase"."supplier_items"
-    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    where "tenant_id" = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -17195,7 +17195,7 @@ begin
 
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
-        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        "tenant_id", supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -17218,8 +17218,8 @@ begin
       _inserted := _inserted + 1;
     else
       update "better_supabase"."supplier_items" set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
@@ -17270,7 +17270,7 @@ begin
     from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -17319,7 +17319,7 @@ begin
       and (
         v."sku" = code
         or exists (
-          select 1 from "better_supabase".variant_identifiers vi
+          select 1 from "better_supabase"."product_identifiers" vi
           where vi.variant_id = v."id" and vi.value = code
         )
       )
@@ -18520,7 +18520,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:726210f841921fbbea89374951bb2fbba9ce1e8cb7668b58fb2eb49aebeacd71
+-- @bsb-hash sha256:8d43031435460c7df43ca29aefe3b8dbeb73330319b9e633530e4c434930c15a
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22273,7 +22273,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from "better_supabase"."supplier_items"
-    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    where "tenant_id" = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -22283,7 +22283,7 @@ begin
 
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
-        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        "tenant_id", supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -22306,8 +22306,8 @@ begin
       _inserted := _inserted + 1;
     else
       update "better_supabase"."supplier_items" set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
@@ -22358,7 +22358,7 @@ begin
     from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -22407,7 +22407,7 @@ begin
       and (
         v."sku" = code
         or exists (
-          select 1 from "better_supabase".variant_identifiers vi
+          select 1 from "better_supabase"."product_identifiers" vi
           where vi.variant_id = v."id" and vi.value = code
         )
       )
@@ -22881,7 +22881,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:99a18270e92c3dc0fdb66249aa7b563295e6920178a40e3f5e34ccbb774cf876
+-- @bsb-hash sha256:78c9c4ad1760bf0db3d798fdfb8bb662100d0c1c781fab31f00c44bb6a0d8264
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26656,7 +26656,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from "better_supabase"."supplier_items"
-    where "org_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    where "org_id" = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -26666,7 +26666,7 @@ begin
 
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
-        "org_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        "org_id", supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -26689,8 +26689,8 @@ begin
       _inserted := _inserted + 1;
     else
       update "better_supabase"."supplier_items" set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
@@ -26741,7 +26741,7 @@ begin
     from "better_supabase"."supplier_items"
     where "org_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -26790,7 +26790,7 @@ begin
       and (
         v."sku" = code
         or exists (
-          select 1 from "better_supabase".variant_identifiers vi
+          select 1 from "better_supabase"."product_identifiers" vi
           where vi.variant_id = v."id" and vi.value = code
         )
       )

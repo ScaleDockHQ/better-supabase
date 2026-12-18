@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:c7c25fd066796acbf0e03973f7b6bdce719e7985a27af9c829318d7ed772512e
+-- @bsb-hash sha256:66f60f8c345d68cc501ac248604bf76d18f81bab9c38b71e02a1b5389972ca29
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -3950,6 +3950,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_tenant uuid;
   v_title text;
@@ -3958,7 +3959,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."work_items" x where x."id" = "better_supabase"."add_work_item_blocker".task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."work_items" x where x."id" = add_work_item_blocker.task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -3970,19 +3971,19 @@ begin
   end if;
   select id into v_id
     from "better_supabase"."work_item_blockers"
-    where "work_item_id" = "better_supabase"."add_work_item_blocker".task
-      and kind = "better_supabase"."add_work_item_blocker".kind
-      and subject_type = "better_supabase"."add_work_item_blocker".subject_type
-      and subject_id = "better_supabase"."add_work_item_blocker".subject_id
+    where "work_item_id" = add_work_item_blocker.task
+      and kind = add_work_item_blocker.kind
+      and subject_type = add_work_item_blocker.subject_type
+      and subject_id = add_work_item_blocker.subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
   insert into "better_supabase"."work_item_blockers" (tenant_id, "work_item_id", kind, subject_type, subject_id, note)
-  values (v_tenant, "better_supabase"."add_work_item_blocker".task, "better_supabase"."add_work_item_blocker".kind, "better_supabase"."add_work_item_blocker".subject_type, "better_supabase"."add_work_item_blocker".subject_id, "better_supabase"."add_work_item_blocker".note)
+  values (v_tenant, add_work_item_blocker.task, add_work_item_blocker.kind, add_work_item_blocker.subject_type, add_work_item_blocker.subject_id, add_work_item_blocker.note)
   returning id into v_id;
-  update "better_supabase"."work_items" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_work_item_blocker".task;
-  perform "better_supabase".emit_event('work_item.blocker_added', jsonb_build_object('organizationId', v_tenant, 'workItemId', "better_supabase"."add_work_item_blocker".task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', "better_supabase"."add_work_item_blocker".kind, 'subjectType', "better_supabase"."add_work_item_blocker".subject_type, 'subjectId', "better_supabase"."add_work_item_blocker".subject_id), 'work_items/' || "better_supabase"."add_work_item_blocker".task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
+  update "better_supabase"."work_items" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_work_item_blocker.task;
+  perform "better_supabase".emit_event('work_item.blocker_added', jsonb_build_object('organizationId', v_tenant, 'workItemId', add_work_item_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_work_item_blocker.kind, 'subjectType', add_work_item_blocker.subject_type, 'subjectId', add_work_item_blocker.subject_id), 'work_items/' || add_work_item_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
   return v_id;
 end;
 $$;
@@ -3996,6 +3997,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_title text;
@@ -4007,7 +4009,7 @@ begin
   select id, tenant_id, "work_item_id" as item_id, kind, subject_type, subject_id
     into v_row
     from "better_supabase"."work_item_blockers"
-    where id = "better_supabase"."release_work_item_blocker".blocker and released_at is null
+    where id = release_work_item_blocker.blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -4038,14 +4040,15 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_id uuid;
   v_count integer := 0;
 begin
   for v_id in
     select id from "better_supabase"."work_item_blockers"
-    where subject_type = "better_supabase"."release_work_item_blockers".subject_type
-      and subject_id = "better_supabase"."release_work_item_blockers".subject_id
+    where subject_type = release_work_item_blockers.subject_type
+      and subject_id = release_work_item_blockers.subject_id
       and released_at is null
   loop
     if "better_supabase"."release_work_item_blocker"(v_id) then

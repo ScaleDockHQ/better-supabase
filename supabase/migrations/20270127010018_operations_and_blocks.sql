@@ -782,6 +782,7 @@ CREATE OR REPLACE FUNCTION better_supabase.add_maintenance_request_blocker (
   SECURITY DEFINER
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   v_tenant uuid;
   v_title text;
@@ -790,7 +791,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."maintenance_requests" x where x."id" = "better_supabase"."add_maintenance_request_blocker".task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."maintenance_requests" x where x."id" = add_maintenance_request_blocker.task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -802,19 +803,19 @@ begin
   end if;
   select id into v_id
     from "better_supabase"."maintenance_request_blockers"
-    where "maintenance_request_id" = "better_supabase"."add_maintenance_request_blocker".task
-      and kind = "better_supabase"."add_maintenance_request_blocker".kind
-      and subject_type = "better_supabase"."add_maintenance_request_blocker".subject_type
-      and subject_id = "better_supabase"."add_maintenance_request_blocker".subject_id
+    where "maintenance_request_id" = add_maintenance_request_blocker.task
+      and kind = add_maintenance_request_blocker.kind
+      and subject_type = add_maintenance_request_blocker.subject_type
+      and subject_id = add_maintenance_request_blocker.subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
   insert into "better_supabase"."maintenance_request_blockers" (tenant_id, "maintenance_request_id", kind, subject_type, subject_id, note)
-  values (v_tenant, "better_supabase"."add_maintenance_request_blocker".task, "better_supabase"."add_maintenance_request_blocker".kind, "better_supabase"."add_maintenance_request_blocker".subject_type, "better_supabase"."add_maintenance_request_blocker".subject_id, "better_supabase"."add_maintenance_request_blocker".note)
+  values (v_tenant, add_maintenance_request_blocker.task, add_maintenance_request_blocker.kind, add_maintenance_request_blocker.subject_type, add_maintenance_request_blocker.subject_id, add_maintenance_request_blocker.note)
   returning id into v_id;
-  update "better_supabase"."maintenance_requests" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_maintenance_request_blocker".task;
-  perform "better_supabase".emit_event('maintenance_request.blocker_added', jsonb_build_object('organizationId', v_tenant, 'maintenanceRequestId', "better_supabase"."add_maintenance_request_blocker".task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', "better_supabase"."add_maintenance_request_blocker".kind, 'subjectType', "better_supabase"."add_maintenance_request_blocker".subject_type, 'subjectId', "better_supabase"."add_maintenance_request_blocker".subject_id), 'maintenance_requests/' || "better_supabase"."add_maintenance_request_blocker".task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/facilities');
+  update "better_supabase"."maintenance_requests" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_maintenance_request_blocker.task;
+  perform "better_supabase".emit_event('maintenance_request.blocker_added', jsonb_build_object('organizationId', v_tenant, 'maintenanceRequestId', add_maintenance_request_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_maintenance_request_blocker.kind, 'subjectType', add_maintenance_request_blocker.subject_type, 'subjectId', add_maintenance_request_blocker.subject_id), 'maintenance_requests/' || add_maintenance_request_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/facilities');
   return v_id;
 end;
 $function$;
@@ -904,6 +905,7 @@ CREATE OR REPLACE FUNCTION better_supabase.add_work_item_blocker (
   SECURITY DEFINER
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   v_tenant uuid;
   v_title text;
@@ -912,7 +914,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."work_items" x where x."id" = "better_supabase"."add_work_item_blocker".task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."work_items" x where x."id" = add_work_item_blocker.task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -924,19 +926,19 @@ begin
   end if;
   select id into v_id
     from "better_supabase"."work_item_blockers"
-    where "work_item_id" = "better_supabase"."add_work_item_blocker".task
-      and kind = "better_supabase"."add_work_item_blocker".kind
-      and subject_type = "better_supabase"."add_work_item_blocker".subject_type
-      and subject_id = "better_supabase"."add_work_item_blocker".subject_id
+    where "work_item_id" = add_work_item_blocker.task
+      and kind = add_work_item_blocker.kind
+      and subject_type = add_work_item_blocker.subject_type
+      and subject_id = add_work_item_blocker.subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
   insert into "better_supabase"."work_item_blockers" (tenant_id, "work_item_id", kind, subject_type, subject_id, note)
-  values (v_tenant, "better_supabase"."add_work_item_blocker".task, "better_supabase"."add_work_item_blocker".kind, "better_supabase"."add_work_item_blocker".subject_type, "better_supabase"."add_work_item_blocker".subject_id, "better_supabase"."add_work_item_blocker".note)
+  values (v_tenant, add_work_item_blocker.task, add_work_item_blocker.kind, add_work_item_blocker.subject_type, add_work_item_blocker.subject_id, add_work_item_blocker.note)
   returning id into v_id;
-  update "better_supabase"."work_items" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_work_item_blocker".task;
-  perform "better_supabase".emit_event('work_item.blocker_added', jsonb_build_object('organizationId', v_tenant, 'workItemId', "better_supabase"."add_work_item_blocker".task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', "better_supabase"."add_work_item_blocker".kind, 'subjectType', "better_supabase"."add_work_item_blocker".subject_type, 'subjectId', "better_supabase"."add_work_item_blocker".subject_id), 'work_items/' || "better_supabase"."add_work_item_blocker".task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
+  update "better_supabase"."work_items" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_work_item_blocker.task;
+  perform "better_supabase".emit_event('work_item.blocker_added', jsonb_build_object('organizationId', v_tenant, 'workItemId', add_work_item_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_work_item_blocker.kind, 'subjectType', add_work_item_blocker.subject_type, 'subjectId', add_work_item_blocker.subject_id), 'work_items/' || add_work_item_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
   return v_id;
 end;
 $function$;
@@ -4030,7 +4032,7 @@ begin
       and (
         v."sku" = code
         or exists (
-          select 1 from "better_supabase".variant_identifiers vi
+          select 1 from "better_supabase"."product_identifiers" vi
           where vi.variant_id = v."id" and vi.value = code
         )
       )
@@ -4120,6 +4122,7 @@ CREATE OR REPLACE FUNCTION better_supabase.index_lease (
   SECURITY DEFINER
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   v_row record;
   v_idx "better_supabase"."lease_indexations"%rowtype;
@@ -4648,7 +4651,7 @@ begin
     from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -5646,7 +5649,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant uuid := null;
 begin
   v_summary := "better_supabase"."record_summary"(
     record_overview.subject_type,
@@ -5660,7 +5663,7 @@ begin
   begin
     v_state := "better_supabase"."status_state"(record_overview.subject_type, record_overview.subject_id);
     v_actions := coalesce(v_state -> 'actions', '[]'::jsonb);
-    v_tenant := v_state ->> 'organizationId';
+    v_tenant := nullif(v_state ->> 'organizationId', '')::uuid;
   exception when others then
     v_state := null;
     v_actions := '[]'::jsonb;
@@ -5672,7 +5675,7 @@ begin
       record_overview.subject_id,
       record_overview.before,
       record_overview.max_rows,
-      null,
+      null::text[],
       record_overview.before_id
     );
   end if;
@@ -5747,6 +5750,7 @@ CREATE OR REPLACE FUNCTION better_supabase.release_maintenance_request_blocker (
   SECURITY DEFINER
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   v_row record;
   v_title text;
@@ -5758,7 +5762,7 @@ begin
   select id, tenant_id, "maintenance_request_id" as item_id, kind, subject_type, subject_id
     into v_row
     from "better_supabase"."maintenance_request_blockers"
-    where id = "better_supabase"."release_maintenance_request_blocker".blocker and released_at is null
+    where id = release_maintenance_request_blocker.blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -5789,14 +5793,15 @@ CREATE OR REPLACE FUNCTION better_supabase.release_maintenance_request_blockers 
   SECURITY DEFINER
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   v_id uuid;
   v_count integer := 0;
 begin
   for v_id in
     select id from "better_supabase"."maintenance_request_blockers"
-    where subject_type = "better_supabase"."release_maintenance_request_blockers".subject_type
-      and subject_id = "better_supabase"."release_maintenance_request_blockers".subject_id
+    where subject_type = release_maintenance_request_blockers.subject_type
+      and subject_id = release_maintenance_request_blockers.subject_id
       and released_at is null
   loop
     if "better_supabase"."release_maintenance_request_blocker"(v_id) then
@@ -5815,6 +5820,7 @@ CREATE OR REPLACE FUNCTION better_supabase.release_work_item_blocker (
   SECURITY DEFINER
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   v_row record;
   v_title text;
@@ -5826,7 +5832,7 @@ begin
   select id, tenant_id, "work_item_id" as item_id, kind, subject_type, subject_id
     into v_row
     from "better_supabase"."work_item_blockers"
-    where id = "better_supabase"."release_work_item_blocker".blocker and released_at is null
+    where id = release_work_item_blocker.blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -5857,14 +5863,15 @@ CREATE OR REPLACE FUNCTION better_supabase.release_work_item_blockers (
   SECURITY DEFINER
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   v_id uuid;
   v_count integer := 0;
 begin
   for v_id in
     select id from "better_supabase"."work_item_blockers"
-    where subject_type = "better_supabase"."release_work_item_blockers".subject_type
-      and subject_id = "better_supabase"."release_work_item_blockers".subject_id
+    where subject_type = release_work_item_blockers.subject_type
+      and subject_id = release_work_item_blockers.subject_id
       and released_at is null
   loop
     if "better_supabase"."release_work_item_blocker"(v_id) then
@@ -7336,6 +7343,7 @@ CREATE OR REPLACE FUNCTION better_supabase.run_action (
   LANGUAGE plpgsql
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   v_from text;
   v_to text;
@@ -8055,13 +8063,14 @@ CREATE OR REPLACE FUNCTION better_supabase.start_subscription_for (
   SECURITY DEFINER
   SET search_path TO ''
   AS $function$
+#variable_conflict use_column
 declare
   _row "better_supabase"."subscriptions"%rowtype;
   _started integer := 0;
 begin
   for _row in
     select * from "better_supabase"."subscriptions"
-    where origin_document = origin_type
+    where origin_document = start_subscription_for.origin_type
       and origin_id = start_subscription_for.origin_id
       and status = 'draft'
   loop
@@ -9080,7 +9089,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from "better_supabase"."supplier_items"
-    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    where "tenant_id" = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -9090,7 +9099,7 @@ begin
 
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
-        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        "tenant_id", supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -9113,8 +9122,8 @@ begin
       _inserted := _inserted + 1;
     else
       update "better_supabase"."supplier_items" set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),

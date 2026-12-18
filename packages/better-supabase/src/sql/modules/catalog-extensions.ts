@@ -29,7 +29,8 @@ export function catalogExtensionsSql(ctx: BlockSqlContext): string {
     : `${ctx.schema}.supplier_items`;
 
   const bundleItems = ctx.table("bundleItems");
-  const identifiers = `${ctx.schema}.variant_identifiers`;
+  const hasIdentifiers = ctx.hasTable("identifiers");
+  const identifiers = hasIdentifiers ? ctx.table("identifiers") : null;
 
   const hasSupplierItems = ctx.hasTable("supplierItems");
 
@@ -76,7 +77,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from ${supplierItems}
-    where ${stc} = tenant and supplier_id = supplier and supplier_sku = _code
+    where ${stc} = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -86,7 +87,7 @@ begin
 
     if _existing_id is null then
       insert into ${supplierItems} (
-        ${stc}, supplier_id, supplier_sku, title, currency, unit_cost,
+        ${stc}, supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -109,8 +110,8 @@ begin
       _inserted := _inserted + 1;
     else
       update ${supplierItems} set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
@@ -161,7 +162,7 @@ begin
     from ${supplierItems}
     where ${stc} = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -213,11 +214,15 @@ begin
     join ${products} p on p.${ctx.col("products", "id")} = v.${v("product")}
     where p.${ctx.col("products", "tenant")} = tenant
       and (
-        v.${v("sku")} = code
+        v.${v("sku")} = code${
+          identifiers
+            ? `
         or exists (
           select 1 from ${identifiers} vi
           where vi.variant_id = v.${v("id")} and vi.value = code
-        )
+        )`
+            : ""
+        }
       )
     limit 20
   ) r;

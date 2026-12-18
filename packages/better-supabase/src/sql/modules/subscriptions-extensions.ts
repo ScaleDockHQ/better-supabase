@@ -38,13 +38,14 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   _row ${subs}%rowtype;
   _started integer := 0;
 begin
   for _row in
     select * from ${subs}
-    where origin_document = origin_type
+    where origin_document = start_subscription_for.origin_type
       and origin_id = start_subscription_for.origin_id
       and status = 'draft'
   loop

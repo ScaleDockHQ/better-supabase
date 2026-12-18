@@ -679,7 +679,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant ${ctx.idType} := null;
 begin
   v_summary := ${fn("record_summary")}(
     record_overview.subject_type,
@@ -695,7 +695,7 @@ ${
     ? `  begin
     v_state := ${ctx.of("state-machine").fn("status_state")}(record_overview.subject_type, record_overview.subject_id);
     v_actions := coalesce(v_state -> 'actions', '[]'::jsonb);
-    v_tenant := v_state ->> 'organizationId';
+    v_tenant := nullif(v_state ->> 'organizationId', '')::${ctx.idType};
   exception when others then
     v_state := null;
     v_actions := '[]'::jsonb;
@@ -711,7 +711,7 @@ ${
       record_overview.subject_id,
       record_overview.before,
       record_overview.max_rows,
-      null,
+      null::text[],
       record_overview.before_id
     );
   end if;`

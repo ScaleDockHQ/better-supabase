@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:e7b8f8063c61c226ec3e095ea60b37034322aeff05e841d92cd88c38a308d181
+-- @bsb-hash sha256:d8a995215294239949a14a0c12e1d3d3a8c6b25fcbc8482c12b5a14de6faacd4
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2951,6 +2951,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_tenant uuid;
   v_title text;
@@ -2959,7 +2960,7 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."maintenance_requests" x where x."id" = "better_supabase"."add_maintenance_request_blocker".task for update;
+  select x."tenant_id", x."title" into v_tenant, v_title from "better_supabase"."maintenance_requests" x where x."id" = add_maintenance_request_blocker.task for update;
   if not found then
     raise exception 'task not found' using errcode = 'P0002', hint = 'TASKS_NOT_FOUND';
   end if;
@@ -2971,19 +2972,19 @@ begin
   end if;
   select id into v_id
     from "better_supabase"."maintenance_request_blockers"
-    where "maintenance_request_id" = "better_supabase"."add_maintenance_request_blocker".task
-      and kind = "better_supabase"."add_maintenance_request_blocker".kind
-      and subject_type = "better_supabase"."add_maintenance_request_blocker".subject_type
-      and subject_id = "better_supabase"."add_maintenance_request_blocker".subject_id
+    where "maintenance_request_id" = add_maintenance_request_blocker.task
+      and kind = add_maintenance_request_blocker.kind
+      and subject_type = add_maintenance_request_blocker.subject_type
+      and subject_id = add_maintenance_request_blocker.subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
   insert into "better_supabase"."maintenance_request_blockers" (tenant_id, "maintenance_request_id", kind, subject_type, subject_id, note)
-  values (v_tenant, "better_supabase"."add_maintenance_request_blocker".task, "better_supabase"."add_maintenance_request_blocker".kind, "better_supabase"."add_maintenance_request_blocker".subject_type, "better_supabase"."add_maintenance_request_blocker".subject_id, "better_supabase"."add_maintenance_request_blocker".note)
+  values (v_tenant, add_maintenance_request_blocker.task, add_maintenance_request_blocker.kind, add_maintenance_request_blocker.subject_type, add_maintenance_request_blocker.subject_id, add_maintenance_request_blocker.note)
   returning id into v_id;
-  update "better_supabase"."maintenance_requests" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = "better_supabase"."add_maintenance_request_blocker".task;
-  perform "better_supabase".emit_event('maintenance_request.blocker_added', jsonb_build_object('organizationId', v_tenant, 'maintenanceRequestId', "better_supabase"."add_maintenance_request_blocker".task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', "better_supabase"."add_maintenance_request_blocker".kind, 'subjectType', "better_supabase"."add_maintenance_request_blocker".subject_type, 'subjectId', "better_supabase"."add_maintenance_request_blocker".subject_id), 'maintenance_requests/' || "better_supabase"."add_maintenance_request_blocker".task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/facilities');
+  update "better_supabase"."maintenance_requests" set "waiting_on" = coalesce("waiting_on", 0) + 1 where "id" = add_maintenance_request_blocker.task;
+  perform "better_supabase".emit_event('maintenance_request.blocker_added', jsonb_build_object('organizationId', v_tenant, 'maintenanceRequestId', add_maintenance_request_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_maintenance_request_blocker.kind, 'subjectType', add_maintenance_request_blocker.subject_type, 'subjectId', add_maintenance_request_blocker.subject_id), 'maintenance_requests/' || add_maintenance_request_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/facilities');
   return v_id;
 end;
 $$;
@@ -2997,6 +2998,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_title text;
@@ -3008,7 +3010,7 @@ begin
   select id, tenant_id, "maintenance_request_id" as item_id, kind, subject_type, subject_id
     into v_row
     from "better_supabase"."maintenance_request_blockers"
-    where id = "better_supabase"."release_maintenance_request_blocker".blocker and released_at is null
+    where id = release_maintenance_request_blocker.blocker and released_at is null
     for update;
   if not found then
     return false;
@@ -3039,14 +3041,15 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_id uuid;
   v_count integer := 0;
 begin
   for v_id in
     select id from "better_supabase"."maintenance_request_blockers"
-    where subject_type = "better_supabase"."release_maintenance_request_blockers".subject_type
-      and subject_id = "better_supabase"."release_maintenance_request_blockers".subject_id
+    where subject_type = release_maintenance_request_blockers.subject_type
+      and subject_id = release_maintenance_request_blockers.subject_id
       and released_at is null
   loop
     if "better_supabase"."release_maintenance_request_blocker"(v_id) then

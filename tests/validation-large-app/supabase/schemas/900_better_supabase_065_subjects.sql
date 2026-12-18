@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:f8f2f8ef3c1f4908fe727bf8cb40e896b1a60bcfdb953c75c5256c63ce825242
+-- @bsb-hash sha256:736fd5b25e72c7373f96629b02ad50506653bc82c5a62b52fa7446697d19c743
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -439,7 +439,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant uuid := null;
 begin
   v_summary := "better_supabase"."record_summary"(
     record_overview.subject_type,
@@ -453,7 +453,7 @@ begin
   begin
     v_state := "better_supabase"."status_state"(record_overview.subject_type, record_overview.subject_id);
     v_actions := coalesce(v_state -> 'actions', '[]'::jsonb);
-    v_tenant := v_state ->> 'organizationId';
+    v_tenant := nullif(v_state ->> 'organizationId', '')::uuid;
   exception when others then
     v_state := null;
     v_actions := '[]'::jsonb;

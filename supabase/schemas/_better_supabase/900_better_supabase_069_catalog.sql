@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:943f59240b072bc1802000328f7a6e1529fd0db70da48c8ae553358cb570c2fc
+-- @bsb-hash sha256:41acb3938dbdfadc55548d7dcdd1b635fb0d85ae9953fda07d6c3bf27352222d
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4009,7 +4009,7 @@ begin
     _hash := _item->>'hash';
     select id, content_hash into _existing_id, _existing_hash
     from "better_supabase"."supplier_items"
-    where "tenant_id" = tenant and supplier_id = supplier and supplier_sku = _code
+    where "tenant_id" = tenant and supplier_id = supplier and code = _code
     limit 1;
 
     if _existing_id is not null and _hash is not null and _existing_hash = _hash then
@@ -4019,7 +4019,7 @@ begin
 
     if _existing_id is null then
       insert into "better_supabase"."supplier_items" (
-        "tenant_id", supplier_id, supplier_sku, title, currency, unit_cost,
+        "tenant_id", supplier_id, code, description, currency, price,
         available_quantity, availability_as_of_at, lead_days, pack_size,
         min_purchase_quantity, price_breaks, discontinued, replaced_by,
         gtin, mpn, content_hash
@@ -4042,8 +4042,8 @@ begin
       _inserted := _inserted + 1;
     else
       update "better_supabase"."supplier_items" set
-        title = coalesce(_item->>'title', title),
-        unit_cost = coalesce((_item->>'unitCost')::numeric, unit_cost),
+        description = coalesce(_item->>'title', description),
+        price = coalesce((_item->>'unitCost')::numeric, price),
         available_quantity = coalesce((_item->>'availableQuantity')::numeric, available_quantity),
         availability_as_of_at = coalesce((_item->>'availabilityAsOf')::timestamptz, availability_as_of_at),
         lead_days = coalesce((_item->>'leadDays')::integer, lead_days),
@@ -4094,7 +4094,7 @@ begin
     from "better_supabase"."supplier_items"
     where "tenant_id" = tenant
       and (_supplier is null or supplier_id = _supplier)
-      and (_q is null or supplier_sku ilike '%' || _q || '%' or gtin = _q or mpn = _q or title ilike '%' || _q || '%')
+      and (_q is null or code ilike '%' || _q || '%' or gtin = _q or mpn = _q or description ilike '%' || _q || '%')
       and (after_id is null or id > after_id)
     order by id asc
     limit _limit
@@ -4143,7 +4143,7 @@ begin
       and (
         v."sku" = code
         or exists (
-          select 1 from "better_supabase".variant_identifiers vi
+          select 1 from "better_supabase"."product_identifiers" vi
           where vi.variant_id = v."id" and vi.value = code
         )
       )

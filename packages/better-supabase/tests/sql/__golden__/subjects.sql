@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:00249e351457a3d1394595c562c38efd9a9f8c4f7a7221500259ab1f4550746c
+-- @bsb-hash sha256:b1fcaaa28330e6f902a27d278aa97e99605e3f4b315f212acd38867a88c25fc2
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -280,7 +280,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant uuid := null;
 begin
   v_summary := "better_supabase"."record_summary"(
     record_overview.subject_type,
@@ -771,7 +771,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:45526b20a533303c118e5fd4da25d9b988a858f1a1841dda0f58d525fd0d4863
+-- @bsb-hash sha256:55f1fc620c7ee813ae22dae3e2c444f8e06f1dbaf9d39aafc8bc8d01d8ab5c06
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1078,7 +1078,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant uuid := null;
 begin
   v_summary := "better_supabase"."record_summary"(
     record_overview.subject_type,
@@ -1092,7 +1092,7 @@ begin
   begin
     v_state := "better_supabase"."status_state"(record_overview.subject_type, record_overview.subject_id);
     v_actions := coalesce(v_state -> 'actions', '[]'::jsonb);
-    v_tenant := v_state ->> 'organizationId';
+    v_tenant := nullif(v_state ->> 'organizationId', '')::uuid;
   exception when others then
     v_state := null;
     v_actions := '[]'::jsonb;
@@ -1104,7 +1104,7 @@ begin
       record_overview.subject_id,
       record_overview.before,
       record_overview.max_rows,
-      null,
+      null::text[],
       record_overview.before_id
     );
   end if;
@@ -1723,7 +1723,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:d46dc582e6317eb787e2410983511b778f446b046d816a9bc13f7e370ad9d860
+-- @bsb-hash sha256:67d2ed14f859985ba40055bd3945d40e44dd66a0501540a065442e6ca57545ac
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2007,7 +2007,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant uuid := null;
 begin
   v_summary := "app_private"."record_summary"(
     record_overview.subject_type,
@@ -2498,7 +2498,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:300f263b4fd4bb3b78c5c86f907edbc488cb3175770cf7a5d223470310443209
+-- @bsb-hash sha256:d06d94e6c3a462356885b756c7b1603b1fb26bda91cd6b42cbbad0c800748ab4
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2777,7 +2777,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant uuid := null;
 begin
   v_summary := "better_supabase"."record_summary"(
     record_overview.subject_type,
@@ -3440,7 +3440,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:2e513148b0ceca1b20920891e474eb24e1906b69b858878507c97b0001c5b9cf
+-- @bsb-hash sha256:80b232918d332d5a537ecadd8f396c0944d1a2efa073ac9e2342416fd56fe573
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3717,7 +3717,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant uuid := null;
 begin
   v_summary := "better_supabase"."record_summary"(
     record_overview.subject_type,
@@ -4208,7 +4208,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:179ce713349f88afe379a2c147247def1d253ded79cec2fd8438269043359e76
+-- @bsb-hash sha256:afc8d149ecdddd422ad278cc953ac1abc9394039a01fbe0d759b4ace34c1b9e2
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4487,7 +4487,7 @@ declare
   v_actions jsonb := '[]'::jsonb;
   v_timeline jsonb := '[]'::jsonb;
   v_links jsonb := '[]'::jsonb;
-  v_tenant text := null;
+  v_tenant uuid := null;
 begin
   v_summary := "better_supabase"."record_summary"(
     record_overview.subject_type,

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:731af3bcd669312c5fc0a5aa35dc79a288048f65c26fedc55e8d0ac82a985ffc
+-- @bsb-hash sha256:5c239482e9d2848450b78ddc0cd88f1b1715bf7cb3c47285c5fc32bcad704c18
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -866,6 +866,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_idx "better_supabase"."lease_indexations"%rowtype;
@@ -997,7 +998,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:f5903c0026dc3d7ef07c1729ad2583ccae1ac994bf6697322d35cf00979c223b
+-- @bsb-hash sha256:73bd92cb5d0b97d9dac099ff06c203be11fe99a59cc40d65f1dda8206607f6b0
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1926,6 +1927,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_idx "better_supabase"."lease_indexations"%rowtype;
@@ -2113,7 +2115,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:dab94402d7c2474b064803ebb2c70e18884ecc388ecb7f5eae0858a0e0ff1614
+-- @bsb-hash sha256:f74257729129f153fde281c838b9d29a910608bd2e19d6682511f725aa5017da
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2983,6 +2985,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_idx "app_private"."lease_indexations"%rowtype;
@@ -3114,7 +3117,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:fb4e2eb827ef50e883c48869682ebe347e1bdf0b528a84fe87d3aaed47c23272
+-- @bsb-hash sha256:2a643d83946f8167885ab495d71cd05570b571a4e32204e8601221c313e23247
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3979,6 +3982,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_idx "better_supabase"."lease_indexations"%rowtype;
@@ -4216,7 +4220,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:51dbea7c4e154ed03a7a132357331dec953fd9cf135ad4a5abc9e7700f6230d0
+-- @bsb-hash sha256:7294b981348f700b9f3cde90d986493aaaaef0bbd19298382c98d1d78f49f943
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5072,6 +5076,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_idx "better_supabase"."lease_indexations"%rowtype;
@@ -5203,7 +5208,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_120_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:e0c70162d46a64bfdf58069ad1a10b610c99a5217165d56f0a149e1db029b559
+-- @bsb-hash sha256:b85810e1ab2d2edadf19c6795e4109e120faa66b4ed7ca9b29a68d49ccda0606
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6068,6 +6073,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_idx "better_supabase"."lease_indexations"%rowtype;

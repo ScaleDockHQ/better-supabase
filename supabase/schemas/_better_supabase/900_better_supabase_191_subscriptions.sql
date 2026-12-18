@@ -1,6 +1,6 @@
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:bf1319f906b38219632c678a312d46293d7b686ffe7f7396d4124c925a7c3de2
+-- @bsb-hash sha256:a1b0a12bcd3161ceed98cc68c23f72cf953ed36c364b4008e3c1035292f8405b
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2542,13 +2542,14 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   _row "better_supabase"."subscriptions"%rowtype;
   _started integer := 0;
 begin
   for _row in
     select * from "better_supabase"."subscriptions"
-    where origin_document = origin_type
+    where origin_document = start_subscription_for.origin_type
       and origin_id = start_subscription_for.origin_id
       and status = 'draft'
   loop

@@ -63,6 +63,7 @@ create unique index if not exists bsb_${hlName}_one_open_per_kind_idx
  */
 export function taskBlockersFunctionsSql(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
+  const fnShort = (name: string): string => ctx.fnName(name);
   const tc = ctx.colName("items", "tenant");
   const blockers = ctx.table("blockers");
   const bkItem = ctx.col("blockers", "item");
@@ -86,13 +87,14 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_tenant ${ctx.idType};
   v_title text;
   v_id uuid;
 begin
   ${loadRecord(
-    `select x.${c("tenant")}, x.${c("title")} into v_tenant, v_title from ${items} x where x.${c("id")} = ${fn("add_task_blocker")}.task for update;`,
+    `select x.${c("tenant")}, x.${c("title")} into v_tenant, v_title from ${items} x where x.${c("id")} = ${fnShort("add_task_blocker")}.task for update;`,
     fail("TASKS_NOT_FOUND", "task not found", "P0002"),
     recordGuard({
       scope: ctx.scope,
@@ -106,26 +108,26 @@ begin
   )}
   select id into v_id
     from ${blockers}
-    where ${bkItem} = ${fn("add_task_blocker")}.task
-      and kind = ${fn("add_task_blocker")}.kind
-      and subject_type = ${fn("add_task_blocker")}.subject_type
-      and subject_id = ${fn("add_task_blocker")}.subject_id
+    where ${bkItem} = ${fnShort("add_task_blocker")}.task
+      and kind = ${fnShort("add_task_blocker")}.kind
+      and subject_type = ${fnShort("add_task_blocker")}.subject_type
+      and subject_id = ${fnShort("add_task_blocker")}.subject_id
       and released_at is null;
   if found then
     return v_id;
   end if;
   insert into ${blockers} (${tc}, ${bkItem}, kind, subject_type, subject_id, note)
-  values (v_tenant, ${fn("add_task_blocker")}.task, ${fn("add_task_blocker")}.kind, ${fn("add_task_blocker")}.subject_type, ${fn("add_task_blocker")}.subject_id, ${fn("add_task_blocker")}.note)
+  values (v_tenant, ${fnShort("add_task_blocker")}.task, ${fnShort("add_task_blocker")}.kind, ${fnShort("add_task_blocker")}.subject_type, ${fnShort("add_task_blocker")}.subject_id, ${fnShort("add_task_blocker")}.note)
   returning id into v_id;
   ${
     hasWaiting
-      ? `update ${items} set ${c("waitingOn")} = coalesce(${c("waitingOn")}, 0) + 1 where ${c("id")} = ${fn("add_task_blocker")}.task;`
+      ? `update ${items} set ${c("waitingOn")} = coalesce(${c("waitingOn")}, 0) + 1 where ${c("id")} = ${fnShort("add_task_blocker")}.task;`
       : ""
   }
   ${ctx.record({
     type: "task.blocker_added",
-    payload: `jsonb_build_object('organizationId', v_tenant, 'taskId', ${fn("add_task_blocker")}.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', ${fn("add_task_blocker")}.kind, 'subjectType', ${fn("add_task_blocker")}.subject_type, 'subjectId', ${fn("add_task_blocker")}.subject_id)`,
-    subject: `'tasks/' || ${fn("add_task_blocker")}.task::text`,
+    payload: `jsonb_build_object('organizationId', v_tenant, 'taskId', ${fnShort("add_task_blocker")}.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', ${fnShort("add_task_blocker")}.kind, 'subjectType', ${fnShort("add_task_blocker")}.subject_type, 'subjectId', ${fnShort("add_task_blocker")}.subject_id)`,
+    subject: `'tasks/' || ${fnShort("add_task_blocker")}.task::text`,
     tenant: "v_tenant",
     key: `'task.blocker_added:' || v_id::text`,
     audit: false,
@@ -142,6 +144,7 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row record;
   v_title text;
@@ -151,7 +154,7 @@ begin
     `select id, ${tc}, ${bkItem} as item_id, kind, subject_type, subject_id
     into v_row
     from ${blockers}
-    where id = ${fn("release_task_blocker")}.blocker and released_at is null
+    where id = ${fnShort("release_task_blocker")}.blocker and released_at is null
     for update;`,
     "return false;",
     recordGuard({
@@ -201,14 +204,15 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_id uuid;
   v_count integer := 0;
 begin
   for v_id in
     select id from ${blockers}
-    where subject_type = ${fn("release_task_blockers")}.subject_type
-      and subject_id = ${fn("release_task_blockers")}.subject_id
+    where subject_type = ${fnShort("release_task_blockers")}.subject_type
+      and subject_id = ${fnShort("release_task_blockers")}.subject_id
       and released_at is null
   loop
     if ${fn("release_task_blocker")}(v_id) then
