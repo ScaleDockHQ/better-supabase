@@ -1,7 +1,7 @@
 import { defineScenarios } from "../src/scenarios.ts";
 
-defineScenarios("eve dev, poll delivery, transaction connection", {
-  command: "dev",
+defineScenarios("eve start (built), poll delivery, transaction connection", {
+  command: "start",
   delivery: "poll",
   connection: "transaction",
 });

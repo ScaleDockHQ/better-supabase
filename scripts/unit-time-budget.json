@@ -2722,7 +2722,8 @@
       "packages/better-supabase/tests/workflow-sdk/world/vercel-queue.test.ts": 167,
       "packages/better-supabase/tests/workflow-sdk/world/world.test-d.ts": 0,
       "packages/better-supabase/tests/workflow-sdk/world/world.test.ts": 900,
-      "packages/better-supabase/tests/yjs/yjs.test.ts": 537
+      "packages/better-supabase/tests/yjs/yjs.test.ts": 537,
+      "packages/better-supabase/tests/ai-sdk/agents/compaction.test.ts": 402
     },
     "slowTests": {
       "packages/better-supabase/tests/cli/cache/memo.test.ts > the adoption scan > gives the same tables with the cache, from the file, and without it": 9966,
@@ -3027,7 +3028,9 @@
       "packages/better-supabase/tests/sql/search-path.test.ts > function search paths > fixes the search_path of every module and pgTAP kit function": 52537,
       "packages/better-supabase/tests/sql/subject-foreign-keys.test.ts > typed subject columns in the database > holds the id, rejects ids of no row and cascades deletes": 9029,
       "packages/better-supabase/tests/sql/tenant-column.test.ts > sql.tenantColumn > names the tenant column of every table a block creates": 25133,
-      "packages/better-supabase/tests/sql/translation-keys.test.ts > translation keys next to block prose > stores ledger memo keys and audit summary keys": 10177
+      "packages/better-supabase/tests/sql/translation-keys.test.ts > translation keys next to block prose > stores ledger memo keys and audit summary keys": 10177,
+      "packages/better-supabase/tests/sql/modules/billable-time-hours.test.ts > hours cards and customer approval of hours > holds hours back until the customer approves them": 10169,
+      "packages/better-supabase/tests/sql/modules/workflow-editor-nodes.test.ts > workflow-editor node kinds and purposes > syncs node kinds and validates graphs that use them": 10057
     }
   },
   "plain": {

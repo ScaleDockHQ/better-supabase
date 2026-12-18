@@ -977,7 +977,7 @@
   "/[locale]/(app)/settings/billing/page": {
     "raw": 1376626,
     "gzip": 442409,
-    "brotli": 385280
+    "brotli": 384191
   },
   "/[locale]/(app)/settings/custom-fields/page": {
     "raw": 1437918,
@@ -1370,7 +1370,7 @@
     "brotli": 246482
   },
   "/[locale]/(auth)/forgot-password/page": {
-    "raw": 671581,
+    "raw": 671440,
     "gzip": 217613,
     "brotli": 189299
   },
@@ -1400,7 +1400,7 @@
     "brotli": 176377
   },
   "/[locale]/(auth)/reset-password/page": {
-    "raw": 677278,
+    "raw": 677138,
     "gzip": 219767,
     "brotli": 190996
   },

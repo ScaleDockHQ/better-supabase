@@ -146,6 +146,13 @@ function errorsAsText(
 }
 
 /**
+ * Sources go to the client, as they did before `@ai-sdk/workflow` 2.0.123 made
+ * `sendSources` default to `false`. Every transform here takes the same
+ * options, so `uiStartIndex` counts the chunks the client holds.
+ */
+const CHUNK_OPTIONS: { readonly sendSources: boolean } = { sendSources: true };
+
+/**
  * The options for `createModelCallToUIChunkTransform`. The errors are text by
  * now, so its `onError` keeps each one: from `@ai-sdk/workflow` 2.0.123 the
  * transform would otherwise send `DEFAULT_ERROR_TEXT` for a run's error, and
@@ -154,7 +161,8 @@ function errorsAsText(
 const TRANSFORM_OPTIONS: {
   readonly uiStartIndex: number;
   readonly onError: (error: unknown) => string;
-} = { uiStartIndex: 0, onError: String };
+  readonly sendSources: boolean;
+} = { ...CHUNK_OPTIONS, uiStartIndex: 0, onError: String };
 
 /**
  * A segment's World stream as UI chunks from `uiStartIndex`, with the answer's
@@ -261,7 +269,7 @@ export function runSse(
 async function chunksBeforeEnd(
   parts: ReadableStream<ModelCallStreamPart>,
 ): Promise<number> {
-  const transform = createModelCallToUIChunkTransform();
+  const transform = createModelCallToUIChunkTransform(CHUNK_OPTIONS);
   const reader = transform.readable.getReader();
   const writer = transform.writable.getWriter();
   let count = 0;

@@ -15,6 +15,8 @@ export {
   type ConnectedTools,
   connectTools,
   type ConnectToolsOptions,
+  type McpToolsChange,
+  type WatchToolsOptions,
 } from "./mcp.ts";
 
 export {

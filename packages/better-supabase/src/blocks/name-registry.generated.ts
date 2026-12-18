@@ -646,7 +646,7 @@ export interface BlockNameRegistry {
       readonly "queues": "id" | "prefix" | "thread" | "value" | "expiresAt";
       readonly "installations": "id" | "tenant" | "adapter" | "externalId" | "credentialRef" | "metadata" | "installedBy" | "installedAt" | "uninstalledAt";
     };
-    readonly functions: "chat_install" | "chat_installation" | "chat_state_acquire_lock" | "chat_state_append_to_list" | "chat_state_delete" | "chat_state_dequeue" | "chat_state_enqueue" | "chat_state_extend_lock" | "chat_state_force_release_lock" | "chat_state_get" | "chat_state_get_list" | "chat_state_is_subscribed" | "chat_state_queue_depth" | "chat_state_release_lock" | "chat_state_set" | "chat_state_set_if_not_exists" | "chat_state_subscribe" | "chat_state_unsubscribe" | "chat_uninstall" | "list_chat_installations" | "purge_chat_state";
+    readonly functions: "chat_install" | "chat_installation" | "chat_state_acquire_lock" | "chat_state_append_to_list" | "chat_state_delete" | "chat_state_dequeue" | "chat_state_enqueue" | "chat_state_extend_lock" | "chat_state_force_release_lock" | "chat_state_get" | "chat_state_get_list" | "chat_state_is_subscribed" | "chat_state_queue_depth" | "chat_state_release_lock" | "chat_state_set" | "chat_state_set_if_not_exists" | "chat_state_set_max" | "chat_state_subscribe" | "chat_state_unsubscribe" | "chat_uninstall" | "list_chat_installations" | "purge_chat_state";
     readonly actions: never;
     readonly hooks: never;
     readonly entities: {};

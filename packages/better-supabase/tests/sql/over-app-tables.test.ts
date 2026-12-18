@@ -238,6 +238,8 @@ const SPECLESS: Readonly<Record<string, readonly string[]>> = {
     "workflow_hooks",
     "workflow_invocations",
     "workflow_job_lock_holders",
+    "workflow_lock_calls",
+    "workflow_lock_keys",
     "workflow_purge_backstops",
     "workflow_rate_limits",
     "workflow_run_delivery_leases",
@@ -247,6 +249,7 @@ const SPECLESS: Readonly<Record<string, readonly string[]>> = {
     "workflow_start_hook_admissions",
     "workflow_steps",
     "workflow_stream_chunks",
+    "workflow_swept_runs",
     "workflow_waits",
   ],
 };

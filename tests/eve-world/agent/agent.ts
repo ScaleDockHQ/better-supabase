@@ -16,8 +16,13 @@ export default defineAgent({
       ...(process.env["EVE_WORLD_LOCAL"] === "1"
         ? {}
         : { world: "better-supabase/workflow-sdk/world" }),
-      ...(retention === "0" ? { retention: 0 } : {}),
-      ...(retention === "default" ? { retention: "default" as const } : {}),
+      // Without telemetry that records inputs and outputs, eve 1.18 gives a session
+      // retention 0, so a built server deletes its history the moment it ends. The
+      // scenarios read that history after a session ends, so they keep it unless a test
+      // asks for 0.
+      ...(retention === "0"
+        ? { retention: 0 }
+        : { retention: "default" as const }),
     },
   },
   ...(idleMs > 0 ? { limits: { sessionTimeoutMs: idleMs } } : {}),

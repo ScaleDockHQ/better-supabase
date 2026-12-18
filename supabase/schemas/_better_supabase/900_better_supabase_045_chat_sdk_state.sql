@@ -1,7 +1,7 @@
 -- better-supabase module: chat-sdk-state
--- @bsb-block chat-sdk-state@2 managed
--- @bsb-hash sha256:080f1553dc97e65c39107c96a8be1a74f0442687a143266af3af9231d0bb67f0
--- The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
+-- @bsb-block chat-sdk-state@3 managed
+-- @bsb-hash sha256:09c375fa8f4b7803574c49b7225d42038b194db8ce49af0c557bfe886d608621
+-- The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache with a numeric max, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -250,6 +250,26 @@ end;
 $$;
 revoke execute on function "better_supabase"."chat_state_set_if_not_exists"(text, text, jsonb, bigint) from public, anon, authenticated;
 grant execute on function "better_supabase"."chat_state_set_if_not_exists"(text, text, jsonb, bigint) to service_role;
+
+-- Keeps the greater of the live number under the key and the new one (chat's
+-- setMax, for cancellation scopes). A write refreshes the TTL; a smaller or
+-- equal number leaves the row as it is. An expired or non-numeric value is
+-- replaced.
+create or replace function "better_supabase"."chat_state_set_max"(prefix text, key text, value jsonb, ttl_ms bigint default null)
+returns void
+language sql
+set search_path = ''
+as $$
+  insert into "better_supabase"."chat_state_cache" as c ("key_prefix", "cache_key", "value", "expires_at")
+  values (prefix, key, value, case when ttl_ms is null or ttl_ms <= 0 then null else clock_timestamp() + make_interval(secs => ttl_ms / 1000.0) end)
+  on conflict ("key_prefix", "cache_key") do update
+    set "value" = excluded."value", "expires_at" = excluded."expires_at", "updated_at" = clock_timestamp()
+    where not (c."expires_at" is null or c."expires_at" > clock_timestamp())
+      or jsonb_typeof(c."value" -> 'v') is distinct from 'number'
+      or (c."value" ->> 'v')::numeric < (excluded."value" ->> 'v')::numeric;
+$$;
+revoke execute on function "better_supabase"."chat_state_set_max"(text, text, jsonb, bigint) from public, anon, authenticated;
+grant execute on function "better_supabase"."chat_state_set_max"(text, text, jsonb, bigint) to service_role;
 
 -- Deletes the key's value and its list.
 create or replace function "better_supabase"."chat_state_delete"(prefix text, key text)

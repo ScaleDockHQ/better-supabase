@@ -32,8 +32,10 @@ const KNOWN = new Set([
 
 /** Columns named like a token that hold no third-party credential, per module. */
 const NOT_CREDENTIALS: Readonly<Record<string, readonly string[]>> = {
-  // Hook tokens address a Workflow SDK hook; the DDL is @workflow/world-postgres's.
+  // Hook tokens address a Workflow SDK hook, and a lock call's fencing token is
+  // the lock's version number; the DDL is @workflow/world-postgres's.
   "workflow-sdk": [
+    "workflow.workflow_lock_calls.fencing_token",
     "workflow.workflow_hooks.token",
     "workflow.workflow_hooks.claims_token",
     "workflow.workflow_start_hook_admissions.token",

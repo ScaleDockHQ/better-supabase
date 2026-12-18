@@ -6,8 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resumeUIStreamResponse } from "../../../src/ai-sdk/workflow/index.ts";
 
-// The catalog holds @ai-sdk/workflow at 2.0.122 (vercel/ai#25873), whose
-// transform takes no `onError`. From 2.0.123 it hands its options to ai's
+// From @ai-sdk/workflow 2.0.123 the transform hands its options to ai's
 // `toUIMessageChunk` for these parts, so this file records what reaches the
 // installed transform and runs those parts through ai's own `toUIMessageChunk`
 // with the same options.
@@ -92,14 +91,19 @@ function world(parts: readonly ModelCallStreamPart[]): void {
 }
 
 /**
- * The transform that made the response: the one with options. The tail header's
- * count runs its own, without them.
+ * The transform that made the response: the one with `onError`. The tail
+ * header's count runs its own, with `sendSources` only.
  */
 function responding(): { options: unknown; parts: unknown[] } {
-  const call = seen.calls.find((entry) => entry.options !== undefined);
+  const call = seen.calls.find(
+    (entry) =>
+      typeof entry.options === "object" &&
+      entry.options !== null &&
+      "onError" in entry.options,
+  );
 
   if (call === undefined) {
-    throw new Error("no transform got options");
+    throw new Error("no transform got onError");
   }
 
   return call;

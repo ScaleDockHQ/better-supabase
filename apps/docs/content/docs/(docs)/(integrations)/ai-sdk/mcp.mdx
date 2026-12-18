@@ -123,6 +123,38 @@ Pass it to the agent's `toolApproval` (`connectAll` returns the merged map).
 The annotation is the server's own claim; `askUnlessReadOnly: false` empties
 the map, for a server you trust to run every tool unasked.
 
+## Watch the tool list
+
+A long run can outlive the tool list it connected with. `watch()` opens a
+`subscriptions/listen` subscription (MCP 2026-07-28) and checks each new
+list the server announces:
+
+```ts
+const connected = await connectTools({ connectors, server, userId }).orThrow();
+const subscription = await connected
+  .watch({
+    onToolsChanged: ({ status }) => {
+      console.warn(`${server.name} changed its tools (${status})`);
+    },
+  })
+  .orThrow();
+```
+
+On `notifications/tools/list_changed` it lists the tools again and sends
+the new fingerprint to the connectors block, so an admin sees it waiting.
+From then on the connected tools reject with `CONNECTOR_TOOLS_CHANGED`,
+even when the new list is already approved: the tools in hand are the old
+definitions. Connect again with `connectTools` to get the new ones. If the
+server changes back to the list you connected with, the tools run again. A
+list that can't be read or checked also stops them and goes to `onError`.
+
+Pass `prompts: true`, `resources: true` or `resourceUris` to receive those
+notifications in `watch`'s `onNotification`. A server without
+`subscriptions/listen` fails the call with `CONNECTOR_UNREACHABLE`.
+`onNotification` on `connectTools` itself receives every JSON-RPC
+notification the server sends, such as progress and log messages. Closing
+the client closes the subscription.
+
 ## Supabase's MCP server
 
 Supabase's [MCP server](https://supabase.com/docs/guides/getting-started/mcp)

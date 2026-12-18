@@ -124,7 +124,7 @@ export interface VercelSandboxCredentials {
 
 export interface VercelSandboxesOptions {
   /** The ai-chat block's sandboxes, with a service transport. */
-  readonly sandboxes: Pick<AiSandboxes, "register" | "touch">;
+  readonly sandboxes: Pick<AiSandboxes, "forChat" | "register" | "touch">;
   /** Defaults to the deployment's OIDC token (`VERCEL_OIDC_TOKEN`). */
   readonly credentials?: VercelSandboxCredentials;
   /** Options for every sandbox, such as `untrusted`. */
@@ -177,6 +177,17 @@ export interface VercelSandboxes {
     sandbox: VercelSandboxInstance,
     row: Pick<AiSandbox, "id">,
   ): AsyncResult<Experimental_SandboxSession>;
+  /**
+   * The `getSandboxSession` of a durable `HarnessAgent`: the sandbox named
+   * `sandboxId` (the name `forChat` gives), from any process and without a
+   * request, so background drives reach it too. A stopped persistent sandbox
+   * comes back with its files, and a missing one is created with `defaults`.
+   * While the chat's registry row is running, each use touches it.
+   */
+  getSandboxSession(options: {
+    sandboxId: string;
+    abortSignal?: AbortSignal;
+  }): Promise<Experimental_SandboxSession>;
   /**
    * Stops a claimed sandbox for `idleStopJob`. A sandbox Vercel no longer knows
    * counts as stopped, so the job doesn't retry it.
@@ -503,6 +514,50 @@ export function vercelSandboxes(
 
         return isDbError(session) ? err(session) : ok(session);
       });
+    },
+    async getSandboxSession({ sandboxId, abortSignal }) {
+      const module = await loadSdk();
+
+      if (module === null) {
+        throw new TypeError(missing("@vercel/sandbox").message);
+      }
+
+      const sandbox = await module.Sandbox.getOrCreate({
+        ...options.defaults,
+        ...options.credentials,
+        name: sandboxId,
+        ...(abortSignal === undefined ? {} : { signal: abortSignal }),
+      });
+
+      const prefix = options.namePrefix ?? "chat-";
+
+      const row = sandboxId.startsWith(prefix)
+        ? await options.sandboxes.forChat({
+            chatId: sandboxId.slice(prefix.length),
+            provider: VERCEL_SANDBOX_PROVIDER,
+          })
+        : undefined;
+
+      if (row?.ok === true && row.data?.sandboxId === sandboxId) {
+        const session = await wrap(sandbox, row.data.id);
+
+        if (isDbError(session)) {
+          throw new TypeError(session.message);
+        }
+
+        return session;
+      }
+
+      const sessions = await loadSessions();
+
+      if (sessions === null) {
+        throw new TypeError(missing("@ai-sdk/sandbox-vercel").message);
+      }
+
+      // SAFETY: the sandbox came from @vercel/sandbox, the type the function takes.
+      return sessions.createVercelNetworkSandboxSessionFromNativeSandbox(
+        sandbox as never,
+      );
     },
     async stop(sandbox) {
       const module = await loadSdk();

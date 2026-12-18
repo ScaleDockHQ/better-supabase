@@ -560,7 +560,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1154](1154-agents-md-block-from-init.md) | Write a managed AGENTS.md block from init | accepted | 2026-11-21 |
 | [1155](1155-vercel-packages-8-and-11-remainder.md) | Vercel packages 8 and 11: what was built and what was not | accepted | 2026-11-21 |
 | [1156](1156-media-routes-and-video-jobs.md) | Add media routes and video jobs to ai-sdk/chat | accepted | 2026-11-21 |
-| [1157](1157-harness-route-and-steering.md) | Run HarnessAgent turns with sealed resume state | accepted | 2026-11-21 |
+| [1157](1157-harness-route-and-steering.md) | Run HarnessAgent turns with sealed resume state | superseded | 2026-11-21 |
 | [1158](1158-mcp-resources-prompts-and-event-route.md) | Add MCP resources, prompts and an event route | accepted | 2026-11-21 |
 | [1159](1159-tool-context-and-tool-guardrails.md) | Add typed tenant tool context and tool guardrails | accepted | 2026-11-21 |
 | [1160](1160-fresh-catalog-installs-need-a-matching-memberships-table.md) | Fresh catalog installs fail on a memberships table made for the roles model | accepted | 2026-11-21 |
@@ -802,6 +802,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1454](1454-isolate-failing-tenants-in-outbox.md) | Default `blocks.outbox.options.isolateTenants` to `true`, add dead-letter replay and `keyRetention`, and acknowledge succeeded events in `relay()`. | accepted | 2026-12-17 |
 | [1455](1455-shared-hold-calendar-per-asset.md) | Add `blocks.assets.options.holds` with `asset_holds`, a `btree_gist` exclusion constraint, availability queries and expiry. | accepted | 2026-12-17 |
 | [1456](1456-owner-statements-block.md) | Add the `owner-statements` block (`better-supabase/blocks/owner-statements`) for periodic asset owner payouts across leases and rentals. | accepted | 2026-12-17 |
+| [1457](1457-durable-harness-agents-on-the-supabase-world.md) | Run harness chats as durable HarnessAgent v2 sessions on the Supabase World | accepted | 2026-12-18 |
+| [1458](1458-move-the-supabase-world-to-world-postgres-5-8.md) | World set to workflow 5.13, `@workflow/world` 5.5.1, world-postgres 5.8.0, eve 1.18.0; module version 11; locks stay off | accepted | 2026-12-18 |
 
 ## Archive
 

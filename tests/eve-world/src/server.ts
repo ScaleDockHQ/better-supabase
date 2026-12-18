@@ -63,6 +63,9 @@ async function freePort(): Promise<number> {
 
 const READY = /(?:ready at|listening at) (\S+)/u;
 
+/** The options of the build `eve start` would serve, if it is current. */
+let lastBuild: string | undefined;
+
 function eveBin(): string {
   return fileURLToPath(new URL("../node_modules/.bin/eve", import.meta.url));
 }
@@ -109,7 +112,18 @@ export async function startServer(
   }
 
   if (command === "start") {
-    await run(["build"], env);
+    // The agent reads its options when eve builds it, so a build serves every
+    // later start with the same ones.
+    const key = JSON.stringify([delivery, options.connection, options.env]);
+
+    if (key !== lastBuild) {
+      lastBuild = undefined;
+      await run(["build"], env);
+      lastBuild = key;
+    }
+  } else {
+    // `eve dev` may rewrite what the last build left behind.
+    lastBuild = undefined;
   }
 
   const args =

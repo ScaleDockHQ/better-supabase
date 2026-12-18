@@ -1,6 +1,6 @@
 # 1157: Run HarnessAgent turns with sealed resume state
 
-- Status: accepted
+- Status: superseded by 1457
 - Date: 2026-11-21
 
 ## Context

@@ -1,4 +1,5 @@
 import type * as McpModule from "@ai-sdk/mcp";
+import type { ToolSet } from "ai";
 
 import { jsonSchema, tool } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,7 +104,8 @@ function fakeVault() {
   return { vault, secrets };
 }
 
-function fakeConnectors(status: FingerprintStatus = "approved") {
+function fakeConnectors(initial: FingerprintStatus = "approved") {
+  let status = initial;
   const recorded: unknown[] = [];
   const saved: unknown[] = [];
   const forgotten: unknown[] = [];
@@ -155,6 +157,9 @@ function fakeConnectors(status: FingerprintStatus = "approved") {
     resume: (value: typeof session) => {
       session = value;
     },
+    setStatus: (next: FingerprintStatus) => {
+      status = next;
+    },
   };
 }
 
@@ -168,6 +173,18 @@ function fakeClient(sessionId: string | null = "sess-1") {
   const close = vi.fn(() => Promise.resolve());
   const elicit: { handler?: (request: unknown) => unknown } = {};
 
+  const notify: {
+    raw?: (notification: unknown) => unknown;
+    listen?: (notification: { method: string }) => unknown;
+  } = {};
+
+  const subscription = {
+    id: 1,
+    notifications: {},
+    closed: new Promise(() => {}),
+    close: vi.fn(() => Promise.resolve()),
+  };
+
   const client = {
     initializeResult: { protocolVersion: "2025-11-25" },
     onElicitationRequest: (
@@ -176,6 +193,21 @@ function fakeClient(sessionId: string | null = "sess-1") {
     ) => {
       elicit.handler = handler;
     },
+    onNotification: (handler: (notification: unknown) => unknown) => {
+      notify.raw = handler;
+
+      return () => {};
+    },
+    subscribe: vi.fn(
+      (args: {
+        notifications: unknown;
+        onNotification: (notification: { method: string }) => unknown;
+      }) => {
+        notify.listen = args.onNotification;
+
+        return Promise.resolve(subscription);
+      },
+    ),
     listTools: vi.fn(() =>
       Promise.resolve({
         tools: [
@@ -191,7 +223,7 @@ function fakeClient(sessionId: string | null = "sess-1") {
     toolsFromDefinitions: (
       definitions: { tools: { name: string }[] },
       options?: { schemas?: Record<string, unknown> },
-    ) =>
+    ): ToolSet =>
       Object.fromEntries(
         definitions.tools
           .filter(
@@ -211,7 +243,7 @@ function fakeClient(sessionId: string | null = "sess-1") {
     },
   );
 
-  return { client, close, elicit };
+  return { client, close, elicit, notify, subscription };
 }
 
 beforeEach(() => {
@@ -874,6 +906,214 @@ describe("connectTools", () => {
 
     expect(result.ok).toBe(false);
     expect(close).toHaveBeenCalledWith();
+  });
+});
+
+describe("watch", () => {
+  const changed = { method: "notifications/tools/list_changed" };
+
+  const renamed = {
+    tools: [{ name: "lookup", inputSchema: { type: "object" } }],
+  };
+
+  const run = (connected: { tools: Record<string, unknown> }) => {
+    // SAFETY: the fake client hands out `echo`, which has an execute.
+    const { execute } = connected.tools["search"] as typeof echo & {
+      execute: (input: unknown, options: unknown) => Promise<unknown>;
+    };
+
+    return execute({}, { toolCallId: "t1", messages: [] });
+  };
+
+  it("passes every server notification to onNotification", async () => {
+    const { notify } = fakeClient();
+
+    const seen = vi.fn(() => {
+      throw new Error("dropped");
+    });
+
+    await connectTools({
+      connectors: fakeConnectors().connectors,
+      server: server(),
+      userId: "u1",
+      onNotification: seen,
+    }).orThrow();
+
+    const note = { jsonrpc: "2.0", method: "notifications/message" };
+    await notify.raw?.(note);
+    expect(seen).toHaveBeenCalledWith(note);
+  });
+
+  it("subscribes to the asked notifications and passes the others on", async () => {
+    const { client, notify, subscription } = fakeClient();
+    const seen = vi.fn();
+
+    const connected = await connectTools({
+      connectors: fakeConnectors().connectors,
+      server: server(),
+      userId: "u1",
+    }).orThrow();
+
+    expect(
+      await connected
+        .watch({
+          prompts: true,
+          resources: true,
+          resourceUris: ["file:///a"],
+          onNotification: seen,
+        })
+        .orThrow(),
+    ).toBe(subscription);
+    expect(client.subscribe.mock.calls[0]?.[0]).toMatchObject({
+      notifications: {
+        toolsListChanged: true,
+        promptsListChanged: true,
+        resourcesListChanged: true,
+        resourceSubscriptions: ["file:///a"],
+      },
+    });
+
+    const updated = {
+      method: "notifications/resources/updated",
+      params: { uri: "file:///a" },
+    };
+
+    await notify.listen?.(updated);
+    expect(seen).toHaveBeenCalledWith(updated);
+
+    await connected.watch().orThrow();
+    expect(client.subscribe.mock.calls[1]?.[0].notifications).toEqual({
+      toolsListChanged: true,
+    });
+  });
+
+  it("refuses the tools once the list changes, until it changes back", async () => {
+    const { client, notify } = fakeClient();
+    const fake = fakeConnectors();
+    const onToolsChanged = vi.fn();
+
+    const connected = await connectTools({
+      connectors: fake.connectors,
+      server: server(),
+      userId: "u1",
+    }).orThrow();
+
+    await connected.watch({ onToolsChanged }).orThrow();
+
+    // The same list again: nothing changes.
+    await notify.listen?.(changed);
+    expect(onToolsChanged).not.toHaveBeenCalled();
+    expect(await run(connected)).toBe("ok");
+
+    fake.setStatus("pending");
+    client.listTools.mockResolvedValueOnce(renamed);
+    await notify.listen?.(changed);
+
+    expect(onToolsChanged).toHaveBeenCalledWith({
+      fingerprint: expect.stringMatching(/^sha256:/),
+      status: "pending",
+    });
+    expect(fake.checked).toHaveLength(3);
+    await expect(run(connected)).rejects.toMatchObject({
+      hint: "CONNECTOR_TOOLS_CHANGED",
+    });
+
+    // Approved, but a different list: the tools in hand still refuse.
+    fake.setStatus("approved");
+    client.listTools.mockResolvedValueOnce(renamed);
+    await notify.listen?.(changed);
+    await expect(run(connected)).rejects.toBeInstanceOf(DbException);
+
+    // Back to the list first approved.
+    await notify.listen?.(changed);
+    expect(await run(connected)).toBe("ok");
+  });
+
+  it("refuses the tools when the changed list can't be read or checked", async () => {
+    const { client, notify } = fakeClient();
+    const fake = fakeConnectors();
+    const onError = vi.fn();
+    let failCheck = false;
+
+    const connectors = {
+      ...fake.connectors,
+      fingerprints: {
+        check: () =>
+          failCheck
+            ? AsyncResult.err({ kind: "network", message: "down", status: 0 })
+            : AsyncResult.ok("approved"),
+      },
+    } as unknown as Connectors;
+
+    const connected = await connectTools({
+      connectors,
+      server: server(),
+      userId: "u1",
+    }).orThrow();
+
+    await connected.watch({ onError }).orThrow();
+
+    failCheck = true;
+    await notify.listen?.(changed);
+    expect(onError).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: "down" }),
+    );
+    await expect(run(connected)).rejects.toBeInstanceOf(DbException);
+
+    failCheck = false;
+    client.listTools.mockRejectedValueOnce(new Error("gone"));
+    await notify.listen?.(changed);
+    expect(onError).toHaveBeenLastCalledWith(
+      expect.objectContaining({ hint: "CONNECTOR_UNREACHABLE" }),
+    );
+
+    await notify.listen?.(changed);
+    expect(await run(connected)).toBe("ok");
+  });
+
+  it("leaves a tool without execute as it is, and needs no hooks", async () => {
+    const { client, notify } = fakeClient();
+
+    const plain: ToolSet[string] = {
+      description: "plain",
+      inputSchema: jsonSchema({ type: "object" }),
+    };
+
+    client.toolsFromDefinitions = (definitions) => ({
+      ...Object.fromEntries(definitions.tools.map(({ name }) => [name, echo])),
+      plain,
+    });
+
+    const connected = await connectTools({
+      connectors: fakeConnectors().connectors,
+      server: server(),
+      userId: "u1",
+    }).orThrow();
+
+    expect(connected.tools["plain"]).toBe(plain);
+
+    await connected.watch().orThrow();
+    client.listTools.mockResolvedValueOnce(renamed);
+    await notify.listen?.(changed);
+    await notify.listen?.({ method: "notifications/message" });
+
+    await expect(run(connected)).rejects.toMatchObject({
+      hint: "CONNECTOR_TOOLS_CHANGED",
+    });
+  });
+
+  it("returns the transport error when the server can't subscribe", async () => {
+    const { client } = fakeClient();
+    client.subscribe.mockRejectedValueOnce(new Error("no listen"));
+
+    const connected = await connectTools({
+      connectors: fakeConnectors().connectors,
+      server: server(),
+      userId: "u1",
+    }).orThrow();
+
+    const result = await connected.watch();
+    expect(result.ok ? undefined : result.error.message).toBe("no listen");
   });
 });
 
