@@ -314,5 +314,50 @@ describe("block SQL extension option branches", () => {
     });
 
     expect(minInventory.length).toBeGreaterThan(0);
+
+    // Cover optional-block false branches in subjects record_overview and
+    // state-machine-actions.ts action variants.
+    const minSubjects = renderBlocks(["subjects"], {});
+    expect(minSubjects.length).toBeGreaterThan(0);
+
+    const minStateMachine = renderBlocks(["state-machine"], {});
+    expect(minStateMachine.length).toBeGreaterThan(0);
+
+    const actionStateMachine = renderBlocks(["state-machine"], {
+      modules: {
+        "state-machine": {
+          options: {
+            machines: {
+              ticket: {
+                table: "public.tickets",
+                column: "status",
+                initial: "open",
+                tenant: "organization_id",
+                transitions: { open: ["closed"], closed: ["open"] },
+                actions: {
+                  close: {
+                    from: ["open"],
+                    to: "closed",
+                    requires: "tickets.write",
+                    run: "public.close_ticket",
+                    input: { reason: "text" },
+                  },
+                  reopen: { from: ["closed"], to: "open" },
+                },
+              },
+              note: {
+                table: "public.notes",
+                column: "status",
+                initial: "draft",
+                tenant: "organization_id",
+                transitions: { draft: ["published"] },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(actionStateMachine.length).toBeGreaterThan(0);
   });
 });
