@@ -4821,7 +4821,8 @@
       "reportUsageToStripe",
       "rpcTransport",
       "sqlTransport",
-      "usageBlock"
+      "usageBlock",
+      "usageEvents"
     ],
     "types": [
       "BlockTransport",
@@ -4839,6 +4840,7 @@
       "UsageBilled",
       "UsageBreakdownEntry",
       "UsageEntry",
+      "UsageEvents",
       "UsageHistoryEntry",
       "UsageHistoryOptions",
       "UsageLease",

@@ -44909,7 +44909,13 @@ export const PRESET_CATALOG: PresetCatalog = {
       "consumes": {},
       "provides": [
         "meter"
-      ]
+      ],
+      "events": {
+        "type": "UsageEvents",
+        "types": [
+          "usage_lease.status_changed"
+        ]
+      }
     },
     {
       "name": "vector-search",

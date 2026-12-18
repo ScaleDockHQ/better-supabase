@@ -37,6 +37,10 @@ export type { BlockTransport } from "../../core/block-transport.ts";
 
 export { usageBlock } from "./manifest.ts";
 
+export { usageEvents } from "./events.ts";
+
+export type { UsageEvents } from "./events.ts";
+
 export { createUsageMeterController } from "./client.ts";
 
 export type {

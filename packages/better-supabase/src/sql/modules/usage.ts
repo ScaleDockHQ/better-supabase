@@ -1,6 +1,8 @@
+import type { UsageEvents } from "../../blocks/usage/events.ts";
 import type {
   BlockSqlContext,
   BlockSqlContractFunction,
+  BlockSqlEvents,
   BlockSqlNames,
 } from "../context.ts";
 import type { BlockMachine } from "../machines.ts";
@@ -8,7 +10,7 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { statesCheck } from "../machines.ts";
+import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   loadRecordUnguarded,
@@ -45,8 +47,13 @@ import {
   publicCatalog,
 } from "./usage-meters.ts";
 
+const EVENTS: BlockSqlEvents<UsageEvents> = {
+  "usage_lease.status_changed": statusEvent("usage-leases"),
+};
+
 const NAMES: BlockSqlNames = {
   options: ["meters", "history", "partitioned"],
+  events: EVENTS,
   hooks: ["usage_billing_period"],
   tables: {
     counters: {
