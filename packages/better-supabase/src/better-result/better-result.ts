@@ -64,7 +64,7 @@ import type {
   Update,
 } from "../schema/types.ts";
 
-import { AsyncResult, toBetterResult } from "../core/result.ts";
+import { AsyncResult, toBetterResult, toDbError } from "../core/result.ts";
 
 /**
  * Better-result's `Result` namespace with the function each `DbError` goes
@@ -318,15 +318,18 @@ function isSettledDbResult(value: unknown): value is Result<unknown> {
   }
 
   if (record.ok === false) {
-    return (
-      typeof record.error === "object" &&
-      record.error !== null &&
-      "kind" in record.error &&
-      "message" in record.error
-    );
+    return "error" in record;
   }
 
   return false;
+}
+
+function normalizeSettledDbResult(value: Result<unknown>): Result<unknown> {
+  if (value.ok) {
+    return value;
+  }
+
+  return { ok: false, data: null, error: toDbError(value.error) };
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
@@ -355,34 +358,6 @@ function isAsyncResultLike(value: unknown): value is AsyncResult<unknown> {
   );
 }
 
-function coerceAsyncResult(value: unknown): AsyncResult<unknown> {
-  if (value instanceof AsyncResult) {
-    return value;
-  }
-
-  if (isSettledDbResult(value)) {
-    return AsyncResult.from(() => Promise.resolve(value));
-  }
-
-  if (isThenable(value)) {
-    return AsyncResult.from(async () => {
-      const settled = await value;
-
-      if (!isSettledDbResult(settled)) {
-        throw new TypeError(
-          "better-supabase: expected a database Result from $from()",
-        );
-      }
-
-      return settled;
-    });
-  }
-
-  throw new TypeError(
-    "better-supabase: expected an AsyncResult, Result, or PromiseLike<Result> in $from()",
-  );
-}
-
 function converterOf(toResult: BetterResultConverter): Convert {
   if (typeof toResult === "function") {
     return (result) => toResult(result);
@@ -401,7 +376,39 @@ interface DbLike {
 }
 
 function view(db: DbLike, convert: Convert): object {
-  const from = (value: unknown): unknown => convert(coerceAsyncResult(value));
+  const from = (value: unknown): unknown => {
+    if (value instanceof AsyncResult) {
+      return convert(value);
+    }
+
+    if (isSettledDbResult(value)) {
+      return convert(
+        AsyncResult.from(() =>
+          Promise.resolve(normalizeSettledDbResult(value)),
+        ),
+      );
+    }
+
+    if (isThenable(value)) {
+      return Promise.resolve(value).then((settled) => {
+        if (!isSettledDbResult(settled)) {
+          throw new TypeError(
+            "better-supabase: expected a database Result from $from()",
+          );
+        }
+
+        return convert(
+          AsyncResult.from(() =>
+            Promise.resolve(normalizeSettledDbResult(settled)),
+          ),
+        );
+      });
+    }
+
+    throw new TypeError(
+      "better-supabase: expected an AsyncResult, Result, or PromiseLike<Result> in $from()",
+    );
+  };
 
   const wrap = (value: unknown): unknown => {
     if (isAsyncResultLike(value) || isSettledDbResult(value)) {
