@@ -13,7 +13,7 @@ import {
   leftoverRemovals,
   MANIFEST_FILE,
   MANIFEST_VERSION,
-  readManifest,
+  getManifest,
   writeManifest,
 } from "../../../src/cli/gen/manifest.ts";
 import { withBlockHash } from "../../../src/sql/markers.ts";
@@ -130,7 +130,7 @@ describe("portable gen manifest", () => {
       selected,
     );
 
-    const after = await readManifest(root);
+    const after = await getManifest(root);
     expect(after.entries.map((entry) => [entry.path, entry.task])).toEqual([
       ["openapi.json", "spec"],
       ["src/db/generated.ts", "types"],

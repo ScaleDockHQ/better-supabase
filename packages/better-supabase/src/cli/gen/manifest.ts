@@ -270,7 +270,7 @@ function parseManifest(parsed: unknown): GenManifest | undefined {
  * Reads the portable v2 manifest (falling back to a legacy v1 cache manifest if
  * present).
  */
-export async function readManifest(root: string): Promise<GenManifest> {
+export async function getManifest(root: string): Promise<GenManifest> {
   for (const location of [MANIFEST_FILE, LEGACY_MANIFEST]) {
     const parsed: unknown = await readFile(resolve(root, location), "utf-8")
       .then((text): unknown => JSON.parse(text))
@@ -452,7 +452,7 @@ export async function leftoverRemovals(
   const manifest =
     options.isolated === true
       ? { version: MANIFEST_VERSION, entries: [] }
-      : await readManifest(root);
+      : await getManifest(root);
 
   const byPath = new Map<string, string | undefined>();
   const manifestScanDirs: string[] = [];
@@ -555,7 +555,7 @@ export async function writeManifest(
   const previous: GenManifest =
     selectedTasks === undefined
       ? { version: MANIFEST_VERSION, entries: [] }
-      : await readManifest(root);
+      : await getManifest(root);
 
   const next = mergeManifest(previous, entries, selectedTasks);
 

@@ -21,7 +21,7 @@ import {
   ownedByUs,
   planResult,
   preflightPlan,
-  readStagedFile,
+  getStagedFile,
   withStagedFiles,
 } from "../../../src/cli/core/files.ts";
 import { display, getIfExists } from "../../../src/cli/core/io.ts";
@@ -361,7 +361,7 @@ describe("applyPlan", () => {
       );
 
       await withStagedFiles(applied.staged, async () => {
-        expect(readStagedFile(target)).toBe(
+        expect(getStagedFile(target)).toBe(
           "export const stagedValue: number = 42;\n",
         );
         const mod = await importFresh(target);

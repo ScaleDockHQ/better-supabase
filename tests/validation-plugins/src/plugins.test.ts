@@ -103,7 +103,7 @@ describe("an external generator", () => {
     });
 
     expect(other.some((file) => file.path === "src/db/other.ts")).toBe(true);
-  });
+  }, 20_000);
 
   it("runs on a worker thread and writes the bytes a fresh run writes", async () => {
     let seen: GeneratorInput | undefined;

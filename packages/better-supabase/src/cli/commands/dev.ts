@@ -15,7 +15,7 @@ import { CACHE_DIR } from "../cache/store.ts";
 import { defineCliCommand, list } from "../core/command.ts";
 import { CliError } from "../core/errors.ts";
 import { commandMeta } from "../core/manifest.ts";
-import { MANIFEST_FILE, readManifest } from "../gen/manifest.ts";
+import { MANIFEST_FILE, getManifest } from "../gen/manifest.ts";
 import { mapperFilePath } from "../gen/render.ts";
 import { GEN_TASKS } from "../names.ts";
 import { schemasDirOf } from "../sql-layout.ts";
@@ -252,7 +252,7 @@ export async function resolveWatchPlan(
   const manifestOutputs = new Set<string>(trackedOutputs);
 
   if (tasks.includes("types")) {
-    const manifest = await readManifest(options.config.root);
+    const manifest = await getManifest(options.config.root);
 
     for (const entry of manifest.entries) {
       if (entry.task === "types") {

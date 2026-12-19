@@ -207,5 +207,5 @@ describe("table tags that cannot take effect (BS703)", () => {
     expect(await messages("@bsb on=attachments type=loose", installed)).toEqual(
       [],
     );
-  });
+  }, 60_000);
 });

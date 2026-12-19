@@ -210,7 +210,7 @@ function ensureHooks(): void {
 
 /**
  * Runs `fn` with `files` (absolute paths to contents) exposed to `importFresh`
- * and `readStagedFile`, merged on top of any enclosing staged overlay.
+ * and `getStagedFile`, merged on top of any enclosing staged overlay.
  */
 export function withStagedFiles<T>(
   files: ReadonlyMap<string, string>,
@@ -237,7 +237,7 @@ export function withStagedFiles<T>(
 }
 
 /** Reads `path` from the active staged overlay, or `undefined` if not staged. */
-export function readStagedFile(path: string): string | undefined {
+export function getStagedFile(path: string): string | undefined {
   const files = stagedStorage.getStore()?.files;
 
   if (files === undefined) {

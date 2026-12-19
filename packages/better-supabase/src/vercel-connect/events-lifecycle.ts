@@ -212,7 +212,7 @@ export interface ConnectEventReconcileInput extends ConnectEventScopeInput {
   readonly limit?: number;
 }
 
-export interface ConnectEventReconcileFailure {
+export interface ConnectEventReconcileError {
   readonly id: string;
   readonly operation: "adopt" | "update" | "stop";
   readonly error: DbError;
@@ -223,7 +223,7 @@ export interface ConnectEventReconcileResult {
   readonly updated: readonly ConnectEventSubscription[];
   readonly stopped: readonly string[];
   readonly unchanged: readonly string[];
-  readonly failures: readonly ConnectEventReconcileFailure[];
+  readonly failures: readonly ConnectEventReconcileError[];
 }
 
 export interface ConnectEventUnsubscribeInput {
@@ -716,7 +716,7 @@ export function connectEvents(options: ConnectEventsOptions): ConnectEvents {
         const updated: ConnectEventSubscription[] = [];
         const stopped: string[] = [];
         const unchanged: string[] = [];
-        const failures: ConnectEventReconcileFailure[] = [];
+        const failures: ConnectEventReconcileError[] = [];
 
         for (const remote of remotes) {
           const contextTenant = remote.context["tenantId"];

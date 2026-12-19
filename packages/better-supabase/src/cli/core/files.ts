@@ -14,13 +14,13 @@ import type { CommandResult } from "./io.ts";
 
 import { blockFileState } from "../../sql/index.ts";
 import { fileDiff } from "../diff.ts";
-import { readStagedFile, withStagedFiles } from "../fresh-import.ts";
+import { getStagedFile, withStagedFiles } from "../fresh-import.ts";
 import { plain } from "../style.ts";
 import { CliError } from "./errors.ts";
 import { display, getIfExists, sameText } from "./io.ts";
 import { sourceFileState } from "./source-hash.ts";
 
-export { readStagedFile, withStagedFiles };
+export { getStagedFile, withStagedFiles };
 
 /**
  * `path` resolved under `root`, or an error when it leaves the root (an

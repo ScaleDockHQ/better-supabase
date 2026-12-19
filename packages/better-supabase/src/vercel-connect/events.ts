@@ -520,7 +520,7 @@ export type {
   ConnectEventListInput,
   ConnectEventMcpModule,
   ConnectEventMcpRequestOptions,
-  ConnectEventReconcileFailure,
+  ConnectEventReconcileError,
   ConnectEventReconcileInput,
   ConnectEventReconcileResult,
   ConnectEvents,

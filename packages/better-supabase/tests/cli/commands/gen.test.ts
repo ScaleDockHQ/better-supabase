@@ -20,7 +20,7 @@ import type {
 import { parseSnapshot } from "../../../src/cli/commands/snapshot.ts";
 import { schemaStampPath } from "../../../src/cli/content-mapper.ts";
 import { GENERATED_HEADER } from "../../../src/cli/gen/emit.ts";
-import { MANIFEST_FILE, readManifest } from "../../../src/cli/gen/manifest.ts";
+import { MANIFEST_FILE, getManifest } from "../../../src/cli/gen/manifest.ts";
 import {
   MAPPER_FILE_CONTENTS,
   renderFiles,
@@ -680,7 +680,7 @@ export const chrome = defineReadSet(createSupabase(schema), "chrome", { params: 
     expect(await readFile(join(root, MANIFEST_FILE), "utf-8")).toBe(
       manifestBefore,
     );
-    expect((await readManifest(root)).entries.map((e) => e.path)).toContain(
+    expect((await getManifest(root)).entries.map((e) => e.path)).toContain(
       "src/db/extra.ts",
     );
   });

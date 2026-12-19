@@ -28,7 +28,7 @@ export type {
   ConnectEventMcpModule,
   ConnectEventMcpRequestOptions,
   ConnectEventOutcome,
-  ConnectEventReconcileFailure,
+  ConnectEventReconcileError,
   ConnectEventReconcileInput,
   ConnectEventReconcileResult,
   ConnectEventRouteOptions,
