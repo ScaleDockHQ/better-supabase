@@ -4,14 +4,14 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
  * The default number of messages Realtime replays on a join: safe for normal
  * reconnects without flooding the client.
  */
-export const DEFAULT_REPLAY_LIMIT = 25;
+const DEFAULT_REPLAY_LIMIT = 25;
 
 /**
  * The most messages Realtime replays on a private channel join. A replay that
  * returns `limit` messages may have left older ones out, so the caller
  * resyncs.
  */
-export const MAX_REPLAY_LIMIT = 100;
+const MAX_REPLAY_LIMIT = 100;
 
 /**
  * How far before the detected disconnect a replay starts: the socket can be

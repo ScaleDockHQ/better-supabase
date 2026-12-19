@@ -239,7 +239,6 @@ export const blockEvents: Events<BlockEvents> = {
     "task.closed",
     "task.created",
     "task.delegated",
-    "task.deleted",
     "task.failed",
     "task.held",
     "task.hold_released",

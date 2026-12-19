@@ -45,5 +45,4 @@ export const projectsEvents: Events<ProjectsEvents> = defineEvents({
   "initiative.archived": event<InitiativeEventData>(),
   "initiative.restored": event<InitiativeEventData>(),
   "initiative.purged": event<InitiativeEventData>(),
-  "initiative.deleted": event<InitiativeEventData>(),
 });

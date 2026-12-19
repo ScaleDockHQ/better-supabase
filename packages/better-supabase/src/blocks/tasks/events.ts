@@ -78,7 +78,6 @@ export const tasksEvents: Events<TasksEvents> = defineEvents({
   "task.archived": event<TaskEventData>(),
   "task.restored": event<TaskEventData>(),
   "task.purged": event<TaskEventData>(),
-  "task.deleted": event<TaskEventData>(),
   "task.unblocked": event<TaskEventData>(),
   "task.blocker_added": event<TaskEventData>(),
   "task.blocker_released": event<TaskEventData>(),

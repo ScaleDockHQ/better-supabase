@@ -20204,8 +20204,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "deal.reopened",
           "deal.archived",
           "deal.restored",
-          "deal.purged",
-          "deal.deleted"
+          "deal.purged"
         ]
       },
       "entityLists": {
@@ -45588,7 +45587,6 @@ export const PRESET_CATALOG: PresetCatalog = {
           "task.archived",
           "task.restored",
           "task.purged",
-          "task.deleted",
           "task.unblocked",
           "task.blocker_added",
           "task.blocker_released",

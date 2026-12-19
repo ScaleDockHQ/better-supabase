@@ -320,7 +320,6 @@ export const blockEvents: Events<BlockEvents> = {
     "maintenance_request.closed",
     "maintenance_request.created",
     "maintenance_request.delegated",
-    "maintenance_request.deleted",
     "maintenance_request.failed",
     "maintenance_request.held",
     "maintenance_request.hold_released",

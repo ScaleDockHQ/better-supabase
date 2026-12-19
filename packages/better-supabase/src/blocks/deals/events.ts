@@ -23,5 +23,4 @@ export const dealsEvents: Events<DealsEvents> = defineEvents({
   "deal.archived": event<DealEventData>(),
   "deal.restored": event<DealEventData>(),
   "deal.purged": event<DealEventData>(),
-  "deal.deleted": event<DealEventData>(),
 });
