@@ -1039,6 +1039,50 @@ describe("inStackDiff", () => {
       expect(second.events).toContain("plan supabase/schemas/a.sql");
     });
 
+    it("skips committing the cache when the post-plan open or fingerprint fails", async () => {
+      const first = cached(harness().base);
+      const origOpen = first.open;
+
+      if (origOpen === undefined) {
+        throw new Error("expected open");
+      }
+
+      let openCalls = 0;
+
+      const openFailed = await inStackDiff({
+        ...first,
+        open: (url: string) => {
+          openCalls += 1;
+
+          if (openCalls > 1) {
+            return Promise.reject(new Error("connection dropped"));
+          }
+
+          return origOpen(url);
+        },
+      });
+
+      expect(openFailed.cache).toBe("miss");
+
+      const second = cached(harness().base);
+      let fpCalls = 0;
+
+      const fpFailed = await inStackDiff({
+        ...second,
+        fingerprint: () => {
+          fpCalls += 1;
+
+          if (fpCalls > 1) {
+            return Promise.reject(new Error("fingerprint failed"));
+          }
+
+          return Promise.resolve("a");
+        },
+      });
+
+      expect(fpFailed.cache).toBe("miss");
+    });
+
     it("plans again when a schema file changes", async () => {
       await inStackDiff(cached(harness().base));
       await writeFile(

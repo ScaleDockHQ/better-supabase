@@ -867,5 +867,16 @@ describe("db diff", () => {
 
     expect(multi.code).toBe(0);
     expect(multi.output).toContain("Wrote 2 migration files");
+
+    const missingFile = await run([
+      "db",
+      "query",
+      "missing.sql",
+      "--cwd",
+      root,
+    ]);
+
+    expect(missingFile.code).toBe(1);
+    expect(missingFile.stderr).toContain("missing.sql");
   });
 });
