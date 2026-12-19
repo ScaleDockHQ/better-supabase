@@ -368,4 +368,23 @@ ${SETUP}
 end $$;`,
     );
   });
+
+  it("rejects unknown partialRelease values and emits held-only partial release SQL", () => {
+    expect(() =>
+      sqlOf({
+        modules: { inventory: { options: { partialRelease: "invalid" } } },
+      }),
+    ).toThrow(/partialRelease/u);
+
+    const sql = sqlOf({
+      modules: { inventory: { options: { partialRelease: "held-only" } } },
+    });
+
+    expect(bodyOf(sql, "release_allocation")).toContain(
+      "cannot release more held stock than the allocation holds",
+    );
+    expect(bodyOf(sql, "release_line_allocations")).toContain(
+      "least(v_row.allocated, v_left)",
+    );
+  });
 });

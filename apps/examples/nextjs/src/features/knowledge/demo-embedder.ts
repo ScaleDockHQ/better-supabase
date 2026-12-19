@@ -21,10 +21,11 @@ function hash(word: string): number {
  * gateway key: texts that share words land close together.
  */
 export const demoEmbedder: Embedder = {
+  apiVersion: 2,
   model: "demo/bag-of-words",
   embed: (values) =>
-    Promise.resolve(
-      values.map((value) => {
+    Promise.resolve({
+      embeddings: values.map((value) => {
         const vector = Array.from<number>({ length: DIMENSIONS }).fill(0);
 
         for (const word of value.toLowerCase().match(/\p{L}{3,}/gu) ?? []) {
@@ -36,5 +37,5 @@ export const demoEmbedder: Embedder = {
 
         return vector.map((x) => x / norm);
       }),
-    ),
+    }),
 };

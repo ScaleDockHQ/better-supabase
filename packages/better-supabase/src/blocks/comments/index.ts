@@ -7,6 +7,7 @@ export {
   type Comment,
   type CommentAssignment,
   type CommentEdit,
+  type CommentPage,
   type Comments,
   type CommentsOptions,
   createComments,

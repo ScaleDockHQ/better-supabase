@@ -4,8 +4,11 @@ import { embeddingWorker } from "../../../src/ai-sdk/embeddings/worker.ts";
 import { isProblem } from "../../../src/core/problem.ts";
 
 const embedder = {
+  apiVersion: 2 as const,
   model: "m",
-  embed: async (values: readonly string[]) => values.map((v) => [v.length]),
+  embed: async (values: readonly string[]) => ({
+    embeddings: values.map((v) => [v.length]),
+  }),
 };
 
 function post(body: unknown, token = "tok") {
@@ -81,6 +84,7 @@ describe("embeddingWorker", () => {
   it("answers 500 when embedding fails", async () => {
     const worker = embeddingWorker({
       embedder: {
+        apiVersion: 2,
         model: "m",
         embed: async () => {
           throw new Error("down");

@@ -157,25 +157,30 @@ function reportTagCalls(calls: number, tags: readonly string[]): void {
 
 /**
  * Invalidates tags with `updateTag` (Server Actions), else `revalidateTag`
- * (Route Handlers), else not at all (jobs, scripts). The first tag decides for
- * the rest, so a mutation outside an action throws once, not per tag.
+ * (Route Handlers), else not at all (jobs, scripts). Pass `refresh: false` to
+ * bypass `updateTag` and call `revalidateTag` directly without refreshing the
+ * active Server Action response. The first tag decides for the rest, so a
+ * mutation outside an action throws once, not per tag.
  */
 export function invalidateAll(
   tags: readonly string[],
   profile: RevalidateProfile = EXPIRE_NOW,
+  options: { readonly refresh?: boolean } = {},
 ): void {
   let index = 0;
 
-  try {
-    for (; index < tags.length; index += 1) {
-      updateTag(tags[index]!);
+  if (options.refresh !== false) {
+    try {
+      for (; index < tags.length; index += 1) {
+        updateTag(tags[index]!);
+      }
+
+      reportTagCalls(index, tags.slice(0, index));
+
+      return;
+    } catch {
+      // Not in a Server Action: revalidate from the tag that failed.
     }
-
-    reportTagCalls(index, tags.slice(0, index));
-
-    return;
-  } catch {
-    // Not in a Server Action: revalidate from the tag that failed.
   }
 
   try {

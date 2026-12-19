@@ -261,10 +261,12 @@ describe("supabaseEmbed", () => {
     });
     const embedder = supabaseEmbed();
     expect(embedder.model).toBe("supabase/gte-small");
-    expect(await embedder.embed(["abc", "de"])).toEqual([
-      [3, 0.5],
-      [2, 0.5],
-    ]);
+    expect(await embedder.embed(["abc", "de"])).toEqual({
+      embeddings: [
+        [3, 0.5],
+        [2, 0.5],
+      ],
+    });
     await embedder.embed(["x"]);
     expect(models).toEqual(["gte-small"]);
     expect(run).toHaveBeenCalledWith("abc", {

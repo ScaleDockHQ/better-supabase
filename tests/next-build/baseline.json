@@ -10,7 +10,7 @@
     "brotli": 380133
   },
   "/[locale]/(app)/advisories/vulnerabilities/[id]/page": {
-    "raw": 1505069,
+    "raw": 1505336,
     "gzip": 486475,
     "brotli": 422952
   },
@@ -160,12 +160,12 @@
     "brotli": 409415
   },
   "/[locale]/(app)/banking/accounts/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/banking/accounts/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
@@ -175,12 +175,12 @@
     "brotli": 409395
   },
   "/[locale]/(app)/banking/transactions/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/banking/transactions/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
@@ -210,7 +210,7 @@
     "brotli": 409715
   },
   "/[locale]/(app)/care-plans/[id]/page": {
-    "raw": 1677490,
+    "raw": 1677757,
     "gzip": 536328,
     "brotli": 465842
   },
@@ -230,7 +230,7 @@
     "brotli": 407392
   },
   "/[locale]/(app)/cases/[id]/page": {
-    "raw": 1591981,
+    "raw": 1592249,
     "gzip": 515787,
     "brotli": 448514
   },
@@ -270,7 +270,7 @@
     "brotli": 368659
   },
   "/[locale]/(app)/content/[id]/page": {
-    "raw": 1505069,
+    "raw": 1505336,
     "gzip": 486475,
     "brotli": 422952
   },
@@ -285,7 +285,7 @@
     "brotli": 395306
   },
   "/[locale]/(app)/courses/[courseId]/page": {
-    "raw": 1517162,
+    "raw": 1517430,
     "gzip": 490777,
     "brotli": 426483
   },
@@ -300,12 +300,12 @@
     "brotli": 443369
   },
   "/[locale]/(app)/crm/commissions/statements/[id]/page": {
-    "raw": 1700116,
+    "raw": 1700378,
     "gzip": 546015,
     "brotli": 474374
   },
   "/[locale]/(app)/crm/companies/[id]/page": {
-    "raw": 1524707,
+    "raw": 1524975,
     "gzip": 493506,
     "brotli": 428689
   },
@@ -315,7 +315,7 @@
     "brotli": 443369
   },
   "/[locale]/(app)/crm/contacts/[id]/page": {
-    "raw": 1524707,
+    "raw": 1524975,
     "gzip": 493506,
     "brotli": 428689
   },
@@ -325,7 +325,7 @@
     "brotli": 443369
   },
   "/[locale]/(app)/crm/contracts/[id]/page": {
-    "raw": 1700116,
+    "raw": 1700378,
     "gzip": 546015,
     "brotli": 474374
   },
@@ -335,7 +335,7 @@
     "brotli": 443369
   },
   "/[locale]/(app)/crm/deals/[id]/page": {
-    "raw": 1644737,
+    "raw": 1645003,
     "gzip": 533497,
     "brotli": 463330
   },
@@ -430,7 +430,7 @@
     "brotli": 443369
   },
   "/[locale]/(app)/customers/[id]/page": {
-    "raw": 1595082,
+    "raw": 1595350,
     "gzip": 519294,
     "brotli": 447498
   },
@@ -500,7 +500,7 @@
     "brotli": 367059
   },
   "/[locale]/(app)/field/dispatch/[id]/page": {
-    "raw": 1516351,
+    "raw": 1516619,
     "gzip": 490595,
     "brotli": 426348
   },
@@ -510,7 +510,7 @@
     "brotli": 443264
   },
   "/[locale]/(app)/field/shipments/[id]/page": {
-    "raw": 1504111,
+    "raw": 1504377,
     "gzip": 485858,
     "brotli": 422440
   },
@@ -520,52 +520,52 @@
     "brotli": 442586
   },
   "/[locale]/(app)/finance/accounting/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/accounting/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/billable-time/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/billable-time/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/expenses/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/expenses/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/invoices/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/invoices/page": {
-    "raw": 1804962,
+    "raw": 1805200,
     "gzip": 582573,
     "brotli": 504394
   },
   "/[locale]/(app)/finance/ledger/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/ledger/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
@@ -575,42 +575,42 @@
     "brotli": 366608
   },
   "/[locale]/(app)/finance/payables/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/payables/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/periods/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/periods/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/recurring/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/recurring/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/tax/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/finance/tax/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
@@ -630,12 +630,12 @@
     "brotli": 379284
   },
   "/[locale]/(app)/funding/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/funding/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
@@ -665,7 +665,7 @@
     "brotli": 396129
   },
   "/[locale]/(app)/inspections/[id]/page": {
-    "raw": 1510360,
+    "raw": 1510629,
     "gzip": 488154,
     "brotli": 424330
   },
@@ -685,12 +685,12 @@
     "brotli": 395946
   },
   "/[locale]/(app)/legal-entities/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/legal-entities/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
@@ -720,7 +720,7 @@
     "brotli": 442114
   },
   "/[locale]/(app)/manufacturing/orders/[id]/page": {
-    "raw": 1517462,
+    "raw": 1517730,
     "gzip": 490715,
     "brotli": 426421
   },
@@ -795,17 +795,17 @@
     "brotli": 374280
   },
   "/[locale]/(app)/payroll/[id]/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/payroll/page": {
-    "raw": 1804087,
+    "raw": 1804324,
     "gzip": 582171,
     "brotli": 504042
   },
   "/[locale]/(app)/people/[id]/page": {
-    "raw": 1518476,
+    "raw": 1518746,
     "gzip": 491465,
     "brotli": 427093
   },
@@ -815,7 +815,7 @@
     "brotli": 377393
   },
   "/[locale]/(app)/people/hiring/[id]/page": {
-    "raw": 1514846,
+    "raw": 1515114,
     "gzip": 489951,
     "brotli": 425794
   },
@@ -865,7 +865,7 @@
     "brotli": 406930
   },
   "/[locale]/(app)/projects/[id]/page": {
-    "raw": 1470227,
+    "raw": 1470474,
     "gzip": 476885,
     "brotli": 414981
   },
@@ -910,7 +910,7 @@
     "brotli": 441839
   },
   "/[locale]/(app)/risks/[id]/page": {
-    "raw": 1506096,
+    "raw": 1506363,
     "gzip": 486939,
     "brotli": 423319
   },
@@ -1230,7 +1230,7 @@
     "brotli": 380522
   },
   "/[locale]/(app)/shop/orders/[id]/page": {
-    "raw": 1536370,
+    "raw": 1536638,
     "gzip": 497823,
     "brotli": 432164
   },
@@ -1255,7 +1255,7 @@
     "brotli": 460390
   },
   "/[locale]/(app)/shop/products/[id]/page": {
-    "raw": 1505069,
+    "raw": 1505336,
     "gzip": 486475,
     "brotli": 422952
   },
@@ -1285,7 +1285,7 @@
     "brotli": 396595
   },
   "/[locale]/(app)/tills/[id]/page": {
-    "raw": 1516631,
+    "raw": 1516898,
     "gzip": 490410,
     "brotli": 426155
   },

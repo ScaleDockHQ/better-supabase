@@ -87,6 +87,14 @@ function ofStatus(
     );
   }
 
+  if (status === 424) {
+    return dbError(
+      "invalid_request",
+      "A required model provider dependency failed.",
+      { code: "AI_GATEWAY_FAILED_DEPENDENCY", status: 424 },
+    );
+  }
+
   if (status === 404) {
     return dbError("not_found", "The model provider has no such resource.", {
       code: "AI_PROVIDER_NOT_FOUND",
@@ -202,7 +210,10 @@ function ofGatewayType(type: string, error: Record<string, unknown>): DbError {
       });
     }
 
-    case "failed_dependency":
+    case "failed_dependency": {
+      return ofStatus(424, error);
+    }
+
     case "internal_server_error": {
       return ofStatus(503, error);
     }

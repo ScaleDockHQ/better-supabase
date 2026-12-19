@@ -822,7 +822,17 @@ export function createNext<
     durableCached: durable.durableCached,
 
     async expireTags(tags, expireOptions = {}) {
-      invalidateAll(tags, expireOptions.revalidate);
+      const profile =
+        expireOptions.revalidate ??
+        (expireOptions.refresh === false ? { expire: 1 } : undefined);
+
+      invalidateAll(
+        tags,
+        profile,
+        expireOptions.refresh === undefined
+          ? {}
+          : { refresh: expireOptions.refresh },
+      );
       await durable.expireTagsNow(tags);
     },
 

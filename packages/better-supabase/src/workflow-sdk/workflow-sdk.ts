@@ -466,11 +466,11 @@ async function launchRun<TArgs extends unknown[], TResult>(
     ...(hook === undefined
       ? {}
       : {
-          experimental_hook: {
+          hook: {
             token: hook.token,
             ...(hook.minRetentionMs === undefined
               ? {}
-              : { experimental_minRetention: hook.minRetentionMs }),
+              : { minRetention: hook.minRetentionMs }),
             ...(hook.metadata === undefined ? {} : { metadata: hook.metadata }),
           },
         }),

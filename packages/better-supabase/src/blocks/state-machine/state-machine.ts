@@ -2,12 +2,12 @@ import type { TransitionActor } from "../../core/block-helpers.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { DbError } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
-import type { AsyncResult } from "../../core/result.ts";
 import type { RecordRef } from "../../schema/types.ts";
 import type { BlockOptions, CursorPageOptions } from "../shared.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { subjectRefOf } from "../../core/block-subjects.ts";
+import { AsyncResult, ok } from "../../core/result.ts";
 import {
   applyTemporal,
   blockCall,
@@ -409,21 +409,56 @@ export function createStateMachine<S extends string = string>(
         { subject_type: subject.type, subject_id: subject.id },
         stateOf,
       ),
-    states: ({ subjectType, subjectIds }) =>
-      call(
-        "status_states",
-        { subject_type: subjectType, subject_ids: [...subjectIds] },
-        (value) => {
-          const map = recordOf(value, "status_states");
-          const out: Record<string, StatusState> = {};
+    states: ({ subjectType, subjectIds }) => {
+      const unique = [...new Set(subjectIds)];
 
-          for (const [id, entry] of Object.entries(map)) {
-            out[id] = stateOf(entry);
+      if (unique.length === 0) {
+        return AsyncResult.from(() =>
+          Promise.resolve(ok<Readonly<Record<string, StatusState>>>({})),
+        );
+      }
+
+      const fetchChunk = (ids: readonly string[]) =>
+        call(
+          "status_states",
+          { subject_type: subjectType, subject_ids: [...ids] },
+          (value) => {
+            const map = recordOf(value, "status_states");
+            const out: Record<string, StatusState> = {};
+
+            for (const [id, entry] of Object.entries(map)) {
+              out[id] = stateOf(entry);
+            }
+
+            return out;
+          },
+        );
+
+      if (unique.length <= 200) {
+        return fetchChunk(unique);
+      }
+
+      return AsyncResult.from(async () => {
+        const chunks: string[][] = [];
+
+        for (let offset = 0; offset < unique.length; offset += 200) {
+          chunks.push(unique.slice(offset, offset + 200));
+        }
+
+        const results = await Promise.all(chunks.map(fetchChunk));
+        const merged: Record<string, StatusState> = {};
+
+        for (const res of results) {
+          if (!res.ok) {
+            return res;
           }
 
-          return out;
-        },
-      ),
+          Object.assign(merged, res.data);
+        }
+
+        return ok<Readonly<Record<string, StatusState>>>(merged);
+      });
+    },
     run: ({
       subject,
       action,

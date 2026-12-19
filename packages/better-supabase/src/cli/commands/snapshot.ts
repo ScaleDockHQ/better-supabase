@@ -264,13 +264,12 @@ export async function parseSnapshot(
   // SAFETY: every field is checked below before the document is returned as a Snapshot.
   const doc = unwrapped as Partial<Snapshot> | null;
 
-  // The type says 3, but a saved file may say 2 and is upgraded below.
   const found: unknown = doc?.version;
 
-  if (!doc || typeof doc !== "object" || (found !== 2 && found !== 3)) {
+  if (!doc || typeof doc !== "object" || found !== 3) {
     throw new CliError(
       "invalid_input",
-      `${label} is not a version 2 or 3 snapshot. Run \`better-supabase gen --save-snapshot\` to refresh it.`,
+      `${label} is not a version 3 snapshot. Run \`better-supabase gen --save-snapshot\` to refresh it.`,
     );
   }
 

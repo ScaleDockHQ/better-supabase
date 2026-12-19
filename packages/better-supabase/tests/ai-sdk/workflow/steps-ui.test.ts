@@ -15,7 +15,19 @@ vi.mock(
   import("@ai-sdk/workflow"),
   () =>
     ({
-      createModelCallToUIChunkTransform: () => new TransformStream(),
+      createModelCallToUIChunkTransform: () =>
+        new TransformStream({
+          transform(part: { type?: string }, controller) {
+            if (
+              typeof part.type === "string" &&
+              part.type.startsWith("data-")
+            ) {
+              throw new Error(`Unsupported stream part: ${part.type}`);
+            }
+
+            controller.enqueue(part);
+          },
+        }),
       async *normalizeUIMessageStreamParts(source: AsyncIterable<unknown>) {
         yield* source;
       },
@@ -91,15 +103,14 @@ describe("save step with the UI stream", () => {
     expect(calls[0]?.message.metadata).toEqual({ model: "m" });
   });
 
-  it("saves from the model messages when the stream can't be read", async () => {
+  it("surfaces stream read failures instead of silently saving a model-only message", async () => {
     api.getRun.mockImplementation(() => {
       throw new Error("no run");
     });
 
     const { chats, calls } = saved();
 
-    await durableSteps(chats).save(input);
-
-    expect(calls[0]?.message.parts).toEqual(input.message.parts);
+    await expect(durableSteps(chats).save(input)).rejects.toThrow("no run");
+    expect(calls).toHaveLength(0);
   });
 });

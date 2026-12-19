@@ -59,12 +59,15 @@ const embedder = (
   const batches: string[][] = [];
 
   return {
+    apiVersion: 2,
     model,
     batches,
     embed: (values) => {
       batches.push([...values]);
 
-      return Promise.resolve(values.map((_, index) => [index, 0.5]));
+      return Promise.resolve({
+        embeddings: values.map((_, index) => [index, 0.5]),
+      });
     },
   };
 };
@@ -500,7 +503,11 @@ describe("createKnowledge", () => {
     ]) {
       const result = await createKnowledge({
         transport,
-        embedder: { model: "m1", embed: () => Promise.resolve(vectors) },
+        embedder: {
+          apiVersion: 2,
+          model: "m1",
+          embed: () => Promise.resolve({ embeddings: vectors }),
+        },
       }).process({ documentId: "d1" });
 
       expect(result.ok ? undefined : result.error).toMatchObject({
@@ -536,11 +543,12 @@ describe("createKnowledge", () => {
     const knowledge = createKnowledge({
       transport,
       embedder: {
+        apiVersion: 2,
         model: "m1",
         embed: (values) => {
           controller.abort();
 
-          return Promise.resolve(values.map(() => [1]));
+          return Promise.resolve({ embeddings: values.map(() => [1]) });
         },
       },
     });
@@ -576,7 +584,7 @@ describe("createKnowledge", () => {
 
     const knowledge = createKnowledge({
       transport,
-      embedder: { model: "m1", embed },
+      embedder: { apiVersion: 2, model: "m1", embed },
     });
 
     expect(await knowledge.drain({ batch: 5 }).orThrow()).toBe(1);
@@ -588,7 +596,7 @@ describe("createKnowledge", () => {
     const flaky = vi
       .fn()
       .mockRejectedValueOnce(new Error("blip"))
-      .mockResolvedValue([[1]]);
+      .mockResolvedValue({ embeddings: [[1]] });
 
     const retried = fakeTransport({
       pending_knowledge_documents: () => ["d3"],
@@ -600,7 +608,7 @@ describe("createKnowledge", () => {
     expect(
       await createKnowledge({
         transport: retried.transport,
-        embedder: { model: "m1", embed: flaky },
+        embedder: { apiVersion: 2, model: "m1", embed: flaky },
       })
         .drain({ attempts: 2 })
         .orThrow(),
@@ -631,6 +639,7 @@ describe("createKnowledge", () => {
     const knowledge = createKnowledge({
       transport,
       embedder: {
+        apiVersion: 2,
         model: "m1",
         embed: () => Promise.reject(new Error("quota")),
       },

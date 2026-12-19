@@ -13,6 +13,9 @@ export {
 } from "./server.ts";
 
 export {
+  preFlushUIChunkCount,
+  preFlushUIChunks,
+  type PreFlushUIChunksOptions,
   resumeUIStreamResponse,
   type ResumeUIStreamOptions,
   WORKFLOW_RUN_ID_HEADER,

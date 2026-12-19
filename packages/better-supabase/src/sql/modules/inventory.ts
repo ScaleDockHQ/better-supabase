@@ -295,6 +295,7 @@ const NAMES: BlockSqlNames = {
     "defaultCountLocation",
     "uncheckedAllocations",
     "releasedAllocations",
+    "partialRelease",
     "transferBackorders",
     "mergeTransfers",
     "reorderChecks",

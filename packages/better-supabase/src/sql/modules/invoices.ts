@@ -283,6 +283,7 @@ const NAMES: BlockSqlNames = {
     "requireParty",
     "dunningEvidence",
     "standaloneApprovals",
+    "tenantPolicyOnly",
     "approvalRequired",
     "policy",
   ],

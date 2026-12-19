@@ -767,7 +767,10 @@ export interface BetterNext<
    */
   expireTags(
     tags: readonly string[],
-    options?: { readonly revalidate?: RevalidateProfile },
+    options?: {
+      readonly revalidate?: RevalidateProfile;
+      readonly refresh?: boolean;
+    },
   ): Promise<void>;
   /**
    * Marks the database calls `run` starts as `phase` in the request's stats and

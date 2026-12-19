@@ -347,10 +347,7 @@ describe("startOnce on a World with atomic start hooks", () => {
     );
     expect(start.mock.lastCall?.[2]).toMatchObject({
       attributes: { "bsb.key": "k1" },
-      experimental_hook: {
-        token: 'bsb:once:["t1","k1"]',
-        experimental_minRetention: 3_600_000,
-      },
+      hook: { token: 'bsb:once:["t1","k1"]', minRetention: 3_600_000 },
     });
 
     await startOnce({ ...user, tenant: "t2" }, approve, ["i1"], {
@@ -360,10 +357,7 @@ describe("startOnce on a World with atomic start hooks", () => {
     });
 
     expect(start.mock.lastCall?.[2]).toMatchObject({
-      experimental_hook: {
-        token: 'bsb:once:["t2","k1"]',
-        experimental_minRetention: 5000,
-      },
+      hook: { token: 'bsb:once:["t2","k1"]', minRetention: 5000 },
     });
   });
 
@@ -403,9 +397,7 @@ describe("startOnce on a World with atomic start hooks", () => {
       hook: { token: "own" },
     });
 
-    expect(start.mock.lastCall?.[2]).toMatchObject({
-      experimental_hook: { token: "own" },
-    });
+    expect(start.mock.lastCall?.[2]).toMatchObject({ hook: { token: "own" } });
 
     await startOnce(user, approve, ["i1"], {
       key: "k1",
@@ -413,11 +405,9 @@ describe("startOnce on a World with atomic start hooks", () => {
     });
 
     expect(start.mock.lastCall?.[2]).toMatchObject({
-      experimental_hook: { token: 'bsb:once:["t1","k1"]' },
+      hook: { token: 'bsb:once:["t1","k1"]' },
     });
-    expect(start.mock.lastCall?.[2]).not.toHaveProperty(
-      "experimental_hook.experimental_minRetention",
-    );
+    expect(start.mock.lastCall?.[2]).not.toHaveProperty("hook.minRetention");
   });
 
   it("refuses a retention that is not a positive whole number", () => {
@@ -884,11 +874,7 @@ describe("startFor retention, deployment and hook", () => {
     expect(start.mock.calls.at(-1)?.[2]).toMatchObject({
       experimental_retention: 0,
       deploymentId: "latest",
-      experimental_hook: {
-        token: "tok",
-        experimental_minRetention: 5000,
-        metadata: { a: 1 },
-      },
+      hook: { token: "tok", minRetention: 5000, metadata: { a: 1 } },
     });
   });
 

@@ -44,23 +44,25 @@ const failed = (report: { checks: readonly { name: string; ok: boolean }[] }) =>
 
 describe("injectableOf", () => {
   it("accepts version 1 or none and refuses others", () => {
-    const embedder: Embedder = { model: "m", embed: async () => [] };
-    expect(injectableOf("embedder", embedder)).toBe(embedder);
+    const task = { apiVersion: 1 as const, run: async () => undefined };
+    expect(injectableOf("aiTaskRunner", task)).toBe(task);
     expect(injectableOf("embedder", undefined)).toBeUndefined();
     expect(() =>
-      injectableOf("embedder", {
-        ...embedder,
+      injectableOf("aiTaskRunner", {
+        ...task,
         apiVersion: 2,
-      } as unknown as Embedder),
-    ).toThrow(/embedder targets API 2/);
+      } as unknown as AiTaskRunner),
+    ).toThrow(/aiTaskRunner targets API 2/);
   });
 });
 
 describe("testEmbedder", () => {
   const embedder: Embedder = {
-    apiVersion: 1,
+    apiVersion: 2,
     model: "fake",
-    embed: async (values) => values.map((value) => [value.length, 1]),
+    embed: async (values) => ({
+      embeddings: values.map((value) => [value.length, 1]),
+    }),
   };
 
   it("passes a conforming embedder", async () => {
@@ -69,8 +71,11 @@ describe("testEmbedder", () => {
 
   it("fails ragged or missing vectors", async () => {
     const ragged: Embedder = {
+      apiVersion: 2,
       model: "",
-      embed: async (values) => values.slice(1).map(() => [Number.NaN]),
+      embed: async (values) => ({
+        embeddings: values.slice(1).map(() => [Number.NaN]),
+      }),
     };
 
     await expect(testEmbedder(ragged)).rejects.toBeInstanceOf(ConformanceError);

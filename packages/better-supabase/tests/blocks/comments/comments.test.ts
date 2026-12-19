@@ -482,3 +482,63 @@ describe("comments.anchoredTo", () => {
     expect(comment).toMatchObject({ anchor, subject: PROJECT });
   });
 });
+
+describe("comments.page", () => {
+  it("returns a cursor page with hasMore and nextCursor when extra row exists", async () => {
+    const second = {
+      ...row,
+      id: "c2",
+      created_at: "2026-10-06T12:05:00Z",
+      sent_at: "2026-10-06T12:05:00Z",
+    };
+
+    const fake = fakeTransport({ list_comments: [row, second] });
+
+    const comments = createComments({
+      transport: fake.transport,
+      tenant: () => "org-1",
+    });
+
+    const page = await comments.page({ subject: PROJECT, limit: 1 }).orThrow();
+
+    expect(page.items).toHaveLength(1);
+    expect(page.hasMore).toBe(true);
+    expect(page.nextCursor).toBe("2026-10-06T12:00:00Z");
+    expect(page.nextCursorId).toBe("c1");
+    expect(page.total).toBeUndefined();
+  });
+
+  it("includes total when requested and defaults missing counts to 0", async () => {
+    const fakeWithCount = fakeTransport({
+      list_comments: [row],
+      comment_counts: { p1: 7 },
+    });
+
+    const pageWithCount = await createComments({
+      transport: fakeWithCount.transport,
+      tenant: () => "org-1",
+    })
+      .page({ subject: PROJECT, includeTotal: true })
+      .orThrow();
+
+    expect(pageWithCount.hasMore).toBe(false);
+    expect(pageWithCount.nextCursor).toBeNull();
+    expect(pageWithCount.nextCursorId).toBeNull();
+    expect(pageWithCount.total).toBe(7);
+
+    const fakeEmptyCount = fakeTransport({
+      list_comments: [],
+      comment_counts: [],
+    });
+
+    const pageEmpty = await createComments({
+      transport: fakeEmptyCount.transport,
+      tenant: () => "org-1",
+    })
+      .page({ subject: PROJECT, includeTotal: true })
+      .orThrow();
+
+    expect(pageEmpty.items).toHaveLength(0);
+    expect(pageEmpty.total).toBe(0);
+  });
+});

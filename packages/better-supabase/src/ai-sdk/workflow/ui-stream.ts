@@ -146,23 +146,99 @@ function errorsAsText(
 }
 
 /**
- * Sources go to the client, as they did before `@ai-sdk/workflow` 2.0.123 made
- * `sendSources` default to `false`. Every transform here takes the same
- * options, so `uiStartIndex` counts the chunks the client holds.
+ * Options for extracting the UI chunks `createModelCallToUIChunkTransform`
+ * emits for an in-memory prefix of model-call parts before the stream closes.
  */
-const CHUNK_OPTIONS: { readonly sendSources: boolean } = { sendSources: true };
+export interface PreFlushUIChunksOptions {
+  /** Maps errors before the transform runs. Defaults to masking errors. */
+  readonly onError?: (error: unknown) => string;
+  /** Whether to emit source parts. Defaults to `true`. */
+  readonly sendSources?: boolean;
+}
 
-/**
- * The options for `createModelCallToUIChunkTransform`. The errors are text by
- * now, so its `onError` keeps each one: from `@ai-sdk/workflow` 2.0.123 the
- * transform would otherwise send `DEFAULT_ERROR_TEXT` for a run's error, and
- * earlier releases, which don't take `onError`, already send the text.
- */
-const TRANSFORM_OPTIONS: {
+function chunkOptionsOf(sendSources?: boolean): {
+  readonly sendSources: boolean;
+} {
+  return { sendSources: sendSources ?? true };
+}
+
+function transformOptionsOf(sendSources?: boolean): {
   readonly uiStartIndex: number;
   readonly onError: (error: unknown) => string;
   readonly sendSources: boolean;
-} = { ...CHUNK_OPTIONS, uiStartIndex: 0, onError: String };
+} {
+  return { ...chunkOptionsOf(sendSources), uiStartIndex: 0, onError: String };
+}
+
+/**
+ * The UI chunks `createModelCallToUIChunkTransform` emits for `parts` before
+ * the stream closes: `start`, `start-step` and the chunks of each part, without
+ * end-of-stream flush chunks (`finish-step`, `finish` and withheld error
+ * parts). Callers that already hold the raw parts in memory can use this
+ * directly without rereading the World stream.
+ */
+export async function preFlushUIChunks(
+  parts: readonly ModelCallStreamPart[],
+  options: PreFlushUIChunksOptions = {},
+): Promise<UIMessageChunk[]> {
+  if (parts.length === 0) {
+    return [];
+  }
+
+  const transform = createModelCallToUIChunkTransform(
+    transformOptionsOf(options.sendSources),
+  );
+
+  const errorMapper = options.onError ?? (() => DEFAULT_ERROR_TEXT);
+  const reader = transform.readable.getReader();
+  const writer = transform.writable.getWriter();
+  const emitted: UIMessageChunk[] = [];
+
+  const collecting = (async () => {
+    for (;;) {
+      const next = await reader.read();
+
+      if (next.done) {
+        return;
+      }
+
+      emitted.push(next.value);
+    }
+  })();
+
+  try {
+    for (const part of parts) {
+      const carries =
+        part.type === "error" ||
+        part.type === "tool-error" ||
+        (part.type === "tool-call" && part.invalid === true);
+
+      await writer.write(
+        carries ? { ...part, error: errorMapper(part.error) } : part,
+      );
+    }
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    return [...emitted];
+  } finally {
+    await writer.abort().catch(() => undefined);
+    await collecting.catch(() => undefined);
+  }
+}
+
+/**
+ * Counts the pre-flush UI chunks `createModelCallToUIChunkTransform` emits for
+ * `parts`, which is the `uiStartIndex` a client resumes from.
+ */
+export async function preFlushUIChunkCount(
+  parts: readonly ModelCallStreamPart[],
+  options: PreFlushUIChunksOptions = {},
+): Promise<number> {
+  return (await preFlushUIChunks(parts, options)).length;
+}
 
 /**
  * A segment's World stream as UI chunks from `uiStartIndex`, with the answer's
@@ -179,6 +255,7 @@ export function segmentChunks(
   uiStartIndex: number,
   signal?: AbortSignal,
   onError?: (error: unknown) => string,
+  sendSources?: boolean,
 ): ReadableStream<UIMessageChunk> {
   const parts = getRun(workflowRunId).getReadable<ModelCallStreamPart>(
     namespaceOf(streamId),
@@ -186,7 +263,9 @@ export function segmentChunks(
 
   const chunks = parts
     .pipeThrough(errorsAsText(onError ?? (() => DEFAULT_ERROR_TEXT)))
-    .pipeThrough(createModelCallToUIChunkTransform(TRANSFORM_OPTIONS))
+    .pipeThrough(
+      createModelCallToUIChunkTransform(transformOptionsOf(sendSources)),
+    )
     .pipeThrough(
       new TransformStream<UIMessageChunk, UIMessageChunk>({
         transform(chunk, controller) {
@@ -268,8 +347,12 @@ export function runSse(
  */
 async function chunksBeforeEnd(
   parts: ReadableStream<ModelCallStreamPart>,
+  sendSources?: boolean,
 ): Promise<number> {
-  const transform = createModelCallToUIChunkTransform(CHUNK_OPTIONS);
+  const transform = createModelCallToUIChunkTransform(
+    chunkOptionsOf(sendSources),
+  );
+
   const reader = transform.readable.getReader();
   const writer = transform.writable.getWriter();
   let count = 0;
@@ -316,6 +399,7 @@ async function chunksBeforeEnd(
 export async function uiTailIndex(
   workflowRunId: string,
   streamId: string | undefined,
+  sendSources?: boolean,
 ): Promise<number | undefined> {
   try {
     const raw = getRun(workflowRunId).getReadable<ModelCallStreamPart>(
@@ -351,7 +435,7 @@ export async function uiTailIndex(
       },
     });
 
-    return (await chunksBeforeEnd(prefix)) - 1;
+    return (await chunksBeforeEnd(prefix, sendSources)) - 1;
   } catch {
     return undefined;
   }
@@ -427,6 +511,12 @@ export interface ResumeUIStreamOptions<
    * comments.
    */
   readonly keepAliveMs?: number;
+  /**
+   * Whether source parts are emitted by `createModelCallToUIChunkTransform`.
+   * Defaults to `true` so citations stay visible; set explicitly to match the
+   * live stream when a surface hides sources.
+   */
+  readonly sendSources?: boolean;
 }
 
 /**
@@ -519,7 +609,11 @@ export async function resumeUIStreamResponse<
   const missing = (): Response =>
     new Response(null, { status: options.missingStatus ?? 204 });
 
-  const tail = await uiTailIndex(workflowRunId, options.namespace);
+  const tail = await uiTailIndex(
+    workflowRunId,
+    options.namespace,
+    options.sendSources,
+  );
 
   if (tail === undefined) {
     return missing();
@@ -542,6 +636,7 @@ export async function resumeUIStreamResponse<
       startIndex,
       options.signal,
       options.onError,
+      options.sendSources,
     );
   } catch {
     return missing();

@@ -317,6 +317,7 @@ describe.skipIf(!live)("knowledge module", () => {
       const inner = wordEmbedder();
 
       const racing: Embedder = {
+        apiVersion: 2,
         model: inner.model,
         embed: async (values, options) => {
           if (rewrite) {
@@ -326,7 +327,7 @@ describe.skipIf(!live)("knowledge module", () => {
             );
           }
 
-          return (await embedVectors(inner, values, options)).embeddings;
+          return embedVectors(inner, values, options);
         },
       };
 
@@ -368,6 +369,7 @@ describe.skipIf(!live)("knowledge module", () => {
       const tenant = await s.organization(owner);
 
       const failing: Embedder = {
+        apiVersion: 2,
         model: "broken",
         embed: () => Promise.reject(new Error("rate limited")),
       };
