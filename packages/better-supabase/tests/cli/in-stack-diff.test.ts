@@ -523,6 +523,160 @@ describe("inStackDiff", () => {
     expect(cleaned).toEqual(["clone"]);
   });
 
+  it("replays rendered migration files and handles replay clone errors, apply failures, and residual drift", async () => {
+    const renderedFiles = [
+      {
+        suffix: "0001_tx",
+        contents: "create table public.tx_test ();",
+        transactional: true,
+      },
+      {
+        suffix: null,
+        contents: "create index concurrently idx_x on public.tx_test (id);",
+        transactional: false,
+      },
+    ];
+
+    const { base } = harness();
+    const loadBaseDelta = base.loadDelta;
+    const origOpen = base.openPool;
+
+    if (loadBaseDelta === undefined || origOpen === undefined) {
+      throw new Error("expected harness loadDelta and openPool");
+    }
+
+    const withRenderedFiles = async (): ReturnType<typeof loadBaseDelta> => {
+      const delta = await loadBaseDelta();
+
+      return {
+        ...delta,
+        renderPlanFiles: () => ({ files: renderedFiles, changes: [] }),
+      } as unknown as Awaited<ReturnType<typeof loadBaseDelta>>;
+    };
+
+    let planCalls = 0;
+
+    const clean = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () =>
+        Promise.resolve({
+          url: "postgresql://clone",
+          cleanup: () => Promise.resolve(),
+        }),
+      loadDelta: async () => {
+        const delta = await loadBaseDelta();
+        const origPlan = delta.planSchemaFiles;
+
+        return {
+          ...delta,
+          renderPlanFiles: () => ({ files: renderedFiles, changes: [] }),
+          planSchemaFiles: async (...args: Parameters<typeof origPlan>) => {
+            planCalls += 1;
+            const res = await origPlan(...args);
+
+            return planCalls > 1
+              ? { ...res, plan: { ...res.plan, actions: [] } }
+              : res;
+          },
+        } as unknown as typeof delta;
+      },
+    });
+
+    expect(clean.proof).toEqual({ status: "proved" });
+
+    let cloneCalls = 0;
+
+    const skippedRefused = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () => {
+        cloneCalls += 1;
+
+        if (cloneCalls === 1) {
+          return Promise.resolve({
+            url: "postgresql://clone-1",
+            cleanup: () => Promise.resolve(),
+          });
+        }
+
+        return Promise.reject(
+          new CloneRefusedError(new Error("refused replay clone"), []),
+        );
+      },
+      loadDelta: withRenderedFiles,
+    });
+
+    expect(skippedRefused.proof?.status).toBe("skipped");
+
+    let genericCalls = 0;
+
+    const skippedGeneric = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () => {
+        genericCalls += 1;
+
+        if (genericCalls === 1) {
+          return Promise.resolve({
+            url: "postgresql://clone-1",
+            cleanup: () => Promise.resolve(),
+          });
+        }
+
+        return Promise.reject(new Error("boom clone"));
+      },
+      loadDelta: withRenderedFiles,
+    });
+
+    expect(skippedGeneric.proof?.status).toBe("skipped");
+
+    const failedApply = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () =>
+        Promise.resolve({
+          url: "postgresql://replay-fail",
+          cleanup: () => Promise.resolve(),
+        }),
+      openPool: async (url: string) => {
+        const pool = await origOpen(url);
+
+        if (url !== "postgresql://replay-fail") {
+          return pool;
+        }
+
+        return {
+          query: (sql: string) => {
+            if (sql.includes("tx_test")) {
+              return Promise.reject(new Error("syntax error in segment"));
+            }
+
+            return Promise.resolve({ rows: [] });
+          },
+          end: () => pool.end(),
+          on: () => pool,
+        } as unknown as typeof pool;
+      },
+      loadDelta: withRenderedFiles,
+    });
+
+    expect(failedApply.proof?.status).toBe("failed");
+
+    const failedDrift = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () =>
+        Promise.resolve({
+          url: "postgresql://clone-drift",
+          cleanup: () => Promise.resolve(),
+        }),
+      loadDelta: withRenderedFiles,
+    });
+
+    expect(failedDrift.proof?.status).toBe("failed");
+  });
+
   it("refuses a plan the proof rejects", async () => {
     const result = await inStackDiff({
       ...harness({

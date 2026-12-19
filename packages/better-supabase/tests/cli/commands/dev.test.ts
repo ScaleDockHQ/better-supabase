@@ -8,7 +8,7 @@ import {
   missingOutputs,
   resolveWatchPlan,
 } from "../../../src/cli/commands/dev.ts";
-import { MANIFEST_FILE } from "../../../src/cli/gen/manifest.ts";
+import { MANIFEST_FILE, writeManifest } from "../../../src/cli/gen/manifest.ts";
 import { run } from "../../../src/cli/index.ts";
 import { fileWaker, sleep, watchLoop } from "../../../src/cli/watch.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
@@ -47,15 +47,30 @@ describe("dev watch plan", () => {
     );
     await writeFile(join(root, "src/lib/read-sets.ts"), "export {};\n");
     await writeFile(join(root, "src/lib/topics.ts"), "export {};\n");
+    await writeFile(join(root, "supabase/seed.tenant.sql"), "select 1;\n");
+    await writeManifest(root, [
+      { path: "src/db/extra-generated.ts", hash: "abc", task: "types" },
+    ]);
 
     const config = resolveConfig(
       {
         gen: {
           file: "src/db/generated.ts",
           readSets: ["src/lib/read-sets.ts"],
+          contentMapper: true,
+          powersync: { out: "powersync" },
+        },
+        api: {
+          specs: {
+            outputs: [{ format: "openapi", file: "docs/openapi.json" }],
+          },
         },
         database: {
           source: { snapshot: "supabase/snapshot.json" },
+          seed: {
+            perTenant: "supabase/seed.tenant.sql",
+            file: "supabase/seed.sql",
+          },
           realtime: {
             policies: {
               from: ["src/lib/topics.ts"],
@@ -69,7 +84,7 @@ describe("dev watch plan", () => {
 
     const plan = await resolveWatchPlan(
       { config, env: {}, check: false },
-      ["types", "sql"],
+      ["types", "sql", "powersync", "spec", "seed"],
       configFile,
     );
 
@@ -81,6 +96,11 @@ describe("dev watch plan", () => {
     expect(plan.taskFiles).toContain(join(root, "src/lib/read-sets.ts"));
     expect(plan.taskFiles).toContain(join(root, "src/lib/topics.ts"));
     expect(plan.taskFiles).toContain(join(root, "supabase/snapshot.json"));
+    expect(plan.taskFiles).toContain(join(root, "supabase/seed.tenant.sql"));
+    expect(plan.outputFiles).toContain(join(root, "powersync/schema.ts"));
+    expect(plan.outputFiles).toContain(join(root, "docs/openapi.json"));
+    expect(plan.outputFiles).toContain(join(root, "supabase/seed.sql"));
+    expect(plan.outputFiles).toContain(join(root, "src/db/extra-generated.ts"));
     expect(missingOutputs(plan.outputFiles)).toContain(
       join(root, "src/db/generated.ts"),
     );
@@ -200,8 +220,10 @@ describe("dev watch plan", () => {
     await mkdir(join(root, "src/lib"), { recursive: true });
     await mkdir(join(root, "supabase/schemas"), { recursive: true });
     await writeFile(join(root, "src/lib/topics.ts"), "export {};\n");
+    const configFile = join(root, "better-supabase.config.ts");
+
     await writeFile(
-      join(root, "better-supabase.config.ts"),
+      configFile,
       `export default {
   database: {
     realtime: {
@@ -216,9 +238,27 @@ describe("dev watch plan", () => {
 
     const controller = new AbortController();
 
+    const reloadTimer = setTimeout(() => {
+      void writeFile(
+        configFile,
+        `export default {
+  database: {
+    realtime: {
+      policies: {
+        from: ["src/lib/topics.ts"],
+        file: "supabase/schemas/906_topics.sql",
+      },
+    },
+  },
+};\n`,
+      ).then(() =>
+        utimes(configFile, new Date(0), new Date(Date.now() + 5000)),
+      );
+    }, 150);
+
     const timer = setTimeout(() => {
       controller.abort();
-    }, 350);
+    }, 450);
 
     try {
       const result = await run(
@@ -228,6 +268,7 @@ describe("dev watch plan", () => {
 
       expect(result.code).toBe(0);
     } finally {
+      clearTimeout(reloadTimer);
       clearTimeout(timer);
     }
   });

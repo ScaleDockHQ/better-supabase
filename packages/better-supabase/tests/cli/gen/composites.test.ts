@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { GeneratorMetadata } from "../../../src/config/generator-metadata.ts";
 
 import {
+  columnFields,
+  columnResolution,
   compositeFields,
+  recordUnmapped,
   resolveColumnType,
 } from "../../../src/cli/gen/composites.ts";
 import { domainIndex } from "../../../src/cli/introspect/domains.ts";
@@ -129,5 +132,92 @@ describe("compositeFields", () => {
       city: { db: "city", type: "text", nullable: true },
       self: { db: "self", type: "address", nullable: true },
     });
+  });
+
+  it("notes unmapped nested composite fields and builds columnFields specs", () => {
+    const geom: TypeEntry = {
+      ...text,
+      id: 9010,
+      name: "geometry",
+      schema: "public",
+      format: "geometry",
+    };
+
+    const jsonb: TypeEntry = {
+      ...text,
+      id: 3802,
+      name: "jsonb",
+      schema: "pg_catalog",
+      format: "jsonb",
+    };
+
+    const statusEnum: TypeEntry = {
+      ...text,
+      id: 9011,
+      name: "status",
+      schema: "public",
+      format: "status",
+      enums: ["open", "closed"],
+    };
+
+    const inner: TypeEntry = {
+      ...address,
+      id: 9012,
+      name: "inner_loc",
+      format: "inner_loc",
+      attributes: [
+        { name: "point", type_id: 9010 },
+        { name: "meta", type_id: 3802 },
+        { name: "state", type_id: 9011 },
+      ],
+    };
+
+    const outer: TypeEntry = {
+      ...address,
+      id: 9013,
+      name: "outer_loc",
+      format: "outer_loc",
+      attributes: [{ name: "inner", type_id: 9012 }],
+    };
+
+    const unmapped: string[] = [];
+
+    const resolved = columnResolution(
+      {
+        name: "loc",
+        udt: "outer_loc",
+        format: "outer_loc",
+        typeSchema: "public",
+        isArray: false,
+      },
+      { schema: "public", name: "places" },
+      {
+        domains: new Map(),
+        introspection: { types: [text, geom, jsonb, statusEnum, inner, outer] },
+        unmapped,
+      },
+      false,
+    );
+
+    expect(resolved.fields).toBeDefined();
+    expect(unmapped).toEqual(["public.places.loc.inner.state (status)"]);
+
+    const notices: string[] = [];
+    recordUnmapped([], notices);
+    expect(notices).toEqual([]);
+    recordUnmapped(unmapped, notices);
+    expect(notices[0]).toContain("public.places.loc.inner.state (status)");
+
+    const specs = columnFields({
+      loc: {
+        db: "loc",
+        type: "outer_loc",
+        nullable: true,
+        ...(resolved.fields === undefined ? {} : { fields: resolved.fields }),
+      },
+      tags: { db: "tags", type: "text", nullable: false, array: true },
+    });
+
+    expect(specs["tags"]).toMatchObject({ array: true });
   });
 });
