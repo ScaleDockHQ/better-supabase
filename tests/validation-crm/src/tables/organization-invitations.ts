@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"organizationInvitations">;
+export type Insert = InsertOf<"organizationInvitations">;
+export type Update = UpdateOf<"organizationInvitations">;
 
 export const organizationInvitationsTable = /*#__PURE__*/ defineTable({"key":"organizationInvitations","name":"organization_invitations","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid","nullable":true},"email":{"db":"email","type":"text"},"roleId":{"db":"role_id","type":"uuid"},"token":{"db":"token","type":"text"},"prefill":{"db":"prefill","type":"jsonb","hasDefault":true,"json":true},"invitedBy":{"db":"invited_by","type":"uuid","nullable":true},"expiresAt":{"db":"expires_at","type":"timestamptz"},"acceptedAt":{"db":"accepted_at","type":"timestamptz","nullable":true},"declinedAt":{"db":"declined_at","type":"timestamptz","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"organization_invitations_token_key":["token"]},"relations":{"organization":{"table":"organizations","kind":"one","nullable":true,"foreignKey":"organization_invitations_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"role":{"table":"roles","kind":"one","nullable":false,"foreignKey":"organization_invitations_role_id_fkey","columns":["roleId"],"references":["id"],"direction":"forward"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

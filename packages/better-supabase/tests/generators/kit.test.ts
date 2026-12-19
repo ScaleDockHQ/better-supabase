@@ -25,7 +25,7 @@ describe("better-supabase/generators", () => {
     });
 
     expect(made.apiVersion).toBe(kit.GENERATOR_API_VERSION);
-    expect(made.apiVersion).toBe(2);
+    expect(made.apiVersion).toBe(3);
     expect(config.generatorProblem(made)).toBeUndefined();
   });
 
@@ -44,31 +44,63 @@ describe("better-supabase/generators", () => {
     expect(kit.relativeImport("a//b.ts", "./a/./c.ts")).toBe("./c.ts");
   });
 
-  it("explains a declaration that is not an object", () => {
+  it("explains invalid generator declarations", () => {
     expect(config.generatorProblem(null as never)).toContain("is an object");
     expect(
-      config.generatorProblem({ apiVersion: 2, version: "1" } as never),
-    ).toBeUndefined();
+      config.generatorProblem({ apiVersion: 3, version: "1" } as never),
+    ).toContain("non-empty `name`");
     expect(
-      config.generatorProblem({ apiVersion: 3, generate: () => [] } as never),
-    ).toContain('generator "(unnamed)" targets generator API 3');
+      config.generatorProblem({
+        apiVersion: 3,
+        name: "bad-gen",
+        version: "1",
+      } as never),
+    ).toContain("callable `generate`");
+    expect(
+      config.generatorProblem({
+        apiVersion: 3,
+        name: "bad-mod",
+        version: "1",
+        generate: () => [],
+        module: { specifier: "", export: "x" },
+      } as never),
+    ).toContain("non-empty `specifier` and `export`");
+    expect(
+      config.generatorProblem({
+        apiVersion: 3,
+        name: "bad-worker",
+        version: "1",
+        generate: () => [],
+        workerSafe: "yes",
+      } as never),
+    ).toContain("`workerSafe` must be a boolean");
+    expect(
+      config.generatorProblem({
+        apiVersion: 3,
+        name: "conflict-worker",
+        version: "1",
+        generate: () => [],
+        workerSafe: false,
+        module: { specifier: "pkg", export: "make" },
+      } as never),
+    ).toContain("`workerSafe: false`");
   });
 
-  it("names what a version 1 generator has to change", () => {
+  it("names what a version 1 or 2 generator has to change", () => {
     const problem = config.generatorProblem({
       name: "old",
       generate: () => [],
     } as never);
 
     expect(problem).toContain("targets generator API 1");
-    expect(problem).toContain("provides");
+    expect(problem).toContain("provenance");
     expect(
       config.generatorProblem({
-        apiVersion: 2,
+        apiVersion: 3,
         name: "unversioned",
         generate: () => [],
       } as never),
-    ).toContain("needs a `version`");
+    ).toContain("non-empty `version`");
   });
 
   it.each([

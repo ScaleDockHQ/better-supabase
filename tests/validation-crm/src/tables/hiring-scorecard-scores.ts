@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"hiringScorecardScores">;
+export type Insert = InsertOf<"hiringScorecardScores">;
+export type Update = UpdateOf<"hiringScorecardScores">;
 
 export const hiringScorecardScoresTable = /*#__PURE__*/ defineTable({"key":"hiringScorecardScores","name":"hiring_scorecard_scores","schema":"public","kind":"table","columns":{"scorecardId":{"db":"scorecard_id","type":"uuid"},"criterionId":{"db":"criterion_id","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid"},"score":{"db":"score","type":"int2"}},"primaryKey":["scorecardId","criterionId"],"uniqueKeys":{},"relations":{"criterion":{"table":"hiringStageCriteria","kind":"one","nullable":false,"foreignKey":"hiring_scorecard_scores_criterion_id_organization_id_fkey","columns":["criterionId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"hiring_scorecard_scores_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"scorecard":{"table":"hiringScorecards","kind":"one","nullable":false,"foreignKey":"hiring_scorecard_scores_scorecard_id_organization_id_fkey","columns":["scorecardId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"tenant":"organizationId"}});

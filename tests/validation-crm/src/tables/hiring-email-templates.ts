@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"hiringEmailTemplates">;
+export type Insert = InsertOf<"hiringEmailTemplates">;
+export type Update = UpdateOf<"hiringEmailTemplates">;
 
 export const hiringEmailTemplatesTable = /*#__PURE__*/ defineTable({"key":"hiringEmailTemplates","name":"hiring_email_templates","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"kind":{"db":"kind","type":"text","enum":["rejection","stage","application-received"]},"stageId":{"db":"stage_id","type":"uuid","nullable":true},"subject":{"db":"subject","type":"text"},"body":{"db":"body","type":"text"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"hiring_email_templates_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"stage":{"table":"hiringStages","kind":"one","nullable":true,"foreignKey":"hiring_email_templates_stage_id_organization_id_fkey","columns":["stageId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

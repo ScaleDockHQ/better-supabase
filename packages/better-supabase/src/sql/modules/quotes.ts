@@ -398,8 +398,14 @@ function tables(ctx: BlockSqlContext, n: QuoteNames): string {
     )
     .join("");
 
+  const legalEntityScoped =
+    ctx.installed("legal-entities") &&
+    ctx.of("legal-entities").list("on", []).includes("quotes");
+
   const constraints = [
-    `unique (${q("tenant")}, ${q("number")}, ${q("revision")})`,
+    ...(legalEntityScoped
+      ? []
+      : [`unique (${q("tenant")}, ${q("number")}, ${q("revision")})`]),
     ...(company === "pair"
       ? [`check ((${q("companyType")} is null) = (${q("companyId")} is null))`]
       : []),

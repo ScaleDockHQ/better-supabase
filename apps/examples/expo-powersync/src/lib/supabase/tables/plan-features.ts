@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"plan_features">;
+export type Insert = InsertOf<"plan_features">;
+export type Update = UpdateOf<"plan_features">;
 
 export const plan_featuresTable = /*#__PURE__*/ defineTable({"key":"plan_features","name":"plan_features","schema":"public","kind":"table","columns":{"plan_key":{"db":"plan_key","type":"text"},"feature_key":{"db":"feature_key","type":"text"},"included":{"db":"included","type":"bool","hasDefault":true},"value":{"db":"value","type":"jsonb","nullable":true,"json":true}},"primaryKey":["plan_key","feature_key"],"uniqueKeys":{},"relations":{"plan":{"table":"plans","kind":"one","nullable":false,"foreignKey":"plan_features_plan_key_fkey","columns":["plan_key"],"references":["key"],"direction":"forward","onDelete":"cascade"}},"flags":{}});

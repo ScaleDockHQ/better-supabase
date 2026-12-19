@@ -1,6 +1,6 @@
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:3a5c007d0d3c9fe48c1ec481de4e4f05c1f350c0b93ab3f16215d851acb1a582
+-- @bsb-hash sha256:72d6311d364968a435218f047134b0bef84a2d978d1dfcfa379c4465dfc73f2b
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -199,11 +199,11 @@ begin
   where m."organization_id" = v_row."tenant_id" and m."user_id" = v_row."user_id"
   for update;
   if found then
-    update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_row."role")::text or r."key" = (v_row."role")::text) order by (r."id"::text = (v_row."role")::text) desc limit 1)
+    update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_row."role")::text, (null::"better_supabase"."roles")."id") or r."key" = (v_row."role")::text) order by coalesce(r."id" = better_supabase.try_column_type((v_row."role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
     where "organization_id" = v_row."tenant_id" and "user_id" = v_row."user_id";
   else
     insert into "public"."memberships" ("organization_id", "user_id", "role")
-    values (v_row."tenant_id", v_row."user_id", (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_row."role")::text or r."key" = (v_row."role")::text) order by (r."id"::text = (v_row."role")::text) desc limit 1));
+    values (v_row."tenant_id", v_row."user_id", (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_row."role")::text, (null::"better_supabase"."roles")."id") or r."key" = (v_row."role")::text) order by coalesce(r."id" = better_supabase.try_column_type((v_row."role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
   end if;
   update "better_supabase"."access_requests" r
   set "previous_role" = v_previous,
@@ -279,7 +279,7 @@ begin
       if v_row."previous_role" is null then
         delete from "public"."memberships" where "organization_id" = v_row."tenant_id" and "user_id" = v_row."user_id";
       else
-        update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_row."previous_role")::text or r."key" = (v_row."previous_role")::text) order by (r."id"::text = (v_row."previous_role")::text) desc limit 1)
+        update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_row."previous_role")::text, (null::"better_supabase"."roles")."id") or r."key" = (v_row."previous_role")::text) order by coalesce(r."id" = better_supabase.try_column_type((v_row."previous_role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
         where "organization_id" = v_row."tenant_id" and "user_id" = v_row."user_id";
       end if;
     end if;
@@ -328,7 +328,7 @@ begin
         if v_row."previous_role" is null then
           delete from "public"."memberships" where "organization_id" = v_row."tenant_id" and "user_id" = v_row."user_id";
         else
-          update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_row."previous_role")::text or r."key" = (v_row."previous_role")::text) order by (r."id"::text = (v_row."previous_role")::text) desc limit 1)
+          update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_row."previous_role")::text, (null::"better_supabase"."roles")."id") or r."key" = (v_row."previous_role")::text) order by coalesce(r."id" = better_supabase.try_column_type((v_row."previous_role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
           where "organization_id" = v_row."tenant_id" and "user_id" = v_row."user_id";
         end if;
       end if;

@@ -59,11 +59,15 @@ export interface VercelSchedulesClient {
     readonly name: string;
     readonly namespace?: string;
   }): PromiseLike<unknown>;
-  /** The next four are optional so a client without them still fits. */
+  /** The next five are optional so a client without them still fits. */
   get?(params: {
     readonly name: string;
     readonly namespace?: string;
   }): PromiseLike<VercelSchedule>;
+  getPayload?(params: {
+    readonly name: string;
+    readonly namespace?: string;
+  }): PromiseLike<unknown>;
   enable?(params: {
     readonly name: string;
     readonly namespace?: string;
@@ -255,8 +259,10 @@ const invalid = (message: string): DbException =>
  * (`vercelNamespaceOf`), the rest in `options.namespace`. Without `bridge` runs
  * publish to the job's topic, so the queue must be Vercel Queues and a schedule
  * can't name a probe; with `bridge` they publish to that topic, for
- * `vercelScheduleBridgeRoute`. Vercel returns no payloads, so a listed schedule
- * has no payload or probe and `ensureSchedules` writes every definition again.
+ * `vercelScheduleBridgeRoute`. When the client provides `getPayload`,
+ * `listSchedules` and `getSchedule` fetch the stored body for each matched
+ * dynamic schedule so `queue`, `probe` and `payload` are populated and
+ * `ensureSchedules` makes zero writes when nothing changed.
  */
 export function vercelScheduler(
   client: VercelSchedulesClient,
@@ -331,10 +337,51 @@ export function vercelScheduler(
     } while (cursor !== undefined);
   }
 
+  const payloadOf = async (
+    encodedName: string,
+    namespace: string,
+  ): Promise<
+    | {
+        readonly payload?: unknown;
+        readonly queue?: string;
+        readonly probe?: string;
+      }
+    | undefined
+  > => {
+    if (client.getPayload === undefined) {
+      return undefined;
+    }
+
+    try {
+      const body = await client.getPayload({ name: encodedName, namespace });
+
+      if (!isRecord(body)) {
+        return undefined;
+      }
+
+      return {
+        ...("payload" in body ? { payload: body["payload"] } : {}),
+        ...(typeof body["queue"] === "string" ? { queue: body["queue"] } : {}),
+        ...(typeof body["probe"] === "string" ? { probe: body["probe"] } : {}),
+      };
+    } catch (cause) {
+      if (codeOf(cause) === "not_found") {
+        return undefined;
+      }
+
+      return rethrow(cause);
+    }
+  };
+
   const storedOf = (
     schedule: VercelSchedule,
     name: string,
     tenant: string | undefined,
+    storedBody?: {
+      readonly payload?: unknown;
+      readonly queue?: string;
+      readonly probe?: string;
+    },
   ): StoredSchedule => {
     const once = schedule.expression.type === "single";
 
@@ -358,14 +405,19 @@ export function vercelScheduler(
       name,
       cron,
       timeZone: schedule.timezone,
-      queue: options.bridge === undefined && topic !== undefined ? topic : null,
+      queue:
+        storedBody?.queue ??
+        (options.bridge === undefined && topic !== undefined ? topic : null),
       tenant: tenant ?? null,
       nextRun,
       lastRun: null,
       leasedUntil: null,
       createdAt: temporal().Instant.fromEpochMilliseconds(schedule.createdAt),
-      probe: null,
+      probe: storedBody?.probe ?? null,
       once,
+      ...(storedBody === undefined || !("payload" in storedBody)
+        ? {}
+        : { payload: storedBody.payload }),
       ...(schedule.state === undefined
         ? {}
         : { enabled: schedule.state === "active" }),
@@ -484,9 +536,15 @@ export function vercelScheduler(
       const get = need("getSchedule", client.get?.bind(client));
 
       try {
-        const schedule = await get(await identity(name, tenant));
+        const id = await identity(name, tenant);
+        const schedule = await get(id);
 
-        return storedOf(schedule, name, tenant);
+        const body =
+          schedule.source === "static"
+            ? undefined
+            : await payloadOf(schedule.name, id.namespace);
+
+        return storedOf(schedule, name, tenant, body);
       } catch (cause) {
         if (codeOf(cause) === "not_found") {
           return null;
@@ -536,9 +594,10 @@ export function vercelScheduler(
       }
     },
     async listSchedules(filter) {
+      const namespace = await namespaceOf(filter.tenant);
       const listed: StoredSchedule[] = [];
 
-      for await (const schedule of each(await namespaceOf(filter.tenant))) {
+      for await (const schedule of each(namespace)) {
         const name = vercelScheduleNameFrom(schedule.name);
 
         if (
@@ -546,7 +605,9 @@ export function vercelScheduler(
           schedule.source !== "static" &&
           (filter.prefix === undefined || name.startsWith(filter.prefix))
         ) {
-          listed.push(storedOf(schedule, name, filter.tenant));
+          const body = await payloadOf(schedule.name, namespace);
+
+          listed.push(storedOf(schedule, name, filter.tenant, body));
         }
       }
 

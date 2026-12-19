@@ -10,6 +10,8 @@ import { createPlanStore } from "../../src/cli/cache/plan-store.ts";
 import {
   CloneRefusedError,
   cloneStackDatabase,
+  extractDiffWarnings,
+  findSchemaDml,
   inStackDiff,
   isShadowFailure,
   getPgDelta,
@@ -17,6 +19,7 @@ import {
   migrationFiles,
   migrationVersion,
   pendingMigrations,
+  validateRunnerSegments,
 } from "../../src/cli/in-stack-diff.ts";
 import { fakeConnect } from "./fixtures/fake-connect.ts";
 
@@ -520,6 +523,160 @@ describe("inStackDiff", () => {
     expect(cleaned).toEqual(["clone"]);
   });
 
+  it("replays rendered migration files and handles replay clone errors, apply failures, and residual drift", async () => {
+    const renderedFiles = [
+      {
+        suffix: "0001_tx",
+        contents: "create table public.tx_test ();",
+        transactional: true,
+      },
+      {
+        suffix: null,
+        contents: "create index concurrently idx_x on public.tx_test (id);",
+        transactional: false,
+      },
+    ];
+
+    const { base } = harness();
+    const loadBaseDelta = base.loadDelta;
+    const origOpen = base.openPool;
+
+    if (loadBaseDelta === undefined || origOpen === undefined) {
+      throw new Error("expected harness loadDelta and openPool");
+    }
+
+    const withRenderedFiles = async (): ReturnType<typeof loadBaseDelta> => {
+      const delta = await loadBaseDelta();
+
+      return {
+        ...delta,
+        renderPlanFiles: () => ({ files: renderedFiles, changes: [] }),
+      } as unknown as Awaited<ReturnType<typeof loadBaseDelta>>;
+    };
+
+    let planCalls = 0;
+
+    const clean = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () =>
+        Promise.resolve({
+          url: "postgresql://clone",
+          cleanup: () => Promise.resolve(),
+        }),
+      loadDelta: async () => {
+        const delta = await loadBaseDelta();
+        const origPlan = delta.planSchemaFiles;
+
+        return {
+          ...delta,
+          renderPlanFiles: () => ({ files: renderedFiles, changes: [] }),
+          planSchemaFiles: async (...args: Parameters<typeof origPlan>) => {
+            planCalls += 1;
+            const res = await origPlan(...args);
+
+            return planCalls > 1
+              ? { ...res, plan: { ...res.plan, actions: [] } }
+              : res;
+          },
+        } as unknown as typeof delta;
+      },
+    });
+
+    expect(clean.proof).toEqual({ status: "proved" });
+
+    let cloneCalls = 0;
+
+    const skippedRefused = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () => {
+        cloneCalls += 1;
+
+        if (cloneCalls === 1) {
+          return Promise.resolve({
+            url: "postgresql://clone-1",
+            cleanup: () => Promise.resolve(),
+          });
+        }
+
+        return Promise.reject(
+          new CloneRefusedError(new Error("refused replay clone"), []),
+        );
+      },
+      loadDelta: withRenderedFiles,
+    });
+
+    expect(skippedRefused.proof?.status).toBe("skipped");
+
+    let genericCalls = 0;
+
+    const skippedGeneric = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () => {
+        genericCalls += 1;
+
+        if (genericCalls === 1) {
+          return Promise.resolve({
+            url: "postgresql://clone-1",
+            cleanup: () => Promise.resolve(),
+          });
+        }
+
+        return Promise.reject(new Error("boom clone"));
+      },
+      loadDelta: withRenderedFiles,
+    });
+
+    expect(skippedGeneric.proof?.status).toBe("skipped");
+
+    const failedApply = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () =>
+        Promise.resolve({
+          url: "postgresql://replay-fail",
+          cleanup: () => Promise.resolve(),
+        }),
+      openPool: async (url: string) => {
+        const pool = await origOpen(url);
+
+        if (url !== "postgresql://replay-fail") {
+          return pool;
+        }
+
+        return {
+          query: (sql: string) => {
+            if (sql.includes("tx_test") || sql === "rollback") {
+              return Promise.reject(new Error("syntax error in segment"));
+            }
+
+            return Promise.resolve({ rows: [] });
+          },
+          end: () => pool.end(),
+          on: () => pool,
+        } as unknown as typeof pool;
+      },
+      loadDelta: withRenderedFiles,
+    });
+
+    expect(failedApply.proof?.status).toBe("failed");
+
+    const failedDrift = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () =>
+        Promise.resolve({
+          url: "postgresql://clone-drift",
+          cleanup: () => Promise.resolve(),
+        }),
+      loadDelta: withRenderedFiles,
+    });
+
+    expect(failedDrift.proof?.status).toBe("failed");
+  });
+
   it("refuses a plan the proof rejects", async () => {
     const result = await inStackDiff({
       ...harness({
@@ -882,6 +1039,50 @@ describe("inStackDiff", () => {
       expect(second.events).toContain("plan supabase/schemas/a.sql");
     });
 
+    it("skips committing the cache when the post-plan open or fingerprint fails", async () => {
+      const first = cached(harness().base);
+      const origOpen = first.open;
+
+      if (origOpen === undefined) {
+        throw new Error("expected open");
+      }
+
+      let openCalls = 0;
+
+      const openFailed = await inStackDiff({
+        ...first,
+        open: (url: string) => {
+          openCalls += 1;
+
+          if (openCalls > 1) {
+            return Promise.reject(new Error("connection dropped"));
+          }
+
+          return origOpen(url);
+        },
+      });
+
+      expect(openFailed.cache).toBe("miss");
+
+      const second = cached(harness().base);
+      let fpCalls = 0;
+
+      const fpFailed = await inStackDiff({
+        ...second,
+        fingerprint: () => {
+          fpCalls += 1;
+
+          if (fpCalls > 1) {
+            return Promise.reject(new Error("fingerprint failed"));
+          }
+
+          return Promise.resolve("a");
+        },
+      });
+
+      expect(fpFailed.cache).toBe("miss");
+    });
+
     it("plans again when a schema file changes", async () => {
       await inStackDiff(cached(harness().base));
       await writeFile(
@@ -1158,5 +1359,170 @@ describe("cloneStackDatabase", () => {
     expect((refused as Error).message).toBe(
       "the stack could not be cloned: `create database ... template` needs the stack's database to have no other session, and pg_cron scheduler as supabase_admin (a superuser) and pg_net 0.20.4 as postgres stayed connected. A stack that runs pg_cron cannot be cloned by the postgres role, which cannot end a superuser's session",
     );
+  });
+});
+
+describe("migration segment, DML and warning checks", () => {
+  it("flags DML statements in declarative schemas and _custom/ while allowing block data files", () => {
+    const findings = findSchemaDml([
+      {
+        file: "supabase/schemas/app/seed.sql",
+        stmt: "-- comment\nINSERT INTO public.roles (key) VALUES ('admin');",
+      },
+      {
+        file: "supabase/schemas/_custom/backfill.sql",
+        stmt: "UPDATE public.items SET active = true;",
+      },
+      {
+        file: "supabase/schemas/blocks/roles_data.sql",
+        stmt: "INSERT INTO public.roles (key) VALUES ('member');",
+      },
+      {
+        file: "supabase/schemas/app/tables.sql",
+        stmt: "CREATE TABLE public.a (id int);",
+      },
+    ]);
+
+    expect(findings).toHaveLength(2);
+    expect(findings.map((f) => f.file)).toEqual([
+      "supabase/schemas/app/seed.sql",
+      "supabase/schemas/_custom/backfill.sql",
+    ]);
+  });
+
+  it("rejects non-transactional multi-statement segments and empty segments", () => {
+    const problems = validateRunnerSegments([
+      {
+        suffix: "_1",
+        contents:
+          "set check_function_bodies = off;\nCREATE INDEX CONCURRENTLY idx_a ON public.a (id);\nreset all;\n",
+        transactional: false,
+        actionCount: 1,
+      },
+      {
+        suffix: "_2",
+        contents: "-- only comments\n",
+        transactional: true,
+        actionCount: 0,
+      },
+      {
+        suffix: "_3",
+        contents: "CREATE INDEX CONCURRENTLY idx_b ON public.b (id);\n",
+        transactional: false,
+        actionCount: 1,
+      },
+    ]);
+
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toContain("non-transactional");
+    expect(problems[1]).toContain("empty");
+  });
+
+  it("distinguishes invalid from unvalidated routine bodies and preserves locations", () => {
+    const warnings = extractDiffWarnings([
+      {
+        code: "routine_body_invalid",
+        severity: "error",
+        message: "syntax error in function body",
+        context: { file: "supabase/schemas/app/fn.sql", line: 14 },
+      },
+      {
+        code: "routine_body_unvalidated",
+        severity: "warning",
+        message: "function body skipped because check_function_bodies = off",
+        context: { file: "supabase/schemas/app/fn.sql", line: 32 },
+      },
+    ] as Parameters<typeof extractDiffWarnings>[0]);
+
+    expect(warnings).toEqual([
+      {
+        code: "routine_body_invalid",
+        severity: "error",
+        message: "syntax error in function body",
+        file: "supabase/schemas/app/fn.sql",
+        line: 14,
+        routineState: "invalid",
+      },
+      {
+        code: "routine_body_unvalidated",
+        severity: "warning",
+        message: "function body skipped because check_function_bodies = off",
+        file: "supabase/schemas/app/fn.sql",
+        line: 32,
+        routineState: "unvalidated",
+      },
+    ]);
+  });
+
+  it("handles comments, quotes, dollar quotes, and trailing tokens when counting statements", () => {
+    const problems = validateRunnerSegments([
+      {
+        suffix: null,
+        contents:
+          "-- line comment;\n/* block ; comment */\nCREATE INDEX CONCURRENTLY \"a\"\"b\" ON public.t (('x''y' || $q$a;b$q$))",
+        transactional: false,
+        actionCount: 1,
+      },
+      {
+        suffix: "_empty",
+        contents: "/* only comment */ -- trailing\n",
+        transactional: true,
+        actionCount: 0,
+      },
+    ]);
+
+    expect(problems).toEqual([
+      "segment _empty is empty and cannot be written.",
+    ]);
+  });
+
+  it("sorts diff warnings deterministically by code, severity, file, line, and message and skips non-routine info/errors", () => {
+    const warnings = extractDiffWarnings([
+      {
+        code: "b_code",
+        severity: "warning",
+        message: "z",
+        context: { file: "b.sql", line: 10 },
+      },
+      {
+        code: "a_code",
+        severity: "warning",
+        message: "second",
+        context: { file: "a.sql", line: 2 },
+      },
+      {
+        code: "a_code",
+        severity: "warning",
+        message: "first",
+        context: { file: "a.sql", line: 2 },
+      },
+      {
+        code: "a_code",
+        severity: "warning",
+        message: "earlier line",
+        context: { file: "a.sql", line: 1 },
+      },
+      {
+        code: "a_code",
+        severity: "warning",
+        message: "other file",
+        context: { file: "b.sql", line: 1 },
+      },
+      { code: "routine_x", severity: "warning", message: "warn" },
+      { code: "routine_x", severity: "error", message: "err" },
+      { code: "other_error", severity: "error", message: "ignored" },
+    ] as Parameters<typeof extractDiffWarnings>[0]);
+
+    expect(
+      warnings.map((w) => [w.code, w.severity, w.file, w.line, w.message]),
+    ).toEqual([
+      ["a_code", "warning", "a.sql", 1, "earlier line"],
+      ["a_code", "warning", "a.sql", 2, "first"],
+      ["a_code", "warning", "a.sql", 2, "second"],
+      ["a_code", "warning", "b.sql", 1, "other file"],
+      ["b_code", "warning", "b.sql", 10, "z"],
+      ["routine_x", "error", undefined, undefined, "err"],
+      ["routine_x", "warning", undefined, undefined, "warn"],
+    ]);
   });
 });

@@ -1,59 +1,273 @@
-import { registerHooks } from "node:module";
-import { pathToFileURL } from "node:url";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { realpathSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import { dirname, extname, join, resolve } from "node:path";
+import { env } from "node:process";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const RUN = "better-supabase-run";
 
+function canonicalPath(path: string): string {
+  const abs = resolve(path);
+  const tail: string[] = [];
+  let cursor = abs;
+
+  for (;;) {
+    try {
+      const real = realpathSync(cursor);
+
+      return tail.length === 0 ? real : join(real, ...tail.toReversed());
+    } catch {
+      const parent = dirname(cursor);
+
+      if (parent === cursor) {
+        return abs;
+      }
+
+      tail.push(
+        cursor.slice(parent.endsWith("/") ? parent.length : parent.length + 1),
+      );
+      cursor = parent;
+    }
+  }
+}
+
+const nativeRequire = createRequire(import.meta.url);
+
+const STAGED_EXTENSIONS = [
+  "",
+  ".ts",
+  ".mts",
+  ".cts",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".json",
+  "/index.ts",
+  "/index.js",
+] as const;
+
+interface StagedOverlay {
+  readonly epoch: number;
+  readonly files: ReadonlyMap<string, string>;
+}
+
+const stagedStorage = new AsyncLocalStorage<StagedOverlay>();
+
+let hooksInstalled = false;
+let runs = 0;
+let epochs = 0;
+
+function stripQuery(url: string): string {
+  const parsed = new URL(url);
+  parsed.search = "";
+  parsed.hash = "";
+
+  return fileURLToPath(parsed);
+}
+
+function formatFor(path: string): string {
+  switch (extname(path).toLowerCase()) {
+    case ".ts":
+    case ".mts": {
+      return "module-typescript";
+    }
+
+    case ".cts": {
+      return "commonjs-typescript";
+    }
+
+    case ".cjs": {
+      return "commonjs";
+    }
+
+    case ".json": {
+      return "json";
+    }
+
+    default: {
+      return "module";
+    }
+  }
+}
+
+function resolveStagedPath(
+  specifier: string,
+  parentURL: string | undefined,
+  files: ReadonlyMap<string, string>,
+): string | undefined {
+  let base: string | undefined;
+
+  if (specifier.startsWith("file:")) {
+    base = canonicalPath(stripQuery(specifier));
+  } else if (specifier.startsWith("/")) {
+    base = canonicalPath(specifier);
+  } else if (
+    (specifier.startsWith("./") || specifier.startsWith("../")) &&
+    parentURL?.startsWith("file:") === true
+  ) {
+    base = canonicalPath(resolve(dirname(stripQuery(parentURL)), specifier));
+  }
+
+  if (base === undefined) {
+    return undefined;
+  }
+
+  const candidates = [
+    ...STAGED_EXTENSIONS.map((ext) => `${base}${ext}`),
+    ...(base.endsWith(".js") ? [`${base.slice(0, -3)}.ts`] : []),
+  ];
+
+  for (const candidate of candidates) {
+    if (files.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  return undefined;
+}
+
 /**
  * Tags every file a fresh import reaches outside `node_modules` with the
- * entry's run, so Node loads them again too. Packages keep one instance, so
- * brand checks across modules still hold.
+ * entry's run, so Node loads them again too, and serves staged files from the
+ * active `withStagedFiles` overlay without requiring them on disk.
  */
-function tagLocalImports(): void {
+function ensureHooks(): void {
+  if (hooksInstalled) {
+    return;
+  }
+
+  hooksInstalled = true;
+
   registerHooks({
     resolve(specifier, context, next) {
-      const resolved = next(specifier, context);
       const parent = context.parentURL;
+      const overlay = stagedStorage.getStore();
+
+      if (overlay !== undefined) {
+        const stagedPath = resolveStagedPath(specifier, parent, overlay.files);
+
+        if (stagedPath !== undefined) {
+          const url = pathToFileURL(stagedPath);
+
+          const parentRun =
+            parent?.startsWith("file:") === true
+              ? new URL(parent).searchParams.get(RUN)
+              : null;
+
+          url.searchParams.set(RUN, parentRun ?? `staged-${overlay.epoch}`);
+
+          return { url: url.href, shortCircuit: true };
+        }
+      }
+
+      const resolved = next(specifier, context);
 
       if (
-        parent === undefined ||
-        !parent.startsWith("file:") ||
         !resolved.url.startsWith("file:") ||
         resolved.url.includes("/node_modules/")
       ) {
         return resolved;
       }
 
-      const run = new URL(parent).searchParams.get(RUN);
+      const run =
+        parent?.startsWith("file:") === true
+          ? new URL(parent).searchParams.get(RUN)
+          : null;
 
-      if (run === null) {
+      const tag =
+        run ?? (overlay === undefined ? null : `staged-${overlay.epoch}`);
+
+      if (tag === null) {
         return resolved;
       }
 
       const url = new URL(resolved.url);
-      url.searchParams.set(RUN, run);
+      url.searchParams.set(RUN, tag);
 
       return { ...resolved, url: url.href };
+    },
+    load(url, context, next) {
+      const overlay = stagedStorage.getStore();
+
+      if (overlay !== undefined && url.startsWith("file:")) {
+        const path = canonicalPath(stripQuery(url));
+        const contents = overlay.files.get(path);
+
+        if (contents !== undefined) {
+          return {
+            format: formatFor(path),
+            source: contents,
+            shortCircuit: true,
+          };
+        }
+      }
+
+      return next(url, context);
     },
   });
 }
 
-let runs = 0;
+/**
+ * Runs `fn` with `files` (absolute paths to contents) exposed to `importFresh`
+ * and `getStagedFile`, merged on top of any enclosing staged overlay.
+ */
+export function withStagedFiles<T>(
+  files: ReadonlyMap<string, string>,
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (files.size === 0) {
+    return fn();
+  }
+
+  ensureHooks();
+  const parent = stagedStorage.getStore();
+  const merged = new Map<string, string>(parent?.files);
+
+  for (const [path, contents] of files) {
+    const abs = resolve(path);
+    const canon = canonicalPath(abs);
+    merged.set(abs, contents);
+    merged.set(canon, contents);
+  }
+
+  epochs += 1;
+
+  return stagedStorage.run({ epoch: epochs, files: merged }, fn);
+}
+
+/** Reads `path` from the active staged overlay, or `undefined` if not staged. */
+export function getStagedFile(path: string): string | undefined {
+  const files = stagedStorage.getStore()?.files;
+
+  if (files === undefined) {
+    return undefined;
+  }
+
+  return files.get(resolve(path)) ?? files.get(canonicalPath(path));
+}
 
 /**
  * Imports a project module and the project files it imports as they are on disk
- * now, so watch loops see edits to a read-set module's dependencies (such as
- * the `generated.ts` the previous run wrote). Each call keeps its copy of those
- * modules in memory for the life of the process.
+ * (or in the active `withStagedFiles` overlay), so watch loops and staged
+ * dry-run/check passes see edits to a module's dependencies.
  */
 export async function importFresh(
   path: string,
 ): Promise<Record<string, unknown>> {
-  if (runs === 0) {
-    tagLocalImports();
+  ensureHooks();
+  runs += 1;
+  const target = canonicalPath(path);
+
+  // Vitest rewrites literal import() to Vite's module runner, which bypasses
+  // Node's registerHooks. Fall back to native createRequire(esm) when a staged
+  // overlay is active under Vitest so registerHooks still serves staged files.
+  if (env["VITEST"] !== undefined && stagedStorage.getStore() !== undefined) {
+    // SAFETY: a loaded ES/CJS module namespace is a record of its exports.
+    return nativeRequire(target) as Record<string, unknown>;
   }
 
-  runs += 1;
-  const url = pathToFileURL(path);
+  const url = pathToFileURL(target);
   url.searchParams.set(RUN, String(runs));
 
   // SAFETY: an ES module namespace is an object of its exports.

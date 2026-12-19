@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"organizationInvoiceRecipients">;
+export type Insert = InsertOf<"organizationInvoiceRecipients">;
+export type Update = UpdateOf<"organizationInvoiceRecipients">;
 
 export const organizationInvoiceRecipientsTable = /*#__PURE__*/ defineTable({"key":"organizationInvoiceRecipients","name":"organization_invoice_recipients","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"email":{"db":"email","type":"citext"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"organization_invoice_recipients_email_unique":["organizationId","email"]},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"organization_invoice_recipients_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

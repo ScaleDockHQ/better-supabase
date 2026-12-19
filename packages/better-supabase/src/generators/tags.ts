@@ -30,7 +30,7 @@ export interface TagsGeneratorOptions {
  */
 export function tags(options: TagsGeneratorOptions = {}): Generator {
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     version: VERSION,
     options,
     pure: true,

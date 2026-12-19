@@ -18,18 +18,37 @@ export {
 } from "./vercel-connect.ts";
 
 export type {
+  ConnectEventAuthorizationInput,
+  ConnectEventAuthorizer,
   ConnectEventDelivery,
+  ConnectEventDescriptor,
+  ConnectEventDiscoverInput,
+  ConnectEventDiscoverResult,
+  ConnectEventListInput,
+  ConnectEventMcpModule,
+  ConnectEventMcpRequestOptions,
   ConnectEventOutcome,
+  ConnectEventReconcileError,
+  ConnectEventReconcileInput,
+  ConnectEventReconcileResult,
   ConnectEventRouteOptions,
+  ConnectEvents,
+  ConnectEventsOptions,
+  ConnectEventScopeInput,
   ConnectEventStatus,
+  ConnectEventSubscribeInput,
   ConnectEventSubscription,
   ConnectEventSubscriptions,
   ConnectEventSubscriptionsOptions,
+  ConnectEventTokenParams,
+  ConnectEventUnsubscribeInput,
   ConnectEventVerifier,
   ConnectEventVerifyOptions,
+  ConnectMcpSubscription,
 } from "./events.ts";
 
 export {
   connectEventRoute,
+  connectEvents,
   postgresConnectEventSubscriptions,
 } from "./events.ts";

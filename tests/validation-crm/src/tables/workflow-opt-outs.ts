@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"workflowOptOuts">;
+export type Insert = InsertOf<"workflowOptOuts">;
+export type Update = UpdateOf<"workflowOptOuts">;
 
 export const workflowOptOutsTable = /*#__PURE__*/ defineTable({"key":"workflowOptOuts","name":"workflow_opt_outs","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"definitionKey":{"db":"definition_key","type":"text"},"createdBy":{"db":"created_by","type":"uuid","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["organizationId","definitionKey"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"workflow_opt_outs_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

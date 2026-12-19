@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"aiFunctionSettings">;
+export type Insert = InsertOf<"aiFunctionSettings">;
+export type Update = UpdateOf<"aiFunctionSettings">;
 
 export const aiFunctionSettingsTable = /*#__PURE__*/ defineTable({"key":"aiFunctionSettings","name":"ai_function_settings","schema":"public","kind":"table","columns":{"functionKey":{"db":"function_key","type":"text"},"instructions":{"db":"instructions","type":"text","nullable":true},"inputTemplate":{"db":"input_template","type":"text","nullable":true},"maxSteps":{"db":"max_steps","type":"int4","nullable":true},"maxOutputTokens":{"db":"max_output_tokens","type":"int4","nullable":true},"temperature":{"db":"temperature","type":"numeric","nullable":true,"codec":"string"},"timeoutMs":{"db":"timeout_ms","type":"int4","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["functionKey"],"uniqueKeys":{},"relations":{},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"}}});

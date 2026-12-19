@@ -9,12 +9,23 @@ import type {
   PERMISSIONS_CLAIM,
   PERMISSIONS_TRUNCATED_CLAIM,
 } from "../../src/claims/index.ts";
+import type { OperationEffect } from "../../src/config/authorization.ts";
 import type {
+  AuthorizationActionKeys,
+  AuthorizationApproval,
+  AuthorizationFieldView,
+  AuthorizationFieldWrite,
+  AuthorizationFunctionShare,
+  AuthorizationPermissionFilter,
   AuthorizationPersona,
   AuthorizationPlatformRoles,
   AuthorizationProvider,
+  AuthorizationReadLogged,
+  AuthorizationTableShare,
+  AuthorizationTenantIdSet,
   AuthorizationTokenHook,
   ResolvedConfig,
+  RowFields,
 } from "../../src/config/index.ts";
 import type * as Contract from "../../src/contract/index.ts";
 import type { CredentialProvider } from "../../src/credentials/index.ts";
@@ -248,6 +259,17 @@ describe("authorization library contract", () => {
   it("re-exports exactly the slot types from better-supabase/contract", () => {
     expectTypeOf<Contract.ContractApiVersion>().toEqualTypeOf<1>();
     expectTypeOf<Contract.AuthorizationProvider>().toEqualTypeOf<AuthorizationProvider>();
+    expectTypeOf<Contract.AuthorizationActionKeys>().toEqualTypeOf<AuthorizationActionKeys>();
+    expectTypeOf<Contract.AuthorizationApproval>().toEqualTypeOf<AuthorizationApproval>();
+    expectTypeOf<Contract.AuthorizationFieldView>().toEqualTypeOf<AuthorizationFieldView>();
+    expectTypeOf<Contract.AuthorizationFieldWrite>().toEqualTypeOf<AuthorizationFieldWrite>();
+    expectTypeOf<Contract.AuthorizationFunctionShare>().toEqualTypeOf<AuthorizationFunctionShare>();
+    expectTypeOf<Contract.AuthorizationPermissionFilter>().toEqualTypeOf<AuthorizationPermissionFilter>();
+    expectTypeOf<Contract.AuthorizationReadLogged>().toEqualTypeOf<AuthorizationReadLogged>();
+    expectTypeOf<Contract.AuthorizationTableShare>().toEqualTypeOf<AuthorizationTableShare>();
+    expectTypeOf<Contract.AuthorizationTenantIdSet>().toEqualTypeOf<AuthorizationTenantIdSet>();
+    expectTypeOf<Contract.OperationEffect>().toEqualTypeOf<OperationEffect>();
+    expectTypeOf<Contract.RowFields>().toEqualTypeOf<RowFields>();
     expectTypeOf<Contract.AuthorizationPersona>().toEqualTypeOf<AuthorizationPersona>();
     expectTypeOf<Contract.AuthorizationPlatformRoles>().toEqualTypeOf<AuthorizationPlatformRoles>();
     expectTypeOf<Contract.Authorizer>().toEqualTypeOf<Authorizer>();

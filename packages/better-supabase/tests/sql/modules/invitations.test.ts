@@ -31,10 +31,12 @@ describe("invitations module", () => {
   it("keeps the 0.4 table and create_invitation signature", () => {
     const sql = body({});
     expect(sql).toContain('create table "better_supabase"."invitations" (');
-    expect(sql).toContain(
+    expect(sql).toContain('"declined_at" timestamptz,');
+    expect(sql).toContain('"tenant_id" uuid not null,');
+    expect(sql).not.toContain(
       'alter table "better_supabase"."invitations" add column "declined_at" timestamptz;',
     );
-    expect(sql).toContain(
+    expect(sql).not.toContain(
       'alter table "better_supabase"."invitations" alter column "tenant_id" set not null;',
     );
     expect(sql).not.toContain('"prefill" jsonb');
@@ -364,10 +366,10 @@ describe("platform invitations under the provider model", () => {
     );
     const scoped = sql("{row}.scope = 'system'", tenantScope);
     expect(scoped).toContain(
-      `(select r."id" from "public"."roles" r where (r."id"::text = (invitee_role)::text or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by`,
+      `(select r."id" from "public"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"public"."roles")."id") or r."key"::text = (invitee_role)::text) and (r.scope = 'system') order by`,
     );
     expect(scoped).toMatch(
-      /if \(select r\."id" from "public"\."roles" r where \(r\."id"::text = \(pinvite\."role"\)::text[^\n]* is null then\n\s*raise exception 'Unknown platform role %'/,
+      /if \(select r\."id" from "public"\."roles" r where \(r\."id" = better_supabase\.try_column_type\(\(pinvite\."role"\)::text, \(null::"public"\."roles"\)\."id"\)[^\n]* is null then\n\s*raise exception 'Unknown platform role %'/,
     );
   });
 
@@ -410,7 +412,7 @@ describe("platform invitations under the provider model", () => {
     const tenantOnly = `or r."key"::text = (invitee_role)::text) and (r.scope = 'organization') order by`;
     expect(overMemberships(scoped)).toContain(tenantOnly);
     expect(overMemberships(scoped)).toMatch(
-      /if \(select r\."id" from "public"\."roles" r where \(r\."id"::text = \(invite\."role"\)::text or r\."key"::text = \(invite\."role"\)::text\) and \(r\.scope = 'organization'\)[^\n]* is null then\n\s*raise exception 'Unknown role %'/,
+      /if \(select r\."id" from "public"\."roles" r where \(r\."id" = better_supabase\.try_column_type\(\(invite\."role"\)::text, \(null::"public"\."roles"\)\."id"\) or r\."key"::text = \(invite\."role"\)::text\) and \(r\.scope = 'organization'\)[^\n]* is null then\n\s*raise exception 'Unknown role %'/,
     );
     expect(
       moduleBody("organizations", {
@@ -474,7 +476,7 @@ describe("platform invitations under the provider model", () => {
     );
     const platform = overApp(modules(true), ["memberships"]);
     expect(platform).toContain(
-      `where r."id"::text = new."role_id"::text and (r.scope = 'system')`,
+      `where r."id" = better_supabase.try_column_type(new."role_id"::text, (null::"public"."platform_roles")."id") and (r.scope = 'system')`,
     );
     expect(platform).toContain("hint = 'PLATFORM_ROLE_SCOPE'");
     expect(platform).toContain(

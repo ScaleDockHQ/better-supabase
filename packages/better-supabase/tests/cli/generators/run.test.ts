@@ -134,4 +134,63 @@ describe("runGenerators", () => {
     const run = await runGenerators([generator], input(), options());
     expect(run.capabilities.get("validators")).toBe("v");
   });
+
+  it("validates name, version, generate, module, and workerSafe before cache lookup or execution", async () => {
+    let called = false;
+
+    const valid = defineGenerator({
+      name: "valid-first",
+      version: "1.0.0",
+      pure: true,
+      generate: () => {
+        called = true;
+
+        return [{ path: "valid.ts", contents: "export {};\n" }];
+      },
+    });
+
+    const invalidCases: readonly [unknown, RegExp][] = [
+      [
+        { apiVersion: 3, name: "", version: "1.0.0", generate: () => [] },
+        /non-empty `name`/,
+      ],
+      [
+        { apiVersion: 3, name: "x", version: "", generate: () => [] },
+        /non-empty `version`/,
+      ],
+      [
+        { apiVersion: 3, name: "x", version: "1.0.0", generate: "nope" },
+        /callable `generate`/,
+      ],
+      [
+        {
+          apiVersion: 3,
+          name: "x",
+          version: "1.0.0",
+          generate: () => [],
+          module: { specifier: "pkg", export: "" },
+        },
+        /non-empty `specifier` and `export`/,
+      ],
+      [
+        {
+          apiVersion: 3,
+          name: "x",
+          version: "1.0.0",
+          generate: () => [],
+          workerSafe: false,
+          module: { specifier: "pkg", export: "make" },
+        },
+        /`workerSafe: false`/,
+      ],
+    ];
+
+    for (const [bad, pattern] of invalidCases) {
+      called = false;
+      await expect(
+        runGenerators([valid, bad as never], input(), options()),
+      ).rejects.toThrow(pattern);
+      expect(called).toBe(false);
+    }
+  });
 });

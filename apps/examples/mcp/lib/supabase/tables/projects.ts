@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"projects">;
+export type Insert = InsertOf<"projects">;
+export type Update = UpdateOf<"projects">;
 
 export const projectsTable = /*#__PURE__*/ defineTable({"key":"projects","name":"projects","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true},"name":{"db":"name","type":"text"},"budgetMinor":{"db":"budget_minor","type":"int8","hasDefault":true,"codec":"string"},"currency":{"db":"currency","type":"text","hasDefault":true},"leadId":{"db":"lead_id","type":"uuid","nullable":true},"labelId":{"db":"label_id","type":"uuid","nullable":true},"internalNotes":{"db":"internal_notes","type":"text","nullable":true,"selectable":false},"deletedAt":{"db":"deleted_at","type":"timestamptz","nullable":true}},"primaryKey":["id"],"uniqueKeys":{"projects_organization_id_id_key":["organizationId","id"]},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"projects_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"tasks":{"table":"tasks","kind":"many","nullable":true,"foreignKey":"tasks_project_id_fkey","columns":["organizationId","id"],"references":["organizationId","projectId"],"direction":"reverse","onDelete":"cascade"}},"flags":{"softDelete":"deletedAt"}});

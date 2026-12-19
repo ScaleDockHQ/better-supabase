@@ -176,11 +176,38 @@ export interface GeneratedFile {
  */
 export type GeneratorCapability = "validators";
 
+export type GeneratorSourceKind = "live" | "snapshot" | "metadata";
+
+/** Where the schema metadata came from and which catalog facts it omits. */
+export interface GeneratorProvenance {
+  readonly source: GeneratorSourceKind;
+  /**
+   * Catalog facts unavailable from `source` (for example domain constraints,
+   * multi-column checks, triggers, policies and grants when `source` is
+   * `"metadata"`). Empty for `"live"` and `"snapshot"`.
+   */
+  readonly unavailable: readonly string[];
+}
+
+/**
+ * A Postgres type referenced by the configured schemas (including cross-schema
+ * dependencies).
+ */
+export interface GeneratorDependencyType {
+  readonly schema: string;
+  readonly name: string;
+  readonly kind: "enum" | "domain" | "composite" | "other";
+  readonly baseType?: { readonly schema: string; readonly name: string };
+  readonly enums?: readonly string[];
+}
+
 /**
  * The part of the config a generator may read: plain data, with no function and
  * no provider object, so the input survives `structuredClone`.
  */
 export interface GeneratorConfigView {
+  /** The configured schemas included in `meta`, `introspection` and `extras`. */
+  readonly schemas: readonly string[];
   /** The main generated module, relative to the project root. */
   readonly output: string;
   /** `database.types.ts`, relative to the project root. */
@@ -197,7 +224,7 @@ export interface GeneratorImports {
 }
 
 /**
- * What a generator receives at `apiVersion: 2`. Everything in it is plain,
+ * What a generator receives at `apiVersion: 3`. Everything in it is plain,
  * frozen data that `structuredClone` copies, so a generator can run on a worker
  * thread and its output can be cached on a hash of the input.
  */
@@ -208,10 +235,17 @@ export interface GeneratorInput {
    * same contract `supabase gen types` is built on.
    */
   readonly introspection: GeneratorMetadata;
-  /** Constraints, indexes, policies, triggers and grants typegen leaves out. */
+  /**
+   * Constraints, indexes, policies, triggers and grants scoped to
+   * `config.schemas`.
+   */
   readonly extras: SnapshotExtras;
   readonly config: GeneratorConfigView;
   readonly imports: GeneratorImports;
+  /** How the metadata was obtained and which catalog facts are unavailable. */
+  readonly provenance: GeneratorProvenance;
+  /** Types referenced by `config.schemas`, including cross-schema dependencies. */
+  readonly dependencyTypes: readonly GeneratorDependencyType[];
   /**
    * The tables and enums `gen` emits, with the TypeScript type it wrote for
    * each column (after `json` overrides, codecs and enum unions). Frozen.
@@ -361,14 +395,14 @@ export interface GeneratorModule {
 }
 
 /**
- * Codegen extension point at `apiVersion: 2`. A generator is plain data plus
+ * Codegen extension point at `apiVersion: 3`. A generator is plain data plus
  * `generate`, so `gen` can cache its files and run it off the main thread.
  * Build one with `defineGenerator` from `better-supabase/generators`, and prove
  * it with `testGeneratorPlugin` from `better-supabase/testing`.
  */
 export interface Generator {
   /** The generator contract it targets. `gen` refuses any other version. */
-  readonly apiVersion: 2;
+  readonly apiVersion: 3;
   readonly name: string;
   /** The generator's own version; part of its cache key. */
   readonly version: string;

@@ -197,6 +197,12 @@ export interface GenConfig {
   readonly types?: {
     readonly tables?: { readonly only?: readonly string[] };
     /**
+     * Explicit default schema for the generated TypeScript `DefaultSchema`
+     * alias in `database.types.ts`. Unset keeps `supabase gen types`'s
+     * default.
+     */
+    readonly defaultSchema?: string;
+    /**
      * More files that get a copy of `database.types.ts`, relative to the
      * project root, for apps in a monorepo that read the same types (a web app
      * and a native app, or a shared package). `gen --check` fails when a copy

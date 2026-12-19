@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"templateTaskAssignees">;
+export type Insert = InsertOf<"templateTaskAssignees">;
+export type Update = UpdateOf<"templateTaskAssignees">;
 
 export const templateTaskAssigneesTable = /*#__PURE__*/ defineTable({"key":"templateTaskAssignees","name":"template_task_assignees","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"templateId":{"db":"template_id","type":"uuid"},"userId":{"db":"user_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["templateId","userId"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"template_task_assignees_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"template":{"table":"templates","kind":"one","nullable":false,"foreignKey":"template_task_assignees_template_id_fkey","columns":["templateId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organizationUser":{"table":"organizationUsers","kind":"one","nullable":false,"foreignKey":"template_task_assignees_user_id_organization_id_fkey","columns":["userId","organizationId"],"references":["userId","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

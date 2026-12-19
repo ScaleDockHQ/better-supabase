@@ -13,7 +13,9 @@ import type { ResolvedConfig } from "../../config/index.ts";
 import type { IntrospectionSource } from "./source.ts";
 import type { Snapshot } from "./types.ts";
 
+import { configImportsKey } from "../cache/config-imports.ts";
 import { CACHE_DIR } from "../cache/store.ts";
+import { generatorHash } from "../sql/generator-hash.ts";
 import { VERSION } from "../version.ts";
 import { catalogFingerprint } from "./fingerprint.ts";
 import { typegenVersion } from "./typegen-version.ts";
@@ -41,9 +43,10 @@ function isEntry(value: unknown): value is CacheEntry {
 
 /**
  * Calls `read`, or returns the snapshot cached under `root` when the catalog
- * fingerprint, the `inputs` (schemas and hooks), the CLI version and the
- * installed typegen version all match. One file per source keeps the cache from
- * growing. A source that cannot report a fingerprint is read every time.
+ * fingerprint, the `inputs` (schemas and hooks), the relevant config imports,
+ * the CLI version, the generator implementation fingerprint and the installed
+ * typegen version all match. One file per source keeps the cache from growing.
+ * A source that cannot report a fingerprint is read every time.
  */
 export async function cachedIntrospect(
   root: string,
@@ -62,7 +65,9 @@ export async function cachedIntrospect(
   const key = sha256(
     JSON.stringify([
       VERSION,
+      await generatorHash(),
       await typegenVersion(),
+      configImportsKey(root),
       source.describe,
       inputs,
       fingerprint,
@@ -96,16 +101,25 @@ export async function cachedIntrospect(
 
 /**
  * Calls `produce`, or returns the `database.types.ts` cached under `root` for
- * the same `inputs`, CLI version and installed typegen version. Typegen and
- * oxfmt are most of a `gen` run on a large schema, and their output only
- * depends on the inputs.
+ * the same `inputs`, config imports, CLI version, generator implementation
+ * fingerprint and installed typegen version. Typegen and oxfmt are most of a
+ * `gen` run on a large schema, and their output only depends on the inputs.
  */
 export async function cachedDatabaseTypes(
   root: string,
   inputs: unknown,
   produce: () => Promise<string>,
 ): Promise<string> {
-  const key = sha256(JSON.stringify([VERSION, await typegenVersion(), inputs]));
+  const key = sha256(
+    JSON.stringify([
+      VERSION,
+      await generatorHash(),
+      await typegenVersion(),
+      configImportsKey(root),
+      inputs,
+    ]),
+  );
+
   const file = resolve(root, CACHE_DIR, "database-types.json");
 
   const cached: unknown = await readFile(file, "utf-8")
@@ -160,7 +174,9 @@ export async function typesModuleKey(
   return sha256(
     JSON.stringify([
       VERSION,
+      await generatorHash(),
       await typegenVersion(),
+      configImportsKey(config.root),
       configText ?? null,
       sha256(configJson(config)),
       sha256(JSON.stringify(snapshot)),

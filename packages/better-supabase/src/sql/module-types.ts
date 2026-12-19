@@ -38,6 +38,7 @@ import type { FunctionGrant, TableGrant } from "./modules/grants.ts";
 import type { VectorSearchTable } from "./modules/vector-search.ts";
 import type { BlockSeeds } from "./seeds.ts";
 import type { JsonSchemaCheck } from "./shared.ts";
+import type { SqlStatementMeta } from "./structured.ts";
 
 /** The step from one module version to the next, for `upgrade`. */
 export interface BlockSqlUpgrade {
@@ -308,9 +309,18 @@ export interface BlockSqlFile {
   readonly kind: "schema" | "data" | "test";
   readonly path: string;
   readonly contents: string;
+  /** Structured SQL metadata for each statement in a rendered schema file. */
+  readonly objects?: readonly SqlStatementMeta[];
 }
 
 export interface BlockSqlLayout {
+  /**
+   * File layout for declarative schema files: `flat` writes one numbered file
+   * per module (default); `structured` writes stable block/schema folders with
+   * table files and grouped routine families for pg-delta projects. Ordered
+   * migration output (`rerunnable: true`) always keeps flat numbered order.
+   */
+  readonly fileLayout?: "flat" | "structured";
   /**
    * `gen.api.expose: "used"`: the names the sources call plus `exposeAlso`.
    * Without it every function the roles may execute gets a wrapper.

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"assetTags">;
+export type Insert = InsertOf<"assetTags">;
+export type Update = UpdateOf<"assetTags">;
 
 export const assetTagsTable = /*#__PURE__*/ defineTable({"key":"assetTags","name":"asset_tags","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"productId":{"db":"product_id","type":"uuid","nullable":true},"customerAssetId":{"db":"customer_asset_id","type":"int8","nullable":true,"codec":"string"},"tagId":{"db":"tag_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"customerAsset":{"table":"customerAssets","kind":"one","nullable":true,"foreignKey":"asset_tags_customer_asset_id_fkey","columns":["customerAssetId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"asset_tags_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"product":{"table":"products","kind":"one","nullable":true,"foreignKey":"asset_tags_product_id_fkey","columns":["productId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"tag":{"table":"organizationTags","kind":"one","nullable":false,"foreignKey":"asset_tags_tag_id_fkey","columns":["tagId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

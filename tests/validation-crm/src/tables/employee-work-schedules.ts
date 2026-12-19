@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"employeeWorkSchedules">;
+export type Insert = InsertOf<"employeeWorkSchedules">;
+export type Update = UpdateOf<"employeeWorkSchedules">;
 
 export const employeeWorkSchedulesTable = /*#__PURE__*/ defineTable({"key":"employeeWorkSchedules","name":"employee_work_schedules","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"employeeId":{"db":"employee_id","type":"uuid"},"cycleWeek":{"db":"cycle_week","type":"int2","hasDefault":true},"weekday":{"db":"weekday","type":"int2"},"startsAt":{"db":"starts_at","type":"time"},"endsAt":{"db":"ends_at","type":"time"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"employee":{"table":"employees","kind":"one","nullable":false,"foreignKey":"employee_work_schedules_employee_id_organization_id_fkey","columns":["employeeId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"employee_work_schedules_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

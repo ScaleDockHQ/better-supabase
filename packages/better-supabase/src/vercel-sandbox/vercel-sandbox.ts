@@ -538,12 +538,23 @@ export function vercelSandboxes(
         throw new TypeError(missing("@vercel/sandbox").message);
       }
 
+      const fresh = { created: false };
+
       const sandbox = await module.Sandbox.getOrCreate({
         ...options.defaults,
         ...options.credentials,
         name: sandboxId,
         ...(abortSignal === undefined ? {} : { signal: abortSignal }),
+        onCreate: () => {
+          fresh.created = true;
+
+          return Promise.resolve();
+        },
       });
+
+      if (!fresh.created && options.defaults?.networkPolicy !== undefined) {
+        await sandbox.update({ networkPolicy: options.defaults.networkPolicy });
+      }
 
       const prefix = options.namePrefix ?? "chat-";
 

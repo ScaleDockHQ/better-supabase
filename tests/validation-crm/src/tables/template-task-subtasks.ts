@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"templateTaskSubtasks">;
+export type Insert = InsertOf<"templateTaskSubtasks">;
+export type Update = UpdateOf<"templateTaskSubtasks">;
 
 export const templateTaskSubtasksTable = /*#__PURE__*/ defineTable({"key":"templateTaskSubtasks","name":"template_task_subtasks","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"templateId":{"db":"template_id","type":"uuid"},"title":{"db":"title","type":"text"},"status":{"db":"status","type":"task_status","hasDefault":true,"enum":["todo","in_progress","on_hold","done"]},"priority":{"db":"priority","type":"task_priority","hasDefault":true,"enum":["low","medium","high","urgent"]},"position":{"db":"position","type":"numeric","hasDefault":true,"codec":"string"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"template_task_subtasks_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"template":{"table":"templates","kind":"one","nullable":false,"foreignKey":"template_task_subtasks_template_id_fkey","columns":["templateId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

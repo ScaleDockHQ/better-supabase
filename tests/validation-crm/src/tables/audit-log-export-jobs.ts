@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"auditLogExportJobs">;
+export type Insert = InsertOf<"auditLogExportJobs">;
+export type Update = UpdateOf<"auditLogExportJobs">;
 
 export const auditLogExportJobsTable = /*#__PURE__*/ defineTable({"key":"auditLogExportJobs","name":"audit_log_export_jobs","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"requestedAt":{"db":"requested_at","type":"timestamptz","hasDefault":true},"requestedBy":{"db":"requested_by","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid","nullable":true},"scope":{"db":"scope","type":"text","enum":["organization","platform"]},"normalizedFilters":{"db":"normalized_filters","type":"jsonb","hasDefault":true,"json":true},"includeRestricted":{"db":"include_restricted","type":"bool","hasDefault":true},"status":{"db":"status","type":"text","hasDefault":true,"enum":["pending","running","completed","failed","expired"]},"rowCount":{"db":"row_count","type":"int8","nullable":true,"codec":"string"},"storagePath":{"db":"storage_path","type":"text","nullable":true},"expiresAt":{"db":"expires_at","type":"timestamptz","nullable":true},"downloadedAt":{"db":"downloaded_at","type":"timestamptz","nullable":true},"completedAt":{"db":"completed_at","type":"timestamptz","nullable":true},"errorMessage":{"db":"error_message","type":"text","nullable":true},"workflowRunId":{"db":"workflow_run_id","type":"text","nullable":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{},"flags":{"timestamps":{"updatedAt":"updatedAt"},"tenant":"organizationId"}});

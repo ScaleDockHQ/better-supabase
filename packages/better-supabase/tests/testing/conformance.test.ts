@@ -448,7 +448,7 @@ describe("testGenerator", () => {
     let run = 0;
 
     const sloppy: Generator = {
-      apiVersion: 2,
+      apiVersion: 3,
       version: "1.0.0",
       name: "sloppy",
       generate: () => {
@@ -978,7 +978,7 @@ describe("testGeneratorPlugin imports", () => {
     const seen: string[] = [];
 
     const generator: Generator = {
-      apiVersion: 2,
+      apiVersion: 3,
       version: "1.0.0",
       name: "imports",
       generate: (input) => {
@@ -1001,7 +1001,7 @@ describe("testGeneratorPlugin imports", () => {
   });
 
   it("checks the validators file, the options and the clone of a plugin", async () => {
-    const base = { apiVersion: 2, version: "1.0.0", name: "plugin" } as const;
+    const base = { apiVersion: 3, version: "1.0.0", name: "plugin" } as const;
 
     await testGeneratorPlugin(
       {
@@ -1039,7 +1039,7 @@ describe("testGeneratorPlugin imports", () => {
 
   it("fails generators that return no array or bad file shapes", async () => {
     const bad: Generator = {
-      apiVersion: 2,
+      apiVersion: 3,
       version: "1.0.0",
       name: "bad",
       generate: () => [{ path: "/abs.ts", contents: "" }],
@@ -1050,7 +1050,7 @@ describe("testGeneratorPlugin imports", () => {
     ).toEqual(["writes files inside the project"]);
 
     const windows: Generator = {
-      apiVersion: 2,
+      apiVersion: 3,
       version: "1.0.0",
       name: "windows",
       generate: () => [{ path: "C:\\x.ts", contents: "" }],
@@ -1061,7 +1061,7 @@ describe("testGeneratorPlugin imports", () => {
     ).toEqual(["writes files inside the project"]);
 
     const malformed: Generator = {
-      apiVersion: 2,
+      apiVersion: 3,
       version: "1.0.0",
       name: "malformed",
       generate: () => [{ path: 1, contents: "" }] as never,
@@ -1076,7 +1076,7 @@ describe("testGeneratorPlugin imports", () => {
     let model: GeneratorInput["model"] | undefined;
 
     const reader: Generator = {
-      apiVersion: 2,
+      apiVersion: 3,
       version: "1.0.0",
       name: "reader",
       generate: (input) => {
@@ -1092,15 +1092,15 @@ describe("testGeneratorPlugin imports", () => {
     );
     expect(Object.isFrozen(model?.tables[0]?.columns[0])).toBe(true);
 
-    const future = { ...reader, apiVersion: 3 } as unknown as Generator;
+    const future = { ...reader, apiVersion: 4 } as unknown as Generator;
     expect(
       await failures(testGeneratorPlugin(future, { meta: schema.meta })),
-    ).toEqual(["targets generator API 2 and declares a version"]);
+    ).toEqual(["targets generator API 3 and declares a version"]);
 
     const old = { name: "old", generate: () => [] } as unknown as Generator;
     expect(
       await failures(testGeneratorPlugin(old, { meta: schema.meta })),
-    ).toEqual(["targets generator API 2 and declares a version"]);
+    ).toEqual(["targets generator API 3 and declares a version"]);
   });
 });
 
@@ -1119,7 +1119,7 @@ describe("testFieldPack", () => {
   it("fails an unregistered subject type, a duplicate key and an old API", async () => {
     const broken = {
       ...pack,
-      apiVersion: 2,
+      apiVersion: 3,
       subjects: {
         other: [
           { key: "a", label: "A", type: "text" },

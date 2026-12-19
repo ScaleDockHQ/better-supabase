@@ -15,6 +15,11 @@ export interface IntrospectOptions {
    * shared fill, for a config with an authorization provider.
    */
   readonly shareable?: boolean;
+  /**
+   * Helper schemas from `[api].extra_search_path`, passed to PostgREST
+   * introspection for view relationships without exposing them in the output.
+   */
+  readonly extraSearchPath?: readonly string[];
 }
 
 /** Reads a v2 snapshot: typegen metadata plus the extras. */
@@ -26,7 +31,13 @@ export async function introspect(
   const unique = [...new Set(schemas)].toSorted();
 
   const [metadata, extras] = await Promise.all([
-    getGeneratorMetadata(db, unique),
+    getGeneratorMetadata(
+      db,
+      unique,
+      options.extraSearchPath === undefined
+        ? undefined
+        : { extraSearchPath: options.extraSearchPath },
+    ),
     getExtras(db, unique, options.hooks, options.functions, options.shareable),
   ]);
 

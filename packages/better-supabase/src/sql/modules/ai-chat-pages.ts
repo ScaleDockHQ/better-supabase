@@ -9,7 +9,7 @@ import {
   listBody,
   listDeclare,
 } from "../list-template.ts";
-import { fail, userGrant } from "../shared.ts";
+import { fail, notDistinct, userGrant } from "../shared.ts";
 import { participatesIn } from "./ai-chat-tables.ts";
 
 /** What `aiChatFunctions` hands the page functions. */
@@ -117,7 +117,7 @@ export function aiChatPagesSql(
     alias: "x",
     where: [
       `x.${p.owner} = v_uid`,
-      `x.${p.tenant} is not distinct from page_ai_projects.tenant`,
+      notDistinct(`x.${p.tenant}`, "page_ai_projects.tenant"),
       filterAny("pinned", `${projectPinned}::text`),
       `(case when ${filterSet("archived")} then ${filterAnyArchived(projectArchived)} else not ${projectArchived} end)`,
       `(v_search is null or x.${p.name} ilike v_search)`,

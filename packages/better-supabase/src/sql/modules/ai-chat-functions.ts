@@ -6,10 +6,11 @@ import { sqlString } from "../../core/template.ts";
 import { loadRecord, requireTouched } from "../record-guard.ts";
 import {
   extraFieldsJson,
+  notDistinct,
+  pageSize,
   raise,
   SERVICE_CALLER,
   userGrant,
-  pageSize,
   writeExtraColumns,
 } from "../shared.ts";
 import { aiChatExtras } from "./ai-chat-extras.ts";
@@ -164,7 +165,7 @@ function chats(ctx: BlockSqlContext, names: AiChatNames): string {
     ]);
 
   const ownProject = (project: string, owner: string, tenant: string): string =>
-    `exists (select 1 from ${t.projects} pr where pr.${p.id} = ${project} and pr.${p.owner} = ${owner} and pr.${p.tenant} is not distinct from ${tenant})`;
+    `exists (select 1 from ${t.projects} pr where pr.${p.id} = ${project} and pr.${p.owner} = ${owner} and ${notDistinct(`pr.${p.tenant}`, tenant)})`;
 
   return `-- Whether the caller may read a chat: its owner, the service role, a member
 -- with ${perm.read} when the chat is visible to the organization, or someone
@@ -507,7 +508,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(${projectJson(ctx, "x")} order by ${ctx.has("projects", "pinned") ? `x.${p.pinned} desc, ` : ""}x.${p.updatedAt} desc), '[]'::jsonb)
   from ${t.projects} x
-  where x.${p.owner} = (select auth.uid()) and x.${p.tenant} is not distinct from list_ai_projects.tenant;
+  where x.${p.owner} = (select auth.uid()) and ${notDistinct(`x.${p.tenant}`, "list_ai_projects.tenant")};
 $$;
 ${userGrant(`${fn("list_ai_projects")}(${ctx.idType})`)}`;
 }

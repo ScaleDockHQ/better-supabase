@@ -1,5 +1,6 @@
-import { existsSync, watch } from "node:fs";
+import { existsSync, statSync, watch } from "node:fs";
 import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { ResolvedConfig } from "../config/index.ts";
@@ -78,6 +79,14 @@ export interface Waker {
   readonly close: () => void;
 }
 
+export interface FileWakerOptions {
+  /**
+   * Returns `true` when an event for `eventPath` should be ignored (for example
+   * a file the watch loop itself just wrote).
+   */
+  readonly ignore?: (eventPath: string) => boolean;
+}
+
 /**
  * Wakes a watch loop when something under `paths` changes. A path that does not
  * exist is skipped; the loop's polling interval still covers it, and so it
@@ -86,6 +95,7 @@ export interface Waker {
 export function fileWaker(
   paths: readonly string[],
   signal: AbortSignal | undefined,
+  options?: FileWakerOptions,
 ): Waker {
   let pending: (() => void) | undefined;
   let queued = false;
@@ -101,11 +111,36 @@ export function fileWaker(
     }, DEBOUNCE);
   };
 
-  const watchers = [...new Set(paths)]
+  const ignore = options?.ignore;
+
+  const watchers = [...new Set(paths.map((path) => resolve(path)))]
     .filter((path) => existsSync(path))
     .flatMap((path) => {
+      const isDir = (() => {
+        try {
+          return statSync(path).isDirectory();
+        } catch {
+          return false;
+        }
+      })();
+
       try {
-        return [watch(path, { recursive: true }, wake)];
+        return [
+          watch(path, { recursive: true }, (_event, filename) => {
+            if (ignore !== undefined) {
+              const eventPath =
+                isDir && filename !== null && filename !== ""
+                  ? resolve(path, filename)
+                  : path;
+
+              if (ignore(eventPath)) {
+                return;
+              }
+            }
+
+            wake();
+          }),
+        ];
       } catch {
         return [];
       }
@@ -163,6 +198,12 @@ export interface WatchLoopOptions {
     "configFile" | "emit" | "reloadConfig" | "signal"
   >;
   /**
+   * Files whose modification triggers `reloadConfig` (defaults to
+   * `[configFile]`). Used by `dev` so edits to modules imported by the config
+   * file also reload it.
+   */
+  readonly configFiles?: () => Promise<readonly string[]> | readonly string[];
+  /**
    * Takes the config after its file changed and loaded again. A config that
    * fails to load is reported, and loading is retried the next interval.
    */
@@ -186,7 +227,16 @@ export async function watchLoop(
   const pause = options.wait ?? ((ms: number) => sleep(ms, context.signal));
   const { configFile, emit, reloadConfig, signal } = context;
   const fresh = onceReporter();
-  let stamp = await modifiedTime(configFile);
+
+  const stampConfig = async (): Promise<string> => {
+    if (options.configFiles !== undefined) {
+      return stampFiles(await options.configFiles());
+    }
+
+    return String(await modifiedTime(configFile));
+  };
+
+  let stamp = await stampConfig();
 
   const failed = (cause: unknown): CommandResult => ({
     code: 1,
@@ -205,12 +255,12 @@ export async function watchLoop(
   const aborted = (): boolean => signal?.aborted === true;
 
   while (!aborted()) {
-    const changed = await modifiedTime(configFile);
+    const changed = await stampConfig();
 
     if (reloadConfig && changed !== stamp) {
       try {
         await reload(await reloadConfig());
-        stamp = changed;
+        stamp = await stampConfig();
       } catch (cause) {
         report(failed(cause));
         await pause(interval);

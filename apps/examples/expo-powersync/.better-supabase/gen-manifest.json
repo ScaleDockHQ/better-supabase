@@ -1,0 +1,185 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "path": "src/lib/supabase/blocks.config.ts",
+      "hash": "sha256:3f536a1ed018e3cf0c5d9ad6d70408cb8e480de9c6d53c404dc6e4d520fce533",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/blocks.generated.ts",
+      "hash": "sha256:a05efe9d96019cd0ad19d2c5b041d84ad091685c8a9e078825e08c2a35b53aaf",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/blocks.reads.ts",
+      "hash": "sha256:ef3fda48fdc13558d094e7df2f328f673efdec78812c8fb1926c2f98c994df08",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/blocks/permissions.ts",
+      "hash": "sha256:84c91406d836da23ee2102f7be8bafcdcfdd7614090fb3cb28463954fb352977",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/blocks/slices.ts",
+      "hash": "sha256:576df648656c93258a40241aed175836b674bacf5d17af5281278f858399a3a5",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/database.types.ts",
+      "hash": "sha256:2db60ad3231faee5cba395226a85d0c6a9b960f437fb50208784f1a3e23b2df0",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/generated-schema.ts",
+      "hash": "sha256:55f4ef6f9b8ebca05effe53a3b5ac72646562e4d5592329099bb3c3c899a8914",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/generated.functions.d.ts",
+      "hash": "sha256:6a09b841ef505c1ed0f5462470f9963791e1aa1f37de5dfb396a07d74f2cdbc9",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/generated.functions.js",
+      "hash": "sha256:3a9757dacc1af7780d5fc03decfad5f838b8d95f5d6323a1894a89b6ac0d9875",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/generated.meta.d.ts",
+      "hash": "sha256:4d704abd47e30486ceda7fd4867825866d3819581c593089734140a37c71f13a",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/generated.meta.js",
+      "hash": "sha256:8c90205f3f26b8e6d9a0a4c3d20f46daa2c8a449d019e1e74f3a880536bf2712",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/generated.ts",
+      "hash": "sha256:eee0203d659cba286bd46d3bfac5319cdc64da802b3bd1f4c01d4305cdc9ec66",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/hooks.ts",
+      "hash": "sha256:5a9740742330d93cd63d251ff0212efa412f453920fa1914939d6bc246054cc3",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/records/change-request.ts",
+      "hash": "sha256:4072409c50690389c1344cacf9990b38cf85afcf5683883f2337aa168d7186bb",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/records/index.ts",
+      "hash": "sha256:f22554095fd5192dec16ec8d41df87795559bfc0e4989c668fafb834d32b45b2",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/records/project.ts",
+      "hash": "sha256:7120c6e7b43c7d6780b016dbefe71e1d4af7a1f61d6a058e0e44d5d09097c459",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/records/task.ts",
+      "hash": "sha256:7ed019c79109098916561f82ed420693dc4f46961ff51ec77ed83b64a12e5a44",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/change-requests.ts",
+      "hash": "sha256:5b4ad34ea208d5fe5361e1bdd011f5f65f2652f9330c22475a10c742c3adae8a",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/client-notes.ts",
+      "hash": "sha256:16c8be4fa03ce2cbf208028e826cadba0c1379f70b1c38f171b96cb3b045ccb6",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/contacts.ts",
+      "hash": "sha256:aae6c93b465b1667a14b149901dae2d1a06e9951707e5cf5247668fd98ff931b",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/customer-tags.ts",
+      "hash": "sha256:7f22f0cf78318d1839ebdd8dec6b5c51143b0dbbcf5366a2f687d67e3371aa29",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/customers-with-owner.ts",
+      "hash": "sha256:86e28599814dc62afc872d3526fa744ba07e0837b47da3074ed70a27428c6f17",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/customers.ts",
+      "hash": "sha256:aeeb6982222c3f89957f37ef6ebc7dfdca373755754d323bc7666bb065cb0e48",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/locations.ts",
+      "hash": "sha256:d0290e468d0fb12871378594b50d0741efab4c1f00fd91152cdc108a36b2b4e4",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/memberships.ts",
+      "hash": "sha256:b5ae96b54ba045ef3955a083db823048648e34161fd67f617be09804ca4a24bd",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/notes.ts",
+      "hash": "sha256:0b7ac7d9faf69fabd5c663890a4db5b6637b0348421a75868375deb4f5e17fbb",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/organizations.ts",
+      "hash": "sha256:1f058c638913433271d6c04e259f80cef60b6f2fb0155faffe9b93534e98117c",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/plan-features.ts",
+      "hash": "sha256:7f9cbbcf282ffeceb65cef52a9e19ade81508efc1125901f77358902ea0ea4fb",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/plans.ts",
+      "hash": "sha256:183053b65035f74d98bcd3127bd5e43b8eeef144b627411052152e51e8ac941f",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/projects-view.ts",
+      "hash": "sha256:26fd12bc343a7c4335fe622d3ce97e898ba79705428a4ac4a45c465e3dc9fec7",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/projects.ts",
+      "hash": "sha256:804668c501d9002c0a960757a0af44a3eb509225ec290644e092b69546b8372f",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/saved-views.ts",
+      "hash": "sha256:0e4851fb601271766482da5be7399a0bf82d7fc85289e77f70dc0a1554fda7d5",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/subscriptions.ts",
+      "hash": "sha256:4946c49dff7637db0a599722916fcd8f5d0290893ba514a899683d54a8caf24f",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/tags.ts",
+      "hash": "sha256:acd2f49247e7fe6a09b7424384d59fdcab0bb6b5e7c06a5211fac6774ec94f6e",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/tasks-view.ts",
+      "hash": "sha256:58c371ad105de484363fb2daf17dbeae01e45a7aa2a2eb8e2308f3d3b0c4012a",
+      "task": "types"
+    },
+    {
+      "path": "src/lib/supabase/tables/tasks.ts",
+      "hash": "sha256:73ccd695e0493798ff8a1624a81bd3ba7fa6150f0e16e70cb3b446cdc940aee5",
+      "task": "types"
+    }
+  ]
+}

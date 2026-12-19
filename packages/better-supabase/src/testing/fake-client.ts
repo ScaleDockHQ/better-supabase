@@ -62,6 +62,36 @@ interface Settled {
 
 type Cardinality = "many" | "single" | "maybe";
 
+type CountOption = "exact" | "planned" | "estimated";
+
+function abortedSettled(reason: unknown): Settled {
+  const error =
+    reason instanceof Error
+      ? reason
+      : new DOMException(
+          typeof reason === "string" && reason.length > 0
+            ? reason
+            : "This operation was aborted",
+          "AbortError",
+        );
+
+  const name = error.name || "AbortError";
+  const message = `${name}: ${error.message}`;
+
+  return {
+    data: null,
+    error: {
+      message,
+      details: error.stack ?? message,
+      hint: "Request was aborted (timeout or manual cancellation)",
+      code: "",
+    },
+    count: null,
+    status: 0,
+    statusText: "",
+  };
+}
+
 /** PostgREST's answer to `.single()` when the result is not exactly one row. */
 function pgrst116(rows: number) {
   return {
@@ -107,6 +137,9 @@ function filterValue(operator: string, value: unknown): string {
 class FakeQuery implements PromiseLike<Settled> {
   private readonly query: Record<string, string> = {};
   private cardinality: Cardinality = "many";
+  private countMode: CountOption | undefined;
+  private isHead = false;
+  private signal: AbortSignal | undefined;
   private body: unknown;
   private readonly prefer: string[] = [];
   private readonly joined = new Set<string>();
@@ -166,43 +199,96 @@ class FakeQuery implements PromiseLike<Settled> {
     return this;
   }
 
-  select(columns = "*"): this {
+  select(
+    columns = "*",
+    options: { readonly count?: CountOption; readonly head?: boolean } = {},
+  ): this {
     this.query["select"] = columns;
+
+    if (options.count !== undefined) {
+      this.countMode = options.count;
+    }
+
+    if (options.head === true) {
+      this.isHead = true;
+    }
 
     return this;
   }
 
-  insert(values: unknown): this {
+  insert(
+    values: unknown,
+    options: {
+      readonly count?: CountOption;
+      readonly defaultToNull?: boolean;
+    } = {},
+  ): this {
     this.method = "POST";
     this.body = values;
+
+    if (options.defaultToNull === false) {
+      this.prefer.push("missing=default");
+    }
+
+    if (options.count !== undefined) {
+      this.countMode = options.count;
+    }
 
     return this;
   }
 
   upsert(
     values: unknown,
-    options: { readonly onConflict?: string } = {},
+    options: {
+      readonly onConflict?: string;
+      readonly ignoreDuplicates?: boolean;
+      readonly count?: CountOption;
+      readonly defaultToNull?: boolean;
+    } = {},
   ): this {
     this.method = "POST";
     this.body = values;
-    this.prefer.push("resolution=merge-duplicates");
+    this.prefer.push(
+      options.ignoreDuplicates === true
+        ? "resolution=ignore-duplicates"
+        : "resolution=merge-duplicates",
+    );
+
+    if (options.defaultToNull === false) {
+      this.prefer.push("missing=default");
+    }
 
     if (options.onConflict) {
       this.query["on_conflict"] = options.onConflict;
     }
 
+    if (options.count !== undefined) {
+      this.countMode = options.count;
+    }
+
     return this;
   }
 
-  update(values: unknown): this {
+  update(
+    values: unknown,
+    options: { readonly count?: CountOption } = {},
+  ): this {
     this.method = "PATCH";
     this.body = values;
 
+    if (options.count !== undefined) {
+      this.countMode = options.count;
+    }
+
     return this;
   }
 
-  delete(): this {
+  delete(options: { readonly count?: CountOption } = {}): this {
     this.method = "DELETE";
+
+    if (options.count !== undefined) {
+      this.countMode = options.count;
+    }
 
     return this;
   }
@@ -391,9 +477,33 @@ class FakeQuery implements PromiseLike<Settled> {
     return this;
   }
 
-  /** `.rpc()` arguments for a GET are query parameters; for a POST, the body. */
-  withRpcArgs(args: unknown, head: boolean): this {
-    if (head) {
+  abortSignal(signal: AbortSignal): this {
+    this.signal = signal;
+
+    return this;
+  }
+
+  /**
+   * `.rpc()` arguments for a GET or HEAD are query parameters; for a POST, the
+   * body.
+   */
+  withRpcArgs(
+    args: unknown,
+    options: {
+      readonly head?: boolean;
+      readonly get?: boolean;
+      readonly count?: CountOption;
+    } = {},
+  ): this {
+    if (options.head === true) {
+      this.isHead = true;
+    }
+
+    if (options.count !== undefined) {
+      this.countMode = options.count;
+    }
+
+    if (options.head === true || options.get === true) {
       this.method = "GET";
 
       for (const [key, value] of Object.entries(
@@ -410,6 +520,10 @@ class FakeQuery implements PromiseLike<Settled> {
   }
 
   private async run(): Promise<Settled> {
+    if (this.signal?.aborted) {
+      return abortedSettled(this.signal.reason);
+    }
+
     const request: FakeRequest = {
       method: this.method,
       path: this.path,
@@ -420,7 +534,49 @@ class FakeQuery implements PromiseLike<Settled> {
     };
 
     this.sink.push(request);
-    const reply = await this.handler(request);
+
+    let reply: FakeReply;
+
+    if (this.signal === undefined) {
+      reply = await this.handler(request);
+    } else {
+      const { signal } = this;
+      let onAbort: (() => void) | undefined;
+
+      try {
+        reply = await Promise.race([
+          Promise.resolve(this.handler(request)),
+          new Promise<never>((_, reject) => {
+            onAbort = (): void => {
+              const reason: unknown = signal.reason;
+
+              reject(
+                reason instanceof Error
+                  ? reason
+                  : new DOMException(
+                      reason === undefined
+                        ? "This operation was aborted"
+                        : String(reason),
+                      "AbortError",
+                    ),
+              );
+            };
+
+            signal.addEventListener("abort", onAbort, { once: true });
+          }),
+        ]);
+      } catch (error) {
+        if (signal.aborted) {
+          return abortedSettled(signal.reason ?? error);
+        }
+
+        throw error;
+      } finally {
+        if (onAbort !== undefined) {
+          signal.removeEventListener("abort", onAbort);
+        }
+      }
+    }
 
     if (reply.error) {
       return {
@@ -436,6 +592,19 @@ class FakeQuery implements PromiseLike<Settled> {
     const rows = Array.isArray(reply.data)
       ? (reply.data as unknown[])
       : undefined;
+
+    const count =
+      this.countMode === undefined ? null : (reply.count ?? rows?.length ?? 0);
+
+    if (this.isHead) {
+      return {
+        data: null,
+        error: null,
+        count,
+        status: reply.status ?? 200,
+        statusText: reply.status === undefined ? "OK" : "",
+      };
+    }
 
     let { data } = reply;
 
@@ -472,7 +641,7 @@ class FakeQuery implements PromiseLike<Settled> {
     return {
       data: data ?? null,
       error: null,
-      count: reply.count ?? null,
+      count,
       status: reply.status ?? 200,
       statusText: reply.status === undefined ? "OK" : "",
     };
@@ -494,7 +663,11 @@ export interface FakeClient {
   rpc(
     name: string,
     args?: unknown,
-    options?: { readonly head?: boolean; readonly get?: boolean },
+    options?: {
+      readonly head?: boolean;
+      readonly get?: boolean;
+      readonly count?: CountOption;
+    },
   ): FakeQuery;
   schema(name: string): FakeClient;
 }
@@ -519,10 +692,7 @@ export function createFakeClient(handler: FakeHandler): FakeClient {
       requests,
       from: (table) => query("GET", `/${table}`),
       rpc: (name, args, options) =>
-        query("POST", `/rpc/${name}`).withRpcArgs(
-          args,
-          options?.head === true || options?.get === true,
-        ),
+        query("POST", `/rpc/${name}`).withRpcArgs(args, options),
       schema: build,
     };
 

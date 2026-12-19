@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"userRoles">;
+export type Insert = InsertOf<"userRoles">;
+export type Update = UpdateOf<"userRoles">;
 
 export const userRolesTable = /*#__PURE__*/ defineTable({"key":"userRoles","name":"user_roles","schema":"public","kind":"table","columns":{"userId":{"db":"user_id","type":"uuid"},"roleId":{"db":"role_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["userId","roleId"],"uniqueKeys":{},"relations":{"role":{"table":"roles","kind":"one","nullable":false,"foreignKey":"user_roles_role_id_fkey","columns":["roleId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"}}});

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"quoteAssets">;
+export type Insert = InsertOf<"quoteAssets">;
+export type Update = UpdateOf<"quoteAssets">;
 
 export const quoteAssetsTable = /*#__PURE__*/ defineTable({"key":"quoteAssets","name":"quote_assets","schema":"public","kind":"table","columns":{"quoteId":{"db":"quote_id","type":"uuid"},"customerAssetId":{"db":"customer_asset_id","type":"int8","codec":"string"},"organizationId":{"db":"organization_id","type":"uuid"},"position":{"db":"position","type":"int4","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["quoteId","customerAssetId"],"uniqueKeys":{},"relations":{"customerAsset":{"table":"customerAssets","kind":"one","nullable":false,"foreignKey":"quote_assets_customer_asset_id_fkey","columns":["customerAssetId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"quote_assets_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"quote":{"table":"quotes","kind":"one","nullable":false,"foreignKey":"quote_assets_quote_id_fkey","columns":["quoteId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

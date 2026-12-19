@@ -210,8 +210,128 @@ describe("entityApiOpenApi", () => {
           Problem422: {
             content: { "application/problem+json": { schema: {} } },
           },
+          ContractsListResponse: {
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ContractsPage" },
+              },
+            },
+          },
+          ContractsGetResponse: {
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ContractsItem" },
+              },
+            },
+          },
+          ContractsCreateResponse: {
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ContractsItem" },
+              },
+            },
+          },
+          ContractsUpdateResponse: {
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ContractsItem" },
+              },
+            },
+          },
+        },
+        schemas: {
+          ContractsPage: {
+            properties: {
+              items: {
+                type: "array",
+                items: { $ref: "#/components/schemas/ContractsItem" },
+              },
+            },
+          },
+          ContractsItem: { type: "object", additionalProperties: false },
         },
       },
+    });
+
+    // No generic untyped Page schema remains.
+    const schemas = (
+      document["components"] as { schemas: Record<string, unknown> }
+    ).schemas;
+
+    expect(schemas["Page"]).toBeUndefined();
+
+    // Comma-separated filters and sort use form/explode:false array encoding.
+    const listOp = (
+      document["paths"] as Record<string, Record<string, unknown>>
+    )["/api/blocks/contracts"]!["get"] as {
+      parameters: {
+        name: string;
+        style?: string;
+        explode?: boolean;
+        schema: Record<string, unknown>;
+      }[];
+      responses: Record<string, unknown>;
+    };
+
+    expect(listOp.responses["200"]).toEqual({
+      $ref: "#/components/responses/ContractsListResponse",
+    });
+
+    const filterParams = listOp.parameters.filter(
+      (param) => !["q", "limit", "after"].includes(param.name),
+    );
+
+    expect(filterParams.length).toBeGreaterThan(0);
+
+    for (const param of filterParams) {
+      expect(param.style).toBe("form");
+      expect(param.explode).toBe(false);
+      expect(param.schema).toEqual({
+        type: "array",
+        items: { type: "string" },
+      });
+    }
+  });
+
+  it("derives item schemas from an explicit public output projection", async () => {
+    const context = entityApiContext(
+      config({ entities: ["contracts.contract"] }),
+    );
+
+    const projected = {
+      ...context,
+      entities: context.entities.map((entity) => ({
+        ...entity,
+        output: {
+          title: "ContractPublic",
+          fields: {
+            id: { kind: "string" as const },
+            title: { kind: "string" as const },
+          },
+          jsonSchema: {
+            type: "object",
+            properties: { id: { type: "string" }, title: { type: "string" } },
+            required: ["id", "title"],
+            additionalProperties: false,
+          },
+        },
+      })),
+    };
+
+    const document = entityApiOpenApi(projected);
+    expect(await validateDocument("openapi", "3.2", document)).toStrictEqual(
+      [],
+    );
+
+    const schemas = (
+      document["components"] as { schemas: Record<string, unknown> }
+    ).schemas;
+
+    expect(schemas["ContractsItem"]).toEqual({
+      type: "object",
+      properties: { id: { type: "string" }, title: { type: "string" } },
+      required: ["id", "title"],
+      additionalProperties: false,
     });
   });
 });

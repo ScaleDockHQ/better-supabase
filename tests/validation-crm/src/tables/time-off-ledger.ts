@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"timeOffLedger">;
+export type Insert = InsertOf<"timeOffLedger">;
+export type Update = UpdateOf<"timeOffLedger">;
 
 export const timeOffLedgerTable = /*#__PURE__*/ defineTable({"key":"timeOffLedger","name":"time_off_ledger","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"employeeId":{"db":"employee_id","type":"uuid"},"timeOffTypeId":{"db":"time_off_type_id","type":"uuid"},"kind":{"db":"kind","type":"time_off_ledger_kind","enum":["grant","accrual","taken","adjustment","carryover","expiry"]},"hours":{"db":"hours","type":"numeric","codec":"string"},"effectiveOn":{"db":"effective_on","type":"date"},"expiresOn":{"db":"expires_on","type":"date","nullable":true},"timeOffRequestId":{"db":"time_off_request_id","type":"uuid","nullable":true},"note":{"db":"note","type":"text","nullable":true},"createdBy":{"db":"created_by","type":"uuid","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"employee":{"table":"employees","kind":"one","nullable":false,"foreignKey":"time_off_ledger_employee_id_organization_id_fkey","columns":["employeeId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"time_off_ledger_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"timeOffRequest":{"table":"timeOffRequests","kind":"one","nullable":true,"foreignKey":"time_off_ledger_time_off_request_id_organization_id_fkey","columns":["timeOffRequestId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"timeOffType":{"table":"timeOffTypes","kind":"one","nullable":false,"foreignKey":"time_off_ledger_time_off_type_id_organization_id_fkey","columns":["timeOffTypeId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

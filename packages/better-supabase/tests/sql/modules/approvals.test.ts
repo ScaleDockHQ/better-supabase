@@ -81,7 +81,7 @@ describe("approvals module", () => {
 
     expect(sql).not.toContain(`m."role" = approval_fact.value`);
     expect(sql).toContain(
-      `m."role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (approval_fact.value)::text or r."key" = (approval_fact.value)::text)`,
+      `m."role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((approval_fact.value)::text, (null::"better_supabase"."roles")."id") or r."key" = (approval_fact.value)::text)`,
     );
   });
 

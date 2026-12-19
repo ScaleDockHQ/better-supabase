@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"knowledgeCollectionGrants">;
+export type Insert = InsertOf<"knowledgeCollectionGrants">;
+export type Update = UpdateOf<"knowledgeCollectionGrants">;
 
 export const knowledgeCollectionGrantsTable = /*#__PURE__*/ defineTable({"key":"knowledgeCollectionGrants","name":"knowledge_collection_grants","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"collectionId":{"db":"collection_id","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid"},"teamId":{"db":"team_id","type":"int8","nullable":true,"codec":"string"},"userId":{"db":"user_id","type":"uuid","nullable":true},"createdBy":{"db":"created_by","type":"uuid","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"collection":{"table":"knowledgeCollections","kind":"one","nullable":false,"foreignKey":"knowledge_collection_grants_collection_id_fkey","columns":["collectionId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"knowledge_collection_grants_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"team":{"table":"teams","kind":"one","nullable":true,"foreignKey":"knowledge_collection_grants_team_id_fkey","columns":["teamId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

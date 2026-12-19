@@ -6,7 +6,11 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { importFresh } from "../../src/cli/fresh-import.ts";
+import {
+  getStagedFile,
+  importFresh,
+  withStagedFiles,
+} from "../../src/cli/fresh-import.ts";
 
 const run = promisify(execFile);
 
@@ -63,5 +67,78 @@ describe("importFresh", () => {
     expect(await importFresh(join(dir, "value.ts"))).toMatchObject({
       value: 1,
     });
+  });
+
+  it("handles empty staged overlays and getStagedFile outside overlays", async () => {
+    expect(getStagedFile(join(dir, "entry.ts"))).toBeUndefined();
+
+    const result = await withStagedFiles(new Map(), async () => {
+      expect(getStagedFile(join(dir, "entry.ts"))).toBeUndefined();
+
+      return "empty-ok";
+    });
+
+    expect(result).toBe("empty-ok");
+  });
+
+  it("serves nested staged overlays across ts, mts, cts, cjs, mjs, and json formats", async () => {
+    const subDir = join(dir, "virtual", "nested");
+    const entryPath = join(subDir, "entry.ts");
+    const mtsPath = join(subDir, "helper.mts");
+    const mjsPath = join(subDir, "plain.mjs");
+    const jsonPath = join(subDir, "data.json");
+    const tsViaJsPath = join(dir, "virtual", "shared.ts");
+    const cjsPath = join(subDir, "legacy.cjs");
+    const ctsPath = join(subDir, "typed.cts");
+
+    const outerFiles = new Map<string, string>([
+      [mtsPath, "export const fromMts = 'mts';\n"],
+      [mjsPath, "export const fromMjs = 'mjs';\n"],
+      [jsonPath, JSON.stringify({ ok: true })],
+      [tsViaJsPath, "export const fromShared = 'shared';\n"],
+      [cjsPath, "module.exports = { fromCjs: 'cjs' };\n"],
+      [ctsPath, "const v: string = 'cts'; module.exports = { fromCts: v };\n"],
+    ]);
+
+    const innerFiles = new Map<string, string>([
+      [
+        entryPath,
+        [
+          `import { fromMts } from "./helper.mts";`,
+          `import { fromMjs } from ${JSON.stringify(mjsPath)};`,
+          `import data from ${JSON.stringify(pathToFileURL(jsonPath).href)} with { type: "json" };`,
+          `import { fromShared } from "../shared.js";`,
+          `import { value as diskValue } from "../../value.ts";`,
+          `import { loads } from "dep";`,
+          `export { fromMts, fromMjs, data, fromShared, diskValue, loads };`,
+        ].join("\n"),
+      ],
+    ]);
+
+    await withStagedFiles(outerFiles, async () => {
+      expect(getStagedFile(mtsPath)).toContain("mts");
+
+      await withStagedFiles(innerFiles, async () => {
+        expect(getStagedFile(entryPath)).toContain("fromMts");
+        expect(getStagedFile(mtsPath)).toContain("mts");
+
+        const loaded = await importFresh(entryPath);
+        expect(loaded).toMatchObject({
+          fromMts: "mts",
+          fromMjs: "mjs",
+          data: { ok: true },
+          fromShared: "shared",
+          diskValue: 1,
+        });
+
+        const cjs = await importFresh(cjsPath);
+        expect(cjs).toMatchObject({ fromCjs: "cjs" });
+
+        const cts = await importFresh(ctsPath);
+        expect(cts).toMatchObject({ fromCts: "cts" });
+      });
+    });
+
+    expect(getStagedFile(entryPath)).toBeUndefined();
   });
 });

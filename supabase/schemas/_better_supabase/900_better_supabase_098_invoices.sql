@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:46541dc6bbcda0a228e236dfeff8c5429d96b0bb506f4c85abf4484e404b2bbf
+-- @bsb-hash sha256:b8b23f3a284f1dea98af7a56122b1ae56604f1aa82857d268bb3091b22a31c6b
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -67,7 +67,6 @@ create table "better_supabase"."invoices" (
   "subtotal" bigint not null default 0,
   "tax_total" bigint not null default 0,
   "total" bigint not null default 0,
-  unique ("tenant_id", "direction", "kind", "identifier"),
   constraint bsb_invoices_check check (("kind" = 'credit_note') = ("original_id" is not null)),
   constraint bsb_invoices_check1 check ("status" <> 'draft' or "number" is null),
   constraint bsb_invoices_check2 check ("status" in ('draft', 'void') or "number" is not null),

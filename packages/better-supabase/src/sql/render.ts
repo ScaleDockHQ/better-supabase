@@ -28,7 +28,7 @@ import { blockSqlVersion } from "./module-types.ts";
 import { appTablesFiles } from "./modules/app-tables.ts";
 import { ownerSearchTriggers } from "./modules/search.ts";
 import { overAppTables } from "./over-app-tables.ts";
-import { moduleDataPath, modulePath } from "./paths.ts";
+import { moduleDataPath, modulePath, structuredObjectPath } from "./paths.ts";
 import {
   dataFileHeader,
   moduleHeader,
@@ -62,10 +62,70 @@ import {
 } from "./registry.ts";
 import { rowAuditData } from "./row-audit.ts";
 import { rowRealtimeData } from "./row-realtime.ts";
+import { extractSqlObjects, groupStatementsByOwner } from "./structured.ts";
 import { deprecationWrappers } from "./upgrade.ts";
 import { assertViewColumns } from "./view-columns.ts";
 
 const NO_TABLES = {};
+
+const HASH_LINE = /^-- @bsb-hash sha256:[0-9a-f]{64}\n?/m;
+
+function stripHeader(contents: string): string {
+  const split = contents.indexOf("\n\n");
+
+  if (split === -1 || !contents.startsWith("-- ")) {
+    return "";
+  }
+
+  return contents.slice(0, split).replace(HASH_LINE, "").trimEnd();
+}
+
+function splitToStructuredFiles(
+  files: readonly BlockSqlFile[],
+  layout: BlockSqlLayout,
+): BlockSqlFile[] {
+  const output: BlockSqlFile[] = [];
+
+  for (const file of files) {
+    if (file.kind !== "schema") {
+      output.push(file);
+      continue;
+    }
+
+    const objects = file.objects ?? extractSqlObjects(file.contents);
+    const groups = groupStatementsByOwner(objects);
+
+    if (groups.length === 0) {
+      output.push(file);
+      continue;
+    }
+
+    const header = stripHeader(file.contents);
+
+    for (const group of groups) {
+      const body = `${group.statements.map((stmt) => stmt.sql).join("\n\n")}\n`;
+      const raw = header === "" ? body : `${header}\n\n${body}`;
+
+      const path = structuredObjectPath(
+        { name: file.module },
+        layout,
+        { kind: group.targetKind, schema: group.schema, name: group.name },
+        file.instance ?? file.module,
+      );
+
+      output.push({
+        module: file.module,
+        ...(file.instance === undefined ? {} : { instance: file.instance }),
+        kind: "schema",
+        path,
+        contents: withBlockHash(raw),
+        objects: group.statements,
+      });
+    }
+  }
+
+  return output;
+}
 
 /** The blocks and own tables `checkBlocks` passed, by identity. */
 const checkedBlocks = new WeakMap<object, WeakSet<object>>();
@@ -323,16 +383,27 @@ export function renderBlocks(
 
   const indexes = new Map<string, string>();
 
-  return applyIndexSkips(covered, (instance) =>
+  const finalized = applyIndexSkips(covered, (instance) =>
     indexSkipOf(layout.modules?.[instance], `blocks.${instance}.indexes`),
-  ).map((file) => ({
-    ...file,
-    contents: withBlockHash(
+  ).map((file): BlockSqlFile => {
+    const contents = withBlockHash(
       file.kind === "schema"
         ? withoutRepeatedIndexes(file.contents, indexes)
         : file.contents,
-    ),
-  }));
+    );
+
+    if (file.kind !== "schema") {
+      return { ...file, contents };
+    }
+
+    return { ...file, contents, objects: extractSqlObjects(contents) };
+  });
+
+  if (layout.fileLayout !== "structured" || layout.rerunnable === true) {
+    return finalized;
+  }
+
+  return splitToStructuredFiles(finalized, layout);
 }
 
 function moduleFiles(

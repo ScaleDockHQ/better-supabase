@@ -62,6 +62,7 @@ export type {
   GeneratorCapability,
   GeneratorColumn,
   GeneratorConfigView,
+  GeneratorDependencyType,
   GeneratorEntitySchemas,
   GeneratorField,
   GeneratorFunction,
@@ -69,11 +70,13 @@ export type {
   GeneratorInput,
   GeneratorModel,
   GeneratorModule,
+  GeneratorProvenance,
+  GeneratorSourceKind,
   GeneratorTable,
 } from "../config/index.ts";
 
 /** The generator contract this release of `gen` runs. */
-export const GENERATOR_API_VERSION = 2;
+export const GENERATOR_API_VERSION = 3;
 
 /** What `defineGenerator` takes: a `Generator` without its `apiVersion`. */
 export interface GeneratorDefinition {

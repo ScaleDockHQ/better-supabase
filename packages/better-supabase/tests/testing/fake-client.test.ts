@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createFakeClient } from "../../src/testing/fake-client.ts";
+import { createFakePostgrest } from "../../src/testing/fake-postgrest.ts";
 
 describe("createFakeClient", () => {
   it("records method, path, query and body", async () => {
@@ -225,5 +226,163 @@ describe("createFakeClient", () => {
       "ilike(all).{x%}",
       "ilike(any).{x%}",
     ]);
+  });
+
+  it("matches createFakePostgrest on count, HEAD, AbortSignal and upsert options", async () => {
+    const fake = createFakeClient(() => ({
+      data: [{ id: 1 }, { id: 2 }],
+      count: 7,
+    }));
+
+    const wire = createFakePostgrest(() => ({
+      data: [{ id: 1 }, { id: 2 }],
+      count: 7,
+    }));
+
+    const real = wire.client();
+
+    // Count omitted vs exact / estimated / planned
+    const plainFake = await fake.from("notes").select("id");
+    const plainReal = await real.from("notes").select("id");
+    expect(plainFake.count).toBeNull();
+    expect(plainReal.count).toBeNull();
+
+    for (const count of ["exact", "estimated", "planned"] as const) {
+      const fakeCounted = await fake.from("notes").select("id", { count });
+      const realCounted = await real.from("notes").select("id", { count });
+      expect(fakeCounted.count).toBe(7);
+      expect(realCounted.count).toBe(7);
+      expect(fakeCounted.data).toEqual(realCounted.data);
+    }
+
+    // HEAD on select and rpc returns null data with count
+    const fakeHead = await fake
+      .from("notes")
+      .select("*", { head: true, count: "exact" });
+
+    const realHead = await real
+      .from("notes")
+      .select("*", { head: true, count: "exact" });
+
+    expect(fakeHead.data).toBeNull();
+    expect(realHead.data).toBeNull();
+    expect(fakeHead.count).toBe(7);
+    expect(realHead.count).toBe(7);
+
+    const fakeRpcHead = await fake.rpc(
+      "count_notes",
+      { a: 1 },
+      { head: true, count: "exact" },
+    );
+
+    const realRpcHead = await real.rpc(
+      "count_notes",
+      { a: 1 },
+      { head: true, count: "exact" },
+    );
+
+    expect(fakeRpcHead.data).toBeNull();
+    expect(realRpcHead.data).toBeNull();
+    expect(fakeRpcHead.count).toBe(7);
+    expect(realRpcHead.count).toBe(7);
+
+    // Upsert options: ignoreDuplicates, defaultToNull, onConflict, count
+    const fakeUpsert = await fake
+      .from("notes")
+      .upsert(
+        { id: 1 },
+        {
+          onConflict: "id",
+          ignoreDuplicates: true,
+          defaultToNull: false,
+          count: "exact",
+        },
+      );
+
+    const realUpsert = await real
+      .from("notes")
+      .upsert(
+        { id: 1 },
+        {
+          onConflict: "id",
+          ignoreDuplicates: true,
+          defaultToNull: false,
+          count: "exact",
+        },
+      );
+
+    expect(fakeUpsert.count).toBe(7);
+    expect(realUpsert.count).toBe(7);
+    expect(fake.requests.at(-1)?.prefer).toEqual(wire.requests.at(-1)?.prefer);
+    expect(fake.requests.at(-1)?.query).toEqual(wire.requests.at(-1)?.query);
+
+    // Already-aborted AbortSignal
+    const preAborted = new AbortController();
+    preAborted.abort();
+
+    const fakeAborted = await fake
+      .from("notes")
+      .select("id")
+      .abortSignal(preAborted.signal);
+
+    const realAborted = await real
+      .from("notes")
+      .select("id")
+      .abortSignal(preAborted.signal);
+
+    expect(fakeAborted.data).toBeNull();
+    expect(realAborted.data).toBeNull();
+    expect(fakeAborted.status).toBe(0);
+    expect(realAborted.status).toBe(0);
+    expect(fakeAborted.error?.message).toContain("AbortError");
+    expect(realAborted.error?.message).toContain("AbortError");
+
+    // In-flight AbortSignal
+    const inflightFakeController = new AbortController();
+    const inflightRealController = new AbortController();
+
+    const slowFake = createFakeClient(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve({ data: [] });
+          }, 500);
+        }),
+    );
+
+    const slowWire = createFakePostgrest(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve({ data: [] });
+          }, 500);
+        }),
+    );
+
+    const fakePending = slowFake
+      .from("notes")
+      .select("id")
+      .abortSignal(inflightFakeController.signal);
+
+    const realPending = slowWire
+      .client()
+      .from("notes")
+      .select("id")
+      .abortSignal(inflightRealController.signal);
+
+    inflightFakeController.abort();
+    inflightRealController.abort();
+
+    const [fakeInflight, realInflight] = await Promise.all([
+      fakePending,
+      realPending,
+    ]);
+
+    expect(fakeInflight.data).toBeNull();
+    expect(realInflight.data).toBeNull();
+    expect(fakeInflight.status).toBe(0);
+    expect(realInflight.status).toBe(0);
+    expect(fakeInflight.error?.message).toContain("AbortError");
+    expect(realInflight.error?.message).toContain("AbortError");
   });
 });

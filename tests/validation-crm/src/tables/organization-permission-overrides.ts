@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"organizationPermissionOverrides">;
+export type Insert = InsertOf<"organizationPermissionOverrides">;
+export type Update = UpdateOf<"organizationPermissionOverrides">;
 
 export const organizationPermissionOverridesTable = /*#__PURE__*/ defineTable({"key":"organizationPermissionOverrides","name":"organization_permission_overrides","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"roleId":{"db":"role_id","type":"uuid"},"permissionId":{"db":"permission_id","type":"uuid"},"granted":{"db":"granted","type":"bool"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["organizationId","roleId","permissionId"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"organization_permission_overrides_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"permission":{"table":"permissions","kind":"one","nullable":false,"foreignKey":"organization_permission_overrides_permission_id_fkey","columns":["permissionId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"role":{"table":"roles","kind":"one","nullable":false,"foreignKey":"organization_permission_overrides_role_id_fkey","columns":["roleId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

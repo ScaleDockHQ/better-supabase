@@ -18,7 +18,7 @@
     "raw": 1400712
   },
   "/.well-known/workflow/v1/flow/route": {
-    "raw": 5586199
+    "raw": 5586755
   },
   "/.well-known/workflow/v1/webhook/[token]/route": {
     "raw": 1710612
@@ -63,28 +63,28 @@
     "raw": 4428848
   },
   "/[locale]/(app)/assistant/activity/page": {
-    "raw": 6079378
+    "raw": 6080195
   },
   "/[locale]/(app)/assistant/agents/[id]/page": {
-    "raw": 6106654
+    "raw": 6107471
   },
   "/[locale]/(app)/assistant/agents/approvals/page": {
-    "raw": 6090769
+    "raw": 6091586
   },
   "/[locale]/(app)/assistant/agents/memory/page": {
-    "raw": 6081271
+    "raw": 6082088
   },
   "/[locale]/(app)/assistant/agents/page": {
-    "raw": 6091950
+    "raw": 6092767
   },
   "/[locale]/(app)/assistant/agents/runs/[id]/page": {
-    "raw": 6093424
+    "raw": 6094241
   },
   "/[locale]/(app)/assistant/agents/runs/page": {
     "raw": 4447250
   },
   "/[locale]/(app)/assistant/agents/tools/page": {
-    "raw": 6083316
+    "raw": 6084133
   },
   "/[locale]/(app)/assistant/evals/[name]/page": {
     "raw": 4437746
@@ -624,13 +624,13 @@
     "raw": 4446775
   },
   "/[locale]/(app)/settings/jobs/page": {
-    "raw": 4544197
+    "raw": 4544812
   },
   "/[locale]/(app)/settings/jobs/runs/[queue]/[id]/page": {
-    "raw": 4541013
+    "raw": 4541628
   },
   "/[locale]/(app)/settings/jobs/runs/page": {
-    "raw": 4530452
+    "raw": 4531067
   },
   "/[locale]/(app)/settings/marketplace/[resource]/page": {
     "raw": 4445578
@@ -966,13 +966,13 @@
     "raw": 4040717
   },
   "/api/chat/durable/[id]/stop/route": {
-    "raw": 5749633
+    "raw": 5750183
   },
   "/api/chat/durable/[id]/stream/route": {
-    "raw": 5749779
+    "raw": 5750329
   },
   "/api/chat/durable/route": {
-    "raw": 5749740
+    "raw": 5750290
   },
   "/api/chat/route": {
     "raw": 4041120
@@ -1209,7 +1209,7 @@
     "raw": 3433708
   },
   "/api/queues/audit-export/route": {
-    "raw": 682686
+    "raw": 683375
   },
   "/api/queues/block-ticks/route": {
     "raw": 5725553
@@ -1218,7 +1218,7 @@
     "raw": 364074
   },
   "/api/queues/settings-test/route": {
-    "raw": 325754
+    "raw": 326389
   },
   "/api/quotes/list/route": {
     "raw": 3427218

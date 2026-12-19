@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:2df9a1116a91ac643906c5f190d44e96c8ff728645594f2168b82b108b9ae3f1
+-- @bsb-hash sha256:dcf7c3a05d89fe42bfddcb3ac271d1aa8085f73c3864dd4347944ace1c00e216
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -132,9 +132,7 @@ create table "better_supabase"."orders" (
   "deposit_amount" bigint constraint bsb_orders_deposit_amount_check check ("deposit_amount" >= 0),
   "party_type" text constraint bsb_orders_party_type_check check ("party_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
   "party_id" text constraint bsb_orders_party_id_check check (length("party_id") >= 1 and length("party_id") <= 200),
-  "updated_at" timestamptz not null default now(),
-  unique ("tenant_id", "number"),
-  unique ("tenant_id", "invoice_number")
+  "updated_at" timestamptz not null default now()
 );
 create index orders_status_idx on "better_supabase"."orders" ("tenant_id", "status", "placed_at");
 create index orders_customer_idx on "better_supabase"."orders" ("customer_id");

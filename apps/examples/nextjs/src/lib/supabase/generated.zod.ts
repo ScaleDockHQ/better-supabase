@@ -5,32 +5,32 @@ import { isInstant, isPlainDate } from "better-supabase";
 
 import type { InsertOf, Json, RowOf, UpdateOf } from "./generated.ts";
 
-export const changeRequestsRow: z.ZodType<RowOf<'changeRequests'>> = z.object({
+export const changeRequestsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   title: z.string().min(1).max(200),
   status: z.string().nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Change requests", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" });
-export const changeRequestsInsert: z.ZodType<InsertOf<'changeRequests'>> = z.object({
+}).meta({ title: "Change requests", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" }) satisfies z.ZodType<RowOf<'changeRequests'>>;
+export const changeRequestsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   title: z.string().min(1).max(200),
   status: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Change requests insert", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" });
-export const changeRequestsUpdate: z.ZodType<UpdateOf<'changeRequests'>> = z.object({
+}).meta({ title: "Change requests insert", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" }) satisfies z.ZodType<InsertOf<'changeRequests'>>;
+export const changeRequestsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   title: z.string().min(1).max(200).exactOptional(),
   status: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Change requests update", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" });
+}).meta({ title: "Change requests update", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" }) satisfies z.ZodType<UpdateOf<'changeRequests'>>;
 
-export const clientNotesRow: z.ZodType<RowOf<'clientNotes'>> = z.object({
+export const clientNotesRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -38,8 +38,8 @@ export const clientNotesRow: z.ZodType<RowOf<'clientNotes'>> = z.object({
   clientName: z.string(),
   diagnosis: z.string().nullable(),
   birthDate: z.string().nullable(),
-}).meta({ title: "Client notes", description: "@bsb encrypted diagnosis=text birth_date=date" });
-export const clientNotesInsert: z.ZodType<InsertOf<'clientNotes'>> = z.object({
+}).meta({ title: "Client notes", description: "@bsb encrypted diagnosis=text birth_date=date" }) satisfies z.ZodType<RowOf<'clientNotes'>>;
+export const clientNotesInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -47,8 +47,8 @@ export const clientNotesInsert: z.ZodType<InsertOf<'clientNotes'>> = z.object({
   clientName: z.string(),
   diagnosis: z.string().nullable().exactOptional(),
   birthDate: z.string().nullable().exactOptional(),
-}).meta({ title: "Client notes insert", description: "@bsb encrypted diagnosis=text birth_date=date" });
-export const clientNotesUpdate: z.ZodType<UpdateOf<'clientNotes'>> = z.object({
+}).meta({ title: "Client notes insert", description: "@bsb encrypted diagnosis=text birth_date=date" }) satisfies z.ZodType<InsertOf<'clientNotes'>>;
+export const clientNotesUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -56,9 +56,9 @@ export const clientNotesUpdate: z.ZodType<UpdateOf<'clientNotes'>> = z.object({
   clientName: z.string().exactOptional(),
   diagnosis: z.string().nullable().exactOptional(),
   birthDate: z.string().nullable().exactOptional(),
-}).meta({ title: "Client notes update", description: "@bsb encrypted diagnosis=text birth_date=date" });
+}).meta({ title: "Client notes update", description: "@bsb encrypted diagnosis=text birth_date=date" }) satisfies z.ZodType<UpdateOf<'clientNotes'>>;
 
-export const contactsRow: z.ZodType<RowOf<'contacts'>> = z.object({
+export const contactsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   email: z.string(),
@@ -66,44 +66,44 @@ export const contactsRow: z.ZodType<RowOf<'contacts'>> = z.object({
   emailDomain: z.string().nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Contacts" });
-export const contactsInsert: z.ZodType<InsertOf<'contacts'>> = z.object({
+}).meta({ title: "Contacts" }) satisfies z.ZodType<RowOf<'contacts'>>;
+export const contactsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   email: z.string(),
   fullName: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Contacts insert" });
-export const contactsUpdate: z.ZodType<UpdateOf<'contacts'>> = z.object({
+}).meta({ title: "Contacts insert" }) satisfies z.ZodType<InsertOf<'contacts'>>;
+export const contactsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   email: z.string().exactOptional(),
   fullName: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Contacts update" });
+}).meta({ title: "Contacts update" }) satisfies z.ZodType<UpdateOf<'contacts'>>;
 
-export const customerTagsRow: z.ZodType<RowOf<'customerTags'>> = z.object({
+export const customerTagsRow = z.object({
   customerId: z.guid(),
   tagId: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Customer tags" });
-export const customerTagsInsert: z.ZodType<InsertOf<'customerTags'>> = z.object({
+}).meta({ title: "Customer tags" }) satisfies z.ZodType<RowOf<'customerTags'>>;
+export const customerTagsInsert = z.object({
   customerId: z.guid(),
   tagId: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Customer tags insert" });
-export const customerTagsUpdate: z.ZodType<UpdateOf<'customerTags'>> = z.object({
+}).meta({ title: "Customer tags insert" }) satisfies z.ZodType<InsertOf<'customerTags'>>;
+export const customerTagsUpdate = z.object({
   customerId: z.guid().exactOptional(),
   tagId: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Customer tags update" });
+}).meta({ title: "Customer tags update" }) satisfies z.ZodType<UpdateOf<'customerTags'>>;
 
-export const customersRow: z.ZodType<RowOf<'customers'>> = z.object({
+export const customersRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   name: z.string().min(1).max(200).meta({ description: "Trading name.", examples: ["Acme B.V."] }),
@@ -118,8 +118,8 @@ export const customersRow: z.ZodType<RowOf<'customers'>> = z.object({
   logoPath: (z.string() as unknown as z.ZodType<NonNullable<RowOf<'customers'>['logoPath']>>).nullable(),
   ownerTeamId: z.guid().nullable(),
   createdBy: z.guid().nullable(),
-}).meta({ title: "Customers", description: "Companies the organization sells to." });
-export const customersInsert: z.ZodType<InsertOf<'customers'>> = z.object({
+}).meta({ title: "Customers", description: "Companies the organization sells to." }) satisfies z.ZodType<RowOf<'customers'>>;
+export const customersInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   name: z.string().min(1).max(200).meta({ description: "Trading name.", examples: ["Acme B.V."] }),
@@ -134,8 +134,8 @@ export const customersInsert: z.ZodType<InsertOf<'customers'>> = z.object({
   logoPath: (z.string() as unknown as z.ZodType<NonNullable<RowOf<'customers'>['logoPath']>>).nullable().exactOptional(),
   ownerTeamId: z.guid().nullable().exactOptional(),
   createdBy: z.guid().nullable().exactOptional(),
-}).meta({ title: "Customers insert", description: "Companies the organization sells to." });
-export const customersUpdate: z.ZodType<UpdateOf<'customers'>> = z.object({
+}).meta({ title: "Customers insert", description: "Companies the organization sells to." }) satisfies z.ZodType<InsertOf<'customers'>>;
+export const customersUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   name: z.string().min(1).max(200).meta({ description: "Trading name.", examples: ["Acme B.V."] }).exactOptional(),
@@ -150,18 +150,18 @@ export const customersUpdate: z.ZodType<UpdateOf<'customers'>> = z.object({
   logoPath: (z.string() as unknown as z.ZodType<NonNullable<RowOf<'customers'>['logoPath']>>).nullable().exactOptional(),
   ownerTeamId: z.guid().nullable().exactOptional(),
   createdBy: z.guid().nullable().exactOptional(),
-}).meta({ title: "Customers update", description: "Companies the organization sells to." });
+}).meta({ title: "Customers update", description: "Companies the organization sells to." }) satisfies z.ZodType<UpdateOf<'customers'>>;
 
-export const customersWithOwnerRow: z.ZodType<RowOf<'customersWithOwner'>> = z.object({
+export const customersWithOwnerRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   name: z.string(),
   status: z.string(),
   ownerTeamId: z.guid().nullable(),
   ownerTeamName: z.string().nullable(),
-}).meta({ title: "Customers with owner", description: "Open customers with the name of the team that owns them, read with the caller's row level security on both tables." });
+}).meta({ title: "Customers with owner", description: "Open customers with the name of the team that owns them, read with the caller's row level security on both tables." }) satisfies z.ZodType<RowOf<'customersWithOwner'>>;
 
-export const locationsRow: z.ZodType<RowOf<'locations'>> = z.object({
+export const locationsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   customerId: z.guid(),
@@ -170,8 +170,8 @@ export const locationsRow: z.ZodType<RowOf<'locations'>> = z.object({
   isPrimary: z.boolean(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Locations" });
-export const locationsInsert: z.ZodType<InsertOf<'locations'>> = z.object({
+}).meta({ title: "Locations" }) satisfies z.ZodType<RowOf<'locations'>>;
+export const locationsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   customerId: z.guid(),
@@ -180,8 +180,8 @@ export const locationsInsert: z.ZodType<InsertOf<'locations'>> = z.object({
   isPrimary: z.boolean().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Locations insert" });
-export const locationsUpdate: z.ZodType<UpdateOf<'locations'>> = z.object({
+}).meta({ title: "Locations insert" }) satisfies z.ZodType<InsertOf<'locations'>>;
+export const locationsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   customerId: z.guid().exactOptional(),
@@ -190,34 +190,34 @@ export const locationsUpdate: z.ZodType<UpdateOf<'locations'>> = z.object({
   isPrimary: z.boolean().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Locations update" });
+}).meta({ title: "Locations update" }) satisfies z.ZodType<UpdateOf<'locations'>>;
 
-export const membershipsRow: z.ZodType<RowOf<'memberships'>> = z.object({
+export const membershipsRow = z.object({
   organizationId: z.guid(),
   userId: z.guid(),
   role: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
   lastUsedAt: z.iso.datetime({ offset: true }).nullable(),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Memberships" });
-export const membershipsInsert: z.ZodType<InsertOf<'memberships'>> = z.object({
+}).meta({ title: "Memberships" }) satisfies z.ZodType<RowOf<'memberships'>>;
+export const membershipsInsert = z.object({
   organizationId: z.guid(),
   userId: z.guid(),
   role: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   lastUsedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Memberships insert" });
-export const membershipsUpdate: z.ZodType<UpdateOf<'memberships'>> = z.object({
+}).meta({ title: "Memberships insert" }) satisfies z.ZodType<InsertOf<'memberships'>>;
+export const membershipsUpdate = z.object({
   organizationId: z.guid().exactOptional(),
   userId: z.guid().exactOptional(),
   role: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   lastUsedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Memberships update" });
+}).meta({ title: "Memberships update" }) satisfies z.ZodType<UpdateOf<'memberships'>>;
 
-export const notesRow: z.ZodType<RowOf<'notes'>> = z.object({
+export const notesRow = z.object({
   id: z.bigint(),
   organizationId: z.guid(),
   customerId: z.guid(),
@@ -227,8 +227,8 @@ export const notesRow: z.ZodType<RowOf<'notes'>> = z.object({
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
   embedding: z.string().nullable(),
-}).meta({ title: "Notes" });
-export const notesInsert: z.ZodType<InsertOf<'notes'>> = z.object({
+}).meta({ title: "Notes" }) satisfies z.ZodType<RowOf<'notes'>>;
+export const notesInsert = z.object({
   organizationId: z.guid(),
   customerId: z.guid(),
   kind: z.enum(["call", "meeting", "email"]).exactOptional(),
@@ -237,8 +237,8 @@ export const notesInsert: z.ZodType<InsertOf<'notes'>> = z.object({
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
   embedding: z.string().nullable().exactOptional(),
-}).meta({ title: "Notes insert" });
-export const notesUpdate: z.ZodType<UpdateOf<'notes'>> = z.object({
+}).meta({ title: "Notes insert" }) satisfies z.ZodType<InsertOf<'notes'>>;
+export const notesUpdate = z.object({
   organizationId: z.guid().exactOptional(),
   customerId: z.guid().exactOptional(),
   kind: z.enum(["call", "meeting", "email"]).exactOptional(),
@@ -247,75 +247,75 @@ export const notesUpdate: z.ZodType<UpdateOf<'notes'>> = z.object({
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
   embedding: z.string().nullable().exactOptional(),
-}).meta({ title: "Notes update" });
+}).meta({ title: "Notes update" }) satisfies z.ZodType<UpdateOf<'notes'>>;
 
-export const organizationsRow: z.ZodType<RowOf<'organizations'>> = z.object({
+export const organizationsRow = z.object({
   id: z.guid(),
   name: z.string(),
   slug: z.string(),
   brand: z.string().nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Organizations" });
-export const organizationsInsert: z.ZodType<InsertOf<'organizations'>> = z.object({
+}).meta({ title: "Organizations" }) satisfies z.ZodType<RowOf<'organizations'>>;
+export const organizationsInsert = z.object({
   id: z.guid().exactOptional(),
   name: z.string(),
   slug: z.string(),
   brand: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Organizations insert" });
-export const organizationsUpdate: z.ZodType<UpdateOf<'organizations'>> = z.object({
+}).meta({ title: "Organizations insert" }) satisfies z.ZodType<InsertOf<'organizations'>>;
+export const organizationsUpdate = z.object({
   id: z.guid().exactOptional(),
   name: z.string().exactOptional(),
   slug: z.string().exactOptional(),
   brand: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Organizations update" });
+}).meta({ title: "Organizations update" }) satisfies z.ZodType<UpdateOf<'organizations'>>;
 
-export const planFeaturesRow: z.ZodType<RowOf<'planFeatures'>> = z.object({
+export const planFeaturesRow = z.object({
   planKey: z.string(),
   featureKey: z.string(),
   included: z.boolean(),
   value: z.json().nullable(),
-}).meta({ title: "Plan features" });
-export const planFeaturesInsert: z.ZodType<InsertOf<'planFeatures'>> = z.object({
+}).meta({ title: "Plan features" }) satisfies z.ZodType<RowOf<'planFeatures'>>;
+export const planFeaturesInsert = z.object({
   planKey: z.string(),
   featureKey: z.string(),
   included: z.boolean().exactOptional(),
   value: z.json().nullable().exactOptional(),
-}).meta({ title: "Plan features insert" });
-export const planFeaturesUpdate: z.ZodType<UpdateOf<'planFeatures'>> = z.object({
+}).meta({ title: "Plan features insert" }) satisfies z.ZodType<InsertOf<'planFeatures'>>;
+export const planFeaturesUpdate = z.object({
   planKey: z.string().exactOptional(),
   featureKey: z.string().exactOptional(),
   included: z.boolean().exactOptional(),
   value: z.json().nullable().exactOptional(),
-}).meta({ title: "Plan features update" });
+}).meta({ title: "Plan features update" }) satisfies z.ZodType<UpdateOf<'planFeatures'>>;
 
-export const plansRow: z.ZodType<RowOf<'plans'>> = z.object({
+export const plansRow = z.object({
   key: z.string(),
   name: z.string(),
   priceCents: z.bigint(),
   currency: z.string(),
   position: z.int(),
-}).meta({ title: "Plans" });
-export const plansInsert: z.ZodType<InsertOf<'plans'>> = z.object({
+}).meta({ title: "Plans" }) satisfies z.ZodType<RowOf<'plans'>>;
+export const plansInsert = z.object({
   key: z.string(),
   name: z.string(),
   priceCents: z.bigint().exactOptional(),
   currency: z.string().exactOptional(),
   position: z.int().exactOptional(),
-}).meta({ title: "Plans insert" });
-export const plansUpdate: z.ZodType<UpdateOf<'plans'>> = z.object({
+}).meta({ title: "Plans insert" }) satisfies z.ZodType<InsertOf<'plans'>>;
+export const plansUpdate = z.object({
   key: z.string().exactOptional(),
   name: z.string().exactOptional(),
   priceCents: z.bigint().exactOptional(),
   currency: z.string().exactOptional(),
   position: z.int().exactOptional(),
-}).meta({ title: "Plans update" });
+}).meta({ title: "Plans update" }) satisfies z.ZodType<UpdateOf<'plans'>>;
 
-export const projectsRow: z.ZodType<RowOf<'projects'>> = z.object({
+export const projectsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -327,8 +327,8 @@ export const projectsRow: z.ZodType<RowOf<'projects'>> = z.object({
   labelId: z.guid().nullable(),
   internalNotes: z.string().nullable(),
   deletedAt: z.iso.datetime({ offset: true }).nullable(),
-}).meta({ title: "Projects", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" });
-export const projectsInsert: z.ZodType<InsertOf<'projects'>> = z.object({
+}).meta({ title: "Projects", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" }) satisfies z.ZodType<RowOf<'projects'>>;
+export const projectsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -340,8 +340,8 @@ export const projectsInsert: z.ZodType<InsertOf<'projects'>> = z.object({
   labelId: z.guid().nullable().exactOptional(),
   internalNotes: z.string().nullable().exactOptional(),
   deletedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
-}).meta({ title: "Projects insert", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" });
-export const projectsUpdate: z.ZodType<UpdateOf<'projects'>> = z.object({
+}).meta({ title: "Projects insert", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" }) satisfies z.ZodType<InsertOf<'projects'>>;
+export const projectsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -353,9 +353,9 @@ export const projectsUpdate: z.ZodType<UpdateOf<'projects'>> = z.object({
   labelId: z.guid().nullable().exactOptional(),
   internalNotes: z.string().nullable().exactOptional(),
   deletedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
-}).meta({ title: "Projects update", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" });
+}).meta({ title: "Projects update", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" }) satisfies z.ZodType<UpdateOf<'projects'>>;
 
-export const projectsViewRow: z.ZodType<RowOf<'projectsView'>> = z.object({
+export const projectsViewRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -369,81 +369,81 @@ export const projectsViewRow: z.ZodType<RowOf<'projectsView'>> = z.object({
   openTasks: z.bigint().nullable(),
   doneTasks: z.bigint().nullable(),
   nextDueOn: z.iso.date().nullable(),
-}).meta({ title: "Projects view", description: "The rollups and lookups of public.projects, read with the caller's row level security." });
+}).meta({ title: "Projects view", description: "The rollups and lookups of public.projects, read with the caller's row level security." }) satisfies z.ZodType<RowOf<'projectsView'>>;
 
-export const savedViewsRow: z.ZodType<RowOf<'savedViews'>> = z.object({
+export const savedViewsRow = z.object({
   id: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
   name: z.string(),
   filters: z.json(),
   userId: z.guid().nullable(),
-}).meta({ title: "Saved views" });
-export const savedViewsInsert: z.ZodType<InsertOf<'savedViews'>> = z.object({
+}).meta({ title: "Saved views" }) satisfies z.ZodType<RowOf<'savedViews'>>;
+export const savedViewsInsert = z.object({
   id: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
   name: z.string(),
   filters: z.json().exactOptional(),
   userId: z.guid().nullable().exactOptional(),
-}).meta({ title: "Saved views insert" });
-export const savedViewsUpdate: z.ZodType<UpdateOf<'savedViews'>> = z.object({
+}).meta({ title: "Saved views insert" }) satisfies z.ZodType<InsertOf<'savedViews'>>;
+export const savedViewsUpdate = z.object({
   id: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
   name: z.string().exactOptional(),
   filters: z.json().exactOptional(),
   userId: z.guid().nullable().exactOptional(),
-}).meta({ title: "Saved views update" });
+}).meta({ title: "Saved views update" }) satisfies z.ZodType<UpdateOf<'savedViews'>>;
 
-export const subscriptionsRow: z.ZodType<RowOf<'subscriptions'>> = z.object({
+export const subscriptionsRow = z.object({
   organizationId: z.guid(),
   planKey: z.string(),
   status: z.enum(["active", "trialing", "past_due", "canceled"]),
   currentPeriodEnd: z.iso.datetime({ offset: true }).nullable(),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Subscriptions" });
-export const subscriptionsInsert: z.ZodType<InsertOf<'subscriptions'>> = z.object({
+}).meta({ title: "Subscriptions" }) satisfies z.ZodType<RowOf<'subscriptions'>>;
+export const subscriptionsInsert = z.object({
   organizationId: z.guid(),
   planKey: z.string(),
   status: z.enum(["active", "trialing", "past_due", "canceled"]).exactOptional(),
   currentPeriodEnd: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Subscriptions insert" });
-export const subscriptionsUpdate: z.ZodType<UpdateOf<'subscriptions'>> = z.object({
+}).meta({ title: "Subscriptions insert" }) satisfies z.ZodType<InsertOf<'subscriptions'>>;
+export const subscriptionsUpdate = z.object({
   organizationId: z.guid().exactOptional(),
   planKey: z.string().exactOptional(),
   status: z.enum(["active", "trialing", "past_due", "canceled"]).exactOptional(),
   currentPeriodEnd: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Subscriptions update" });
+}).meta({ title: "Subscriptions update" }) satisfies z.ZodType<UpdateOf<'subscriptions'>>;
 
-export const tagsRow: z.ZodType<RowOf<'tags'>> = z.object({
+export const tagsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   name: z.string(),
   color: z.enum(["gray", "red", "green", "blue"]),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Tags" });
-export const tagsInsert: z.ZodType<InsertOf<'tags'>> = z.object({
+}).meta({ title: "Tags" }) satisfies z.ZodType<RowOf<'tags'>>;
+export const tagsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   name: z.string(),
   color: z.enum(["gray", "red", "green", "blue"]).exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Tags insert" });
-export const tagsUpdate: z.ZodType<UpdateOf<'tags'>> = z.object({
+}).meta({ title: "Tags insert" }) satisfies z.ZodType<InsertOf<'tags'>>;
+export const tagsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   name: z.string().exactOptional(),
   color: z.enum(["gray", "red", "green", "blue"]).exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Tags update" });
+}).meta({ title: "Tags update" }) satisfies z.ZodType<UpdateOf<'tags'>>;
 
-export const tasksRow: z.ZodType<RowOf<'tasks'>> = z.object({
+export const tasksRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -455,8 +455,8 @@ export const tasksRow: z.ZodType<RowOf<'tasks'>> = z.object({
   assigneeId: z.guid().nullable(),
   projectId: z.guid(),
   rank: z.string(),
-}).meta({ title: "Tasks", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" });
-export const tasksInsert: z.ZodType<InsertOf<'tasks'>> = z.object({
+}).meta({ title: "Tasks", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" }) satisfies z.ZodType<RowOf<'tasks'>>;
+export const tasksInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -468,8 +468,8 @@ export const tasksInsert: z.ZodType<InsertOf<'tasks'>> = z.object({
   assigneeId: z.guid().nullable().exactOptional(),
   projectId: z.guid(),
   rank: z.string().exactOptional(),
-}).meta({ title: "Tasks insert", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" });
-export const tasksUpdate: z.ZodType<UpdateOf<'tasks'>> = z.object({
+}).meta({ title: "Tasks insert", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" }) satisfies z.ZodType<InsertOf<'tasks'>>;
+export const tasksUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -481,9 +481,9 @@ export const tasksUpdate: z.ZodType<UpdateOf<'tasks'>> = z.object({
   assigneeId: z.guid().nullable().exactOptional(),
   projectId: z.guid().exactOptional(),
   rank: z.string().exactOptional(),
-}).meta({ title: "Tasks update", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" });
+}).meta({ title: "Tasks update", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" }) satisfies z.ZodType<UpdateOf<'tasks'>>;
 
-export const tasksViewRow: z.ZodType<RowOf<'tasksView'>> = z.object({
+export const tasksViewRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -496,7 +496,7 @@ export const tasksViewRow: z.ZodType<RowOf<'tasksView'>> = z.object({
   projectId: z.guid(),
   rank: z.string(),
   projectName: z.string().nullable(),
-}).meta({ title: "Tasks view", description: "The rollups and lookups of public.tasks, read with the caller's row level security." });
+}).meta({ title: "Tasks view", description: "The rollups and lookups of public.tasks, read with the caller's row level security." }) satisfies z.ZodType<RowOf<'tasksView'>>;
 
 /** Write validators; the generated schema installs them through `validation`. */
 export const validators: {
@@ -535,110 +535,110 @@ export const validators: {
   tasks: { insert: tasksInsert, update: tasksUpdate },
 };
 
-export const appTableSetArgs: z.ZodType<{ args: Json; subject_id: string; subject_type: string; tenant: string }> = z.object({
+export const appTableSetArgs = z.object({
   args: z.json(),
   subject_id: z.string(),
   subject_type: z.string(),
   tenant: z.guid(),
-}).meta({ title: "app_table_set arguments" });
+}).meta({ title: "app_table_set arguments" }) satisfies z.ZodType<{ args: Json; subject_id: string; subject_type: string; tenant: string }>;
 
-export const clientNotesRevealArgs: z.ZodType<{ ids: string[] }> = z.object({
+export const clientNotesRevealArgs = z.object({
   ids: z.array(z.guid()),
-}).meta({ title: "client_notes_reveal arguments" });
+}).meta({ title: "client_notes_reveal arguments" }) satisfies z.ZodType<{ ids: string[] }>;
 
-export const customerNoteCountsArgs: z.ZodType<{ p_customer_ids?: string[] }> = z.object({
+export const customerNoteCountsArgs = z.object({
   p_customer_ids: z.array(z.guid()).exactOptional(),
-}).meta({ title: "customer_note_counts arguments" });
+}).meta({ title: "customer_note_counts arguments" }) satisfies z.ZodType<{ p_customer_ids?: string[] }>;
 
-export const customersByStatusArgs: z.ZodType<{ p_limit?: number; p_status: string }> = z.object({
+export const customersByStatusArgs = z.object({
   p_limit: z.int().exactOptional(),
   p_status: z.string(),
-}).meta({ title: "customers_by_status arguments" });
+}).meta({ title: "customers_by_status arguments" }) satisfies z.ZodType<{ p_limit?: number; p_status: string }>;
 
-export const importCustomerArgs: z.ZodType<{ item: Json; run: string; subject_id: string }> = z.object({
+export const importCustomerArgs = z.object({
   item: z.json(),
   run: z.guid(),
   subject_id: z.string(),
-}).meta({ title: "import_customer arguments" });
+}).meta({ title: "import_customer arguments" }) satisfies z.ZodType<{ item: Json; run: string; subject_id: string }>;
 
-export const importCustomerBatchArgs: z.ZodType<{ items: Json; run: string }> = z.object({
+export const importCustomerBatchArgs = z.object({
   items: z.json(),
   run: z.guid(),
-}).meta({ title: "import_customer_batch arguments" });
+}).meta({ title: "import_customer_batch arguments" }) satisfies z.ZodType<{ items: Json; run: string }>;
 
-export const importCustomerNoteArgs: z.ZodType<{ item: Json; run: string; subject_id: string }> = z.object({
+export const importCustomerNoteArgs = z.object({
   item: z.json(),
   run: z.guid(),
   subject_id: z.string(),
-}).meta({ title: "import_customer_note arguments" });
+}).meta({ title: "import_customer_note arguments" }) satisfies z.ZodType<{ item: Json; run: string; subject_id: string }>;
 
-export const importCustomerUpdatedAtArgs: z.ZodType<{ subject_id: string }> = z.object({
+export const importCustomerUpdatedAtArgs = z.object({
   subject_id: z.string(),
-}).meta({ title: "import_customer_updated_at arguments" });
+}).meta({ title: "import_customer_updated_at arguments" }) satisfies z.ZodType<{ subject_id: string }>;
 
-export const islandCountsArgs: z.ZodType<{ args: Json }> = z.object({
+export const islandCountsArgs = z.object({
   args: z.json(),
-}).meta({ title: "island_counts arguments" });
+}).meta({ title: "island_counts arguments" }) satisfies z.ZodType<{ args: Json }>;
 
-export const myOrganizationsArgs: z.ZodType<{ after_id?: string; after_last_used_at?: string; after_name?: string; page_size?: number }> = z.object({
+export const myOrganizationsArgs = z.object({
   after_id: z.guid().exactOptional(),
   after_last_used_at: z.iso.datetime({ offset: true }).exactOptional(),
   after_name: z.string().exactOptional(),
   page_size: z.int().exactOptional(),
-}).meta({ title: "my_organizations arguments" });
+}).meta({ title: "my_organizations arguments" }) satisfies z.ZodType<{ after_id?: string; after_last_used_at?: string; after_name?: string; page_size?: number }>;
 
-export const organizationInvitationsArgs: z.ZodType<{ organization: string }> = z.object({
+export const organizationInvitationsArgs = z.object({
   organization: z.guid(),
-}).meta({ title: "organization_invitations arguments" });
+}).meta({ title: "organization_invitations arguments" }) satisfies z.ZodType<{ organization: string }>;
 
-export const organizationMembersArgs: z.ZodType<{ organization: string }> = z.object({
+export const organizationMembersArgs = z.object({
   organization: z.guid(),
-}).meta({ title: "organization_members arguments" });
+}).meta({ title: "organization_members arguments" }) satisfies z.ZodType<{ organization: string }>;
 
-export const rsFinanceOverviewArgs: z.ZodType<{ p: Json }> = z.object({
+export const rsFinanceOverviewArgs = z.object({
   p: z.json(),
-}).meta({ title: "rs_finance_overview arguments" });
+}).meta({ title: "rs_finance_overview arguments" }) satisfies z.ZodType<{ p: Json }>;
 
-export const rsPipelineOverviewArgs: z.ZodType<{ p: Json }> = z.object({
+export const rsPipelineOverviewArgs = z.object({
   p: z.json(),
-}).meta({ title: "rs_pipeline_overview arguments" });
+}).meta({ title: "rs_pipeline_overview arguments" }) satisfies z.ZodType<{ p: Json }>;
 
-export const rsWorkspaceSummaryArgs: z.ZodType<{ p: Json }> = z.object({
+export const rsWorkspaceSummaryArgs = z.object({
   p: z.json(),
-}).meta({ title: "rs_workspace_summary arguments" });
+}).meta({ title: "rs_workspace_summary arguments" }) satisfies z.ZodType<{ p: Json }>;
 
-export const searchNotesArgs: z.ZodType<{ ef_search?: number; k?: number; query: string }> = z.object({
+export const searchNotesArgs = z.object({
   ef_search: z.int().exactOptional(),
   k: z.int().exactOptional(),
   query: z.string(),
-}).meta({ title: "search_notes arguments" });
+}).meta({ title: "search_notes arguments" }) satisfies z.ZodType<{ ef_search?: number; k?: number; query: string }>;
 
-export const searchNotesScoresArgs: z.ZodType<{ ef_search?: number; k?: number; query: string }> = z.object({
+export const searchNotesScoresArgs = z.object({
   ef_search: z.int().exactOptional(),
   k: z.int().exactOptional(),
   query: z.string(),
-}).meta({ title: "search_notes_scores arguments" });
+}).meta({ title: "search_notes_scores arguments" }) satisfies z.ZodType<{ ef_search?: number; k?: number; query: string }>;
 
-export const setMyAvatarPathArgs: z.ZodType<{ avatar_path: string }> = z.object({
+export const setMyAvatarPathArgs = z.object({
   avatar_path: z.string(),
-}).meta({ title: "set_my_avatar_path arguments" });
+}).meta({ title: "set_my_avatar_path arguments" }) satisfies z.ZodType<{ avatar_path: string }>;
 
-export const shellBootstrapArgs: z.ZodType<{ args: Json }> = z.object({
+export const shellBootstrapArgs = z.object({
   args: z.json(),
-}).meta({ title: "shell_bootstrap arguments" });
+}).meta({ title: "shell_bootstrap arguments" }) satisfies z.ZodType<{ args: Json }>;
 
-export const updateMyProfileArgs: z.ZodType<{ full_name: string }> = z.object({
+export const updateMyProfileArgs = z.object({
   full_name: z.string(),
-}).meta({ title: "update_my_profile arguments" });
+}).meta({ title: "update_my_profile arguments" }) satisfies z.ZodType<{ full_name: string }>;
 
-export const workBulkStateArgs: z.ZodType<{ args: Json; subject_id: string; subject_type: string; tenant: string }> = z.object({
+export const workBulkStateArgs = z.object({
   args: z.json(),
   subject_id: z.string(),
   subject_type: z.string(),
   tenant: z.guid(),
-}).meta({ title: "work_bulk_state arguments" });
+}).meta({ title: "work_bulk_state arguments" }) satisfies z.ZodType<{ args: Json; subject_id: string; subject_type: string; tenant: string }>;
 
-export const accountingAccountInput: z.ZodType<{ code: string; name: string; type: "asset" | "liability" | "equity" | "income" | "expense"; subtype?: string; parentId?: string; currency?: string; reconcilable?: boolean; normalSide?: "debit" | "credit"; defaultTaxCodeId?: string; active?: boolean; accountId?: string }> = z.object({
+export const accountingAccountInput = z.object({
   code: z.string().min(1).max(50),
   name: z.string().min(1).max(200),
   type: z.enum(["asset", "liability", "equity", "income", "expense"]),
@@ -650,9 +650,9 @@ export const accountingAccountInput: z.ZodType<{ code: string; name: string; typ
   defaultTaxCodeId: z.guid().exactOptional(),
   active: z.boolean().exactOptional(),
   accountId: z.guid().exactOptional(),
-}).meta({ title: "AccountingAccountInput" });
+}).meta({ title: "AccountingAccountInput" }) satisfies z.ZodType<{ code: string; name: string; type: "asset" | "liability" | "equity" | "income" | "expense"; subtype?: string; parentId?: string; currency?: string; reconcilable?: boolean; normalSide?: "debit" | "credit"; defaultTaxCodeId?: string; active?: boolean; accountId?: string }>;
 
-export const accountingJournalInput: z.ZodType<{ code: string; name: string; type: "sales" | "purchase" | "bank" | "cash" | "general"; defaultAccountId?: string; contraAccountId?: string; bankAccountId?: string; currency?: string; journalId?: string }> = z.object({
+export const accountingJournalInput = z.object({
   code: z.string().min(1).max(16),
   name: z.string().min(1).max(200),
   type: z.enum(["sales", "purchase", "bank", "cash", "general"]),
@@ -661,9 +661,9 @@ export const accountingJournalInput: z.ZodType<{ code: string; name: string; typ
   bankAccountId: z.guid().exactOptional(),
   currency: z.string().min(3).max(3).exactOptional(),
   journalId: z.guid().exactOptional(),
-}).meta({ title: "AccountingJournalInput" });
+}).meta({ title: "AccountingJournalInput" }) satisfies z.ZodType<{ code: string; name: string; type: "sales" | "purchase" | "bank" | "cash" | "general"; defaultAccountId?: string; contraAccountId?: string; bankAccountId?: string; currency?: string; journalId?: string }>;
 
-export const accountingEntryInput: z.ZodType<{ journalId: string; entryDate: Temporal.PlainDate; lines: Json[]; memo?: string; reference?: string; sourceType?: string; sourceId?: string; entryId?: string; fields?: Json }> = z.object({
+export const accountingEntryInput = z.object({
   journalId: z.guid(),
   entryDate: z.custom<Temporal.PlainDate>(isPlainDate),
   lines: z.array(z.json()).meta({ description: "At least two lines, each with an account (accountId or accountCode) and a debit or a credit in minor units." }),
@@ -673,9 +673,9 @@ export const accountingEntryInput: z.ZodType<{ journalId: string; entryDate: Tem
   sourceId: z.string().exactOptional(),
   entryId: z.guid().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "AccountingEntryInput" });
+}).meta({ title: "AccountingEntryInput" }) satisfies z.ZodType<{ journalId: string; entryDate: Temporal.PlainDate; lines: Json[]; memo?: string; reference?: string; sourceType?: string; sourceId?: string; entryId?: string; fields?: Json }>;
 
-export const attachmentInput: z.ZodType<{ name: string; mimeType: string; size: number; metadata?: Json; width?: number; height?: number; pages?: number; documentType?: string; source?: string; externalId?: string; sourcePath?: string }> = z.object({
+export const attachmentInput = z.object({
   name: z.string().min(1).max(255),
   mimeType: z.string().min(1),
   size: z.int().min(0),
@@ -687,9 +687,9 @@ export const attachmentInput: z.ZodType<{ name: string; mimeType: string; size: 
   source: z.string().min(1).max(100).exactOptional(),
   externalId: z.string().min(1).exactOptional(),
   sourcePath: z.string().min(1).exactOptional(),
-}).meta({ title: "NewAttachment" });
+}).meta({ title: "NewAttachment" }) satisfies z.ZodType<{ name: string; mimeType: string; size: number; metadata?: Json; width?: number; height?: number; pages?: number; documentType?: string; source?: string; externalId?: string; sourcePath?: string }>;
 
-export const calendarEventInput: z.ZodType<{ title?: string; description?: string | null; location?: string | null; startsAt?: Temporal.Instant; endsAt?: Temporal.Instant; allDay?: boolean; tz?: string; status?: "confirmed" | "tentative" | "cancelled"; rrule?: string | null; exdates?: Temporal.Instant[]; rdates?: Temporal.Instant[]; visibility?: "public" | "private"; subjectType?: string | null; subjectId?: string | null; color?: string | null; kind?: "event" | "out_of_office" | "focus_time"; transparency?: "opaque" | "transparent"; autoDecline?: boolean; alarms?: unknown[]; uid?: string }> = z.object({
+export const calendarEventInput = z.object({
   title: z.string().min(1).exactOptional(),
   description: z.string().nullable().exactOptional(),
   location: z.string().nullable().exactOptional(),
@@ -710,9 +710,9 @@ export const calendarEventInput: z.ZodType<{ title?: string; description?: strin
   autoDecline: z.boolean().meta({ description: "On an out-of-office or focus-time block: decline the invitations it covers." }).exactOptional(),
   alarms: z.array(z.unknown()).meta({ description: "Replaces the event's alarms." }).exactOptional(),
   uid: z.string().meta({ description: "Only on insert." }).exactOptional(),
-}).meta({ title: "CalendarEventInput" });
+}).meta({ title: "CalendarEventInput" }) satisfies z.ZodType<{ title?: string; description?: string | null; location?: string | null; startsAt?: Temporal.Instant; endsAt?: Temporal.Instant; allDay?: boolean; tz?: string; status?: "confirmed" | "tentative" | "cancelled"; rrule?: string | null; exdates?: Temporal.Instant[]; rdates?: Temporal.Instant[]; visibility?: "public" | "private"; subjectType?: string | null; subjectId?: string | null; color?: string | null; kind?: "event" | "out_of_office" | "focus_time"; transparency?: "opaque" | "transparent"; autoDecline?: boolean; alarms?: unknown[]; uid?: string }>;
 
-export const calendarEventChange: z.ZodType<{ title?: string; description?: string | null; location?: string | null; startsAt?: Temporal.Instant; endsAt?: Temporal.Instant; allDay?: boolean; tz?: string; status?: "confirmed" | "tentative" | "cancelled"; rrule?: string | null; exdates?: Temporal.Instant[]; rdates?: Temporal.Instant[]; visibility?: "public" | "private"; subjectType?: string | null; subjectId?: string | null; color?: string | null; kind?: "event" | "out_of_office" | "focus_time"; transparency?: "opaque" | "transparent"; autoDecline?: boolean; alarms?: unknown[]; uid?: string }> = z.object({
+export const calendarEventChange = z.object({
   title: z.string().min(1).exactOptional(),
   description: z.string().nullable().exactOptional(),
   location: z.string().nullable().exactOptional(),
@@ -733,9 +733,9 @@ export const calendarEventChange: z.ZodType<{ title?: string; description?: stri
   autoDecline: z.boolean().meta({ description: "On an out-of-office or focus-time block: decline the invitations it covers." }).exactOptional(),
   alarms: z.array(z.unknown()).meta({ description: "Replaces the event's alarms." }).exactOptional(),
   uid: z.string().meta({ description: "Only on insert." }).exactOptional(),
-}).meta({ title: "CalendarEventInput" });
+}).meta({ title: "CalendarEventInput" }) satisfies z.ZodType<{ title?: string; description?: string | null; location?: string | null; startsAt?: Temporal.Instant; endsAt?: Temporal.Instant; allDay?: boolean; tz?: string; status?: "confirmed" | "tentative" | "cancelled"; rrule?: string | null; exdates?: Temporal.Instant[]; rdates?: Temporal.Instant[]; visibility?: "public" | "private"; subjectType?: string | null; subjectId?: string | null; color?: string | null; kind?: "event" | "out_of_office" | "focus_time"; transparency?: "opaque" | "transparent"; autoDecline?: boolean; alarms?: unknown[]; uid?: string }>;
 
-export const carePlanInput: z.ZodType<{ subjectType: string; subjectId: string; title: string; startsOn?: Temporal.PlainDate | null; reviewOn?: Temporal.PlainDate | null; ownerId?: string | null; copyFromPlanId?: string; fields?: Json }> = z.object({
+export const carePlanInput = z.object({
   subjectType: z.string().min(1).max(63),
   subjectId: z.string().min(1).max(200),
   title: z.string().min(1).max(300),
@@ -744,24 +744,24 @@ export const carePlanInput: z.ZodType<{ subjectType: string; subjectId: string; 
   ownerId: z.guid().nullable().exactOptional(),
   copyFromPlanId: z.guid().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "CarePlanInput" });
+}).meta({ title: "CarePlanInput" }) satisfies z.ZodType<{ subjectType: string; subjectId: string; title: string; startsOn?: Temporal.PlainDate | null; reviewOn?: Temporal.PlainDate | null; ownerId?: string | null; copyFromPlanId?: string; fields?: Json }>;
 
-export const carePlanProblemInput: z.ZodType<{ codeSystem?: string; code?: string | null; title: string; description?: string | null; rank?: string }> = z.object({
+export const carePlanProblemInput = z.object({
   codeSystem: z.string().meta({ description: "One of `options.codeSystems`." }).exactOptional(),
   code: z.string().max(200).nullable().exactOptional(),
   title: z.string().min(1).max(300),
   description: z.string().max(10000).nullable().exactOptional(),
   rank: z.string().exactOptional(),
-}).meta({ title: "CarePlanProblemInput" });
+}).meta({ title: "CarePlanProblemInput" }) satisfies z.ZodType<{ codeSystem?: string; code?: string | null; title: string; description?: string | null; rank?: string }>;
 
-export const carePlanGoalInput: z.ZodType<{ title: string; targetOn?: Temporal.PlainDate | null; measure?: Json | null; rank?: string }> = z.object({
+export const carePlanGoalInput = z.object({
   title: z.string().min(1).max(300),
   targetOn: z.custom<Temporal.PlainDate>(isPlainDate).nullable().exactOptional(),
   measure: z.json().nullable().meta({ description: "What counts as reaching the goal, an object." }).exactOptional(),
   rank: z.string().exactOptional(),
-}).meta({ title: "CarePlanGoalInput" });
+}).meta({ title: "CarePlanGoalInput" }) satisfies z.ZodType<{ title: string; targetOn?: Temporal.PlainDate | null; measure?: Json | null; rank?: string }>;
 
-export const carePlanActionInput: z.ZodType<{ kind?: "intervention" | "appointment" | "task" | "measure"; title: string; instructions?: string | null; frequency?: Json | null; teamRole?: string | null; measureKind?: string | null; bookingSeriesId?: string | null; requiresApproval?: boolean; reviewEvery?: string | null; startsOn?: Temporal.PlainDate | null; endsOn?: Temporal.PlainDate | null; rank?: string }> = z.object({
+export const carePlanActionInput = z.object({
   kind: z.enum(["intervention", "appointment", "task", "measure"]).exactOptional(),
   title: z.string().min(1).max(300),
   instructions: z.string().max(10000).nullable().exactOptional(),
@@ -774,9 +774,9 @@ export const carePlanActionInput: z.ZodType<{ kind?: "intervention" | "appointme
   startsOn: z.custom<Temporal.PlainDate>(isPlainDate).nullable().exactOptional(),
   endsOn: z.custom<Temporal.PlainDate>(isPlainDate).nullable().exactOptional(),
   rank: z.string().exactOptional(),
-}).meta({ title: "CarePlanActionInput" });
+}).meta({ title: "CarePlanActionInput" }) satisfies z.ZodType<{ kind?: "intervention" | "appointment" | "task" | "measure"; title: string; instructions?: string | null; frequency?: Json | null; teamRole?: string | null; measureKind?: string | null; bookingSeriesId?: string | null; requiresApproval?: boolean; reviewEvery?: string | null; startsOn?: Temporal.PlainDate | null; endsOn?: Temporal.PlainDate | null; rank?: string }>;
 
-export const productInput: z.ZodType<{ title: string; slug?: string; description?: string; kind?: "physical" | "digital" | "service"; price?: unknown; trackInventory?: boolean; manufacturer?: string | null; model?: string | null; taxCode?: string | null }> = z.object({
+export const productInput = z.object({
   title: z.string().min(1).max(500),
   slug: z.string().min(1).meta({ description: "Lower-case letters, digits and hyphens." }).exactOptional(),
   description: z.string().exactOptional(),
@@ -786,9 +786,9 @@ export const productInput: z.ZodType<{ title: string; slug?: string; description
   manufacturer: z.string().nullable().exactOptional(),
   model: z.string().nullable().exactOptional(),
   taxCode: z.string().nullable().exactOptional(),
-}).meta({ title: "ProductInput" });
+}).meta({ title: "ProductInput" }) satisfies z.ZodType<{ title: string; slug?: string; description?: string; kind?: "physical" | "digital" | "service"; price?: unknown; trackInventory?: boolean; manufacturer?: string | null; model?: string | null; taxCode?: string | null }>;
 
-export const dealInput: z.ZodType<{ name: string; closeOn: Temporal.PlainDate; amount?: unknown; currency?: string; company?: Json; ownerId?: string; motion?: string; priority?: string; product?: string; seats?: number; existingAmount?: unknown; valuePeriod?: "one_time" | "monthly" | "annual"; pipelineId?: string; stageId?: string; probability?: number; forecast?: "commit" | "best_case" | "pipeline" | "omit"; nextStep?: string; nextAt?: Temporal.Instant; nextKind?: string; flags?: string[]; source?: string; note?: string; fields?: Json }> = z.object({
+export const dealInput = z.object({
   name: z.string().min(1).max(300),
   closeOn: z.custom<Temporal.PlainDate>(isPlainDate),
   amount: z.unknown().exactOptional(),
@@ -812,28 +812,28 @@ export const dealInput: z.ZodType<{ name: string; closeOn: Temporal.PlainDate; a
   source: z.string().exactOptional(),
   note: z.string().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "DealInput" });
+}).meta({ title: "DealInput" }) satisfies z.ZodType<{ name: string; closeOn: Temporal.PlainDate; amount?: unknown; currency?: string; company?: Json; ownerId?: string; motion?: string; priority?: string; product?: string; seats?: number; existingAmount?: unknown; valuePeriod?: "one_time" | "monthly" | "annual"; pipelineId?: string; stageId?: string; probability?: number; forecast?: "commit" | "best_case" | "pipeline" | "omit"; nextStep?: string; nextAt?: Temporal.Instant; nextKind?: string; flags?: string[]; source?: string; note?: string; fields?: Json }>;
 
-export const dealChange: z.ZodType<{ dealId: string; expectedVersion?: Temporal.Instant; field: string; value: unknown }> = z.object({
+export const dealChange = z.object({
   dealId: z.guid(),
   expectedVersion: z.custom<Temporal.Instant>(isInstant).meta({ description: "The deal's `updatedAt` as you read it; a newer deal is a `STALE_WRITE` conflict." }).exactOptional(),
   field: z.string().min(1),
   value: z.unknown().meta({ description: "`null` clears the field." }),
-}).meta({ title: "DealChange" });
+}).meta({ title: "DealChange" }) satisfies z.ZodType<{ dealId: string; expectedVersion?: Temporal.Instant; field: string; value: unknown }>;
 
-export const guestInput: z.ZodType<{ email: string; name?: string; party?: Json; expiresAt?: Temporal.Instant }> = z.object({
+export const guestInput = z.object({
   email: z.string().min(3).max(320),
   name: z.string().min(1).max(200).exactOptional(),
   party: z.json().meta({ description: "The record the guest acts for: `{ type, id }`." }).exactOptional(),
   expiresAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
-}).meta({ title: "GuestInviteInput" });
+}).meta({ title: "GuestInviteInput" }) satisfies z.ZodType<{ email: string; name?: string; party?: Json; expiresAt?: Temporal.Instant }>;
 
-export const guestGrantInput: z.ZodType<{ actions?: ("read" | "comment" | "upload")[]; expiresAt?: Temporal.Instant }> = z.object({
+export const guestGrantInput = z.object({
   actions: z.array(z.enum(["read", "comment", "upload"])).meta({ description: "`read` is always added." }).exactOptional(),
   expiresAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
-}).meta({ title: "GuestGrantInput" });
+}).meta({ title: "GuestGrantInput" }) satisfies z.ZodType<{ actions?: ("read" | "comment" | "upload")[]; expiresAt?: Temporal.Instant }>;
 
-export const passInput: z.ZodType<{ kind?: string; holderUserId?: string; holderName?: string; holderEmail?: string; subject?: Json; bookingId?: string; resourceId?: string; usesAllowed?: number; validFrom?: Temporal.Instant; validUntil?: Temporal.Instant }> = z.object({
+export const passInput = z.object({
   kind: z.string().min(1).max(40).exactOptional(),
   holderUserId: z.guid().exactOptional(),
   holderName: z.string().min(1).max(200).exactOptional(),
@@ -844,17 +844,17 @@ export const passInput: z.ZodType<{ kind?: string; holderUserId?: string; holder
   usesAllowed: z.int().min(1).max(100000).exactOptional(),
   validFrom: z.custom<Temporal.Instant>(isInstant).exactOptional(),
   validUntil: z.custom<Temporal.Instant>(isInstant).exactOptional(),
-}).meta({ title: "PassInput" });
+}).meta({ title: "PassInput" }) satisfies z.ZodType<{ kind?: string; holderUserId?: string; holderName?: string; holderEmail?: string; subject?: Json; bookingId?: string; resourceId?: string; usesAllowed?: number; validFrom?: Temporal.Instant; validUntil?: Temporal.Instant }>;
 
-export const timeRateInput: z.ZodType<{ rate: unknown; cost?: unknown; userId?: string; subject?: Json; effectiveFrom?: Temporal.PlainDate }> = z.object({
+export const timeRateInput = z.object({
   rate: z.unknown(),
   cost: z.unknown().exactOptional(),
   userId: z.guid().exactOptional(),
   subject: z.json().meta({ description: "The record the rate applies to: `{ type, id }`." }).exactOptional(),
   effectiveFrom: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
-}).meta({ title: "TimeRateInput" });
+}).meta({ title: "TimeRateInput" }) satisfies z.ZodType<{ rate: unknown; cost?: unknown; userId?: string; subject?: Json; effectiveFrom?: Temporal.PlainDate }>;
 
-export const leaseInput: z.ZodType<{ unitId: string; party: Json; startsOn: Temporal.PlainDate; endsOn?: Temporal.PlainDate; rent: unknown; frequency?: "weekly" | "monthly" | "quarterly" | "yearly"; deposit?: unknown; title?: string; metadata?: Json; fields?: Json }> = z.object({
+export const leaseInput = z.object({
   unitId: z.guid().meta({ description: "The asset let." }),
   party: z.json().meta({ description: "The party renting the unit: `{ type, id }`." }),
   startsOn: z.custom<Temporal.PlainDate>(isPlainDate),
@@ -865,9 +865,9 @@ export const leaseInput: z.ZodType<{ unitId: string; party: Json; startsOn: Temp
   title: z.string().min(1).max(200).exactOptional(),
   metadata: z.json().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "LeaseInput" });
+}).meta({ title: "LeaseInput" }) satisfies z.ZodType<{ unitId: string; party: Json; startsOn: Temporal.PlainDate; endsOn?: Temporal.PlainDate; rent: unknown; frequency?: "weekly" | "monthly" | "quarterly" | "yearly"; deposit?: unknown; title?: string; metadata?: Json; fields?: Json }>;
 
-export const financingAgreementInput: z.ZodType<{ party: Json; kind: "loan" | "hire_purchase" | "finance_lease" | "operating_lease"; assetId?: string; price: unknown; downPayment?: unknown; fees?: unknown; annualRateBps: number; termMonths: number; balloon?: unknown; startsOn?: Temporal.PlainDate; firstDueOn?: Temporal.PlainDate; usageAllowance?: number; usageUnit?: string; excessPrice?: unknown; title?: string; metadata?: Json; fields?: Json }> = z.object({
+export const financingAgreementInput = z.object({
   party: z.json().meta({ description: "The borrower or lessee: `{ type, id }`." }),
   kind: z.enum(["loan", "hire_purchase", "finance_lease", "operating_lease"]),
   assetId: z.guid().exactOptional(),
@@ -885,9 +885,9 @@ export const financingAgreementInput: z.ZodType<{ party: Json; kind: "loan" | "h
   title: z.string().min(1).max(200).exactOptional(),
   metadata: z.json().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "FinancingAgreementInput" });
+}).meta({ title: "FinancingAgreementInput" }) satisfies z.ZodType<{ party: Json; kind: "loan" | "hire_purchase" | "finance_lease" | "operating_lease"; assetId?: string; price: unknown; downPayment?: unknown; fees?: unknown; annualRateBps: number; termMonths: number; balloon?: unknown; startsOn?: Temporal.PlainDate; firstDueOn?: Temporal.PlainDate; usageAllowance?: number; usageUnit?: string; excessPrice?: unknown; title?: string; metadata?: Json; fields?: Json }>;
 
-export const timeRuleProfileInput: z.ZodType<{ name: string; defaultType?: string; breakAfterMinutes?: number; breakMinutes?: number; timeZone?: string; country?: string; region?: string; rules?: Json[]; fields?: Json }> = z.object({
+export const timeRuleProfileInput = z.object({
   name: z.string().min(1).max(200),
   defaultType: z.string().min(1).max(60).exactOptional(),
   breakAfterMinutes: z.int().min(1).exactOptional(),
@@ -897,34 +897,34 @@ export const timeRuleProfileInput: z.ZodType<{ name: string; defaultType?: strin
   region: z.string().min(1).max(6).exactOptional(),
   rules: z.array(z.json()).meta({ description: "The profile's rules in order: `{ name, hourType, component, multiplierBps, conditions }`. Replaces the ones it had." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "TimeRuleProfileInput" });
+}).meta({ title: "TimeRuleProfileInput" }) satisfies z.ZodType<{ name: string; defaultType?: string; breakAfterMinutes?: number; breakMinutes?: number; timeZone?: string; country?: string; region?: string; rules?: Json[]; fields?: Json }>;
 
-export const holidayCalendarInput: z.ZodType<{ country: string; region?: string; name?: string; fields?: Json }> = z.object({
+export const holidayCalendarInput = z.object({
   country: z.string().min(2).max(2),
   region: z.string().min(1).max(6).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "HolidayCalendarInput" });
+}).meta({ title: "HolidayCalendarInput" }) satisfies z.ZodType<{ country: string; region?: string; name?: string; fields?: Json }>;
 
-export const attendanceRecordInput: z.ZodType<{ userId?: string; at?: Temporal.Instant; source?: "web" | "mobile" | "kiosk" | "manual"; location?: string; note?: string; fields?: Json }> = z.object({
+export const attendanceRecordInput = z.object({
   userId: z.guid().exactOptional(),
   at: z.custom<Temporal.Instant>(isInstant).exactOptional(),
   source: z.enum(["web", "mobile", "kiosk", "manual"]).exactOptional(),
   location: z.string().max(200).exactOptional(),
   note: z.string().max(2000).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "ClockInInput" });
+}).meta({ title: "ClockInInput" }) satisfies z.ZodType<{ userId?: string; at?: Temporal.Instant; source?: "web" | "mobile" | "kiosk" | "manual"; location?: string; note?: string; fields?: Json }>;
 
-export const sickLeaveCaseInput: z.ZodType<{ userId?: string; startedOn?: Temporal.PlainDate; expectedReturnOn?: Temporal.PlainDate; absenceBps?: number; note?: string; fields?: Json }> = z.object({
+export const sickLeaveCaseInput = z.object({
   userId: z.guid().exactOptional(),
   startedOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   expectedReturnOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   absenceBps: z.int().min(1).max(10000).exactOptional(),
   note: z.string().max(500).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "ReportSickInput" });
+}).meta({ title: "ReportSickInput" }) satisfies z.ZodType<{ userId?: string; startedOn?: Temporal.PlainDate; expectedReturnOn?: Temporal.PlainDate; absenceBps?: number; note?: string; fields?: Json }>;
 
-export const projectBudgetInput: z.ZodType<{ projectId: string; name?: string; currency?: string; hours?: number; amount?: unknown; warnBps?: number; stopBps?: number; mode?: "ignore" | "warn" | "stop"; lines?: Json[]; fields?: Json }> = z.object({
+export const projectBudgetInput = z.object({
   projectId: z.guid(),
   name: z.string().min(1).max(200).exactOptional(),
   currency: z.string().min(3).max(3).exactOptional(),
@@ -935,9 +935,9 @@ export const projectBudgetInput: z.ZodType<{ projectId: string; name?: string; c
   mode: z.enum(["ignore", "warn", "stop"]).exactOptional(),
   lines: z.array(z.json()).meta({ description: "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "ProjectBudgetInput" });
+}).meta({ title: "ProjectBudgetInput" }) satisfies z.ZodType<{ projectId: string; name?: string; currency?: string; hours?: number; amount?: unknown; warnBps?: number; stopBps?: number; mode?: "ignore" | "warn" | "stop"; lines?: Json[]; fields?: Json }>;
 
-export const rentalInput: z.ZodType<{ assetId: string; party: Json; startsAt: Temporal.Instant; endsAt: Temporal.Instant; rateId?: string; unitPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; quote?: boolean; billingInterval?: "on_close" | "day" | "week" | "month"; billingAnchor?: Temporal.PlainDate; title?: string; metadata?: Json; fields?: Json }> = z.object({
+export const rentalInput = z.object({
   assetId: z.guid().meta({ description: "The asset rented." }),
   party: z.json().meta({ description: "The renter: `{ type, id }`." }),
   startsAt: z.custom<Temporal.Instant>(isInstant),
@@ -952,9 +952,9 @@ export const rentalInput: z.ZodType<{ assetId: string; party: Json; startsAt: Te
   title: z.string().min(1).max(200).exactOptional(),
   metadata: z.json().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "RentalInput" });
+}).meta({ title: "RentalInput" }) satisfies z.ZodType<{ assetId: string; party: Json; startsAt: Temporal.Instant; endsAt: Temporal.Instant; rateId?: string; unitPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; quote?: boolean; billingInterval?: "on_close" | "day" | "week" | "month"; billingAnchor?: Temporal.PlainDate; title?: string; metadata?: Json; fields?: Json }>;
 
-export const rentalRateInput: z.ZodType<{ id?: string; assetId?: string; assetKind?: string; name?: string; unit: "hour" | "day" | "night" | "week" | "month"; price: unknown; minUnits?: number; seasonFrom?: Temporal.PlainDate; seasonTo?: Temporal.PlainDate; includedUsage?: number; usageUnit?: string; overagePrice?: unknown; latePrice?: unknown; graceMinutes?: number; fuelPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; billingInterval?: "on_close" | "day" | "week" | "month"; active?: boolean }> = z.object({
+export const rentalRateInput = z.object({
   id: z.guid().exactOptional(),
   assetId: z.guid().exactOptional(),
   assetKind: z.string().max(100).exactOptional(),
@@ -974,9 +974,9 @@ export const rentalRateInput: z.ZodType<{ id?: string; assetId?: string; assetKi
   turnoverMinutes: z.int().min(0).exactOptional(),
   billingInterval: z.enum(["on_close", "day", "week", "month"]).exactOptional(),
   active: z.boolean().exactOptional(),
-}).meta({ title: "RentalRateInput" });
+}).meta({ title: "RentalRateInput" }) satisfies z.ZodType<{ id?: string; assetId?: string; assetKind?: string; name?: string; unit: "hour" | "day" | "night" | "week" | "month"; price: unknown; minUnits?: number; seasonFrom?: Temporal.PlainDate; seasonTo?: Temporal.PlainDate; includedUsage?: number; usageUnit?: string; overagePrice?: unknown; latePrice?: unknown; graceMinutes?: number; fuelPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; billingInterval?: "on_close" | "day" | "week" | "month"; active?: boolean }>;
 
-export const subscriptionInput: z.ZodType<{ planId: string; idempotencyKey?: string; party: Json; partyRole?: "company" | "contact"; title?: string; startDate?: Temporal.PlainDate; endDate?: Temporal.PlainDate; currency?: string; pricelist?: string; quantity?: number; addons?: Json[]; autopay?: boolean; customerRef?: string; paymentMethodRef?: string; mandateRef?: string; metadata?: Json; fields?: Json }> = z.object({
+export const subscriptionInput = z.object({
   planId: z.guid().meta({ description: "The plan to subscribe to." }),
   idempotencyKey: z.string().min(1).max(255).meta({ description: "Makes a retry return the first subscription." }).exactOptional(),
   party: z.json().meta({ description: "The customer: `{ type, id }`." }),
@@ -994,9 +994,9 @@ export const subscriptionInput: z.ZodType<{ planId: string; idempotencyKey?: str
   mandateRef: z.string().max(200).exactOptional(),
   metadata: z.json().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "SubscriptionInput" });
+}).meta({ title: "SubscriptionInput" }) satisfies z.ZodType<{ planId: string; idempotencyKey?: string; party: Json; partyRole?: "company" | "contact"; title?: string; startDate?: Temporal.PlainDate; endDate?: Temporal.PlainDate; currency?: string; pricelist?: string; quantity?: number; addons?: Json[]; autopay?: boolean; customerRef?: string; paymentMethodRef?: string; mandateRef?: string; metadata?: Json; fields?: Json }>;
 
-export const subscriptionPlanInput: z.ZodType<{ id?: string; idempotencyKey?: string; expectedVersion?: Temporal.Instant; code: string; name: string; description?: string; price: unknown; intervalUnit?: "week" | "month" | "year"; intervalCount?: number; billingMode?: "prepaid" | "postpaid"; alignToPeriodStart?: boolean; graceDays?: number; closeAfterDays?: number; termsDays?: number; active?: boolean; metadata?: Json }> = z.object({
+export const subscriptionPlanInput = z.object({
   id: z.guid().exactOptional(),
   idempotencyKey: z.string().min(1).max(255).meta({ description: "Makes a retry of a create return the first plan." }).exactOptional(),
   expectedVersion: z.custom<Temporal.Instant>(isInstant).meta({ description: "The plan's `updatedAt` as you read it; a newer plan is a `STALE_WRITE` conflict." }).exactOptional(),
@@ -1013,9 +1013,9 @@ export const subscriptionPlanInput: z.ZodType<{ id?: string; idempotencyKey?: st
   termsDays: z.int().min(0).exactOptional(),
   active: z.boolean().exactOptional(),
   metadata: z.json().exactOptional(),
-}).meta({ title: "SubscriptionPlanInput" });
+}).meta({ title: "SubscriptionPlanInput" }) satisfies z.ZodType<{ id?: string; idempotencyKey?: string; expectedVersion?: Temporal.Instant; code: string; name: string; description?: string; price: unknown; intervalUnit?: "week" | "month" | "year"; intervalCount?: number; billingMode?: "prepaid" | "postpaid"; alignToPeriodStart?: boolean; graceDays?: number; closeAfterDays?: number; termsDays?: number; active?: boolean; metadata?: Json }>;
 
-export const valueWalletInput: z.ZodType<{ walletId?: string; party?: Json; kind?: "credit" | "pack" | "gift_card"; unit?: string; quantity: bigint; expiresAt?: Temporal.Instant; paid?: Json; source?: "purchase" | "grant" | "adjustment" | "migration"; reference?: Json; requestKey?: string; note?: string; name?: string; metadata?: Json }> = z.object({
+export const valueWalletInput = z.object({
   walletId: z.guid().exactOptional(),
   party: z.json().meta({ description: "The owner: `{ type, id }`." }).exactOptional(),
   kind: z.enum(["credit", "pack", "gift_card"]).exactOptional(),
@@ -1029,33 +1029,33 @@ export const valueWalletInput: z.ZodType<{ walletId?: string; party?: Json; kind
   note: z.string().max(2000).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   metadata: z.json().exactOptional(),
-}).meta({ title: "ValueIssueInput" });
+}).meta({ title: "ValueIssueInput" }) satisfies z.ZodType<{ walletId?: string; party?: Json; kind?: "credit" | "pack" | "gift_card"; unit?: string; quantity: bigint; expiresAt?: Temporal.Instant; paid?: Json; source?: "purchase" | "grant" | "adjustment" | "migration"; reference?: Json; requestKey?: string; note?: string; name?: string; metadata?: Json }>;
 
-export const expenseReportInput: z.ZodType<{ title: string; currency: string; note?: string; fields?: Json }> = z.object({
+export const expenseReportInput = z.object({
   title: z.string().min(1).max(200),
   currency: z.string().min(3).max(3).meta({ description: "A three-letter currency code; every line is in it." }),
   note: z.string().max(2000).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "ExpenseReportInput" });
+}).meta({ title: "ExpenseReportInput" }) satisfies z.ZodType<{ title: string; currency: string; note?: string; fields?: Json }>;
 
-export const expenseLineInput: z.ZodType<{ categoryId: string; spentOn: Temporal.PlainDate; amount: unknown; description: string; merchant?: string; dimensions?: Json }> = z.object({
+export const expenseLineInput = z.object({
   categoryId: z.guid(),
   spentOn: z.custom<Temporal.PlainDate>(isPlainDate),
   amount: z.unknown(),
   description: z.string().min(1).max(500),
   merchant: z.string().max(200).exactOptional(),
   dimensions: z.json().meta({ description: "Accounting dimensions of the line: `{ project: \"<project id>\" }`." }).exactOptional(),
-}).meta({ title: "ExpenseLineInput" });
+}).meta({ title: "ExpenseLineInput" }) satisfies z.ZodType<{ categoryId: string; spentOn: Temporal.PlainDate; amount: unknown; description: string; merchant?: string; dimensions?: Json }>;
 
-export const expenseCategoryInput: z.ZodType<{ key: string; name: string; limit?: unknown; receiptOver?: unknown; fields?: Json }> = z.object({
+export const expenseCategoryInput = z.object({
   key: z.string().min(1).max(63).meta({ description: "Lowercase letters, digits and underscores." }),
   name: z.string().min(1).max(200),
   limit: z.unknown().exactOptional(),
   receiptOver: z.unknown().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "ExpenseCategoryInput" });
+}).meta({ title: "ExpenseCategoryInput" }) satisfies z.ZodType<{ key: string; name: string; limit?: unknown; receiptOver?: unknown; fields?: Json }>;
 
-export const donationInput: z.ZodType<{ donor: Json; amount: unknown; fundId?: string; receivedOn?: Temporal.PlainDate; method?: string; note?: string; pledgeId?: string; periodStart?: Temporal.PlainDate; fields?: Json }> = z.object({
+export const donationInput = z.object({
   donor: z.json().meta({ description: "The donor, a registered subject: `{ type, id }`." }),
   amount: z.unknown(),
   fundId: z.guid().exactOptional(),
@@ -1065,9 +1065,9 @@ export const donationInput: z.ZodType<{ donor: Json; amount: unknown; fundId?: s
   pledgeId: z.guid().exactOptional(),
   periodStart: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "GiftInput" });
+}).meta({ title: "GiftInput" }) satisfies z.ZodType<{ donor: Json; amount: unknown; fundId?: string; receivedOn?: Temporal.PlainDate; method?: string; note?: string; pledgeId?: string; periodStart?: Temporal.PlainDate; fields?: Json }>;
 
-export const pledgeInput: z.ZodType<{ donor: Json; amount: unknown; frequency?: "weekly" | "monthly" | "quarterly" | "yearly"; fundId?: string; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate; provider?: string; providerCustomer?: string; note?: string }> = z.object({
+export const pledgeInput = z.object({
   donor: z.json().meta({ description: "The donor, a registered subject: `{ type, id }`." }),
   amount: z.unknown(),
   frequency: z.enum(["weekly", "monthly", "quarterly", "yearly"]).exactOptional(),
@@ -1077,18 +1077,18 @@ export const pledgeInput: z.ZodType<{ donor: Json; amount: unknown; frequency?: 
   provider: z.string().max(100).exactOptional(),
   providerCustomer: z.string().max(200).exactOptional(),
   note: z.string().max(2000).exactOptional(),
-}).meta({ title: "PledgeInput" });
+}).meta({ title: "PledgeInput" }) satisfies z.ZodType<{ donor: Json; amount: unknown; frequency?: "weekly" | "monthly" | "quarterly" | "yearly"; fundId?: string; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate; provider?: string; providerCustomer?: string; note?: string }>;
 
-export const donationFundInput: z.ZodType<{ key: string; name: string; kind?: "fund" | "campaign"; goal?: unknown; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate }> = z.object({
+export const donationFundInput = z.object({
   key: z.string().min(1).max(63).meta({ description: "Lowercase letters, digits and underscores." }),
   name: z.string().min(1).max(200),
   kind: z.enum(["fund", "campaign"]).exactOptional(),
   goal: z.unknown().exactOptional(),
   startsOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   endsOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
-}).meta({ title: "DonationFundInput" });
+}).meta({ title: "DonationFundInput" }) satisfies z.ZodType<{ key: string; name: string; kind?: "fund" | "campaign"; goal?: unknown; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate }>;
 
-export const workOrderInput: z.ZodType<{ title: string; description?: string; priority?: "low" | "normal" | "high" | "urgent"; locationId?: string; assetId?: string; bookingId?: string; subject?: Json; address?: string; technicianId?: string; startsAt?: Temporal.Instant; endsAt?: Temporal.Instant; fields?: Json }> = z.object({
+export const workOrderInput = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(10000).exactOptional(),
   priority: z.enum(["low", "normal", "high", "urgent"]).exactOptional(),
@@ -1101,18 +1101,18 @@ export const workOrderInput: z.ZodType<{ title: string; description?: string; pr
   startsAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
   endsAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "WorkOrderInput" });
+}).meta({ title: "WorkOrderInput" }) satisfies z.ZodType<{ title: string; description?: string; priority?: "low" | "normal" | "high" | "urgent"; locationId?: string; assetId?: string; bookingId?: string; subject?: Json; address?: string; technicianId?: string; startsAt?: Temporal.Instant; endsAt?: Temporal.Instant; fields?: Json }>;
 
-export const workOrderPartInput: z.ZodType<{ name: string; quantity: unknown; unit?: string; assetId?: string; variantId?: string; locationId?: string }> = z.object({
+export const workOrderPartInput = z.object({
   name: z.string().min(1).max(200),
   quantity: z.unknown().meta({ description: "A decimal above zero with at most three places." }),
   unit: z.string().min(1).max(20).exactOptional(),
   assetId: z.guid().exactOptional(),
   variantId: z.guid().exactOptional(),
   locationId: z.guid().exactOptional(),
-}).meta({ title: "WorkOrderPartInput" });
+}).meta({ title: "WorkOrderPartInput" }) satisfies z.ZodType<{ name: string; quantity: unknown; unit?: string; assetId?: string; variantId?: string; locationId?: string }>;
 
-export const shipmentInput: z.ZodType<{ from: Json; to: Json; packages: Json[]; reference?: string; fromLocationId?: string; subject?: Json; fields?: Json }> = z.object({
+export const shipmentInput = z.object({
   from: z.json().meta({ description: "`{ line1, city, country, name?, company?, line2?, postalCode?, state?, phone?, email? }`, with a two-letter country." }),
   to: z.json().meta({ description: "`{ line1, city, country, name?, company?, line2?, postalCode?, state?, phone?, email? }`, with a two-letter country." }),
   packages: z.array(z.json()).meta({ description: "1 to 50 `{ weightGrams, lengthMm?, widthMm?, heightMm?, reference? }`, in whole grams and millimeters." }),
@@ -1120,17 +1120,17 @@ export const shipmentInput: z.ZodType<{ from: Json; to: Json; packages: Json[]; 
   fromLocationId: z.guid().exactOptional(),
   subject: z.json().meta({ description: "The record it ships for: `{ type, id }`." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "ShipmentInput" });
+}).meta({ title: "ShipmentInput" }) satisfies z.ZodType<{ from: Json; to: Json; packages: Json[]; reference?: string; fromLocationId?: string; subject?: Json; fields?: Json }>;
 
-export const shipmentTrackingEventInput: z.ZodType<{ id: string; status: "label_created" | "in_transit" | "out_for_delivery" | "delivered" | "exception" | "returned"; occurredAt: Temporal.Instant; description?: string; location?: string }> = z.object({
+export const shipmentTrackingEventInput = z.object({
   id: z.string().min(1).max(200),
   status: z.enum(["label_created", "in_transit", "out_for_delivery", "delivered", "exception", "returned"]),
   occurredAt: z.custom<Temporal.Instant>(isInstant),
   description: z.string().max(1000).exactOptional(),
   location: z.string().max(200).exactOptional(),
-}).meta({ title: "TrackingEventInput" });
+}).meta({ title: "TrackingEventInput" }) satisfies z.ZodType<{ id: string; status: "label_created" | "in_transit" | "out_for_delivery" | "delivered" | "exception" | "returned"; occurredAt: Temporal.Instant; description?: string; location?: string }>;
 
-export const contractInput: z.ZodType<{ title: string; description?: string; counterparty?: Json; ownerId?: string; value?: unknown; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate; autoRenew?: boolean; renewalMonths?: number; noticeDays?: number; fields?: Json }> = z.object({
+export const contractInput = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(10000).exactOptional(),
   counterparty: z.json().meta({ description: "The counterparty, a registered subject: `{ type, id }`." }).exactOptional(),
@@ -1142,9 +1142,9 @@ export const contractInput: z.ZodType<{ title: string; description?: string; cou
   renewalMonths: z.int().min(1).max(120).exactOptional(),
   noticeDays: z.int().min(0).max(3650).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "ContractInput" });
+}).meta({ title: "ContractInput" }) satisfies z.ZodType<{ title: string; description?: string; counterparty?: Json; ownerId?: string; value?: unknown; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate; autoRenew?: boolean; renewalMonths?: number; noticeDays?: number; fields?: Json }>;
 
-export const contractChange: z.ZodType<{ title?: string; description?: string; counterparty?: Json; ownerId?: string; value?: unknown; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate; autoRenew?: boolean; renewalMonths?: number; noticeDays?: number; fields?: Json }> = z.object({
+export const contractChange = z.object({
   title: z.string().min(1).max(200).exactOptional(),
   description: z.string().max(10000).exactOptional(),
   counterparty: z.json().meta({ description: "The counterparty, a registered subject: `{ type, id }`." }).exactOptional(),
@@ -1156,17 +1156,17 @@ export const contractChange: z.ZodType<{ title?: string; description?: string; c
   renewalMonths: z.int().min(1).max(120).exactOptional(),
   noticeDays: z.int().min(0).max(3650).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "ContractChanges" });
+}).meta({ title: "ContractChanges" }) satisfies z.ZodType<{ title?: string; description?: string; counterparty?: Json; ownerId?: string; value?: unknown; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate; autoRenew?: boolean; renewalMonths?: number; noticeDays?: number; fields?: Json }>;
 
-export const contractObligationInput: z.ZodType<{ title: string; description?: string; dueOn?: Temporal.PlainDate; ownerId?: string; obligationId?: string }> = z.object({
+export const contractObligationInput = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(4000).exactOptional(),
   dueOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   ownerId: z.guid().exactOptional(),
   obligationId: z.guid().exactOptional(),
-}).meta({ title: "ObligationInput" });
+}).meta({ title: "ObligationInput" }) satisfies z.ZodType<{ title: string; description?: string; dueOn?: Temporal.PlainDate; ownerId?: string; obligationId?: string }>;
 
-export const controlInput: z.ZodType<{ frameworkId: string; code: string; title: string; description?: string; ownerId?: string; applicable?: boolean; controlId?: string; source?: string; jurisdiction?: string; fields?: Json }> = z.object({
+export const controlInput = z.object({
   frameworkId: z.guid(),
   code: z.string().min(1).max(64),
   title: z.string().min(1).max(200),
@@ -1177,34 +1177,34 @@ export const controlInput: z.ZodType<{ frameworkId: string; code: string; title:
   source: z.string().min(1).max(200).exactOptional(),
   jurisdiction: z.string().min(1).max(200).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "ControlInput" });
+}).meta({ title: "ControlInput" }) satisfies z.ZodType<{ frameworkId: string; code: string; title: string; description?: string; ownerId?: string; applicable?: boolean; controlId?: string; source?: string; jurisdiction?: string; fields?: Json }>;
 
-export const controlFrameworkInput: z.ZodType<{ key: string; name: string; kind?: "standard" | "legal" | "internal" | "contract"; version?: string; description?: string }> = z.object({
+export const controlFrameworkInput = z.object({
   key: z.string().min(1).max(64),
   name: z.string().min(1).max(200),
   kind: z.enum(["standard", "legal", "internal", "contract"]).exactOptional(),
   version: z.string().max(64).exactOptional(),
   description: z.string().max(10000).exactOptional(),
-}).meta({ title: "ControlFrameworkInput" });
+}).meta({ title: "ControlFrameworkInput" }) satisfies z.ZodType<{ key: string; name: string; kind?: "standard" | "legal" | "internal" | "contract"; version?: string; description?: string }>;
 
-export const evidenceTaskInput: z.ZodType<{ title: string; intervalDays: number; dueOn?: Temporal.PlainDate; assigneeId?: string; active?: boolean; evidenceTaskId?: string }> = z.object({
+export const evidenceTaskInput = z.object({
   title: z.string().min(1).max(200),
   intervalDays: z.int().min(1).max(3650),
   dueOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   assigneeId: z.guid().exactOptional(),
   active: z.boolean().exactOptional(),
   evidenceTaskId: z.guid().exactOptional(),
-}).meta({ title: "EvidenceTaskInput" });
+}).meta({ title: "EvidenceTaskInput" }) satisfies z.ZodType<{ title: string; intervalDays: number; dueOn?: Temporal.PlainDate; assigneeId?: string; active?: boolean; evidenceTaskId?: string }>;
 
-export const compliancePolicyInput: z.ZodType<{ key: string; title: string; ownerId?: string; requiresAcknowledgement?: boolean; policyId?: string }> = z.object({
+export const compliancePolicyInput = z.object({
   key: z.string().min(1).max(64),
   title: z.string().min(1).max(200),
   ownerId: z.guid().exactOptional(),
   requiresAcknowledgement: z.boolean().exactOptional(),
   policyId: z.guid().exactOptional(),
-}).meta({ title: "PolicyInput" });
+}).meta({ title: "PolicyInput" }) satisfies z.ZodType<{ key: string; title: string; ownerId?: string; requiresAcknowledgement?: boolean; policyId?: string }>;
 
-export const incidentInput: z.ZodType<{ title: string; description?: string; severity?: "sev1" | "sev2" | "sev3" | "sev4"; public?: boolean; commanderId?: string; message?: string; impacts?: Json[]; fields?: Json }> = z.object({
+export const incidentInput = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(10000).exactOptional(),
   severity: z.enum(["sev1", "sev2", "sev3", "sev4"]).exactOptional(),
@@ -1213,41 +1213,41 @@ export const incidentInput: z.ZodType<{ title: string; description?: string; sev
   message: z.string().max(10000).exactOptional(),
   impacts: z.array(z.json()).meta({ description: "The affected components: `[{ componentId, impact }]`." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "IncidentInput" });
+}).meta({ title: "IncidentInput" }) satisfies z.ZodType<{ title: string; description?: string; severity?: "sev1" | "sev2" | "sev3" | "sev4"; public?: boolean; commanderId?: string; message?: string; impacts?: Json[]; fields?: Json }>;
 
-export const incidentChange: z.ZodType<{ title?: string; description?: string; severity?: "sev1" | "sev2" | "sev3" | "sev4"; public?: boolean; commanderId?: string; fields?: Json }> = z.object({
+export const incidentChange = z.object({
   title: z.string().min(1).max(200).exactOptional(),
   description: z.string().max(10000).exactOptional(),
   severity: z.enum(["sev1", "sev2", "sev3", "sev4"]).exactOptional(),
   public: z.boolean().exactOptional(),
   commanderId: z.guid().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "IncidentChanges" });
+}).meta({ title: "IncidentChanges" }) satisfies z.ZodType<{ title?: string; description?: string; severity?: "sev1" | "sev2" | "sev3" | "sev4"; public?: boolean; commanderId?: string; fields?: Json }>;
 
-export const statusComponentInput: z.ZodType<{ name: string; description?: string; group?: string; public?: boolean; position?: number; componentId?: string }> = z.object({
+export const statusComponentInput = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(2000).exactOptional(),
   group: z.string().max(200).exactOptional(),
   public: z.boolean().exactOptional(),
   position: z.int().exactOptional(),
   componentId: z.guid().exactOptional(),
-}).meta({ title: "StatusComponentInput" });
+}).meta({ title: "StatusComponentInput" }) satisfies z.ZodType<{ name: string; description?: string; group?: string; public?: boolean; position?: number; componentId?: string }>;
 
-export const incidentPostmortemInput: z.ZodType<{ summary?: string; impact?: string; rootCause?: string; resolution?: string }> = z.object({
+export const incidentPostmortemInput = z.object({
   summary: z.string().max(10000).exactOptional(),
   impact: z.string().max(10000).exactOptional(),
   rootCause: z.string().max(10000).exactOptional(),
   resolution: z.string().max(10000).exactOptional(),
-}).meta({ title: "PostmortemInput" });
+}).meta({ title: "PostmortemInput" }) satisfies z.ZodType<{ summary?: string; impact?: string; rootCause?: string; resolution?: string }>;
 
-export const statusPageInput: z.ZodType<{ slug: string; title: string; description?: string; published?: boolean }> = z.object({
+export const statusPageInput = z.object({
   slug: z.string().min(2).max(63),
   title: z.string().min(1).max(200),
   description: z.string().max(2000).exactOptional(),
   published: z.boolean().exactOptional(),
-}).meta({ title: "StatusPageInput" });
+}).meta({ title: "StatusPageInput" }) satisfies z.ZodType<{ slug: string; title: string; description?: string; published?: boolean }>;
 
-export const courseInput: z.ZodType<{ id?: string; key?: string; title?: string; summary?: string | null; status?: "draft" | "published" | "archived"; certificate?: boolean; validForMonths?: number | null; fields?: Json }> = z.object({
+export const courseInput = z.object({
   id: z.guid().exactOptional(),
   key: z.string().min(1).max(63).exactOptional(),
   title: z.string().min(1).max(200).exactOptional(),
@@ -1256,9 +1256,9 @@ export const courseInput: z.ZodType<{ id?: string; key?: string; title?: string;
   certificate: z.boolean().exactOptional(),
   validForMonths: z.int().min(1).max(240).nullable().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set, keyed by database name." }).exactOptional(),
-}).meta({ title: "CourseInput" });
+}).meta({ title: "CourseInput" }) satisfies z.ZodType<{ id?: string; key?: string; title?: string; summary?: string | null; status?: "draft" | "published" | "archived"; certificate?: boolean; validForMonths?: number | null; fields?: Json }>;
 
-export const courseLessonInput: z.ZodType<{ id?: string; moduleId?: string; title?: string; kind?: "content" | "video" | "quiz"; body?: unknown; mediaUrl?: string | null; formId?: string | null; required?: boolean; minutes?: number | null; rank?: string }> = z.object({
+export const courseLessonInput = z.object({
   id: z.guid().exactOptional(),
   moduleId: z.guid().exactOptional(),
   title: z.string().min(1).max(200).exactOptional(),
@@ -1269,9 +1269,9 @@ export const courseLessonInput: z.ZodType<{ id?: string; moduleId?: string; titl
   required: z.boolean().exactOptional(),
   minutes: z.int().min(1).max(10000).nullable().exactOptional(),
   rank: z.string().min(1).exactOptional(),
-}).meta({ title: "CourseLessonInput" });
+}).meta({ title: "CourseLessonInput" }) satisfies z.ZodType<{ id?: string; moduleId?: string; title?: string; kind?: "content" | "video" | "quiz"; body?: unknown; mediaUrl?: string | null; formId?: string | null; required?: boolean; minutes?: number | null; rank?: string }>;
 
-export const sequenceInput: z.ZodType<{ id?: string; key?: string; name?: string; description?: string | null; status?: "draft" | "active" | "paused" | "archived"; exitOnReply?: boolean; accountId?: string | null; steps?: Json[] }> = z.object({
+export const sequenceInput = z.object({
   id: z.guid().exactOptional(),
   key: z.string().min(1).max(63).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
@@ -1280,25 +1280,25 @@ export const sequenceInput: z.ZodType<{ id?: string; key?: string; name?: string
   exitOnReply: z.boolean().exactOptional(),
   accountId: z.guid().nullable().exactOptional(),
   steps: z.array(z.json()).meta({ description: "Up to 50 email, task and wait steps, each with a unique id." }).exactOptional(),
-}).meta({ title: "SequenceInput" });
+}).meta({ title: "SequenceInput" }) satisfies z.ZodType<{ id?: string; key?: string; name?: string; description?: string | null; status?: "draft" | "active" | "paused" | "archived"; exitOnReply?: boolean; accountId?: string | null; steps?: Json[] }>;
 
-export const postBoardInput: z.ZodType<{ id?: string; key?: string; name?: string; description?: string | null; kind?: "forum" | "feedback"; archived?: boolean }> = z.object({
+export const postBoardInput = z.object({
   id: z.guid().exactOptional(),
   key: z.string().min(1).max(63).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   description: z.string().max(2000).nullable().exactOptional(),
   kind: z.enum(["forum", "feedback"]).exactOptional(),
   archived: z.boolean().exactOptional(),
-}).meta({ title: "PostBoardInput" });
+}).meta({ title: "PostBoardInput" }) satisfies z.ZodType<{ id?: string; key?: string; name?: string; description?: string | null; kind?: "forum" | "feedback"; archived?: boolean }>;
 
-export const postInput: z.ZodType<{ title: string; body?: string; aiOrigin?: Json | null; fields?: Json }> = z.object({
+export const postInput = z.object({
   title: z.string().min(1).max(300),
   body: z.string().max(200000).meta({ description: "At most `options.maxBodyLength` characters." }).exactOptional(),
   aiOrigin: z.json().nullable().meta({ description: "The model, time and review of text a model wrote: model, generatedAt and reviewed." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set, keyed by database name." }).exactOptional(),
-}).meta({ title: "PostInput" });
+}).meta({ title: "PostInput" }) satisfies z.ZodType<{ title: string; body?: string; aiOrigin?: Json | null; fields?: Json }>;
 
-export const contentEntryInput: z.ZodType<{ type: string; locale?: string; slug: string; title: string; summary?: string | null; body?: Json; coverAttachmentId?: string | null; translationOf?: string; aiOrigin?: Json | null }> = z.object({
+export const contentEntryInput = z.object({
   type: z.string().min(1).max(63).meta({ description: "One of `options.types`." }),
   locale: z.string().min(2).max(35).meta({ description: "One of `options.locales`; default the first." }).exactOptional(),
   slug: z.string().min(1).max(200),
@@ -1308,9 +1308,9 @@ export const contentEntryInput: z.ZodType<{ type: string; locale?: string; slug:
   coverAttachmentId: z.guid().nullable().exactOptional(),
   translationOf: z.guid().exactOptional(),
   aiOrigin: z.json().nullable().meta({ description: "The model, time and review of text a model wrote: model, generatedAt and reviewed." }).exactOptional(),
-}).meta({ title: "ContentEntryInput" });
+}).meta({ title: "ContentEntryInput" }) satisfies z.ZodType<{ type: string; locale?: string; slug: string; title: string; summary?: string | null; body?: Json; coverAttachmentId?: string | null; translationOf?: string; aiOrigin?: Json | null }>;
 
-export const qualificationInput: z.ZodType<{ typeKey: string; holderType: "member" | "company" | "asset" | "employee"; holderId: string; grantedOn?: Temporal.PlainDate; evidenceAttachmentId?: string; evidenceNote?: string; level?: number; fields?: Json }> = z.object({
+export const qualificationInput = z.object({
   typeKey: z.string().min(1).max(64),
   holderType: z.enum(["member", "company", "asset", "employee"]),
   holderId: z.string().min(1).max(200),
@@ -1319,9 +1319,9 @@ export const qualificationInput: z.ZodType<{ typeKey: string; holderType: "membe
   evidenceNote: z.string().max(10000).exactOptional(),
   level: z.int().min(1).max(5).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "QualificationGrantInput" });
+}).meta({ title: "QualificationGrantInput" }) satisfies z.ZodType<{ typeKey: string; holderType: "member" | "company" | "asset" | "employee"; holderId: string; grantedOn?: Temporal.PlainDate; evidenceAttachmentId?: string; evidenceNote?: string; level?: number; fields?: Json }>;
 
-export const qualificationTypeInput: z.ZodType<{ key: string; name: string; holderTypes: ("member" | "company" | "asset" | "employee")[]; validForMonths?: number; evidenceRequired?: boolean; courseId?: string; description?: string; typeId?: string }> = z.object({
+export const qualificationTypeInput = z.object({
   key: z.string().min(1).max(64),
   name: z.string().min(1).max(200),
   holderTypes: z.array(z.enum(["member", "company", "asset", "employee"])),
@@ -1330,9 +1330,9 @@ export const qualificationTypeInput: z.ZodType<{ key: string; name: string; hold
   courseId: z.guid().exactOptional(),
   description: z.string().max(10000).exactOptional(),
   typeId: z.guid().exactOptional(),
-}).meta({ title: "QualificationTypeInput" });
+}).meta({ title: "QualificationTypeInput" }) satisfies z.ZodType<{ key: string; name: string; holderTypes: ("member" | "company" | "asset" | "employee")[]; validForMonths?: number; evidenceRequired?: boolean; courseId?: string; description?: string; typeId?: string }>;
 
-export const riskInput: z.ZodType<{ title: string; category: string; description?: string | null; cause?: string | null; consequence?: string | null; ownerId?: string | null; matrixId?: string; reviewIntervalMonths?: number | null; fields?: Json }> = z.object({
+export const riskInput = z.object({
   title: z.string().min(1).max(300),
   category: z.string().min(1).max(64).meta({ description: "One of `options.categories`." }),
   description: z.string().max(10000).nullable().exactOptional(),
@@ -1342,9 +1342,9 @@ export const riskInput: z.ZodType<{ title: string; category: string; description
   matrixId: z.guid().exactOptional(),
   reviewIntervalMonths: z.int().min(1).max(120).nullable().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "RiskInput" });
+}).meta({ title: "RiskInput" }) satisfies z.ZodType<{ title: string; category: string; description?: string | null; cause?: string | null; consequence?: string | null; ownerId?: string | null; matrixId?: string; reviewIntervalMonths?: number | null; fields?: Json }>;
 
-export const riskMatrixInput: z.ZodType<{ key: string; name: string; likelihoodLevels: Json[]; impactLevels: Json[]; bands: Json[]; scoring?: "product" | "sum"; isDefault?: boolean; matrixId?: string }> = z.object({
+export const riskMatrixInput = z.object({
   key: z.string().min(1).max(64),
   name: z.string().min(1).max(200),
   likelihoodLevels: z.array(z.json()).meta({ description: "2 to 10 levels `{ value, label }`, values 1 to n." }),
@@ -1353,15 +1353,15 @@ export const riskMatrixInput: z.ZodType<{ key: string; name: string; likelihoodL
   scoring: z.enum(["product", "sum"]).exactOptional(),
   isDefault: z.boolean().exactOptional(),
   matrixId: z.guid().exactOptional(),
-}).meta({ title: "RiskMatrixInput" });
+}).meta({ title: "RiskMatrixInput" }) satisfies z.ZodType<{ key: string; name: string; likelihoodLevels: Json[]; impactLevels: Json[]; bands: Json[]; scoring?: "product" | "sum"; isDefault?: boolean; matrixId?: string }>;
 
-export const riskAssessmentInput: z.ZodType<{ inherent: Json; residual: Json; rationale?: string }> = z.object({
+export const riskAssessmentInput = z.object({
   inherent: z.json().meta({ description: "`{ likelihood, impact }` before controls." }),
   residual: z.json().meta({ description: "`{ likelihood, impact }` after controls." }),
   rationale: z.string().max(10000).exactOptional(),
-}).meta({ title: "RiskAssessmentInput" });
+}).meta({ title: "RiskAssessmentInput" }) satisfies z.ZodType<{ inherent: Json; residual: Json; rationale?: string }>;
 
-export const caseInput: z.ZodType<{ kind: string; title: string; description?: string | null; severity?: string | null; source?: string; occurredAt?: Temporal.Instant | null; ownerId?: string | null; dueOn?: Temporal.PlainDate | null; fields?: Json }> = z.object({
+export const caseInput = z.object({
   kind: z.string().min(1).max(41).meta({ description: "The key of one of the organization's case kinds." }),
   title: z.string().min(1).max(200),
   description: z.string().max(20000).nullable().exactOptional(),
@@ -1371,9 +1371,9 @@ export const caseInput: z.ZodType<{ kind: string; title: string; description?: s
   ownerId: z.guid().nullable().exactOptional(),
   dueOn: z.custom<Temporal.PlainDate>(isPlainDate).nullable().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "CaseInput" });
+}).meta({ title: "CaseInput" }) satisfies z.ZodType<{ kind: string; title: string; description?: string | null; severity?: string | null; source?: string; occurredAt?: Temporal.Instant | null; ownerId?: string | null; dueOn?: Temporal.PlainDate | null; fields?: Json }>;
 
-export const caseKindInput: z.ZodType<{ key: string; name: string; prefix: string; investigationFormId?: string | null; effectivenessFormId?: string | null; effectivenessAfterDays?: number | null; requiresRootCause?: boolean; requiresActions?: boolean; requiresEffectiveness?: boolean; requiresRevisions?: boolean; kindId?: string }> = z.object({
+export const caseKindInput = z.object({
   key: z.string().min(1).max(41),
   name: z.string().min(1).max(200),
   prefix: z.string().min(1).max(6).meta({ description: "1 to 6 capital letters that start the case numbers." }),
@@ -1385,17 +1385,17 @@ export const caseKindInput: z.ZodType<{ key: string; name: string; prefix: strin
   requiresEffectiveness: z.boolean().exactOptional(),
   requiresRevisions: z.boolean().exactOptional(),
   kindId: z.guid().exactOptional(),
-}).meta({ title: "CaseKindInput" });
+}).meta({ title: "CaseKindInput" }) satisfies z.ZodType<{ key: string; name: string; prefix: string; investigationFormId?: string | null; effectivenessFormId?: string | null; effectivenessAfterDays?: number | null; requiresRootCause?: boolean; requiresActions?: boolean; requiresEffectiveness?: boolean; requiresRevisions?: boolean; kindId?: string }>;
 
-export const caseActionInput: z.ZodType<{ type: "containment" | "correction" | "corrective" | "preventive" | "improvement"; title: string; assigneeId?: string | null; dueAt?: Temporal.Instant | null; required?: boolean }> = z.object({
+export const caseActionInput = z.object({
   type: z.enum(["containment", "correction", "corrective", "preventive", "improvement"]),
   title: z.string().min(1).max(500),
   assigneeId: z.guid().nullable().exactOptional(),
   dueAt: z.custom<Temporal.Instant>(isInstant).nullable().exactOptional(),
   required: z.boolean().exactOptional(),
-}).meta({ title: "CaseActionInput" });
+}).meta({ title: "CaseActionInput" }) satisfies z.ZodType<{ type: "containment" | "correction" | "corrective" | "preventive" | "improvement"; title: string; assigneeId?: string | null; dueAt?: Temporal.Instant | null; required?: boolean }>;
 
-export const inspectionInput: z.ZodType<{ kind: string; title: string; programId?: string | null; scope?: string | null; criteria?: string | null; auditee?: Json | null; leadId?: string | null; plannedStart?: Temporal.PlainDate | null; plannedEnd?: Temporal.PlainDate | null; checklistFormId?: string | null; members?: Json[]; fields?: Json }> = z.object({
+export const inspectionInput = z.object({
   kind: z.string().min(1).max(63).meta({ description: "One of `options.kinds`." }),
   title: z.string().min(1).max(300),
   programId: z.guid().nullable().exactOptional(),
@@ -1408,27 +1408,27 @@ export const inspectionInput: z.ZodType<{ kind: string; title: string; programId
   checklistFormId: z.guid().nullable().exactOptional(),
   members: z.array(z.json()).meta({ description: "The team: `{ userId, role }`." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "InspectionInput" });
+}).meta({ title: "InspectionInput" }) satisfies z.ZodType<{ kind: string; title: string; programId?: string | null; scope?: string | null; criteria?: string | null; auditee?: Json | null; leadId?: string | null; plannedStart?: Temporal.PlainDate | null; plannedEnd?: Temporal.PlainDate | null; checklistFormId?: string | null; members?: Json[]; fields?: Json }>;
 
-export const inspectionProgramInput: z.ZodType<{ name: string; periodStart: Temporal.PlainDate; periodEnd: Temporal.PlainDate; ownerId?: string | null; notes?: string | null; programId?: string }> = z.object({
+export const inspectionProgramInput = z.object({
   name: z.string().min(1).max(200),
   periodStart: z.custom<Temporal.PlainDate>(isPlainDate),
   periodEnd: z.custom<Temporal.PlainDate>(isPlainDate).meta({ description: "On or after periodStart." }),
   ownerId: z.guid().nullable().exactOptional(),
   notes: z.string().max(10000).nullable().exactOptional(),
   programId: z.guid().exactOptional(),
-}).meta({ title: "InspectionProgramInput" });
+}).meta({ title: "InspectionProgramInput" }) satisfies z.ZodType<{ name: string; periodStart: Temporal.PlainDate; periodEnd: Temporal.PlainDate; ownerId?: string | null; notes?: string | null; programId?: string }>;
 
-export const inspectionFindingInput: z.ZodType<{ type: string; title: string; description?: string | null; clause?: string | null; controlId?: string | null; evidence?: string | null }> = z.object({
+export const inspectionFindingInput = z.object({
   type: z.string().min(1).max(63).meta({ description: "One of `options.findingTypes`." }),
   title: z.string().min(1).max(300),
   description: z.string().max(10000).nullable().exactOptional(),
   clause: z.string().max(200).nullable().exactOptional(),
   controlId: z.guid().nullable().exactOptional(),
   evidence: z.string().max(10000).nullable().exactOptional(),
-}).meta({ title: "InspectionFindingInput" });
+}).meta({ title: "InspectionFindingInput" }) satisfies z.ZodType<{ type: string; title: string; description?: string | null; clause?: string | null; controlId?: string | null; evidence?: string | null }>;
 
-export const meetingInput: z.ZodType<{ kind?: string; title: string; location?: string | null; startsAt: Temporal.Instant; endsAt?: Temporal.Instant | null; attendees?: Json[]; agenda?: Json[]; fields?: Json }> = z.object({
+export const meetingInput = z.object({
   kind: z.string().min(1).max(63).meta({ description: "One of `options.kinds`. Default: the first one." }).exactOptional(),
   title: z.string().min(1).max(300),
   location: z.string().max(500).nullable().exactOptional(),
@@ -1437,9 +1437,9 @@ export const meetingInput: z.ZodType<{ kind?: string; title: string; location?: 
   attendees: z.array(z.json()).meta({ description: "The invited users: `{ userId, role, attendance }`." }).exactOptional(),
   agenda: z.array(z.json()).meta({ description: "The agenda, in order: `{ title, notes, presenterId }`." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "MeetingInput" });
+}).meta({ title: "MeetingInput" }) satisfies z.ZodType<{ kind?: string; title: string; location?: string | null; startsAt: Temporal.Instant; endsAt?: Temporal.Instant | null; attendees?: Json[]; agenda?: Json[]; fields?: Json }>;
 
-export const meetingAgendaItemInput: z.ZodType<{ id?: string; title?: string; notes?: string | null; presenterId?: string | null; minutes?: string | null; status?: "open" | "covered" | "skipped"; outcome?: string | null; ordinal?: number }> = z.object({
+export const meetingAgendaItemInput = z.object({
   id: z.guid().exactOptional(),
   title: z.string().min(1).max(300).exactOptional(),
   notes: z.string().max(10000).nullable().exactOptional(),
@@ -1448,16 +1448,16 @@ export const meetingAgendaItemInput: z.ZodType<{ id?: string; title?: string; no
   status: z.enum(["open", "covered", "skipped"]).exactOptional(),
   outcome: z.string().max(2000).nullable().exactOptional(),
   ordinal: z.int().min(1).exactOptional(),
-}).meta({ title: "MeetingAgendaItemInput" });
+}).meta({ title: "MeetingAgendaItemInput" }) satisfies z.ZodType<{ id?: string; title?: string; notes?: string | null; presenterId?: string | null; minutes?: string | null; status?: "open" | "covered" | "skipped"; outcome?: string | null; ordinal?: number }>;
 
-export const meetingDecisionInput: z.ZodType<{ title: string; body?: string | null; agendaItemId?: string | null; status?: "proposed" | "passed" | "rejected" | "deferred" }> = z.object({
+export const meetingDecisionInput = z.object({
   title: z.string().min(1).max(300),
   body: z.string().max(10000).nullable().exactOptional(),
   agendaItemId: z.guid().nullable().exactOptional(),
   status: z.enum(["proposed", "passed", "rejected", "deferred"]).exactOptional(),
-}).meta({ title: "MeetingDecisionInput" });
+}).meta({ title: "MeetingDecisionInput" }) satisfies z.ZodType<{ title: string; body?: string | null; agendaItemId?: string | null; status?: "proposed" | "passed" | "rejected" | "deferred" }>;
 
-export const maintenancePlanInput: z.ZodType<{ title: string; kind: "time" | "meter" | "rrule" | "time_or_meter"; everyDays?: number; leadDays?: number; meterId?: string; everyValue?: string; rrule?: string; dtstart?: Temporal.Instant; tz?: string; requiredQualifications?: string[]; assetId?: string | null; priority?: "low" | "normal" | "high" | "urgent"; parts?: Json[] }> = z.object({
+export const maintenancePlanInput = z.object({
   title: z.string().min(1).max(200),
   kind: z.enum(["time", "meter", "rrule", "time_or_meter"]),
   everyDays: z.int().min(1).meta({ description: "A time plan falls due this many days after the last one." }).exactOptional(),
@@ -1471,9 +1471,9 @@ export const maintenancePlanInput: z.ZodType<{ title: string; kind: "time" | "me
   assetId: z.guid().nullable().exactOptional(),
   priority: z.enum(["low", "normal", "high", "urgent"]).exactOptional(),
   parts: z.array(z.json()).meta({ description: "The spare parts: `{ name, quantity, variantId }`." }).exactOptional(),
-}).meta({ title: "MaintenancePlanInput" });
+}).meta({ title: "MaintenancePlanInput" }) satisfies z.ZodType<{ title: string; kind: "time" | "meter" | "rrule" | "time_or_meter"; everyDays?: number; leadDays?: number; meterId?: string; everyValue?: string; rrule?: string; dtstart?: Temporal.Instant; tz?: string; requiredQualifications?: string[]; assetId?: string | null; priority?: "low" | "normal" | "high" | "urgent"; parts?: Json[] }>;
 
-export const maintenanceCalibrationInput: z.ZodType<{ assetId?: string | null; instrument: string; performedAt: Temporal.Instant; dueAt: Temporal.Instant; result: "pass" | "fail" | "adjusted"; reference?: string | null; qualifications?: string[] }> = z.object({
+export const maintenanceCalibrationInput = z.object({
   assetId: z.guid().nullable().exactOptional(),
   instrument: z.string().min(1).max(200),
   performedAt: z.custom<Temporal.Instant>(isInstant),
@@ -1481,9 +1481,9 @@ export const maintenanceCalibrationInput: z.ZodType<{ assetId?: string | null; i
   result: z.enum(["pass", "fail", "adjusted"]),
   reference: z.string().max(200).nullable().exactOptional(),
   qualifications: z.array(z.string()).meta({ description: "Qualification type keys the signed-in person must hold on performedAt." }).exactOptional(),
-}).meta({ title: "MaintenanceCalibrationInput" });
+}).meta({ title: "MaintenanceCalibrationInput" }) satisfies z.ZodType<{ assetId?: string | null; instrument: string; performedAt: Temporal.Instant; dueAt: Temporal.Instant; result: "pass" | "fail" | "adjusted"; reference?: string | null; qualifications?: string[] }>;
 
-export const damUsageRightInput: z.ZodType<{ nodeId: string; licensee: string; territory?: string | null; channel?: string | null; startsOn?: Temporal.PlainDate; expiresOn?: Temporal.PlainDate | null; note?: string | null }> = z.object({
+export const damUsageRightInput = z.object({
   nodeId: z.guid().meta({ description: "The drive file." }),
   licensee: z.string().min(1).max(200),
   territory: z.string().nullable().meta({ description: "Without one the right covers every territory." }).exactOptional(),
@@ -1491,26 +1491,26 @@ export const damUsageRightInput: z.ZodType<{ nodeId: string; licensee: string; t
   startsOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   expiresOn: z.custom<Temporal.PlainDate>(isPlainDate).nullable().meta({ description: "On or after startsOn. Without one the right never ends." }).exactOptional(),
   note: z.string().max(2000).nullable().exactOptional(),
-}).meta({ title: "DamUsageRightInput" });
+}).meta({ title: "DamUsageRightInput" }) satisfies z.ZodType<{ nodeId: string; licensee: string; territory?: string | null; channel?: string | null; startsOn?: Temporal.PlainDate; expiresOn?: Temporal.PlainDate | null; note?: string | null }>;
 
-export const limsSampleInput: z.ZodType<{ title: string; kind?: string | null; lot?: string | null; receivedOn?: Temporal.PlainDate; notes?: string | null }> = z.object({
+export const limsSampleInput = z.object({
   title: z.string().min(1).max(200),
   kind: z.string().max(100).nullable().exactOptional(),
   lot: z.string().max(100).nullable().exactOptional(),
   receivedOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   notes: z.string().max(4000).nullable().exactOptional(),
-}).meta({ title: "LimsSampleInput" });
+}).meta({ title: "LimsSampleInput" }) satisfies z.ZodType<{ title: string; kind?: string | null; lot?: string | null; receivedOn?: Temporal.PlainDate; notes?: string | null }>;
 
-export const limsMethodInput: z.ZodType<{ key: string; name: string; unit?: string | null; lowerLimit?: number | null; upperLimit?: number | null; formId?: string | null }> = z.object({
+export const limsMethodInput = z.object({
   key: z.string().min(1).max(41).meta({ description: "Lowercase letters, digits and underscores, starting with a letter." }),
   name: z.string().min(1).max(200),
   unit: z.string().max(40).nullable().exactOptional(),
   lowerLimit: z.number().nullable().exactOptional(),
   upperLimit: z.number().nullable().exactOptional(),
   formId: z.guid().nullable().exactOptional(),
-}).meta({ title: "LimsMethodInput" });
+}).meta({ title: "LimsMethodInput" }) satisfies z.ZodType<{ key: string; name: string; unit?: string | null; lowerLimit?: number | null; upperLimit?: number | null; formId?: string | null }>;
 
-export const appraisalCycleInput: z.ZodType<{ name: string; startsOn: string; endsOn: string; program?: string; anonymity?: "none" | "subject" | "all"; shareFeedback?: boolean; competencies?: Json[] }> = z.object({
+export const appraisalCycleInput = z.object({
   name: z.string().min(1).max(200),
   startsOn: z.string().meta({ description: "A date, `YYYY-MM-DD`." }),
   endsOn: z.string().meta({ description: "A date on or after `startsOn`, `YYYY-MM-DD`." }),
@@ -1518,71 +1518,71 @@ export const appraisalCycleInput: z.ZodType<{ name: string; startsOn: string; en
   anonymity: z.enum(["none", "subject", "all"]).meta({ description: "Who learns which peer wrote a review: `none`, `subject` (default) or `all`." }).exactOptional(),
   shareFeedback: z.boolean().meta({ description: "Whether the appraised person reads the manager and peer reviews once signed off." }).exactOptional(),
   competencies: z.array(z.json()).meta({ description: "The rubric, at most 20 items: `{ key, name, weight }` with a weight above 0 (default 1)." }).exactOptional(),
-}).meta({ title: "AppraisalCycleInput" });
+}).meta({ title: "AppraisalCycleInput" }) satisfies z.ZodType<{ name: string; startsOn: string; endsOn: string; program?: string; anonymity?: "none" | "subject" | "all"; shareFeedback?: boolean; competencies?: Json[] }>;
 
-export const appraisalReviewInput: z.ZodType<{ rating?: number; ratings?: Json[]; comments?: string; submissionId?: string }> = z.object({
+export const appraisalReviewInput = z.object({
   rating: z.int().min(1).max(5).meta({ description: "The overall rating, for a cycle without a rubric." }).exactOptional(),
   ratings: z.array(z.json()).meta({ description: "One `{ competency, rating, comment }` per competency, for a cycle with a rubric." }).exactOptional(),
   comments: z.string().max(10000).exactOptional(),
   submissionId: z.guid().meta({ description: "The forms submission that holds the longer answers." }).exactOptional(),
-}).meta({ title: "AppraisalReviewInput" });
+}).meta({ title: "AppraisalReviewInput" }) satisfies z.ZodType<{ rating?: number; ratings?: Json[]; comments?: string; submissionId?: string }>;
 
-export const pickListInput: z.ZodType<{ locationId: string; documentType: string; documentId: string; waveId?: string; assigneeId?: string }> = z.object({
+export const pickListInput = z.object({
   locationId: z.guid(),
   documentType: z.string().min(1).max(63),
   documentId: z.string().min(1).max(200),
   waveId: z.guid().exactOptional(),
   assigneeId: z.guid().exactOptional(),
-}).meta({ title: "PickListInput" });
+}).meta({ title: "PickListInput" }) satisfies z.ZodType<{ locationId: string; documentType: string; documentId: string; waveId?: string; assigneeId?: string }>;
 
-export const pickWaveInput: z.ZodType<{ name: string; locationId: string }> = z.object({
+export const pickWaveInput = z.object({
   name: z.string().min(1).max(200),
   locationId: z.guid(),
-}).meta({ title: "PickWaveInput" });
+}).meta({ title: "PickWaveInput" }) satisfies z.ZodType<{ name: string; locationId: string }>;
 
-export const pickLineInput: z.ZodType<{ quantity: number; binId?: string; lotId?: string; serials?: string[] }> = z.object({
+export const pickLineInput = z.object({
   quantity: z.number().meta({ description: "More than zero." }),
   binId: z.guid().exactOptional(),
   lotId: z.guid().exactOptional(),
   serials: z.array(z.string()).exactOptional(),
-}).meta({ title: "PickRecord" });
+}).meta({ title: "PickRecord" }) satisfies z.ZodType<{ quantity: number; binId?: string; lotId?: string; serials?: string[] }>;
 
-export const countPlanInput: z.ZodType<{ name: string; locationId: string; everyDays: number; variantIds?: string[]; varianceLimitBps?: number; startsOn?: string }> = z.object({
+export const countPlanInput = z.object({
   name: z.string().min(1).max(200),
   locationId: z.guid(),
   everyDays: z.int().min(1).max(3660),
   variantIds: z.array(z.guid()).exactOptional(),
   varianceLimitBps: z.int().min(0).max(999900).exactOptional(),
   startsOn: z.string().exactOptional(),
-}).meta({ title: "CountPlanInput" });
+}).meta({ title: "CountPlanInput" }) satisfies z.ZodType<{ name: string; locationId: string; everyDays: number; variantIds?: string[]; varianceLimitBps?: number; startsOn?: string }>;
 
-export const rfqInput: z.ZodType<{ title: string; currency: string; dueAt?: Temporal.Instant | null; notes?: string | null }> = z.object({
+export const rfqInput = z.object({
   title: z.string().min(1).max(200),
   currency: z.string().min(3).max(3).meta({ description: "An ISO 4217 code such as EUR." }),
   dueAt: z.custom<Temporal.Instant>(isInstant).nullable().exactOptional(),
   notes: z.string().max(4000).nullable().exactOptional(),
-}).meta({ title: "RfqInput" });
+}).meta({ title: "RfqInput" }) satisfies z.ZodType<{ title: string; currency: string; dueAt?: Temporal.Instant | null; notes?: string | null }>;
 
-export const tillInput: z.ZodType<{ name: string; currency: string; accountId?: string | null; location?: string | null }> = z.object({
+export const tillInput = z.object({
   name: z.string().min(1).max(100),
   currency: z.string().min(3).max(3).meta({ description: "An ISO 4217 code such as EUR." }),
   accountId: z.string().nullable().meta({ description: "The accounting account that holds the till's cash." }).exactOptional(),
   location: z.string().max(200).nullable().exactOptional(),
-}).meta({ title: "TillInput" });
+}).meta({ title: "TillInput" }) satisfies z.ZodType<{ name: string; currency: string; accountId?: string | null; location?: string | null }>;
 
-export const periodInput: z.ZodType<{ kind: string; startsOn: Temporal.PlainDate; endsOn: Temporal.PlainDate }> = z.object({
+export const periodInput = z.object({
   kind: z.string().min(1).meta({ description: "What the range is for, such as `fiscal_month`." }),
   startsOn: z.custom<Temporal.PlainDate>(isPlainDate),
   endsOn: z.custom<Temporal.PlainDate>(isPlainDate).meta({ description: "The last day of the range, inclusive." }),
-}).meta({ title: "CreatePeriodInput" });
+}).meta({ title: "CreatePeriodInput" }) satisfies z.ZodType<{ kind: string; startsOn: Temporal.PlainDate; endsOn: Temporal.PlainDate }>;
 
-export const checkoutSessionInput: z.ZodType<{ cartId: string; protocol: "acp" | "ucp"; idempotencyKey: string }> = z.object({
+export const checkoutSessionInput = z.object({
   cartId: z.string().min(1),
   protocol: z.enum(["acp", "ucp"]),
   idempotencyKey: z.string().min(1).max(255).meta({ description: "The agent's Idempotency-Key header." }),
-}).meta({ title: "CheckoutSessionInput" });
+}).meta({ title: "CheckoutSessionInput" }) satisfies z.ZodType<{ cartId: string; protocol: "acp" | "ucp"; idempotencyKey: string }>;
 
-export const careRuleInput: z.ZodType<{ id?: string; kind: "dose_range" | "duplicate_therapy" | "interaction"; medicationIds: string[]; minDose?: number | null; maxDose?: number | null; maxPerDay?: number | null; severity?: "info" | "warning" | "critical"; message?: string | null; active?: boolean }> = z.object({
+export const careRuleInput = z.object({
   id: z.guid().meta({ description: "Set to change a rule; leave out to add one." }).exactOptional(),
   kind: z.enum(["dose_range", "duplicate_therapy", "interaction"]),
   medicationIds: z.array(z.guid()).meta({ description: "One medication for a dose range, two for an interaction, two or more for a therapy group." }),
@@ -1592,9 +1592,9 @@ export const careRuleInput: z.ZodType<{ id?: string; kind: "dose_range" | "dupli
   severity: z.enum(["info", "warning", "critical"]).exactOptional(),
   message: z.string().max(1000).nullable().exactOptional(),
   active: z.boolean().exactOptional(),
-}).meta({ title: "CareRuleInput" });
+}).meta({ title: "CareRuleInput" }) satisfies z.ZodType<{ id?: string; kind: "dose_range" | "duplicate_therapy" | "interaction"; medicationIds: string[]; minDose?: number | null; maxDose?: number | null; maxPerDay?: number | null; severity?: "info" | "warning" | "critical"; message?: string | null; active?: boolean }>;
 
-export const productionOrderInput: z.ZodType<{ variantId: string; quantity: number; locationId?: string; dueOn?: Temporal.PlainDate; bomId?: string; note?: string; fields?: Json }> = z.object({
+export const productionOrderInput = z.object({
   variantId: z.guid(),
   quantity: z.number().meta({ description: "More than zero." }),
   locationId: z.guid().exactOptional(),
@@ -1602,24 +1602,24 @@ export const productionOrderInput: z.ZodType<{ variantId: string; quantity: numb
   bomId: z.guid().exactOptional(),
   note: z.string().max(10000).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "ProductionOrderInput" });
+}).meta({ title: "ProductionOrderInput" }) satisfies z.ZodType<{ variantId: string; quantity: number; locationId?: string; dueOn?: Temporal.PlainDate; bomId?: string; note?: string; fields?: Json }>;
 
-export const bomInput: z.ZodType<{ quantity?: number; components: Json[]; operations?: Json[]; note?: string }> = z.object({
+export const bomInput = z.object({
   quantity: z.number().meta({ description: "How many units the components make. Default 1." }).exactOptional(),
   components: z.array(z.json()).meta({ description: "At least one: `{ variantId, quantity, scrapBps, operation }`." }),
   operations: z.array(z.json()).meta({ description: "The routing: `{ sequence, workCenterId, title, setupMinutes, runMinutesPerUnit, instructionsNodeId, inspectionTemplate }`." }).exactOptional(),
   note: z.string().max(10000).exactOptional(),
-}).meta({ title: "BomInput" });
+}).meta({ title: "BomInput" }) satisfies z.ZodType<{ quantity?: number; components: Json[]; operations?: Json[]; note?: string }>;
 
-export const workCenterInput: z.ZodType<{ name?: string; assetId?: string | null; hoursPerDay?: number; costRate?: Json; archived?: boolean }> = z.object({
+export const workCenterInput = z.object({
   name: z.string().min(1).max(200).exactOptional(),
   assetId: z.guid().nullable().exactOptional(),
   hoursPerDay: z.number().exactOptional(),
   costRate: z.json().meta({ description: "Per hour, as `Money`." }).exactOptional(),
   archived: z.boolean().exactOptional(),
-}).meta({ title: "WorkCenterInput" });
+}).meta({ title: "WorkCenterInput" }) satisfies z.ZodType<{ name?: string; assetId?: string | null; hoursPerDay?: number; costRate?: Json; archived?: boolean }>;
 
-export const bankAccountInput: z.ZodType<{ name?: string; iban?: string | null; bic?: string | null; currency?: string; holder?: string | null; primary?: boolean; position?: number; journalId?: string | null; archived?: boolean; fields?: Json }> = z.object({
+export const bankAccountInput = z.object({
   name: z.string().min(1).max(200).exactOptional(),
   iban: z.string().max(42).nullable().meta({ description: "Checked against its ISO 13616 check digits; spaces are dropped." }).exactOptional(),
   bic: z.string().max(11).nullable().exactOptional(),
@@ -1630,15 +1630,15 @@ export const bankAccountInput: z.ZodType<{ name?: string; iban?: string | null; 
   journalId: z.guid().nullable().meta({ description: "An accounting journal of type bank or cash." }).exactOptional(),
   archived: z.boolean().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "BankAccountInput" });
+}).meta({ title: "BankAccountInput" }) satisfies z.ZodType<{ name?: string; iban?: string | null; bic?: string | null; currency?: string; holder?: string | null; primary?: boolean; position?: number; journalId?: string | null; archived?: boolean; fields?: Json }>;
 
-export const bankMatchInput: z.ZodType<{ targetType: "invoice" | "accounting_entry" | "expense_report" | "payment_batch"; targetId: string; amount?: unknown }> = z.object({
+export const bankMatchInput = z.object({
   targetType: z.enum(["invoice", "accounting_entry", "expense_report", "payment_batch"]),
   targetId: z.guid(),
   amount: z.unknown().exactOptional(),
-}).meta({ title: "BankMatchInput" });
+}).meta({ title: "BankMatchInput" }) satisfies z.ZodType<{ targetType: "invoice" | "accounting_entry" | "expense_report" | "payment_batch"; targetId: string; amount?: unknown }>;
 
-export const bankRuleInput: z.ZodType<{ name?: string; conditions?: Json; accountId?: string | null; partyId?: string | null; dimensions?: Json; priority?: number; active?: boolean }> = z.object({
+export const bankRuleInput = z.object({
   name: z.string().min(1).max(200).exactOptional(),
   conditions: z.json().meta({ description: "A filter tree over the transaction: accountId, bookedOn, valueOn, amount, direction, currency, counterpartyName, counterpartyIban, remittance, structuredReference, endToEndId." }).exactOptional(),
   accountId: z.guid().nullable().meta({ description: "The ledger account to book the other side to; none ignores the match." }).exactOptional(),
@@ -1646,9 +1646,9 @@ export const bankRuleInput: z.ZodType<{ name?: string; conditions?: Json; accoun
   dimensions: z.json().exactOptional(),
   priority: z.int().exactOptional(),
   active: z.boolean().exactOptional(),
-}).meta({ title: "BankRuleInput" });
+}).meta({ title: "BankRuleInput" }) satisfies z.ZodType<{ name?: string; conditions?: Json; accountId?: string | null; partyId?: string | null; dimensions?: Json; priority?: number; active?: boolean }>;
 
-export const legalEntityInput: z.ZodType<{ code?: string; name?: string; address?: Json; vatNumber?: string | null; cocNumber?: string | null; registrationScheme?: string | null; iban?: string | null; bic?: string | null; logoAttachmentId?: string | null; defaultCurrency?: string | null; fiscal?: Json }> = z.object({
+export const legalEntityInput = z.object({
   code: z.string().min(1).max(50).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   address: z.json().exactOptional(),
@@ -1660,9 +1660,9 @@ export const legalEntityInput: z.ZodType<{ code?: string; name?: string; address
   logoAttachmentId: z.guid().nullable().exactOptional(),
   defaultCurrency: z.string().nullable().exactOptional(),
   fiscal: z.json().meta({ description: "`{ fiscalYearStartMonth: 1 to 12, taxPeriod: 'monthly' | 'quarterly' }`." }).exactOptional(),
-}).meta({ title: "LegalEntityInput" });
+}).meta({ title: "LegalEntityInput" }) satisfies z.ZodType<{ code?: string; name?: string; address?: Json; vatNumber?: string | null; cocNumber?: string | null; registrationScheme?: string | null; iban?: string | null; bic?: string | null; logoAttachmentId?: string | null; defaultCurrency?: string | null; fiscal?: Json }>;
 
-export const fundingAwardInput: z.ZodType<{ funderId: string; productId: string; units: number; period: "week" | "month" | "total"; startsOn: Temporal.PlainDate; endsOn?: Temporal.PlainDate; reference?: string; status?: "requested" | "active"; fields?: Json }> = z.object({
+export const fundingAwardInput = z.object({
   funderId: z.guid(),
   productId: z.guid(),
   units: z.number().min(0),
@@ -1672,15 +1672,15 @@ export const fundingAwardInput: z.ZodType<{ funderId: string; productId: string;
   reference: z.string().max(200).exactOptional(),
   status: z.enum(["requested", "active"]).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "FundingAwardInput" });
+}).meta({ title: "FundingAwardInput" }) satisfies z.ZodType<{ funderId: string; productId: string; units: number; period: "week" | "month" | "total"; startsOn: Temporal.PlainDate; endsOn?: Temporal.PlainDate; reference?: string; status?: "requested" | "active"; fields?: Json }>;
 
-export const payrollRunInput: z.ZodType<{ from: Temporal.PlainDate; to: Temporal.PlainDate; label?: string }> = z.object({
+export const payrollRunInput = z.object({
   from: z.custom<Temporal.PlainDate>(isPlainDate).meta({ description: "The first day." }),
   to: z.custom<Temporal.PlainDate>(isPlainDate).meta({ description: "The last day; at most 400 days after from." }),
   label: z.string().min(1).max(200).exactOptional(),
-}).meta({ title: "PayrollRunInput" });
+}).meta({ title: "PayrollRunInput" }) satisfies z.ZodType<{ from: Temporal.PlainDate; to: Temporal.PlainDate; label?: string }>;
 
-export const taxCodeInput: z.ZodType<{ code?: string; name?: string; type?: "sales" | "purchase" | "exempt" | "zero" | "reverse_charge" | "intra_eu_goods" | "intra_eu_services" | "export" | "margin"; legalEntityId?: string | null; salesAccountId?: string | null; purchaseAccountId?: string | null; returnBoxes?: string[]; archived?: boolean; rateBps?: number; validFrom?: string }> = z.object({
+export const taxCodeInput = z.object({
   code: z.string().min(1).max(40).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   type: z.enum(["sales", "purchase", "exempt", "zero", "reverse_charge", "intra_eu_goods", "intra_eu_services", "export", "margin"]).exactOptional(),
@@ -1691,9 +1691,9 @@ export const taxCodeInput: z.ZodType<{ code?: string; name?: string; type?: "sal
   archived: z.boolean().exactOptional(),
   rateBps: z.int().min(0).max(10000).exactOptional(),
   validFrom: z.string().exactOptional(),
-}).meta({ title: "TaxCodeInput" });
+}).meta({ title: "TaxCodeInput" }) satisfies z.ZodType<{ code?: string; name?: string; type?: "sales" | "purchase" | "exempt" | "zero" | "reverse_charge" | "intra_eu_goods" | "intra_eu_services" | "export" | "margin"; legalEntityId?: string | null; salesAccountId?: string | null; purchaseAccountId?: string | null; returnBoxes?: string[]; archived?: boolean; rateBps?: number; validFrom?: string }>;
 
-export const shiftInput: z.ZodType<{ startsAt: Temporal.Instant; endsAt: Temporal.Instant; teamId?: string; locationId?: string; breakMinutes?: number; headcount?: number; requiredQualifications?: string[]; note?: string; shiftId?: string; fields?: Json }> = z.object({
+export const shiftInput = z.object({
   startsAt: z.custom<Temporal.Instant>(isInstant),
   endsAt: z.custom<Temporal.Instant>(isInstant),
   teamId: z.string().max(64).exactOptional(),
@@ -1704,9 +1704,9 @@ export const shiftInput: z.ZodType<{ startsAt: Temporal.Instant; endsAt: Tempora
   note: z.string().max(10000).exactOptional(),
   shiftId: z.guid().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "ShiftInput" });
+}).meta({ title: "ShiftInput" }) satisfies z.ZodType<{ startsAt: Temporal.Instant; endsAt: Temporal.Instant; teamId?: string; locationId?: string; breakMinutes?: number; headcount?: number; requiredQualifications?: string[]; note?: string; shiftId?: string; fields?: Json }>;
 
-export const shiftTemplateInput: z.ZodType<{ name: string; startsTime: string; endsTime: string; weekdays?: number[]; teamId?: string; locationId?: string; breakMinutes?: number; headcount?: number; requiredQualifications?: string[]; templateId?: string }> = z.object({
+export const shiftTemplateInput = z.object({
   name: z.string().min(1).max(200),
   startsTime: z.string().min(5).max(8).meta({ description: "A time of day, HH:MM." }),
   endsTime: z.string().min(5).max(8).meta({ description: "A time of day, HH:MM." }),
@@ -1717,9 +1717,9 @@ export const shiftTemplateInput: z.ZodType<{ name: string; startsTime: string; e
   headcount: z.int().min(1).max(1000).exactOptional(),
   requiredQualifications: z.array(z.string()).exactOptional(),
   templateId: z.guid().exactOptional(),
-}).meta({ title: "ShiftTemplateInput" });
+}).meta({ title: "ShiftTemplateInput" }) satisfies z.ZodType<{ name: string; startsTime: string; endsTime: string; weekdays?: number[]; teamId?: string; locationId?: string; breakMinutes?: number; headcount?: number; requiredQualifications?: string[]; templateId?: string }>;
 
-export const shiftAvailabilityInput: z.ZodType<{ onDate: Temporal.PlainDate; kind: "available" | "unavailable" | "preferred"; fromTime?: string; untilTime?: string; note?: string; userId?: string; employeeId?: string }> = z.object({
+export const shiftAvailabilityInput = z.object({
   onDate: z.custom<Temporal.PlainDate>(isPlainDate),
   kind: z.enum(["available", "unavailable", "preferred"]),
   fromTime: z.string().min(5).max(8).meta({ description: "A time of day, HH:MM." }).exactOptional(),
@@ -1727,9 +1727,9 @@ export const shiftAvailabilityInput: z.ZodType<{ onDate: Temporal.PlainDate; kin
   note: z.string().max(10000).exactOptional(),
   userId: z.guid().exactOptional(),
   employeeId: z.guid().exactOptional(),
-}).meta({ title: "ShiftAvailabilityInput" });
+}).meta({ title: "ShiftAvailabilityInput" }) satisfies z.ZodType<{ onDate: Temporal.PlainDate; kind: "available" | "unavailable" | "preferred"; fromTime?: string; untilTime?: string; note?: string; userId?: string; employeeId?: string }>;
 
-export const consentPurposeInput: z.ZodType<{ key: string; title: string; version?: string; description?: string; legalBasis?: "consent" | "contract" | "legal_obligation" | "vital_interest" | "public_task" | "legitimate_interest"; requiresSignature?: boolean; validMonths?: number; system?: boolean }> = z.object({
+export const consentPurposeInput = z.object({
   key: z.string().min(1).max(63).meta({ description: "Lowercase letters, digits, `_`, `-` and `.`, such as `marketing.email`." }),
   title: z.string().min(1).max(200),
   version: z.string().min(1).max(40).meta({ description: "Default `1`. A new version asks every record again." }).exactOptional(),
@@ -1738,9 +1738,9 @@ export const consentPurposeInput: z.ZodType<{ key: string; title: string; versio
   requiresSignature: z.boolean().exactOptional(),
   validMonths: z.int().min(1).max(1200).exactOptional(),
   system: z.boolean().meta({ description: "A system purpose every organization uses; service role only." }).exactOptional(),
-}).meta({ title: "ConsentPurposeInput" });
+}).meta({ title: "ConsentPurposeInput" }) satisfies z.ZodType<{ key: string; title: string; version?: string; description?: string; legalBasis?: "consent" | "contract" | "legal_obligation" | "vital_interest" | "public_task" | "legitimate_interest"; requiresSignature?: boolean; validMonths?: number; system?: boolean }>;
 
-export const observationInput: z.ZodType<{ subjectType: string; subjectId: string; definitionKey: string; value: unknown; observedAt?: Temporal.Instant; method?: string; device?: string; note?: string; fields?: Json }> = z.object({
+export const observationInput = z.object({
   subjectType: z.string().min(1).max(64),
   subjectId: z.string().min(1).max(200),
   definitionKey: z.string().min(1).max(63),
@@ -1750,9 +1750,9 @@ export const observationInput: z.ZodType<{ subjectType: string; subjectId: strin
   device: z.string().max(200).exactOptional(),
   note: z.string().max(4000).exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "ObservationInput" });
+}).meta({ title: "ObservationInput" }) satisfies z.ZodType<{ subjectType: string; subjectId: string; definitionKey: string; value: unknown; observedAt?: Temporal.Instant; method?: string; device?: string; note?: string; fields?: Json }>;
 
-export const observationDefinitionInput: z.ZodType<{ title: string; valueType: "number" | "integer" | "boolean" | "code" | "text" | "components"; unit?: string; codeSystem?: string; code?: string; components?: Json[]; decimals?: number; validLow?: number; validHigh?: number; referenceLow?: number; referenceHigh?: number; criticalLow?: number; criticalHigh?: number }> = z.object({
+export const observationDefinitionInput = z.object({
   title: z.string().min(1).max(200),
   valueType: z.enum(["number", "integer", "boolean", "code", "text", "components"]),
   unit: z.string().max(64).exactOptional(),
@@ -1766,9 +1766,9 @@ export const observationDefinitionInput: z.ZodType<{ title: string; valueType: "
   referenceHigh: z.number().exactOptional(),
   criticalLow: z.number().exactOptional(),
   criticalHigh: z.number().exactOptional(),
-}).meta({ title: "ObservationDefinitionInput" });
+}).meta({ title: "ObservationDefinitionInput" }) satisfies z.ZodType<{ title: string; valueType: "number" | "integer" | "boolean" | "code" | "text" | "components"; unit?: string; codeSystem?: string; code?: string; components?: Json[]; decimals?: number; validLow?: number; validHigh?: number; referenceLow?: number; referenceHigh?: number; criticalLow?: number; criticalHigh?: number }>;
 
-export const medicationInput: z.ZodType<{ name: string; unit: string; codeSystem?: "gtin" | "hpk" | "atc" | "rxnorm" | "custom"; code?: string; form?: string; strength?: string; highRisk?: boolean; medicationId?: string; fields?: Json }> = z.object({
+export const medicationInput = z.object({
   name: z.string().min(1).max(300),
   unit: z.string().min(1).max(50),
   codeSystem: z.enum(["gtin", "hpk", "atc", "rxnorm", "custom"]).exactOptional(),
@@ -1778,9 +1778,9 @@ export const medicationInput: z.ZodType<{ name: string; unit: string; codeSystem
   highRisk: z.boolean().exactOptional(),
   medicationId: z.guid().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "MedicationInput" });
+}).meta({ title: "MedicationInput" }) satisfies z.ZodType<{ name: string; unit: string; codeSystem?: "gtin" | "hpk" | "atc" | "rxnorm" | "custom"; code?: string; form?: string; strength?: string; highRisk?: boolean; medicationId?: string; fields?: Json }>;
 
-export const medicationOrderInput: z.ZodType<{ dose: number; doseUnit?: string; route?: string; schedule?: Json; asNeeded?: boolean; asNeededReason?: string; maxPerDay?: number; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate; prescriber?: string; requiresDoubleCheck?: boolean; fields?: Json }> = z.object({
+export const medicationOrderInput = z.object({
   dose: z.number().min(0),
   doseUnit: z.string().max(50).exactOptional(),
   route: z.string().max(100).exactOptional(),
@@ -1793,9 +1793,9 @@ export const medicationOrderInput: z.ZodType<{ dose: number; doseUnit?: string; 
   prescriber: z.string().max(300).exactOptional(),
   requiresDoubleCheck: z.boolean().exactOptional(),
   fields: z.json().meta({ description: "The extra columns, keyed by database name." }).exactOptional(),
-}).meta({ title: "MedicationOrderInput" });
+}).meta({ title: "MedicationOrderInput" }) satisfies z.ZodType<{ dose: number; doseUnit?: string; route?: string; schedule?: Json; asNeeded?: boolean; asNeededReason?: string; maxPerDay?: number; startsOn?: Temporal.PlainDate; endsOn?: Temporal.PlainDate; prescriber?: string; requiresDoubleCheck?: boolean; fields?: Json }>;
 
-export const employeeInput: z.ZodType<{ name: string; firstName?: string; lastName?: string; email?: string; userId?: string; jobTitle?: string; teamId?: string; managerId?: string; employmentType?: string; status?: "preboarding" | "active" | "on_leave"; startDate?: Temporal.PlainDate; endDate?: Temporal.PlainDate; origin?: Json; fields?: Json }> = z.object({
+export const employeeInput = z.object({
   name: z.string().min(1).max(200),
   firstName: z.string().max(200).exactOptional(),
   lastName: z.string().max(200).exactOptional(),
@@ -1810,16 +1810,16 @@ export const employeeInput: z.ZodType<{ name: string; firstName?: string; lastNa
   endDate: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
   origin: z.json().meta({ description: "A `{ type, id }` reference." }).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "EmployeeInput" });
+}).meta({ title: "EmployeeInput" }) satisfies z.ZodType<{ name: string; firstName?: string; lastName?: string; email?: string; userId?: string; jobTitle?: string; teamId?: string; managerId?: string; employmentType?: string; status?: "preboarding" | "active" | "on_leave"; startDate?: Temporal.PlainDate; endDate?: Temporal.PlainDate; origin?: Json; fields?: Json }>;
 
-export const employeeChange: z.ZodType<{ employeeId: string; field: string; value: unknown; expectedUpdatedAt?: Temporal.Instant }> = z.object({
+export const employeeChange = z.object({
   employeeId: z.guid(),
   field: z.string().min(1),
   value: z.unknown().meta({ description: "`null` clears the field." }),
   expectedUpdatedAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
-}).meta({ title: "EmployeeChange" });
+}).meta({ title: "EmployeeChange" }) satisfies z.ZodType<{ employeeId: string; field: string; value: unknown; expectedUpdatedAt?: Temporal.Instant }>;
 
-export const activityInput: z.ZodType<{ type: string; title: string; body?: string | null; outcome?: string | null; ownerId?: string | null; dueAt?: Temporal.Instant | null; doneAt?: Temporal.Instant | null; durationSeconds?: number | null; externalRef?: string | null; audience?: "team" | "subject" | "restricted" | null; restrictedRoles?: string[]; category?: string | null; goalId?: string | null; fields?: Json }> = z.object({
+export const activityInput = z.object({
   type: z.string().min(1),
   title: z.string().min(1).max(500),
   body: z.string().nullable().exactOptional(),
@@ -1834,9 +1834,9 @@ export const activityInput: z.ZodType<{ type: string; title: string; body?: stri
   category: z.string().min(1).nullable().exactOptional(),
   goalId: z.guid().nullable().exactOptional(),
   fields: z.json().meta({ description: "Values for the extra columns, by column name." }).exactOptional(),
-}).meta({ title: "ActivityInput" });
+}).meta({ title: "ActivityInput" }) satisfies z.ZodType<{ type: string; title: string; body?: string | null; outcome?: string | null; ownerId?: string | null; dueAt?: Temporal.Instant | null; doneAt?: Temporal.Instant | null; durationSeconds?: number | null; externalRef?: string | null; audience?: "team" | "subject" | "restricted" | null; restrictedRoles?: string[]; category?: string | null; goalId?: string | null; fields?: Json }>;
 
-export const activityChange: z.ZodType<{ type?: string; title?: string; body?: string | null; outcome?: string | null; ownerId?: string | null; dueAt?: Temporal.Instant | null; doneAt?: Temporal.Instant | null; durationSeconds?: number | null; externalRef?: string | null; audience?: "team" | "subject" | "restricted" | null; restrictedRoles?: string[]; category?: string | null; goalId?: string | null; fields?: Json }> = z.object({
+export const activityChange = z.object({
   type: z.string().min(1).exactOptional(),
   title: z.string().min(1).max(500).exactOptional(),
   body: z.string().nullable().exactOptional(),
@@ -1851,9 +1851,9 @@ export const activityChange: z.ZodType<{ type?: string; title?: string; body?: s
   category: z.string().min(1).nullable().exactOptional(),
   goalId: z.guid().nullable().exactOptional(),
   fields: z.json().meta({ description: "Values for the extra columns, by column name." }).exactOptional(),
-}).meta({ title: "ActivityChange" });
+}).meta({ title: "ActivityChange" }) satisfies z.ZodType<{ type?: string; title?: string; body?: string | null; outcome?: string | null; ownerId?: string | null; dueAt?: Temporal.Instant | null; doneAt?: Temporal.Instant | null; durationSeconds?: number | null; externalRef?: string | null; audience?: "team" | "subject" | "restricted" | null; restrictedRoles?: string[]; category?: string | null; goalId?: string | null; fields?: Json }>;
 
-export const messageInput: z.ZodType<{ body: string; document?: unknown; anchor?: unknown; mentionIds?: string[]; parentId?: string; broadcast?: boolean; scheduledFor?: Temporal.Instant; actor?: Json; attachmentIds?: string[]; fields?: Json }> = z.object({
+export const messageInput = z.object({
   body: z.string(),
   document: z.unknown().meta({ description: "A rich-text document (any JSON)." }).exactOptional(),
   anchor: z.unknown().meta({ description: "Where on the record a top-level message points." }).exactOptional(),
@@ -1864,39 +1864,39 @@ export const messageInput: z.ZodType<{ body: string; document?: unknown; anchor?
   actor: z.json().meta({ description: "Who acts: { kind, name }, stored as the author's kind and name." }).exactOptional(),
   attachmentIds: z.array(z.guid()).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set, keyed by database name." }).exactOptional(),
-}).meta({ title: "NewMessage" });
+}).meta({ title: "NewMessage" }) satisfies z.ZodType<{ body: string; document?: unknown; anchor?: unknown; mentionIds?: string[]; parentId?: string; broadcast?: boolean; scheduledFor?: Temporal.Instant; actor?: Json; attachmentIds?: string[]; fields?: Json }>;
 
-export const messageChange: z.ZodType<{ body: string; document?: unknown; mentionIds?: string[]; fields?: Json }> = z.object({
+export const messageChange = z.object({
   body: z.string().min(1),
   document: z.unknown().meta({ description: "`null` removes the document." }).exactOptional(),
   mentionIds: z.array(z.guid()).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set, keyed by database name." }).exactOptional(),
-}).meta({ title: "MessageEdition" });
+}).meta({ title: "MessageEdition" }) satisfies z.ZodType<{ body: string; document?: unknown; mentionIds?: string[]; fields?: Json }>;
 
-export const channelInput: z.ZodType<{ name: string; visibility?: "public" | "private"; topic?: string; purpose?: string; subject?: Json; memberIds?: string[] }> = z.object({
+export const channelInput = z.object({
   name: z.string().min(1).max(80),
   visibility: z.enum(["public", "private"]).exactOptional(),
   topic: z.string().max(250).exactOptional(),
   purpose: z.string().max(250).exactOptional(),
   subject: z.json().meta({ description: "The record to link: { type, id }." }).exactOptional(),
   memberIds: z.array(z.guid()).exactOptional(),
-}).meta({ title: "NewChannel" });
+}).meta({ title: "NewChannel" }) satisfies z.ZodType<{ name: string; visibility?: "public" | "private"; topic?: string; purpose?: string; subject?: Json; memberIds?: string[] }>;
 
-export const channelChange: z.ZodType<{ name?: string; visibility?: "public" | "private"; topic?: string | null; purpose?: string | null }> = z.object({
+export const channelChange = z.object({
   name: z.string().min(1).max(80).exactOptional(),
   visibility: z.enum(["public", "private"]).exactOptional(),
   topic: z.string().max(250).nullable().exactOptional(),
   purpose: z.string().max(250).nullable().exactOptional(),
-}).meta({ title: "ChannelChange" });
+}).meta({ title: "ChannelChange" }) satisfies z.ZodType<{ name?: string; visibility?: "public" | "private"; topic?: string | null; purpose?: string | null }>;
 
-export const mailAccountInput: z.ZodType<{ provider: string; address: string; credentialRef: Json; share?: "records" | "private" }> = z.object({
+export const mailAccountInput = z.object({
   provider: z.string().min(1).max(40),
   address: z.string().min(3).max(320),
   credentialRef: z.json().meta({ description: "The member's OAuth grant: { provider, tenant, ... }." }),
   share: z.enum(["records", "private"]).exactOptional(),
-}).meta({ title: "MailAccountInput" });
+}).meta({ title: "MailAccountInput" }) satisfies z.ZodType<{ provider: string; address: string; credentialRef: Json; share?: "records" | "private" }>;
 
-export const mailMessageInput: z.ZodType<{ to: Json[]; cc?: Json[]; bcc?: Json[]; subject: string; text?: string; html?: string; threadId?: string; templateVersionId?: string; track?: boolean; headers?: Json }> = z.object({
+export const mailMessageInput = z.object({
   to: z.array(z.json()).meta({ description: "The recipients: { address, name? }." }),
   cc: z.array(z.json()).exactOptional(),
   bcc: z.array(z.json()).exactOptional(),
@@ -1907,17 +1907,17 @@ export const mailMessageInput: z.ZodType<{ to: Json[]; cc?: Json[]; bcc?: Json[]
   templateVersionId: z.guid().exactOptional(),
   track: z.boolean().exactOptional(),
   headers: z.json().meta({ description: "Extra header fields by name, such as List-Unsubscribe; the ones the message writes itself are refused." }).exactOptional(),
-}).meta({ title: "MailDraft" });
+}).meta({ title: "MailDraft" }) satisfies z.ZodType<{ to: Json[]; cc?: Json[]; bcc?: Json[]; subject: string; text?: string; html?: string; threadId?: string; templateVersionId?: string; track?: boolean; headers?: Json }>;
 
-export const segmentInput: z.ZodType<{ id?: string; subjectType?: string; name?: string; description?: string; conditions?: Json }> = z.object({
+export const segmentInput = z.object({
   id: z.guid().exactOptional(),
   subjectType: z.string().min(1).max(63).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   description: z.string().max(2000).exactOptional(),
   conditions: z.json().meta({ description: "A FilterQuery over the subject type's rule fields." }).exactOptional(),
-}).meta({ title: "SegmentInput" });
+}).meta({ title: "SegmentInput" }) satisfies z.ZodType<{ id?: string; subjectType?: string; name?: string; description?: string; conditions?: Json }>;
 
-export const callInput: z.ZodType<{ provider?: string; providerCallId?: string; direction: "in" | "out"; status?: "ringing" | "in_progress" | "completed" | "missed" | "busy" | "failed" | "voicemail" | "cancelled"; from: string; to: string; startedAt?: Temporal.Instant; answeredAt?: Temporal.Instant; endedAt?: Temporal.Instant; durationSeconds?: number; recordingPath?: string; recordingConsent?: boolean; transcript?: string; summary?: string; subjectType?: string; subjectId?: string }> = z.object({
+export const callInput = z.object({
   provider: z.string().min(1).max(100).exactOptional(),
   providerCallId: z.string().min(1).max(200).exactOptional(),
   direction: z.enum(["in", "out"]),
@@ -1934,9 +1934,9 @@ export const callInput: z.ZodType<{ provider?: string; providerCallId?: string; 
   summary: z.string().max(10000).exactOptional(),
   subjectType: z.string().max(63).exactOptional(),
   subjectId: z.string().max(200).exactOptional(),
-}).meta({ title: "CallInput" });
+}).meta({ title: "CallInput" }) satisfies z.ZodType<{ provider?: string; providerCallId?: string; direction: "in" | "out"; status?: "ringing" | "in_progress" | "completed" | "missed" | "busy" | "failed" | "voicemail" | "cancelled"; from: string; to: string; startedAt?: Temporal.Instant; answeredAt?: Temporal.Instant; endedAt?: Temporal.Instant; durationSeconds?: number; recordingPath?: string; recordingConsent?: boolean; transcript?: string; summary?: string; subjectType?: string; subjectId?: string }>;
 
-export const phoneNumberInput: z.ZodType<{ id?: string; e164?: string; label?: string | null; provider?: string; providerRef?: string | null; forwardTo?: string | null; recordingMode?: "off" | "consent" | "always"; status?: "active" | "disabled"; expectedVersion?: Temporal.Instant }> = z.object({
+export const phoneNumberInput = z.object({
   id: z.guid().exactOptional(),
   e164: z.string().min(8).max(16).meta({ description: "The number in E.164 form, such as +14155550100." }).exactOptional(),
   label: z.string().max(200).nullable().exactOptional(),
@@ -1946,9 +1946,9 @@ export const phoneNumberInput: z.ZodType<{ id?: string; e164?: string; label?: s
   recordingMode: z.enum(["off", "consent", "always"]).exactOptional(),
   status: z.enum(["active", "disabled"]).exactOptional(),
   expectedVersion: z.custom<Temporal.Instant>(isInstant).meta({ description: "The number's `updatedAt` as you read it, with `id`; a newer number is a `STALE_WRITE` conflict." }).exactOptional(),
-}).meta({ title: "PhoneNumberInput" });
+}).meta({ title: "PhoneNumberInput" }) satisfies z.ZodType<{ id?: string; e164?: string; label?: string | null; provider?: string; providerRef?: string | null; forwardTo?: string | null; recordingMode?: "off" | "consent" | "always"; status?: "active" | "disabled"; expectedVersion?: Temporal.Instant }>;
 
-export const campaignInput: z.ZodType<{ id?: string; key?: string; name?: string; channel?: "email" | "sms" | "whatsapp"; segmentId?: string | null; subjectLine?: string | null; bodyText?: string; bodyHtml?: string | null; templateId?: string | null; consentPurpose?: string | null; throttlePerMinute?: number; scheduledAt?: Temporal.Instant | null }> = z.object({
+export const campaignInput = z.object({
   id: z.guid().exactOptional(),
   key: z.string().min(1).max(63).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
@@ -1961,9 +1961,9 @@ export const campaignInput: z.ZodType<{ id?: string; key?: string; name?: string
   consentPurpose: z.string().max(63).nullable().exactOptional(),
   throttlePerMinute: z.int().min(1).max(10000).exactOptional(),
   scheduledAt: z.custom<Temporal.Instant>(isInstant).nullable().exactOptional(),
-}).meta({ title: "CampaignInput" });
+}).meta({ title: "CampaignInput" }) satisfies z.ZodType<{ id?: string; key?: string; name?: string; channel?: "email" | "sms" | "whatsapp"; segmentId?: string | null; subjectLine?: string | null; bodyText?: string; bodyHtml?: string | null; templateId?: string | null; consentPurpose?: string | null; throttlePerMinute?: number; scheduledAt?: Temporal.Instant | null }>;
 
-export const assignmentQueueInput: z.ZodType<{ id?: string; name?: string; subjectType?: string; strategy?: "round_robin" | "weighted" | "load" | "field"; conditions?: Json; field?: string; dailyCap?: number; weeklyCap?: number; hours?: Json; rank?: number; enabled?: boolean }> = z.object({
+export const assignmentQueueInput = z.object({
   id: z.guid().exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   subjectType: z.string().min(1).max(63).exactOptional(),
@@ -1975,9 +1975,9 @@ export const assignmentQueueInput: z.ZodType<{ id?: string; name?: string; subje
   hours: z.json().meta({ description: "Working hours: { timeZone, start, end, days }." }).exactOptional(),
   rank: z.int().exactOptional(),
   enabled: z.boolean().exactOptional(),
-}).meta({ title: "AssignmentQueueInput" });
+}).meta({ title: "AssignmentQueueInput" }) satisfies z.ZodType<{ id?: string; name?: string; subjectType?: string; strategy?: "round_robin" | "weighted" | "load" | "field"; conditions?: Json; field?: string; dailyCap?: number; weeklyCap?: number; hours?: Json; rank?: number; enabled?: boolean }>;
 
-export const companyInput: z.ZodType<{ id?: string; name?: string; domain?: string | null; website?: string | null; vatId?: string | null; legalName?: string | null; registrationId?: string | null; phone?: string | null; lifecycle?: string; ownerId?: string | null; address?: Json | null; customerTermsId?: string | null; supplierTermsId?: string | null; creditBlock?: "none" | "soft" | "hard" | null; language?: string | null; creditLimit?: unknown | null; fields?: Json }> = z.object({
+export const companyInput = z.object({
   id: z.guid().exactOptional(),
   name: z.string().min(1).max(300).meta({ description: "Required when `id` is left out." }).exactOptional(),
   domain: z.string().nullable().exactOptional(),
@@ -1995,9 +1995,9 @@ export const companyInput: z.ZodType<{ id?: string; name?: string; domain?: stri
   language: z.string().nullable().exactOptional(),
   creditLimit: z.unknown().nullable().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "CompanyInput" });
+}).meta({ title: "CompanyInput" }) satisfies z.ZodType<{ id?: string; name?: string; domain?: string | null; website?: string | null; vatId?: string | null; legalName?: string | null; registrationId?: string | null; phone?: string | null; lifecycle?: string; ownerId?: string | null; address?: Json | null; customerTermsId?: string | null; supplierTermsId?: string | null; creditBlock?: "none" | "soft" | "hard" | null; language?: string | null; creditLimit?: unknown | null; fields?: Json }>;
 
-export const companyListFilter: z.ZodType<{ search?: string; lifecycle?: string; ownerId?: string; role?: string; supplierStatus?: "approved" | "conditional" | "blocked"; limit?: number; cursor?: Json }> = z.object({
+export const companyListFilter = z.object({
   search: z.string().exactOptional(),
   lifecycle: z.string().exactOptional(),
   ownerId: z.guid().exactOptional(),
@@ -2005,9 +2005,9 @@ export const companyListFilter: z.ZodType<{ search?: string; lifecycle?: string;
   supplierStatus: z.enum(["approved", "conditional", "blocked"]).exactOptional(),
   limit: z.int().min(1).exactOptional(),
   cursor: z.json().meta({ description: "The last row's `{ name, id }`." }).exactOptional(),
-}).meta({ title: "PartyListOptions" });
+}).meta({ title: "PartyListOptions" }) satisfies z.ZodType<{ search?: string; lifecycle?: string; ownerId?: string; role?: string; supplierStatus?: "approved" | "conditional" | "blocked"; limit?: number; cursor?: Json }>;
 
-export const personInput: z.ZodType<{ id?: string; name?: string; email?: string | null; phone?: string | null; title?: string | null; mode?: "external" | "tenant"; lifecycle?: string; ownerId?: string | null; userId?: string | null; customerTermsId?: string | null; supplierTermsId?: string | null; creditBlock?: "none" | "soft" | "hard" | null; language?: string | null; creditLimit?: unknown | null; fields?: Json }> = z.object({
+export const personInput = z.object({
   id: z.guid().exactOptional(),
   name: z.string().min(1).max(300).meta({ description: "Required when `id` is left out." }).exactOptional(),
   email: z.string().nullable().exactOptional(),
@@ -2023,9 +2023,9 @@ export const personInput: z.ZodType<{ id?: string; name?: string; email?: string
   language: z.string().nullable().exactOptional(),
   creditLimit: z.unknown().nullable().exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "PersonInput" });
+}).meta({ title: "PersonInput" }) satisfies z.ZodType<{ id?: string; name?: string; email?: string | null; phone?: string | null; title?: string | null; mode?: "external" | "tenant"; lifecycle?: string; ownerId?: string | null; userId?: string | null; customerTermsId?: string | null; supplierTermsId?: string | null; creditBlock?: "none" | "soft" | "hard" | null; language?: string | null; creditLimit?: unknown | null; fields?: Json }>;
 
-export const personListFilter: z.ZodType<{ search?: string; lifecycle?: string; ownerId?: string; role?: string; supplierStatus?: "approved" | "conditional" | "blocked"; limit?: number; cursor?: Json }> = z.object({
+export const personListFilter = z.object({
   search: z.string().exactOptional(),
   lifecycle: z.string().exactOptional(),
   ownerId: z.guid().exactOptional(),
@@ -2033,9 +2033,9 @@ export const personListFilter: z.ZodType<{ search?: string; lifecycle?: string; 
   supplierStatus: z.enum(["approved", "conditional", "blocked"]).exactOptional(),
   limit: z.int().min(1).exactOptional(),
   cursor: z.json().meta({ description: "The last row's `{ name, id }`." }).exactOptional(),
-}).meta({ title: "PartyListOptions" });
+}).meta({ title: "PartyListOptions" }) satisfies z.ZodType<{ search?: string; lifecycle?: string; ownerId?: string; role?: string; supplierStatus?: "approved" | "conditional" | "blocked"; limit?: number; cursor?: Json }>;
 
-export const workItemInput: z.ZodType<{ title: string; body?: string; parentId?: string; teamId?: string; workProjectId?: string; iterationId?: string; priority?: number; estimate?: number; progress?: number; startAt?: Temporal.Instant; endAt?: Temporal.Instant; dueAt?: Temporal.Instant; dueOn?: Temporal.PlainDate; pipelineId?: string; stageId?: string; attachmentIds?: string[]; fields?: Json }> = z.object({
+export const workItemInput = z.object({
   title: z.string().min(1).max(500),
   body: z.string().exactOptional(),
   parentId: z.guid().exactOptional(),
@@ -2053,16 +2053,16 @@ export const workItemInput: z.ZodType<{ title: string; body?: string; parentId?:
   stageId: z.guid().exactOptional(),
   attachmentIds: z.array(z.guid()).exactOptional(),
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
-}).meta({ title: "WorkItemInput" });
+}).meta({ title: "WorkItemInput" }) satisfies z.ZodType<{ title: string; body?: string; parentId?: string; teamId?: string; workProjectId?: string; iterationId?: string; priority?: number; estimate?: number; progress?: number; startAt?: Temporal.Instant; endAt?: Temporal.Instant; dueAt?: Temporal.Instant; dueOn?: Temporal.PlainDate; pipelineId?: string; stageId?: string; attachmentIds?: string[]; fields?: Json }>;
 
-export const workItemChange: z.ZodType<{ workItemId: string; expectedVersion?: Temporal.Instant; field: string; value: unknown }> = z.object({
+export const workItemChange = z.object({
   workItemId: z.guid(),
   expectedVersion: z.custom<Temporal.Instant>(isInstant).meta({ description: "The item's `updatedAt` as you read it; a newer item is a `STALE_WRITE` conflict." }).exactOptional(),
   field: z.string().min(1),
   value: z.unknown().meta({ description: "`null` clears the field." }),
-}).meta({ title: "WorkItemChange" });
+}).meta({ title: "WorkItemChange" }) satisfies z.ZodType<{ workItemId: string; expectedVersion?: Temporal.Instant; field: string; value: unknown }>;
 
-export const workItemListFilter: z.ZodType<{ teamId?: string; workProjectId?: string; iterationId?: string; parentId?: string; assigneeId?: string; states?: ("triage" | "backlog" | "unstarted" | "started" | "completed" | "canceled")[]; open?: boolean; search?: string; after?: string; limit?: number }> = z.object({
+export const workItemListFilter = z.object({
   teamId: z.guid().exactOptional(),
   workProjectId: z.guid().exactOptional(),
   iterationId: z.guid().exactOptional(),
@@ -2073,7 +2073,7 @@ export const workItemListFilter: z.ZodType<{ teamId?: string; workProjectId?: st
   search: z.string().exactOptional(),
   after: z.guid().exactOptional(),
   limit: z.int().min(1).exactOptional(),
-}).meta({ title: "WorkItemListOptions" });
+}).meta({ title: "WorkItemListOptions" }) satisfies z.ZodType<{ teamId?: string; workProjectId?: string; iterationId?: string; parentId?: string; assigneeId?: string; states?: ("triage" | "backlog" | "unstarted" | "started" | "completed" | "canceled")[]; open?: boolean; search?: string; after?: string; limit?: number }>;
 
 export const clientNotesRevealResult: z.ZodType<({ birthDate: string | null; diagnosis: string | null; id: string | null })[]> = z.array(z.object({ birthDate: z.iso.date().nullable(), diagnosis: z.string().nullable(), id: z.guid().nullable() }));
 

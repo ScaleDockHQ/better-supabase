@@ -9,7 +9,8 @@ import { MetadataRejectedError, stabilizeMetadata } from "./typegen.ts";
  * What the extras query set reads that a `GeneratorMetadata` document leaves
  * out.
  */
-const METADATA_GAPS: readonly string[] = [
+export const METADATA_GAPS: readonly string[] = [
+  "domain constraints",
   "multi-column unique keys and checks",
   "foreign key actions",
   "indexes",

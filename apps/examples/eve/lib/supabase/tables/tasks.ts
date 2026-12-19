@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"tasks">;
+export type Insert = InsertOf<"tasks">;
+export type Update = UpdateOf<"tasks">;
 
 export const tasksTable = /*#__PURE__*/ defineTable({"key":"tasks","name":"tasks","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true},"title":{"db":"title","type":"text"},"status":{"db":"status","type":"text","hasDefault":true,"enum":["todo","doing","done"]},"startsOn":{"db":"starts_on","type":"date","nullable":true},"dueOn":{"db":"due_on","type":"date","nullable":true},"assigneeId":{"db":"assignee_id","type":"uuid","nullable":true},"projectId":{"db":"project_id","type":"uuid"},"rank":{"db":"rank","type":"text","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"tasks_project_id_title_key":["projectId","title"]},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"tasks_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"project":{"table":"projects","kind":"one","nullable":false,"foreignKey":"tasks_project_id_fkey","columns":["organizationId","projectId"],"references":["organizationId","id"],"direction":"forward","onDelete":"cascade"}},"flags":{}});

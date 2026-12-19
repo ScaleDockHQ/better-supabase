@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"auditLogRestrictedDetails">;
+export type Insert = InsertOf<"auditLogRestrictedDetails">;
+export type Update = UpdateOf<"auditLogRestrictedDetails">;
 
 export const auditLogRestrictedDetailsTable = /*#__PURE__*/ defineTable({"key":"auditLogRestrictedDetails","name":"audit_log_restricted_details","schema":"public","kind":"table","columns":{"eventId":{"db":"event_id","type":"uuid"},"ipAddress":{"db":"ip_address","type":"inet","nullable":true},"userAgent":{"db":"user_agent","type":"text","nullable":true},"sessionId":{"db":"session_id","type":"text","nullable":true},"restrictedMetadata":{"db":"restricted_metadata","type":"jsonb","hasDefault":true,"json":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["eventId"],"uniqueKeys":{},"relations":{},"flags":{"timestamps":{"createdAt":"createdAt"}}});

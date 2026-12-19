@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"organizationBrandImages">;
+export type Insert = InsertOf<"organizationBrandImages">;
+export type Update = UpdateOf<"organizationBrandImages">;
 
 export const organizationBrandImagesTable = /*#__PURE__*/ defineTable({"key":"organizationBrandImages","name":"organization_brand_images","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"path":{"db":"path","type":"text"},"width":{"db":"width","type":"int4"},"height":{"db":"height","type":"int4"},"byteSize":{"db":"byte_size","type":"int4"},"position":{"db":"position","type":"int4","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"organization_brand_images_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

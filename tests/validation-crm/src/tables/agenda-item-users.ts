@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"agendaItemUsers">;
+export type Insert = InsertOf<"agendaItemUsers">;
+export type Update = UpdateOf<"agendaItemUsers">;
 
 export const agendaItemUsersTable = /*#__PURE__*/ defineTable({"key":"agendaItemUsers","name":"agenda_item_users","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"agendaItemId":{"db":"agenda_item_id","type":"uuid"},"userId":{"db":"user_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["agendaItemId","userId"],"uniqueKeys":{},"relations":{"agendaItem":{"table":"agendaItems","kind":"one","nullable":false,"foreignKey":"agenda_item_users_agenda_item_id_organization_id_fkey","columns":["agendaItemId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"agenda_item_users_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organizationUser":{"table":"organizationUsers","kind":"one","nullable":false,"foreignKey":"agenda_item_users_user_id_organization_id_fkey","columns":["userId","organizationId"],"references":["userId","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

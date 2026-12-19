@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"aiModelUseDefaults">;
+export type Insert = InsertOf<"aiModelUseDefaults">;
+export type Update = UpdateOf<"aiModelUseDefaults">;
 
 export const aiModelUseDefaultsTable = /*#__PURE__*/ defineTable({"key":"aiModelUseDefaults","name":"ai_model_use_defaults","schema":"public","kind":"table","columns":{"useCase":{"db":"use_case","type":"text","enum":["chat","suggestions","embedding","product-recognition","transcribe","web-search"]},"modelId":{"db":"model_id","type":"text"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["useCase"],"uniqueKeys":{},"relations":{"model":{"table":"aiModelSettings","kind":"one","nullable":false,"foreignKey":"ai_model_use_defaults_model_id_fkey","columns":["modelId"],"references":["modelId"],"direction":"forward"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"}}});

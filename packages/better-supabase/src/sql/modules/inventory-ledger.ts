@@ -36,9 +36,9 @@ const VALUE_COUNTERS: Readonly<Record<string, readonly [string, string]>> = {
 };
 
 const counterCase = (reason: string, index: 0 | 1): string =>
-  `case ${reason} ${Object.entries(STOCK_COUNTERS)
-    .map(([key, value]) => `when '${key}' then '${value[index]}'`)
-    .join(" ")} end`;
+  `case ${reason}\n${Object.entries(STOCK_COUNTERS)
+    .map(([key, value]) => `      when '${key}' then '${value[index]}'`)
+    .join("\n")}\n    end`;
 
 /**
  * A `jsonb` array of `{ lotId, quantity }`: the stock movement `movement` took
@@ -60,11 +60,11 @@ export function movementLots(
 }
 
 const valueCase = (reason: string, index: 0 | 1): string =>
-  `case ${reason} ${Object.entries(VALUE_COUNTERS)
-    .map(([key, value]) => `when '${key}' then '${value[index]}'`)
+  `case ${reason}\n${Object.entries(VALUE_COUNTERS)
+    .map(([key, value]) => `      when '${key}' then '${value[index]}'`)
     .join(
-      " ",
-    )} else '${index === 0 ? "stock_value:adjustments" : "Stock adjustments"}' end`;
+      "\n",
+    )}\n      else '${index === 0 ? "stock_value:adjustments" : "Stock adjustments"}'\n    end`;
 
 /**
  * Reasons that sell, ship or consume stock: they skip hold bins and expired

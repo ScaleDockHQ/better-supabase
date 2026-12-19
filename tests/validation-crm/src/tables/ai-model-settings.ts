@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"aiModelSettings">;
+export type Insert = InsertOf<"aiModelSettings">;
+export type Update = UpdateOf<"aiModelSettings">;
 
 export const aiModelSettingsTable = /*#__PURE__*/ defineTable({"key":"aiModelSettings","name":"ai_model_settings","schema":"public","kind":"table","columns":{"modelId":{"db":"model_id","type":"text"},"enabled":{"db":"enabled","type":"bool","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["modelId"],"uniqueKeys":{},"relations":{"aiModelUseDefaults":{"table":"aiModelUseDefaults","kind":"many","nullable":true,"foreignKey":"ai_model_use_defaults_model_id_fkey","columns":["modelId"],"references":["modelId"],"direction":"reverse"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"}}});

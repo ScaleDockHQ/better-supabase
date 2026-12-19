@@ -561,7 +561,7 @@ describe("vercelSandboxes.getSandboxSession", () => {
 
     expect(sdk.calls[0]).toEqual([
       "getOrCreate",
-      { persistent: true, name: "chat-chat_1" },
+      { persistent: true, name: "chat-chat_1", onCreate: expect.any(Function) },
     ]);
     expect(registry.touched).toEqual(["row_1"]);
     expect(registry.registered).toEqual([]);
@@ -599,8 +599,42 @@ describe("vercelSandboxes.getSandboxSession", () => {
 
     expect(sdk.calls[0]).toEqual([
       "getOrCreate",
-      { name: "other-box", signal },
+      { name: "other-box", signal, onCreate: expect.any(Function) },
     ]);
+  });
+
+  it("refreshes networkPolicy on durable sandbox reuse and skips update on fresh create", async () => {
+    const policy = "deny-all" as const;
+
+    const reusedSdk = fakeSdk({ exists: true });
+
+    const reused = vercelSandboxes({
+      sandboxes: fakeRegistry().sandboxes,
+      defaults: { networkPolicy: policy },
+      load: async () => reusedSdk.module,
+      loadSession: async () => sessions,
+    });
+
+    await reused.getSandboxSession({ sandboxId: "chat-chat_1" });
+
+    expect(reusedSdk.calls).toContainEqual([
+      "update",
+      "chat-chat_1",
+      { networkPolicy: policy },
+    ]);
+
+    const freshSdk = fakeSdk({ exists: false });
+
+    const fresh = vercelSandboxes({
+      sandboxes: fakeRegistry().sandboxes,
+      defaults: { networkPolicy: policy },
+      load: async () => freshSdk.module,
+      loadSession: async () => sessions,
+    });
+
+    await fresh.getSandboxSession({ sandboxId: "chat-chat_1" });
+
+    expect(freshSdk.calls.filter(([op]) => op === "update")).toEqual([]);
   });
 
   it("rejects without @vercel/sandbox or @ai-sdk/sandbox-vercel", async () => {

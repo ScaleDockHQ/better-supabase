@@ -85,17 +85,14 @@ code to its bundle:
 
 ```ts title="src/adapter.ts"
 import type {
+  AuthorizationProvider,
+  AuthorizationTokenHook,
   Authorizer,
   ContractApiVersion,
-  Provider,
-  TokenHook,
 } from "better-supabase/contract";
 
 const apiVersion: ContractApiVersion = 1;
 ```
-
-`Provider` is `AuthorizationProvider` and `TokenHook` is
-`AuthorizationTokenHook`, under the names an adapter uses.
 
 ## What reads it
 

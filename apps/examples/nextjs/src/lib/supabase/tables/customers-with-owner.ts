@@ -2,6 +2,9 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { RowOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"customersWithOwner">;
 
 export const customersWithOwnerTable = /*#__PURE__*/ defineTable({"key":"customersWithOwner","name":"customers_with_owner","schema":"public","kind":"view","columns":{"id":{"db":"id","type":"uuid","insertable":false,"updatable":false},"organizationId":{"db":"organization_id","type":"uuid","insertable":false,"updatable":false},"name":{"db":"name","type":"text","insertable":false,"updatable":false},"status":{"db":"status","type":"text","insertable":false,"updatable":false},"ownerTeamId":{"db":"owner_team_id","type":"uuid","nullable":true,"insertable":false,"updatable":false},"ownerTeamName":{"db":"owner_team_name","type":"text","nullable":true,"insertable":false,"updatable":false}},"primaryKey":[],"uniqueKeys":{},"relations":{},"flags":{"tenant":"organizationId"},"description":"Open customers with the name of the team that owns them, read with the caller's row level security on both tables."});

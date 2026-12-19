@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"integrationInstallationSecrets">;
+export type Insert = InsertOf<"integrationInstallationSecrets">;
+export type Update = UpdateOf<"integrationInstallationSecrets">;
 
 export const integrationInstallationSecretsTable = /*#__PURE__*/ defineTable({"key":"integrationInstallationSecrets","name":"integration_installation_secrets","schema":"public","kind":"table","columns":{"installationId":{"db":"installation_id","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid"},"baseUrl":{"db":"base_url","type":"text","nullable":true},"authHeaderName":{"db":"auth_header_name","type":"text","nullable":true},"authHeaderValue":{"db":"auth_header_value","type":"text","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["installationId"],"uniqueKeys":{},"relations":{"installation":{"table":"integrationInstallations","kind":"one","nullable":false,"foreignKey":"integration_installation_secr_installation_id_organization_fkey","columns":["installationId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"integration_installation_secrets_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

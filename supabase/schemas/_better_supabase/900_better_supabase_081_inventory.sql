@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:082f6fa0b6372a6bd57e13e0351e6f2c538824c9ba70ef339cf109180285093b
+-- @bsb-hash sha256:427ae4dda1bd6d8e1673eb0d3a47ac7bffce3273856d260590ace3116f5d62a1
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -727,7 +727,35 @@ begin
 
   v_suffix := case when v_unit = 'item' and v_scale = 0 then '' else ':' || v_unit || ':' || v_scale::text end;
   v_lines := v_lines || jsonb_build_array(jsonb_build_object('account', "better_supabase"."ledger_account_for"(move_stock.tenant, 'stock_counter',
-    case move_stock.reason when 'adjustment' then 'stock:adjustments' when 'damage' then 'stock:adjustments' when 'loss' then 'stock:adjustments' when 'count' then 'stock:adjustments' when 'expired' then 'stock:adjustments' when 'scrap' then 'stock:adjustments' when 'receipt' then 'stock:suppliers' when 'sale' then 'stock:customers' when 'return' then 'stock:customers' when 'transfer_out' then 'stock:transit' when 'transfer_in' then 'stock:transit' when 'consumption' then 'stock:production' when 'production' then 'stock:production' end || v_suffix, case move_stock.reason when 'adjustment' then 'Adjustments' when 'damage' then 'Adjustments' when 'loss' then 'Adjustments' when 'count' then 'Adjustments' when 'expired' then 'Adjustments' when 'scrap' then 'Adjustments' when 'receipt' then 'Suppliers' when 'sale' then 'Customers' when 'return' then 'Customers' when 'transfer_out' then 'In transit' when 'transfer_in' then 'In transit' when 'consumption' then 'Production' when 'production' then 'Production' end, v_unit, v_scale,
+    case move_stock.reason
+      when 'adjustment' then 'stock:adjustments'
+      when 'damage' then 'stock:adjustments'
+      when 'loss' then 'stock:adjustments'
+      when 'count' then 'stock:adjustments'
+      when 'expired' then 'stock:adjustments'
+      when 'scrap' then 'stock:adjustments'
+      when 'receipt' then 'stock:suppliers'
+      when 'sale' then 'stock:customers'
+      when 'return' then 'stock:customers'
+      when 'transfer_out' then 'stock:transit'
+      when 'transfer_in' then 'stock:transit'
+      when 'consumption' then 'stock:production'
+      when 'production' then 'stock:production'
+    end || v_suffix, case move_stock.reason
+      when 'adjustment' then 'Adjustments'
+      when 'damage' then 'Adjustments'
+      when 'loss' then 'Adjustments'
+      when 'count' then 'Adjustments'
+      when 'expired' then 'Adjustments'
+      when 'scrap' then 'Adjustments'
+      when 'receipt' then 'Suppliers'
+      when 'sale' then 'Customers'
+      when 'return' then 'Customers'
+      when 'transfer_out' then 'In transit'
+      when 'transfer_in' then 'In transit'
+      when 'consumption' then 'Production'
+      when 'production' then 'Production'
+    end, v_unit, v_scale,
     null, null, null, true, 'inventory.read', 'inventory', null), 'amount', -(move_stock.quantity * v_factor)::bigint));
 
   if v_costing = 'average' and move_stock.reason not in ('transfer_in', 'transfer_out') then
@@ -749,8 +777,22 @@ begin
     if v_value <> 0 then
       v_lines := v_lines || jsonb_build_array(
         jsonb_build_object('account', v_value_account, 'amount', v_value),
-        jsonb_build_object('account', "better_supabase"."ledger_account_for"(move_stock.tenant, 'stock_value_counter', case move_stock.reason when 'receipt' then 'stock_value:suppliers' when 'sale' then 'stock_value:cogs' when 'return' then 'stock_value:cogs' when 'consumption' then 'stock_value:production' when 'production' then 'stock_value:production' else 'stock_value:adjustments' end || ':' || v_currency,
-          case move_stock.reason when 'receipt' then 'Stock purchases' when 'sale' then 'Cost of goods sold' when 'return' then 'Cost of goods sold' when 'consumption' then 'Work in progress' when 'production' then 'Work in progress' else 'Stock adjustments' end || ' ' || v_currency, v_currency, 0::smallint, null, null, null, true, 'inventory.read', 'inventory', null),
+        jsonb_build_object('account', "better_supabase"."ledger_account_for"(move_stock.tenant, 'stock_value_counter', case move_stock.reason
+      when 'receipt' then 'stock_value:suppliers'
+      when 'sale' then 'stock_value:cogs'
+      when 'return' then 'stock_value:cogs'
+      when 'consumption' then 'stock_value:production'
+      when 'production' then 'stock_value:production'
+      else 'stock_value:adjustments'
+    end || ':' || v_currency,
+          case move_stock.reason
+      when 'receipt' then 'Stock purchases'
+      when 'sale' then 'Cost of goods sold'
+      when 'return' then 'Cost of goods sold'
+      when 'consumption' then 'Work in progress'
+      when 'production' then 'Work in progress'
+      else 'Stock adjustments'
+    end || ' ' || v_currency, v_currency, 0::smallint, null, null, null, true, 'inventory.read', 'inventory', null),
           'amount', -v_value));
     end if;
     update "better_supabase"."stock_items" x set "average_cost" = case when v_total + move_stock.quantity > 0
@@ -785,7 +827,15 @@ begin
     end if;
   end if;
   if v_point is not null and (v_after - move_stock.quantity + v_held) > v_point and v_after <= v_point then
-    perform "better_supabase".emit_event('stock.reorder_point_reached', jsonb_build_object('organizationId', move_stock.tenant, 'subjectType', 'product_variant', 'subjectId', move_stock.variant::text, 'variantId', move_stock.variant, 'locationId', move_stock.location, 'available', v_after::text, 'reorderPoint', v_point::text), 'stock-levels/' || move_stock.variant::text || '/' || move_stock.location::text, (move_stock.tenant)::text, null, 'better-supabase/inventory');
+    perform "better_supabase".emit_event('stock.reorder_point_reached', jsonb_build_object(
+      'organizationId', move_stock.tenant,
+      'subjectType', 'product_variant',
+      'subjectId', move_stock.variant::text,
+      'variantId', move_stock.variant,
+      'locationId', move_stock.location,
+      'available', v_after::text,
+      'reorderPoint', v_point::text
+    ), 'stock-levels/' || move_stock.variant::text || '/' || move_stock.location::text, (move_stock.tenant)::text, null, 'better-supabase/inventory');
   end if;
   if move_stock.quantity > 0 then
     perform "better_supabase"."fill_backorders"(move_stock.tenant, move_stock.variant, move_stock.location);
@@ -3216,7 +3266,15 @@ begin
   where x."variant_id" = reserve_stock.variant and x."location_id" = reserve_stock.location
   returning x."available" into v_after;
   if v_point is not null and v_before > v_point and v_after <= v_point then
-    perform "better_supabase".emit_event('stock.reorder_point_reached', jsonb_build_object('organizationId', v_tenant, 'subjectType', 'product_variant', 'subjectId', reserve_stock.variant::text, 'variantId', reserve_stock.variant, 'locationId', reserve_stock.location, 'available', v_after::text, 'reorderPoint', v_point::text), 'stock-levels/' || reserve_stock.variant::text || '/' || reserve_stock.location::text, (v_tenant)::text, null, 'better-supabase/inventory');
+    perform "better_supabase".emit_event('stock.reorder_point_reached', jsonb_build_object(
+      'organizationId', v_tenant,
+      'subjectType', 'product_variant',
+      'subjectId', reserve_stock.variant::text,
+      'variantId', reserve_stock.variant,
+      'locationId', reserve_stock.location,
+      'available', v_after::text,
+      'reorderPoint', v_point::text
+    ), 'stock-levels/' || reserve_stock.variant::text || '/' || reserve_stock.location::text, (v_tenant)::text, null, 'better-supabase/inventory');
   end if;
   perform "better_supabase".emit_event('reservation.created', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'variantId', reserve_stock.variant, 'locationId', reserve_stock.location, 'quantity', reserve_stock.quantity::text), 'stock-reservations/' || v_id::text, (v_tenant)::text, null, 'better-supabase/inventory');
   declare

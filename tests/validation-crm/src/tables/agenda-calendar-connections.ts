@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"agendaCalendarConnections">;
+export type Insert = InsertOf<"agendaCalendarConnections">;
+export type Update = UpdateOf<"agendaCalendarConnections">;
 
 export const agendaCalendarConnectionsTable = /*#__PURE__*/ defineTable({"key":"agendaCalendarConnections","name":"agenda_calendar_connections","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"userId":{"db":"user_id","type":"uuid"},"provider":{"db":"provider","type":"text"},"providerAccountEmail":{"db":"provider_account_email","type":"text","nullable":true},"name":{"db":"name","type":"text"},"status":{"db":"status","type":"text","hasDefault":true,"enum":["active","disabled","error"]},"createdBy":{"db":"created_by","type":"uuid","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"agenda_calendar_connections_organization_id_user_id_provide_key":["organizationId","userId","provider","providerAccountEmail"]},"relations":{"agendaCalendarConnectionSecret":{"table":"agendaCalendarConnectionSecrets","kind":"one","nullable":true,"foreignKey":"agenda_calendar_connection_secrets_connection_id_fkey","columns":["id"],"references":["connectionId"],"direction":"reverse","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"agenda_calendar_connections_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"agendaExternalCalendars":{"table":"agendaExternalCalendars","kind":"many","nullable":true,"foreignKey":"agenda_external_calendars_connection_id_fkey","columns":["id"],"references":["connectionId"],"direction":"reverse","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

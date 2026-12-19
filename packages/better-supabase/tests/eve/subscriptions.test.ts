@@ -199,4 +199,141 @@ describe("supabaseSubscriptions", () => {
       },
     ]);
   });
+
+  it("suppresses delivery when the formatter returns null instead of falling back to the default message", async () => {
+    const subs = supabaseSubscriptions({
+      outbox: {
+        register: () => AsyncResult.ok(0),
+        consume: async () => ({ delivered: 0 }),
+      },
+      ...options,
+      format: ({ data }) =>
+        data["important"] === true ? `Important: ${String(data["id"])}` : null,
+    });
+
+    await expect(
+      subs.definition.onEvent({
+        auth: auth("org-1"),
+        event: { name: "deal.updated", id: "e1", data: { id: "row-1" } },
+        subscription: {
+          event: "deal.updated",
+          input: { tenant: "org-1", subject: "deal-1" },
+        },
+      }),
+    ).resolves.toBeNull();
+
+    await expect(
+      subs.definition.onEvent({
+        auth: auth("org-1"),
+        event: {
+          name: "deal.updated",
+          id: "e2",
+          data: { id: "row-2", important: true },
+        },
+        subscription: {
+          event: "deal.updated",
+          input: { tenant: "org-1", subject: "deal-2" },
+        },
+      }),
+    ).resolves.toBe("Important: row-2");
+  });
+
+  it("drops messages when authorization is revoked after subscribing or tenant/auth mismatches", async () => {
+    let allowed = true;
+    const checks: unknown[] = [];
+
+    const subs = supabaseSubscriptions({
+      outbox: {
+        register: () => AsyncResult.ok(0),
+        consume: async () => ({ delivered: 0 }),
+      },
+      ...options,
+      authorization: {
+        canRead: (input) => {
+          checks.push(input);
+
+          return allowed;
+        },
+      },
+    });
+
+    await expect(
+      subs.definition.onSubscribe({
+        auth: auth("org-1"),
+        subscription: {
+          event: "deal.updated",
+          input: { tenant: "org-1", subject: "deal-1" },
+        },
+      }),
+    ).resolves.toEqual({ input: { tenant: "org-1", subject: "deal-1" } });
+
+    await expect(
+      subs.definition.onEvent({
+        auth: auth("org-1"),
+        event: { name: "deal.updated", id: "e1", data: { id: "row-1" } },
+        subscription: {
+          event: "deal.updated",
+          input: { tenant: "org-1", subject: "deal-1" },
+        },
+      }),
+    ).resolves.toBe("deal.updated deal-1");
+
+    // Revoke read access after subscribing; subsequent deliveries must drop.
+    allowed = false;
+
+    await expect(
+      subs.definition.onEvent({
+        auth: auth("org-1"),
+        event: { name: "deal.updated", id: "e2", data: { id: "row-1" } },
+        subscription: {
+          event: "deal.updated",
+          input: { tenant: "org-1", subject: "deal-1" },
+        },
+      }),
+    ).resolves.toBeNull();
+
+    // Missing auth or tenant mismatch drops delivery without invoking canRead.
+    await expect(
+      subs.definition.onEvent({
+        auth: null,
+        event: { name: "deal.updated", id: "e3", data: { id: "row-1" } },
+        subscription: {
+          event: "deal.updated",
+          input: { tenant: "org-1", subject: "deal-1" },
+        },
+      }),
+    ).resolves.toBeNull();
+
+    await expect(
+      subs.definition.onEvent({
+        auth: auth("org-2"),
+        event: { name: "deal.updated", id: "e4", data: { id: "row-1" } },
+        subscription: {
+          event: "deal.updated",
+          input: { tenant: "org-1", subject: "deal-1" },
+        },
+      }),
+    ).resolves.toBeNull();
+
+    expect(checks).toEqual([
+      {
+        principalId: "user-1",
+        tenant: "org-1",
+        table: "deal",
+        subject: "deal-1",
+      },
+      {
+        principalId: "user-1",
+        tenant: "org-1",
+        table: "deal",
+        subject: "deal-1",
+      },
+      {
+        principalId: "user-1",
+        tenant: "org-1",
+        table: "deal",
+        subject: "deal-1",
+      },
+    ]);
+  });
 });

@@ -510,3 +510,26 @@ function write(
       return ok({ id, type });
     });
 }
+
+export type {
+  ConnectEventAuthorizationInput,
+  ConnectEventAuthorizer,
+  ConnectEventDescriptor,
+  ConnectEventDiscoverInput,
+  ConnectEventDiscoverResult,
+  ConnectEventListInput,
+  ConnectEventMcpModule,
+  ConnectEventMcpRequestOptions,
+  ConnectEventReconcileError,
+  ConnectEventReconcileInput,
+  ConnectEventReconcileResult,
+  ConnectEvents,
+  ConnectEventsOptions,
+  ConnectEventScopeInput,
+  ConnectEventSubscribeInput,
+  ConnectEventTokenParams,
+  ConnectEventUnsubscribeInput,
+  ConnectMcpSubscription,
+} from "./events-lifecycle.ts";
+
+export { connectEvents } from "./events-lifecycle.ts";

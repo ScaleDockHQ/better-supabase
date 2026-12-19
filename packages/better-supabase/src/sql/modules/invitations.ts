@@ -7,7 +7,8 @@ import type {
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import type { InviteTable } from "./invitations-tables.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
+import { sqlString } from "../../core/template.ts";
+import { createTrigger } from "../emit/trigger.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   extraFieldsArg,
@@ -16,7 +17,6 @@ import {
   revokeTable,
   schemaPreamble,
   SERVICE_CALLER,
-  updatedAt,
   writeExtraColumns,
 } from "../shared.ts";
 import {
@@ -156,39 +156,63 @@ function tenantTableSql(ctx: BlockSqlContext): string {
 `;
   }
 
-  const add = (logical: string, type: string) =>
-    t.has(logical)
-      ? `alter table ${t.table} add column if not exists ${c(logical)} ${type};\n`
-      : "";
+  const col = (logical: string, type: string): readonly string[] =>
+    t.has(logical) ? [`  ${c(logical)} ${type}`] : [];
 
-  const roleCheck =
+  const roleCheck: readonly string[] =
     accessModel(ctx) === "roles" && !roleThrough(ctx.of("memberships"))
-      ? `alter table ${t.table}
-  add constraint invitations_role_check check (${c("role")} in (${roleNames(ctx).map(sqlString).join(", ")}));
-`
-      : "";
+      ? [
+          `  constraint invitations_role_check check (${c("role")} in (${roleNames(ctx).map(sqlString).join(", ")}))`,
+        ]
+      : [];
+
+  const columns: readonly string[] = [
+    `  ${c("id")} uuid primary key default gen_random_uuid()`,
+    `  ${c("tenant")} ${ctx.idType} not null`,
+    `  ${c("email")} text not null`,
+    `  ${c("role")} text not null`,
+    `  ${c("tokenHash")} text not null unique`,
+    `  ${c("expiresAt")} timestamptz not null`,
+    `  ${c("acceptedAt")} timestamptz`,
+    ...col("invitedBy", "uuid references auth.users (id) on delete set null"),
+    ...col("createdAt", "timestamptz not null default now()"),
+    ...col("updatedAt", "timestamptz not null default now()"),
+    ...col("acceptedBy", "uuid references auth.users (id) on delete set null"),
+    ...col("declinedAt", "timestamptz"),
+    ...col("revokedAt", "timestamptz"),
+    ...col("prefill", "jsonb not null default '{}'"),
+    ...roleCheck,
+  ];
 
   const where = openFilter(t, t.table).replaceAll(`${t.table}.`, "");
 
+  const updatedAtTrigger = t.has("updatedAt")
+    ? `${createTrigger({
+        name: "bsb_updated_at",
+        timing: "before",
+        events: ["update"],
+        table: t.table,
+        fn: "better_supabase.set_updated_at",
+        args: [sqlString(c("updatedAt").replaceAll('"', ""))],
+      })}\n`
+    : "";
+
+  const add = (logical: string, type: string): string =>
+    ctx.rerunnable && t.has(logical)
+      ? `alter table ${t.table} add column if not exists ${c(logical)} ${type};\n`
+      : "";
+
+  const rerunnableUpgrade = ctx.rerunnable
+    ? `${add("invitedBy", "uuid references auth.users (id) on delete set null")}${add("createdAt", "timestamptz not null default now()")}${add("updatedAt", "timestamptz not null default now()")}${add("acceptedBy", "uuid references auth.users (id) on delete set null")}${add("declinedAt", "timestamptz")}${add("revokedAt", "timestamptz")}${add("prefill", "jsonb not null default '{}'")}`
+    : "";
+
   return `
 create table if not exists ${t.table} (
-  ${c("id")} uuid primary key default gen_random_uuid(),
-  ${c("tenant")} ${ctx.idType} not null,
-  ${c("email")} text not null,
-  ${c("role")} text not null,
-  ${c("tokenHash")} text not null unique,
-  ${c("expiresAt")} timestamptz not null,
-  ${c("acceptedAt")} timestamptz
+${columns.join(",\n")}
 );
-alter table ${t.table} alter column ${c("tenant")} set not null;
-alter table ${t.table} alter column ${c("role")} drop default;
-${add("invitedBy", "uuid references auth.users (id) on delete set null")}${add("createdAt", "timestamptz not null default now()")}${add("acceptedBy", "uuid references auth.users (id) on delete set null")}${add("declinedAt", "timestamptz")}${add("revokedAt", "timestamptz")}${add("prefill", "jsonb not null default '{}'")}${onAcceptColumns(ctx, t)}
-drop index if exists ${sqlIdent(ctx.tableName("invitations").schema)}.invitations_open_idx;
-create unique index if not exists invitations_open_email_idx
+${rerunnableUpgrade}${onAcceptColumns(ctx, t)}create unique index if not exists invitations_open_email_idx
   on ${t.table} (${c("tenant")}, lower(${c("email")})) where ${where};
-${t.has("createdAt") ? `create index if not exists invitations_tenant_created_idx on ${t.table} (${c("tenant")}, ${c("createdAt")});\n` : `create index if not exists invitations_tenant_idx on ${t.table} (${c("tenant")});\n`}${t.has("updatedAt") ? `${updatedAt(t.table, c("updatedAt"))}\n` : ""}${t.has("invitedBy") ? `create index if not exists invitations_invited_by_idx on ${t.table} (${c("invitedBy")});\n` : ""}${t.has("acceptedBy") ? `create index if not exists invitations_accepted_by_idx on ${t.table} (${c("acceptedBy")});\n` : ""}
-alter table ${t.table} drop constraint if exists invitations_role_check;
-${roleCheck}
+${t.has("createdAt") ? `create index if not exists invitations_tenant_created_idx on ${t.table} (${c("tenant")}, ${c("createdAt")});\n` : `create index if not exists invitations_tenant_idx on ${t.table} (${c("tenant")});\n`}${updatedAtTrigger}${t.has("invitedBy") ? `create index if not exists invitations_invited_by_idx on ${t.table} (${c("invitedBy")});\n` : ""}${t.has("acceptedBy") ? `create index if not exists invitations_accepted_by_idx on ${t.table} (${c("acceptedBy")});\n` : ""}
 alter table ${t.table} enable row level security;
 ${revokeTable(t.table)}
 grant select on ${t.table} to authenticated;
@@ -221,10 +245,23 @@ function platformTableSql(ctx: BlockSqlContext): string {
 
   const c = (logical: string) => p.col(logical);
 
-  const add = (logical: string, type: string) =>
-    p.has(logical)
-      ? `alter table ${p.table} add column if not exists ${c(logical)} ${type};\n`
-      : "";
+  const col = (logical: string, type: string): readonly string[] =>
+    p.has(logical) ? [`  ${c(logical)} ${type}`] : [];
+
+  const columns: readonly string[] = [
+    `  ${c("id")} uuid primary key default gen_random_uuid()`,
+    `  ${c("email")} text not null`,
+    `  ${c("role")} text not null`,
+    `  ${c("tokenHash")} text not null unique`,
+    `  ${c("expiresAt")} timestamptz not null`,
+    `  ${c("acceptedAt")} timestamptz`,
+    ...col("invitedBy", "uuid references auth.users (id) on delete set null"),
+    ...col("createdAt", "timestamptz not null default now()"),
+    ...col("updatedAt", "timestamptz not null default now()"),
+    ...col("acceptedBy", "uuid references auth.users (id) on delete set null"),
+    ...col("declinedAt", "timestamptz"),
+    ...col("revokedAt", "timestamptz"),
+  ];
 
   const where = `${openFilter(p, p.table)}${p.only(p.table)}`.replaceAll(
     `${p.table}.`,
@@ -232,24 +269,37 @@ function platformTableSql(ctx: BlockSqlContext): string {
   );
 
   const openEmailIndex = sharesTable(ctx)
-    ? `drop index if exists ${sqlIdent(ctx.tableName("invitations").schema)}.platform_invitations_open_email_idx;
-create unique index if not exists invitations_platform_open_email_idx`
+    ? "create unique index if not exists invitations_platform_open_email_idx"
     : "create unique index if not exists platform_invitations_open_email_idx";
+
+  const updatedAtTrigger = p.has("updatedAt")
+    ? `${createTrigger({
+        name: "bsb_updated_at",
+        timing: "before",
+        events: ["update"],
+        table: p.table,
+        fn: "better_supabase.set_updated_at",
+        args: [sqlString(c("updatedAt").replaceAll('"', ""))],
+      })}\n`
+    : "";
+
+  const add = (logical: string, type: string): string =>
+    ctx.rerunnable && p.has(logical)
+      ? `alter table ${p.table} add column if not exists ${c(logical)} ${type};\n`
+      : "";
+
+  const rerunnableUpgrade = ctx.rerunnable
+    ? `${add("invitedBy", "uuid references auth.users (id) on delete set null")}${add("createdAt", "timestamptz not null default now()")}${add("updatedAt", "timestamptz not null default now()")}${add("acceptedBy", "uuid references auth.users (id) on delete set null")}${add("declinedAt", "timestamptz")}${add("revokedAt", "timestamptz")}`
+    : "";
 
   return `
 -- Invitations to a platform role (the catalog model's platform assignments).
 create table if not exists ${p.table} (
-  ${c("id")} uuid primary key default gen_random_uuid(),
-  ${c("email")} text not null,
-  ${c("role")} text not null,
-  ${c("tokenHash")} text not null unique,
-  ${c("expiresAt")} timestamptz not null,
-  ${c("acceptedAt")} timestamptz
+${columns.join(",\n")}
 );
-${add("invitedBy", "uuid references auth.users (id) on delete set null")}${add("createdAt", "timestamptz not null default now()")}${add("acceptedBy", "uuid references auth.users (id) on delete set null")}${add("declinedAt", "timestamptz")}${add("revokedAt", "timestamptz")}
-${openEmailIndex}
+${rerunnableUpgrade}${openEmailIndex}
   on ${p.table} (lower(${c("email")})) where ${where};
-${p.has("updatedAt") ? `${updatedAt(p.table, c("updatedAt"))}\n` : ""}${p.has("invitedBy") ? `create index if not exists platform_invitations_invited_by_idx on ${p.table} (${c("invitedBy")});\n` : ""}${p.has("acceptedBy") ? `create index if not exists platform_invitations_accepted_by_idx on ${p.table} (${c("acceptedBy")});\n` : ""}
+${updatedAtTrigger}${p.has("invitedBy") ? `create index if not exists platform_invitations_invited_by_idx on ${p.table} (${c("invitedBy")});\n` : ""}${p.has("acceptedBy") ? `create index if not exists platform_invitations_accepted_by_idx on ${p.table} (${c("acceptedBy")});\n` : ""}
 alter table ${p.table} enable row level security;
 ${revokeTable(p.table)}
 grant select on ${p.table} to authenticated;

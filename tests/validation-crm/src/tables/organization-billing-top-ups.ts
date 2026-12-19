@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"organizationBillingTopUps">;
+export type Insert = InsertOf<"organizationBillingTopUps">;
+export type Update = UpdateOf<"organizationBillingTopUps">;
 
 export const organizationBillingTopUpsTable = /*#__PURE__*/ defineTable({"key":"organizationBillingTopUps","name":"organization_billing_top_ups","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"autoTopUpEnabled":{"db":"auto_top_up_enabled","type":"bool","hasDefault":true},"monthlyLimitMicros":{"db":"monthly_limit_micros","type":"int8","nullable":true,"codec":"string"},"currentPeriodAmountMicros":{"db":"current_period_amount_micros","type":"int8","hasDefault":true,"codec":"string"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["organizationId"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"organization_billing_top_ups_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

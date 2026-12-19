@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:a1fc89eff9df5f855bcef33b1a83fb29178b78c44b0baf880c5357268ab12ee3
+-- @bsb-hash sha256:10c88a22f05d2c017f0823f69fd760fbcd7e32fa979c31545ae48f7065e67ad8
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -425,7 +425,14 @@ create table "better_supabase"."milestones" (
   "updated_at" timestamptz not null default now()
 );
 create index milestones_project_idx on "better_supabase"."milestones" ("project_id", "rank");
+create index milestones_tenant_idx on "better_supabase"."milestones" ("tenant_id", "project_id", "rank");
 alter table "better_supabase"."milestones" enable row level security;
+revoke all on "better_supabase"."milestones" from public, anon, authenticated;
+grant select on "better_supabase"."milestones" to authenticated;
+grant all on "better_supabase"."milestones" to service_role;
+create policy bsb_milestones_read on "better_supabase"."milestones"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "better_supabase"."iteration_cadences" (
   "id" uuid primary key default gen_random_uuid(),
@@ -440,6 +447,8 @@ create table "better_supabase"."iteration_cadences" (
 );
 create unique index iteration_cadences_team_idx on "better_supabase"."iteration_cadences" ("tenant_id", "team_id");
 alter table "better_supabase"."iteration_cadences" enable row level security;
+revoke all on "better_supabase"."iteration_cadences" from public, anon, authenticated;
+grant all on "better_supabase"."iteration_cadences" to service_role;
 
 create table "better_supabase"."iteration_snapshots" (
   "id" uuid primary key default gen_random_uuid(),
@@ -451,7 +460,14 @@ create table "better_supabase"."iteration_snapshots" (
   "completed" integer not null
 );
 create unique index iteration_snapshots_day_idx on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
+create index iteration_snapshots_tenant_idx on "better_supabase"."iteration_snapshots" ("tenant_id", "iteration_id", "day");
 alter table "better_supabase"."iteration_snapshots" enable row level security;
+revoke all on "better_supabase"."iteration_snapshots" from public, anon, authenticated;
+grant select on "better_supabase"."iteration_snapshots" to authenticated;
+grant all on "better_supabase"."iteration_snapshots" to service_role;
+create policy bsb_iteration_snapshots_read on "better_supabase"."iteration_snapshots"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 alter table "better_supabase"."tasks" add column "waiting_on" integer not null default 0 constraint bsb_tasks_waiting_on_check check ("waiting_on" >= 0);
 alter table "better_supabase"."tasks" add column "held_at" timestamptz;
 alter table "better_supabase"."tasks" add column "hold_kind" text;
@@ -710,7 +726,29 @@ begin
         using v_id;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."create_task"(uuid, jsonb, uuid[]) from public, anon;
@@ -1074,7 +1112,29 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(p.value order by p.number desc), '[]'::jsonb)
   from (
-    select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
+    select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
     from "better_supabase"."tasks" x
     where x."tenant_id" = list_tasks.tenant and x."archived_at" is null
       and (list_tasks.filter ->> 'teamId' is null or x."team_id" = (list_tasks.filter ->> 'teamId')::uuid)
@@ -1207,7 +1267,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1242,7 +1324,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1277,7 +1381,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1312,7 +1438,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1347,7 +1495,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1382,7 +1552,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1417,7 +1609,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1452,7 +1666,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1487,7 +1723,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1522,7 +1780,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -1666,7 +1946,29 @@ begin
       end if;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."clone_task"(uuid, jsonb) from public, anon;
@@ -2164,7 +2466,29 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
+  select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
 $$;
 revoke execute on function "better_supabase"."get_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_task"(uuid) to authenticated, service_role;
@@ -2867,7 +3191,29 @@ begin
     end if;
   end loop;
   return jsonb_build_object(
-    'tasks', coalesce((select jsonb_agg(to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
+    'tasks', coalesce((select jsonb_agg(to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
 $$;
@@ -2937,7 +3283,29 @@ begin
     update "better_supabase"."tasks" x set "delegate_profile" = null where x."id" = v_row."id";
   end if;
   null;
-  return jsonb_build_object('task', (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
+  return jsonb_build_object('task', (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."claim_task"(uuid, integer, jsonb) from public, anon;
@@ -3107,7 +3475,29 @@ begin
   if v_added then
     null;
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."delegate_task"(uuid, uuid, jsonb, text) from public, anon;
@@ -3205,7 +3595,29 @@ begin
   end if;
   select * into v_row from "better_supabase"."tasks" x where x."id" = v_row."id";
   null;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."hold_task"(uuid, text, text, uuid[]) from public, anon;
@@ -3243,7 +3655,29 @@ begin
   v_kind := v_row."hold_kind";
   update "better_supabase"."tasks" x set "held_at" = null, "hold_kind" = null, "hold_return_stage_id" = null where x."id" = v_row."id" returning * into v_row;
   null;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."release_task_hold"(uuid) from public, anon;
@@ -3285,7 +3719,29 @@ begin
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   if close_task.outcome = 'open' and v_row."closed_at" is null then
-    return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+    return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
   end if;
   if close_task.outcome <> 'open' and v_row."closed_at" is not null then
     raise exception 'the task is already closed' using errcode = '55000', hint = 'TASK_CLOSED';
@@ -3321,7 +3777,29 @@ begin
   if close_task.outcome = 'failed' then
     null;
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."close_task"(uuid, text, text, uuid) from public, anon;
@@ -3657,6 +4135,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."iterations" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."milestones" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."milestones" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."milestones" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."milestones" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."iteration_snapshots" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."iteration_snapshots" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."iteration_snapshots" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."iteration_snapshots" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -3692,7 +4202,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:9b8ab946dc36abd47c87a4a3a931a484b8ac41d0d31edd232815ed567646cb86
+-- @bsb-hash sha256:297136860ea07380021356bf7430b2182048067ccbec7feb5f2f87023420b00a
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4116,7 +4626,14 @@ create table "better_supabase"."milestones" (
   "updated_at" timestamptz not null default now()
 );
 create index milestones_project_idx on "better_supabase"."milestones" ("project_id", "rank");
+create index milestones_tenant_idx on "better_supabase"."milestones" ("tenant_id", "project_id", "rank");
 alter table "better_supabase"."milestones" enable row level security;
+revoke all on "better_supabase"."milestones" from public, anon, authenticated;
+grant select on "better_supabase"."milestones" to authenticated;
+grant all on "better_supabase"."milestones" to service_role;
+create policy bsb_milestones_read on "better_supabase"."milestones"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "better_supabase"."iteration_cadences" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4131,6 +4648,8 @@ create table "better_supabase"."iteration_cadences" (
 );
 create unique index iteration_cadences_team_idx on "better_supabase"."iteration_cadences" ("tenant_id", "team_id");
 alter table "better_supabase"."iteration_cadences" enable row level security;
+revoke all on "better_supabase"."iteration_cadences" from public, anon, authenticated;
+grant all on "better_supabase"."iteration_cadences" to service_role;
 
 create table "better_supabase"."iteration_snapshots" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4142,7 +4661,14 @@ create table "better_supabase"."iteration_snapshots" (
   "completed" integer not null
 );
 create unique index iteration_snapshots_day_idx on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
+create index iteration_snapshots_tenant_idx on "better_supabase"."iteration_snapshots" ("tenant_id", "iteration_id", "day");
 alter table "better_supabase"."iteration_snapshots" enable row level security;
+revoke all on "better_supabase"."iteration_snapshots" from public, anon, authenticated;
+grant select on "better_supabase"."iteration_snapshots" to authenticated;
+grant all on "better_supabase"."iteration_snapshots" to service_role;
+create policy bsb_iteration_snapshots_read on "better_supabase"."iteration_snapshots"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 alter table "better_supabase"."tasks" add column "waiting_on" integer not null default 0 constraint bsb_tasks_waiting_on_check check ("waiting_on" >= 0);
 alter table "better_supabase"."tasks" add column "held_at" timestamptz;
 alter table "better_supabase"."tasks" add column "hold_kind" text;
@@ -4251,12 +4777,24 @@ begin
       if new."state" = 'completed' and new."progress" is not null then
         new."progress" := 100;
       end if;
-      perform "better_supabase".emit_event('task.closed', jsonb_build_object('organizationId', new."tenant_id", 'taskId', new."id", 'subjectType', 'task', 'subjectId', new."id"::text, 'title', new."title", 'state', new."state", 'closeReason', new."close_reason", 'note', coalesce(nullif(current_setting('bsb.close_note', true), ''), new."close_note"), 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/tasks');
+      perform "better_supabase".emit_event('task.closed', jsonb_build_object(
+        'organizationId', new."tenant_id",
+        'taskId', new."id",
+        'subjectType', 'task',
+        'subjectId', new."id"::text,
+        'title', new."title", 'state', new."state", 'closeReason', new."close_reason", 'note', coalesce(nullif(current_setting('bsb.close_note', true), ''), new."close_note"), 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'
+      ), 'tasks/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/tasks');
     elsif not (new."state" in ('completed', 'canceled')) and old."state" in ('completed', 'canceled') then
       new."closed_at" := null;
       new."close_reason" := null;
       new."close_note" := null;
-      perform "better_supabase".emit_event('task.reopened', jsonb_build_object('organizationId', new."tenant_id", 'taskId', new."id", 'subjectType', 'task', 'subjectId', new."id"::text, 'title', new."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/tasks');
+      perform "better_supabase".emit_event('task.reopened', jsonb_build_object(
+        'organizationId', new."tenant_id",
+        'taskId', new."id",
+        'subjectType', 'task',
+        'subjectId', new."id"::text,
+        'title', new."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'
+      ), 'tasks/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/tasks');
     end if;
   end if;
   new."updated_at" := now();
@@ -4417,7 +4955,29 @@ begin
         using v_id;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."create_task"(uuid, jsonb, uuid[]) from public, anon;
@@ -4823,7 +5383,29 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(p.value order by p.number desc), '[]'::jsonb)
   from (
-    select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
+    select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
     from "better_supabase"."tasks" x
     where x."tenant_id" = list_tasks.tenant and x."archived_at" is null
       and (list_tasks.filter ->> 'teamId' is null or x."team_id" = (list_tasks.filter ->> 'teamId')::uuid)
@@ -4956,7 +5538,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -4991,7 +5595,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5026,7 +5652,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5061,7 +5709,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5096,7 +5766,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5131,7 +5823,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5166,7 +5880,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5201,7 +5937,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5236,7 +5994,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5271,7 +6051,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -5419,7 +6221,29 @@ begin
       end if;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."clone_task"(uuid, jsonb) from public, anon;
@@ -5454,7 +6278,15 @@ begin
     insert into "better_supabase"."milestones" ("tenant_id", "project_id", "name", "description", "target_on", "rank")
     values (save_milestone.tenant, v_project."id", save_milestone.attrs ->> 'name', nullif(save_milestone.attrs ->> 'description', ''), nullif(save_milestone.attrs ->> 'targetOn', '')::date, coalesce(nullif(save_milestone.attrs ->> 'rank', ''), 'V'))
     returning * into v_row;
-    perform "better_supabase".emit_event('project_milestone.created', jsonb_build_object('organizationId', v_row."tenant_id", 'projectId', v_row."project_id", 'milestoneId', v_row."id", 'subjectType', 'project_milestone', 'subjectId', v_row."id"::text, 'key', v_project."key", 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
+    perform "better_supabase".emit_event('project_milestone.created', jsonb_build_object(
+      'organizationId', v_row."tenant_id",
+      'projectId', v_row."project_id",
+      'milestoneId', v_row."id",
+      'subjectType', 'project_milestone',
+      'subjectId', v_row."id"::text,
+      'key', v_project."key",
+      'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'
+    ), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   else
     update "better_supabase"."milestones" x set
       "name" = coalesce(save_milestone.attrs ->> 'name', x."name"),
@@ -5467,7 +6299,15 @@ begin
     if v_row."id" is null then
       raise exception 'milestone not found' using errcode = 'P0002', hint = 'TASK_MILESTONE_NOT_FOUND';
     end if;
-    perform "better_supabase".emit_event('project_milestone.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'projectId', v_row."project_id", 'milestoneId', v_row."id", 'subjectType', 'project_milestone', 'subjectId', v_row."id"::text, 'key', v_project."key", 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
+    perform "better_supabase".emit_event('project_milestone.updated', jsonb_build_object(
+      'organizationId', v_row."tenant_id",
+      'projectId', v_row."project_id",
+      'milestoneId', v_row."id",
+      'subjectType', 'project_milestone',
+      'subjectId', v_row."id"::text,
+      'key', v_project."key",
+      'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'
+    ), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
   return to_jsonb(v_row);
 end;
@@ -5509,7 +6349,15 @@ begin
   end if;
   select * into v_project from "better_supabase"."projects" p
   where p."id" = v_row."project_id";
-  perform "better_supabase".emit_event('project_milestone.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'projectId', v_row."project_id", 'milestoneId', v_row."id", 'subjectType', 'project_milestone', 'subjectId', v_row."id"::text, 'key', v_project."key", 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
+  perform "better_supabase".emit_event('project_milestone.deleted', jsonb_build_object(
+      'organizationId', v_row."tenant_id",
+      'projectId', v_row."project_id",
+      'milestoneId', v_row."id",
+      'subjectType', 'project_milestone',
+      'subjectId', v_row."id"::text,
+      'key', v_project."key",
+      'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'
+    ), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return true;
 end;
 $$;
@@ -5815,10 +6663,22 @@ begin
     and task."iteration_id" = ended."id"
     and task."state" not in ('completed', 'canceled');
   for v_iteration in select * from "better_supabase"."iterations" i where i."starts_on" = current_date loop
-    perform "better_supabase".emit_event('iteration.started', jsonb_build_object('organizationId', v_iteration."tenant_id", 'iterationId', v_iteration."id", 'subjectType', 'iteration', 'subjectId', v_iteration."id"::text, 'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
+    perform "better_supabase".emit_event('iteration.started', jsonb_build_object(
+        'organizationId', v_iteration."tenant_id",
+        'iterationId', v_iteration."id",
+        'subjectType', 'iteration',
+        'subjectId', v_iteration."id"::text,
+        'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'
+      ), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end loop;
   for v_iteration in select * from "better_supabase"."iterations" i where i."ends_on" = current_date - 1 loop
-    perform "better_supabase".emit_event('iteration.completed', jsonb_build_object('organizationId', v_iteration."tenant_id", 'iterationId', v_iteration."id", 'subjectType', 'iteration', 'subjectId', v_iteration."id"::text, 'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
+    perform "better_supabase".emit_event('iteration.completed', jsonb_build_object(
+        'organizationId', v_iteration."tenant_id",
+        'iterationId', v_iteration."id",
+        'subjectType', 'iteration',
+        'subjectId', v_iteration."id"::text,
+        'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'
+      ), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end loop;
   return v_count;
 end;
@@ -5928,7 +6788,29 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
+  select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
 $$;
 revoke execute on function "better_supabase"."get_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_task"(uuid) to authenticated, service_role;
@@ -5970,7 +6852,29 @@ begin
     do update set "dtstart" = excluded."dtstart", "tzid" = excluded."tzid", "rrule" = excluded."rrule";
   end if;
   perform "better_supabase".emit_event('task.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'fields', jsonb_build_array('recurrence'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) -> 'recurrence' from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) -> 'recurrence' from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."set_task_recurrence"(uuid, text, text) from public, anon;
@@ -5997,7 +6901,29 @@ begin
   end if;
   select x."id" into v_id from "better_supabase"."tasks" x where x."recurs_from" = v_src."id";
   if v_id is not null then
-    return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+    return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
   end if;
   v_shift := coalesce(repeat_task.due_at - coalesce(v_src."due_at", v_src."end_at", v_src."start_at"), interval '0');
   v_next := "better_supabase"."create_task"(v_src."tenant_id", jsonb_strip_nulls(jsonb_build_object(
@@ -6012,7 +6938,29 @@ begin
   select y."tenant_id", v_id, y."title", y."rank", y."created_by" from "better_supabase"."task_checklist_items" y where y."task_id" = v_src."id";
   update "better_supabase"."recurrence_rules" rr set "subject_id" = v_id::text
   where rr."tenant_id" = v_src."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = v_src."id"::text;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."repeat_task"(uuid, timestamptz) from public, anon, authenticated;
@@ -6826,7 +7774,29 @@ begin
   foreach v_id in array array(select x from unnest(v_ids) x where not (x = any (v_old))) loop
     perform "better_supabase"."link"(v_row."tenant_id", 'blocks', 'task', v_id::text, 'task', v_row."id"::text, '{}'::jsonb);
   end loop;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."set_task_needs"(uuid, uuid[]) from public, anon;
@@ -6909,7 +7879,29 @@ begin
     end if;
   end loop;
   return jsonb_build_object(
-    'tasks', coalesce((select jsonb_agg(to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
+    'tasks', coalesce((select jsonb_agg(to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
 $$;
@@ -6979,7 +7971,29 @@ begin
     update "better_supabase"."tasks" x set "delegate_profile" = null where x."id" = v_row."id";
   end if;
   perform "better_supabase".emit_event('task.claimed', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'holderId', v_claim."holder_id", 'epoch', v_claim."epoch", 'expiresAt', v_claim."expires_at", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(claim_task.profile) ->> 'kind', 'actorName', "better_supabase"."task_actor"(claim_task.profile) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
-  return jsonb_build_object('task', (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
+  return jsonb_build_object('task', (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."claim_task"(uuid, integer, jsonb) from public, anon;
@@ -7149,7 +8163,29 @@ begin
   if v_added then
     perform "better_supabase".emit_event('task.assigned', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'assigneeIds', to_jsonb(array(select y."user_id" from "better_supabase"."task_assignees" y where y."task_id" = v_row."id")), 'addedIds', jsonb_build_array(delegate_task.to_user), 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."delegate_task"(uuid, uuid, jsonb, text) from public, anon;
@@ -7250,7 +8286,29 @@ begin
   end if;
   select * into v_row from "better_supabase"."tasks" x where x."id" = v_row."id";
   perform "better_supabase".emit_event('task.held', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'kind', hold_task.kind, 'note', v_note, 'askUserIds', to_jsonb(v_ask), 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."hold_task"(uuid, text, text, uuid[]) from public, anon;
@@ -7288,7 +8346,29 @@ begin
   v_kind := v_row."hold_kind";
   update "better_supabase"."tasks" x set "held_at" = null, "hold_kind" = null, "hold_return_stage_id" = null where x."id" = v_row."id" returning * into v_row;
   perform "better_supabase".emit_event('task.hold_released', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'kind', v_kind, 'returnStageId', v_row."stage_id", 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."release_task_hold"(uuid) from public, anon;
@@ -7330,7 +8410,29 @@ begin
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   if close_task.outcome = 'open' and v_row."closed_at" is null then
-    return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+    return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
   end if;
   if close_task.outcome <> 'open' and v_row."closed_at" is not null then
     raise exception 'the task is already closed' using errcode = '55000', hint = 'TASK_CLOSED';
@@ -7366,7 +8468,29 @@ begin
   if close_task.outcome = 'failed' then
     perform "better_supabase".emit_event('task.failed', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'note', v_note, 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."close_task"(uuid, text, text, uuid) from public, anon;
@@ -7445,7 +8569,29 @@ begin
   update "better_supabase"."tasks" x set "stage_id" = v_stage, "rank" = v_rank where x."id" = v_row."id";
   select * into v_row from "better_supabase"."tasks" x where x."id" = v_row."id";
   perform "better_supabase".emit_event('task.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'taskId', v_row."id", 'subjectType', 'task', 'subjectId', v_row."id"::text, 'title', v_row."title", 'fields', jsonb_build_array('stageId', 'rank'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."task_actor"(null) ->> 'kind', 'actorName', "better_supabase"."task_actor"(null) ->> 'name'), 'tasks/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text)) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'task' and rr."subject_id" = x."id"::text))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."move_task"(uuid, uuid, uuid, uuid) from public, anon;
@@ -7834,6 +8980,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."iterations" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."milestones" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."milestones" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."milestones" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."milestones" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."iteration_snapshots" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."iteration_snapshots" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."iteration_snapshots" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."iteration_snapshots" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -7889,7 +9067,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:0e77aa0aa1eb8e4c78f7fb9ca3cfd0683aa784bbaf53e714a49ed024b29d55a5
+-- @bsb-hash sha256:46b2aa2f4654acb2cb8a122eddf56f317e49d7d053a04c39f3ddfd75995902de
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8318,7 +9496,14 @@ create table "app_private"."milestones" (
   "updated_at" timestamptz not null default now()
 );
 create index milestones_project_idx on "app_private"."milestones" ("project_id", "rank");
+create index milestones_tenant_idx on "app_private"."milestones" ("tenant_id", "project_id", "rank");
 alter table "app_private"."milestones" enable row level security;
+revoke all on "app_private"."milestones" from public, anon, authenticated;
+grant select on "app_private"."milestones" to authenticated;
+grant all on "app_private"."milestones" to service_role;
+create policy bsb_milestones_read on "app_private"."milestones"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "app_private"."iteration_cadences" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8333,6 +9518,8 @@ create table "app_private"."iteration_cadences" (
 );
 create unique index iteration_cadences_team_idx on "app_private"."iteration_cadences" ("tenant_id", "team_id");
 alter table "app_private"."iteration_cadences" enable row level security;
+revoke all on "app_private"."iteration_cadences" from public, anon, authenticated;
+grant all on "app_private"."iteration_cadences" to service_role;
 
 create table "app_private"."iteration_snapshots" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8344,7 +9531,14 @@ create table "app_private"."iteration_snapshots" (
   "completed" integer not null
 );
 create unique index iteration_snapshots_day_idx on "app_private"."iteration_snapshots" ("iteration_id", "day");
+create index iteration_snapshots_tenant_idx on "app_private"."iteration_snapshots" ("tenant_id", "iteration_id", "day");
 alter table "app_private"."iteration_snapshots" enable row level security;
+revoke all on "app_private"."iteration_snapshots" from public, anon, authenticated;
+grant select on "app_private"."iteration_snapshots" to authenticated;
+grant all on "app_private"."iteration_snapshots" to service_role;
+create policy bsb_iteration_snapshots_read on "app_private"."iteration_snapshots"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 alter table "app_private"."tasks" add column "waiting_on" integer not null default 0 constraint bsb_tasks_waiting_on_check check ("waiting_on" >= 0);
 alter table "app_private"."tasks" add column "held_at" timestamptz;
 alter table "app_private"."tasks" add column "hold_kind" text;
@@ -8603,7 +9797,29 @@ begin
         using v_id;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "app_private"."create_task"(uuid, jsonb, uuid[]) from public, anon;
@@ -8967,7 +10183,29 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(p.value order by p.number desc), '[]'::jsonb)
   from (
-    select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as value, x."number" as number
+    select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as value, x."number" as number
     from "app_private"."tasks" x
     where x."tenant_id" = list_tasks.tenant and x."archived_at" is null
       and (list_tasks.filter ->> 'teamId' is null or x."team_id" = (list_tasks.filter ->> 'teamId')::uuid)
@@ -9100,7 +10338,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9135,7 +10395,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9170,7 +10452,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9205,7 +10509,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9240,7 +10566,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9275,7 +10623,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9310,7 +10680,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9345,7 +10737,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9380,7 +10794,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9415,7 +10851,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -9559,7 +11017,29 @@ begin
       end if;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "app_private"."clone_task"(uuid, jsonb) from public, anon;
@@ -10057,7 +11537,29 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = get_task.task
+  select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = get_task.task
 $$;
 revoke execute on function "app_private"."get_task"(uuid) from public, anon;
 grant execute on function "app_private"."get_task"(uuid) to authenticated, service_role;
@@ -10760,7 +12262,29 @@ begin
     end if;
   end loop;
   return jsonb_build_object(
-    'tasks', coalesce((select jsonb_agg(to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "app_private"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
+    'tasks', coalesce((select jsonb_agg(to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "app_private"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
 $$;
@@ -10830,7 +12354,29 @@ begin
     update "app_private"."tasks" x set "delegate_profile" = null where x."id" = v_row."id";
   end if;
   null;
-  return jsonb_build_object('task', (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
+  return jsonb_build_object('task', (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
 revoke execute on function "app_private"."claim_task"(uuid, integer, jsonb) from public, anon;
@@ -11000,7 +12546,29 @@ begin
   if v_added then
     null;
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "app_private"."delegate_task"(uuid, uuid, jsonb, text) from public, anon;
@@ -11098,7 +12666,29 @@ begin
   end if;
   select * into v_row from "app_private"."tasks" x where x."id" = v_row."id";
   null;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "app_private"."hold_task"(uuid, text, text, uuid[]) from public, anon;
@@ -11136,7 +12726,29 @@ begin
   v_kind := v_row."hold_kind";
   update "app_private"."tasks" x set "held_at" = null, "hold_kind" = null, "hold_return_stage_id" = null where x."id" = v_row."id" returning * into v_row;
   null;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "app_private"."release_task_hold"(uuid) from public, anon;
@@ -11178,7 +12790,29 @@ begin
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   if close_task.outcome = 'open' and v_row."closed_at" is null then
-    return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
+    return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
   end if;
   if close_task.outcome <> 'open' and v_row."closed_at" is not null then
     raise exception 'the task is already closed' using errcode = '55000', hint = 'TASK_CLOSED';
@@ -11214,7 +12848,29 @@ begin
   if close_task.outcome = 'failed' then
     null;
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "app_private"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "app_private"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "app_private"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "app_private"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "app_private"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "app_private"."task_claim"(x."id")) from "app_private"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "app_private"."close_task"(uuid, text, text, uuid) from public, anon;
@@ -11550,6 +13206,38 @@ create policy bsb_tenant_scope_update on "app_private"."iterations" as restricti
 create policy bsb_tenant_scope_delete on "app_private"."iterations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."milestones" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."milestones" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."milestones" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."milestones" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."iteration_snapshots" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."iteration_snapshots" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."iteration_snapshots" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."iteration_snapshots" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -11585,7 +13273,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:c2760bab1943af568ace6f5404fcba33e6391be2b59783f9e9bd6847b9f43410
+-- @bsb-hash sha256:1447fddeaa377fda2da838bc367af5e0c7940dcaafc80cf74c50fc31519213ed
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12009,7 +13697,14 @@ create table "better_supabase"."milestones" (
   "updated_at" timestamptz not null default now()
 );
 create index milestones_project_idx on "better_supabase"."milestones" ("project_id", "rank");
+create index milestones_tenant_idx on "better_supabase"."milestones" ("tenant_id", "project_id", "rank");
 alter table "better_supabase"."milestones" enable row level security;
+revoke all on "better_supabase"."milestones" from public, anon, authenticated;
+grant select on "better_supabase"."milestones" to authenticated;
+grant all on "better_supabase"."milestones" to service_role;
+create policy bsb_milestones_read on "better_supabase"."milestones"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "better_supabase"."iteration_cadences" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12024,6 +13719,8 @@ create table "better_supabase"."iteration_cadences" (
 );
 create unique index iteration_cadences_team_idx on "better_supabase"."iteration_cadences" ("tenant_id", "team_id");
 alter table "better_supabase"."iteration_cadences" enable row level security;
+revoke all on "better_supabase"."iteration_cadences" from public, anon, authenticated;
+grant all on "better_supabase"."iteration_cadences" to service_role;
 
 create table "better_supabase"."iteration_snapshots" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12035,7 +13732,14 @@ create table "better_supabase"."iteration_snapshots" (
   "completed" integer not null
 );
 create unique index iteration_snapshots_day_idx on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
+create index iteration_snapshots_tenant_idx on "better_supabase"."iteration_snapshots" ("tenant_id", "iteration_id", "day");
 alter table "better_supabase"."iteration_snapshots" enable row level security;
+revoke all on "better_supabase"."iteration_snapshots" from public, anon, authenticated;
+grant select on "better_supabase"."iteration_snapshots" to authenticated;
+grant all on "better_supabase"."iteration_snapshots" to service_role;
+create policy bsb_iteration_snapshots_read on "better_supabase"."iteration_snapshots"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 alter table "better_supabase"."tasks" add column "waiting_on" integer not null default 0 constraint bsb_tasks_waiting_on_check check ("waiting_on" >= 0);
 alter table "better_supabase"."tasks" add column "held_at" timestamptz;
 alter table "better_supabase"."tasks" add column "hold_kind" text;
@@ -12294,7 +13998,29 @@ begin
         using v_id;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."create_task"(uuid, jsonb, uuid[]) from public, anon;
@@ -12658,7 +14384,29 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(p.value order by p.number desc), '[]'::jsonb)
   from (
-    select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
+    select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
     from "better_supabase"."tasks" x
     where x."tenant_id" = list_tasks.tenant and x."archived_at" is null
       and (list_tasks.filter ->> 'teamId' is null or x."team_id" = (list_tasks.filter ->> 'teamId')::uuid)
@@ -12791,7 +14539,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -12826,7 +14596,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -12861,7 +14653,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -12896,7 +14710,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -12931,7 +14767,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -12966,7 +14824,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -13001,7 +14881,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -13036,7 +14938,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -13071,7 +14995,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -13106,7 +15052,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -13250,7 +15218,29 @@ begin
       end if;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."clone_task"(uuid, jsonb) from public, anon;
@@ -13748,7 +15738,29 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
+  select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
 $$;
 revoke execute on function "better_supabase"."get_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_task"(uuid) to authenticated, service_role;
@@ -14451,7 +16463,29 @@ begin
     end if;
   end loop;
   return jsonb_build_object(
-    'tasks', coalesce((select jsonb_agg(to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
+    'tasks', coalesce((select jsonb_agg(to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
 $$;
@@ -14521,7 +16555,29 @@ begin
     update "better_supabase"."tasks" x set "delegate_profile" = null where x."id" = v_row."id";
   end if;
   null;
-  return jsonb_build_object('task', (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
+  return jsonb_build_object('task', (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."claim_task"(uuid, integer, jsonb) from public, anon;
@@ -14691,7 +16747,29 @@ begin
   if v_added then
     null;
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."delegate_task"(uuid, uuid, jsonb, text) from public, anon;
@@ -14789,7 +16867,29 @@ begin
   end if;
   select * into v_row from "better_supabase"."tasks" x where x."id" = v_row."id";
   null;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."hold_task"(uuid, text, text, uuid[]) from public, anon;
@@ -14827,7 +16927,29 @@ begin
   v_kind := v_row."hold_kind";
   update "better_supabase"."tasks" x set "held_at" = null, "hold_kind" = null, "hold_return_stage_id" = null where x."id" = v_row."id" returning * into v_row;
   null;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."release_task_hold"(uuid) from public, anon;
@@ -14869,7 +16991,29 @@ begin
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   if close_task.outcome = 'open' and v_row."closed_at" is null then
-    return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+    return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
   end if;
   if close_task.outcome <> 'open' and v_row."closed_at" is not null then
     raise exception 'the task is already closed' using errcode = '55000', hint = 'TASK_CLOSED';
@@ -14905,7 +17049,29 @@ begin
   if close_task.outcome = 'failed' then
     null;
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."close_task"(uuid, text, text, uuid) from public, anon;
@@ -15239,6 +17405,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."iterations" as restr
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."milestones" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."milestones" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."milestones" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."milestones" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."iteration_snapshots" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."iteration_snapshots" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."iteration_snapshots" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."iteration_snapshots" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
@@ -15819,7 +18017,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:a3d1e92a7314e7a9eb854bfdc52a6c9883501bc53e06e4ac534e4a9cd1b08c5b
+-- @bsb-hash sha256:b8ad83a1b2dbc8ad972d9d6683c6d770ead9abc5c5e99d5c5d038474e26a14c9
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16233,7 +18431,13 @@ alter table "better_supabase"."milestones" add column if not exists "created_at"
 alter table "better_supabase"."milestones" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists "milestones_id_idx" on "better_supabase"."milestones" ("id");
 create index if not exists milestones_project_idx on "better_supabase"."milestones" ("project_id", "rank");
+create index if not exists milestones_tenant_idx on "better_supabase"."milestones" ("tenant_id", "project_id", "rank");
 alter table "better_supabase"."milestones" enable row level security;
+grant select on "better_supabase"."milestones" to authenticated;
+grant all on "better_supabase"."milestones" to service_role;
+create policy bsb_milestones_select on "better_supabase"."milestones"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 -- better_supabase.iteration_cadences is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."iteration_cadences" add column if not exists "id" uuid default gen_random_uuid();
@@ -16248,6 +18452,7 @@ alter table "better_supabase"."iteration_cadences" add column if not exists "cre
 create index if not exists "iteration_cadences_id_idx" on "better_supabase"."iteration_cadences" ("id");
 create unique index if not exists iteration_cadences_team_idx on "better_supabase"."iteration_cadences" ("tenant_id", "team_id");
 alter table "better_supabase"."iteration_cadences" enable row level security;
+grant all on "better_supabase"."iteration_cadences" to service_role;
 
 -- better_supabase.iteration_snapshots is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."iteration_snapshots" add column if not exists "id" uuid default gen_random_uuid();
@@ -16259,7 +18464,13 @@ alter table "better_supabase"."iteration_snapshots" add column if not exists "st
 alter table "better_supabase"."iteration_snapshots" add column if not exists "completed" integer;
 create index if not exists "iteration_snapshots_id_idx" on "better_supabase"."iteration_snapshots" ("id");
 create unique index if not exists iteration_snapshots_day_idx on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
+create index if not exists iteration_snapshots_tenant_idx on "better_supabase"."iteration_snapshots" ("tenant_id", "iteration_id", "day");
 alter table "better_supabase"."iteration_snapshots" enable row level security;
+grant select on "better_supabase"."iteration_snapshots" to authenticated;
+grant all on "better_supabase"."iteration_snapshots" to service_role;
+create policy bsb_iteration_snapshots_select on "better_supabase"."iteration_snapshots"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 alter table "better_supabase"."tasks" add column if not exists "waiting_on" integer not null default 0 constraint bsb_tasks_waiting_on_check check ("waiting_on" >= 0);
 alter table "better_supabase"."tasks" add column if not exists "held_at" timestamptz;
 alter table "better_supabase"."tasks" add column if not exists "hold_kind" text;
@@ -16516,7 +18727,29 @@ begin
         using v_id;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."create_task"(uuid, jsonb, uuid[]) from public, anon;
@@ -16880,7 +19113,29 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(p.value order by p.number desc), '[]'::jsonb)
   from (
-    select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
+    select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
     from "better_supabase"."tasks" x
     where x."tenant_id" = list_tasks.tenant and x."archived_at" is null
       and (list_tasks.filter ->> 'teamId' is null or x."team_id" = (list_tasks.filter ->> 'teamId')::uuid)
@@ -17013,7 +19268,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17048,7 +19325,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17083,7 +19382,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17118,7 +19439,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17153,7 +19496,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17188,7 +19553,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17223,7 +19610,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17258,7 +19667,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17293,7 +19724,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17328,7 +19781,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."tenant_id" = page_tasks.tenant
@@ -17472,7 +19947,29 @@ begin
       end if;
     end if;
   end;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."clone_task"(uuid, jsonb) from public, anon;
@@ -17970,7 +20467,29 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
+  select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
 $$;
 revoke execute on function "better_supabase"."get_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_task"(uuid) to authenticated, service_role;
@@ -18673,7 +21192,29 @@ begin
     end if;
   end loop;
   return jsonb_build_object(
-    'tasks', coalesce((select jsonb_agg(to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
+    'tasks', coalesce((select jsonb_agg(to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
 $$;
@@ -18743,7 +21284,29 @@ begin
     update "better_supabase"."tasks" x set "delegate_profile" = null where x."id" = v_row."id";
   end if;
   null;
-  return jsonb_build_object('task', (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
+  return jsonb_build_object('task', (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."claim_task"(uuid, integer, jsonb) from public, anon;
@@ -18913,7 +21476,29 @@ begin
   if v_added then
     null;
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."delegate_task"(uuid, uuid, jsonb, text) from public, anon;
@@ -19011,7 +21596,29 @@ begin
   end if;
   select * into v_row from "better_supabase"."tasks" x where x."id" = v_row."id";
   null;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."hold_task"(uuid, text, text, uuid[]) from public, anon;
@@ -19049,7 +21656,29 @@ begin
   v_kind := v_row."hold_kind";
   update "better_supabase"."tasks" x set "held_at" = null, "hold_kind" = null, "hold_return_stage_id" = null where x."id" = v_row."id" returning * into v_row;
   null;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."release_task_hold"(uuid) from public, anon;
@@ -19091,7 +21720,29 @@ begin
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   if close_task.outcome = 'open' and v_row."closed_at" is null then
-    return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+    return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
   end if;
   if close_task.outcome <> 'open' and v_row."closed_at" is not null then
     raise exception 'the task is already closed' using errcode = '55000', hint = 'TASK_CLOSED';
@@ -19127,7 +21778,29 @@ begin
   if close_task.outcome = 'failed' then
     null;
   end if;
-  return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select to_jsonb(x)
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."close_task"(uuid, text, text, uuid) from public, anon;
@@ -19463,6 +22136,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."iterations" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."milestones" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."milestones" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."milestones" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."milestones" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."iteration_snapshots" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."iteration_snapshots" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."iteration_snapshots" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."iteration_snapshots" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -19498,7 +22203,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:40f6429a307deb42ded3157e5a5ba4d7619f54e044308d89a6b121d28c91f97b
+-- @bsb-hash sha256:66716fa525a0584a0e1655ed3b8952f7645c7121843ebef483b02fc0505b62bc
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19922,7 +22627,14 @@ create table "better_supabase"."milestones" (
   "updated_at" timestamptz not null default now()
 );
 create index milestones_project_idx on "better_supabase"."milestones" ("project_id", "rank");
+create index milestones_tenant_idx on "better_supabase"."milestones" ("org_id", "project_id", "rank");
 alter table "better_supabase"."milestones" enable row level security;
+revoke all on "better_supabase"."milestones" from public, anon, authenticated;
+grant select on "better_supabase"."milestones" to authenticated;
+grant all on "better_supabase"."milestones" to service_role;
+create policy bsb_milestones_read on "better_supabase"."milestones"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "better_supabase"."iteration_cadences" (
   "id" uuid primary key default gen_random_uuid(),
@@ -19937,6 +22649,8 @@ create table "better_supabase"."iteration_cadences" (
 );
 create unique index iteration_cadences_team_idx on "better_supabase"."iteration_cadences" ("org_id", "team_id");
 alter table "better_supabase"."iteration_cadences" enable row level security;
+revoke all on "better_supabase"."iteration_cadences" from public, anon, authenticated;
+grant all on "better_supabase"."iteration_cadences" to service_role;
 
 create table "better_supabase"."iteration_snapshots" (
   "id" uuid primary key default gen_random_uuid(),
@@ -19948,7 +22662,14 @@ create table "better_supabase"."iteration_snapshots" (
   "completed" integer not null
 );
 create unique index iteration_snapshots_day_idx on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
+create index iteration_snapshots_tenant_idx on "better_supabase"."iteration_snapshots" ("org_id", "iteration_id", "day");
 alter table "better_supabase"."iteration_snapshots" enable row level security;
+revoke all on "better_supabase"."iteration_snapshots" from public, anon, authenticated;
+grant select on "better_supabase"."iteration_snapshots" to authenticated;
+grant all on "better_supabase"."iteration_snapshots" to service_role;
+create policy bsb_iteration_snapshots_read on "better_supabase"."iteration_snapshots"
+  for select to authenticated
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 alter table "better_supabase"."tasks" add column "waiting_on" integer not null default 0 constraint bsb_tasks_waiting_on_check check ("waiting_on" >= 0);
 alter table "better_supabase"."tasks" add column "held_at" timestamptz;
 alter table "better_supabase"."tasks" add column "hold_kind" text;
@@ -20207,7 +22928,29 @@ begin
         using v_id;
     end if;
   end;
-  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."create_task"(uuid, jsonb, uuid[]) from public, anon;
@@ -20571,7 +23314,29 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(p.value order by p.number desc), '[]'::jsonb)
   from (
-    select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
+    select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as value, x."number" as number
     from "better_supabase"."tasks" x
     where x."org_id" = list_tasks.tenant and x."archived_at" is null
       and (list_tasks.filter ->> 'teamId' is null or x."team_id" = (list_tasks.filter ->> 'teamId')::uuid)
@@ -20704,7 +23469,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -20739,7 +23526,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -20774,7 +23583,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -20809,7 +23640,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -20844,7 +23697,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -20879,7 +23754,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -20914,7 +23811,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -20949,7 +23868,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -20984,7 +23925,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -21019,7 +23982,29 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."tasks" x
       where x."org_id" = page_tasks.tenant
@@ -21163,7 +24148,29 @@ begin
       end if;
     end if;
   end;
-  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
+  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_id);
 end;
 $$;
 revoke execute on function "better_supabase"."clone_task"(uuid, jsonb) from public, anon;
@@ -21661,7 +24668,29 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
+  select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = get_task.task
 $$;
 revoke execute on function "better_supabase"."get_task"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_task"(uuid) to authenticated, service_role;
@@ -22364,7 +25393,29 @@ begin
     end if;
   end loop;
   return jsonb_build_object(
-    'tasks', coalesce((select jsonb_agg((to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
+    'tasks', coalesce((select jsonb_agg((to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."tasks" x where x."id" = any (v_ids)), '[]'::jsonb),
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
 $$;
@@ -22434,7 +25485,29 @@ begin
     update "better_supabase"."tasks" x set "delegate_profile" = null where x."id" = v_row."id";
   end if;
   null;
-  return jsonb_build_object('task', (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
+  return jsonb_build_object('task', (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
 revoke execute on function "better_supabase"."claim_task"(uuid, integer, jsonb) from public, anon;
@@ -22604,7 +25677,29 @@ begin
   if v_added then
     null;
   end if;
-  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."delegate_task"(uuid, uuid, jsonb, text) from public, anon;
@@ -22702,7 +25797,29 @@ begin
   end if;
   select * into v_row from "better_supabase"."tasks" x where x."id" = v_row."id";
   null;
-  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."hold_task"(uuid, text, text, uuid[]) from public, anon;
@@ -22740,7 +25857,29 @@ begin
   v_kind := v_row."hold_kind";
   update "better_supabase"."tasks" x set "held_at" = null, "hold_kind" = null, "hold_return_stage_id" = null where x."id" = v_row."id" returning * into v_row;
   null;
-  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."release_task_hold"(uuid) from public, anon;
@@ -22782,7 +25921,29 @@ begin
     raise exception 'not allowed to change this work item' using errcode = '42501', hint = 'TASK_FORBIDDEN';
   end if;
   if close_task.outcome = 'open' and v_row."closed_at" is null then
-    return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+    return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
   end if;
   if close_task.outcome <> 'open' and v_row."closed_at" is not null then
     raise exception 'the task is already closed' using errcode = '55000', hint = 'TASK_CLOSED';
@@ -22818,7 +25979,29 @@ begin
   if close_task.outcome = 'failed' then
     null;
   end if;
-  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id")) || jsonb_build_object('number', x."number"::text) || jsonb_build_object('assignees', coalesce((select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id") from "better_supabase"."task_assignees" ra where ra."task_id" = x."id"), '[]'::jsonb), 'subtasks', (select jsonb_build_object('done', count(*) filter (where ch."state" = 'completed'), 'total', count(*)) from "better_supabase"."tasks" ch where ch."parent_id" = x."id" and ch."archived_at" is null)) || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id")) || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
+  return (select (to_jsonb(x) || jsonb_build_object('tenant_id', x."org_id"))
+    || jsonb_build_object('number', x."number"::text)
+    || jsonb_build_object(
+      'assignees', coalesce(
+        (
+          select jsonb_agg(ra."user_id" order by ra."created_at", ra."user_id")
+          from "better_supabase"."task_assignees" ra
+          where ra."task_id" = x."id"
+        ),
+        '[]'::jsonb
+      ),
+      'subtasks', (
+        select jsonb_build_object(
+          'done', count(*) filter (where ch."state" = 'completed'),
+          'total', count(*)
+        )
+        from "better_supabase"."tasks" ch
+        where ch."parent_id" = x."id"
+          and ch."archived_at" is null
+      )
+    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."task_checklist_items" rk where rk."task_id" = x."id"))
+    || jsonb_build_object('claim', "better_supabase"."task_claim"(x."id")) from "better_supabase"."tasks" x where x."id" = v_row."id");
 end;
 $$;
 revoke execute on function "better_supabase"."close_task"(uuid, text, text, uuid) from public, anon;
@@ -23152,6 +26335,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."iterations" as restr
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."milestones" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."milestones" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."milestones" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."milestones" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."iteration_snapshots" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."iteration_snapshots" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."iteration_snapshots" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."iteration_snapshots" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 

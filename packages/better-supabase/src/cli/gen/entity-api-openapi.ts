@@ -43,9 +43,66 @@ const pascal = (name: string): string =>
     .join("");
 
 /**
+ * Derives a typed public item schema strictly from declared public payload
+ * projections (never raw database tables): prefers `entity.output`, otherwise
+ * projects the public fields declared on `entity.input` / `entity.change` plus
+ * `id`.
+ */
+function itemPayloadSchema(
+  entity: EntityApiContext["entities"][number],
+): Record<string, unknown> {
+  if (entity.output !== undefined) {
+    return bodySchema(entity.output);
+  }
+
+  const properties: Record<string, unknown> = {
+    id: { type: "string", description: `The ${entity.singular} identifier.` },
+  };
+
+  const required = new Set<string>(["id"]);
+
+  for (const source of [entity.input, entity.change]) {
+    if (source === undefined) {
+      continue;
+    }
+
+    const projected = bodySchema(source);
+    const sourceProps = projected["properties"];
+
+    if (
+      typeof sourceProps === "object" &&
+      sourceProps !== null &&
+      !Array.isArray(sourceProps)
+    ) {
+      for (const [key, value] of Object.entries(sourceProps)) {
+        if (!(key in properties)) {
+          properties[key] = value;
+        }
+      }
+    }
+
+    if (source === entity.input && Array.isArray(projected["required"])) {
+      for (const field of projected["required"]) {
+        if (typeof field === "string") {
+          required.add(field);
+        }
+      }
+    }
+  }
+
+  return {
+    type: "object",
+    description: `Public ${entity.singular} payload.`,
+    properties,
+    required: [...required],
+    additionalProperties: false,
+  };
+}
+
+/**
  * The OpenAPI 3.2 document of the entities: one path per collection and item,
- * the block's input schemas as components, and RFC 9457 Problem Details for
- * every error response.
+ * the block's input schemas and per-operation response components, and RFC 9457
+ * Problem Details for every error response.
  */
 export function entityApiOpenApi(
   context: Pick<EntityApiContext, "entities" | "basePath" | "info">,
@@ -89,19 +146,6 @@ export function entityApiOpenApi(
         },
       },
     },
-    Page: {
-      type: "object",
-      description: "One keyset page (ADR 0749).",
-      properties: {
-        items: { type: "array", items: { type: "object" } },
-        nextCursor: {
-          type: ["string", "null"],
-          description:
-            "An opaque cursor: pass it back unchanged as `after` for the next page. Null on the last page.",
-        },
-      },
-      required: ["items"],
-    },
   };
 
   const responses: Record<string, unknown> = Object.fromEntries(
@@ -128,17 +172,30 @@ export function entityApiOpenApi(
       ]),
     );
 
+  const registerResponse = (
+    name: string,
+    description: string,
+    schemaRef: string,
+  ): Record<string, unknown> => {
+    responses[name] = {
+      description,
+      content: {
+        "application/json": {
+          schema: { $ref: `#/components/schemas/${schemaRef}` },
+        },
+      },
+    };
+
+    return { "200": { $ref: `#/components/responses/${name}` } };
+  };
+
   for (const entity of context.entities) {
     const tag = entity.entity;
     const base = `${context.basePath}/${entity.path}`;
-    const record = { type: "object", description: `A ${entity.singular}.` };
+    const prefix = pascal(entity.path);
 
     const has = (operation: EntityApiOperation) =>
       entity.operations.includes(operation);
-
-    const ok = (description: string, schema: unknown) => ({
-      "200": { description, content: { "application/json": { schema } } },
-    });
 
     const idParam = {
       name: "id",
@@ -156,8 +213,11 @@ export function entityApiOpenApi(
       },
     });
 
-    const inputName = `${pascal(entity.path)}Input`;
-    const changeName = `${pascal(entity.path)}Change`;
+    const inputName = `${prefix}Input`;
+    const changeName = `${prefix}Change`;
+    const itemName = `${prefix}Item`;
+    const pageName = `${prefix}Page`;
+    const deleteResultName = `${prefix}DeleteResult`;
 
     if (has("create") && entity.input) {
       schemas[inputName] = bodySchema(entity.input);
@@ -167,10 +227,30 @@ export function entityApiOpenApi(
       schemas[changeName] = bodySchema(entity.change);
     }
 
+    if (has("list") || has("get") || has("create") || has("update")) {
+      schemas[itemName] = itemPayloadSchema(entity);
+    }
+
     const collection: Record<string, unknown> = {};
 
     if (has("list") && entity.list) {
       const { list } = entity;
+      schemas[pageName] = {
+        type: "object",
+        description: `One keyset page of ${entity.path} (ADR 0749).`,
+        properties: {
+          items: {
+            type: "array",
+            items: { $ref: `#/components/schemas/${itemName}` },
+          },
+          nextCursor: {
+            type: ["string", "null"],
+            description:
+              "An opaque cursor: pass it back unchanged as `after` for the next page. Null on the last page.",
+          },
+        },
+        required: ["items"],
+      };
 
       collection["get"] = {
         operationId: `${entity.entity}.list`,
@@ -194,7 +274,9 @@ export function entityApiOpenApi(
                   name: "sort",
                   in: "query",
                   description: `\`key\` or \`key:asc|desc\`, comma separated. Keys: ${list.sorts.join(", ")}.`,
-                  schema: { type: "string" },
+                  style: "form",
+                  explode: false,
+                  schema: { type: "array", items: { type: "string" } },
                 },
               ]),
           {
@@ -213,11 +295,13 @@ export function entityApiOpenApi(
             name: filter,
             in: "query",
             description: "Any of these values, comma separated.",
-            schema: { type: "string" },
+            style: "form",
+            explode: false,
+            schema: { type: "array", items: { type: "string" } },
           })),
         ],
         responses: {
-          ...ok("One page.", { $ref: "#/components/schemas/Page" }),
+          ...registerResponse(`${prefix}ListResponse`, "One page.", pageName),
           ...problems("list"),
         },
       };
@@ -229,7 +313,14 @@ export function entityApiOpenApi(
         tags: [tag],
         summary: `Create a ${entity.singular}`,
         requestBody: json(inputName),
-        responses: { ...ok("The new record.", record), ...problems("create") },
+        responses: {
+          ...registerResponse(
+            `${prefix}CreateResponse`,
+            "The new record.",
+            itemName,
+          ),
+          ...problems("create"),
+        },
       };
     }
 
@@ -240,7 +331,10 @@ export function entityApiOpenApi(
         operationId: `${entity.entity}.get`,
         tags: [tag],
         summary: `Get a ${entity.singular}`,
-        responses: { ...ok("The record.", record), ...problems("get") },
+        responses: {
+          ...registerResponse(`${prefix}GetResponse`, "The record.", itemName),
+          ...problems("get"),
+        },
       };
     }
 
@@ -251,18 +345,34 @@ export function entityApiOpenApi(
         summary: `Update a ${entity.singular}`,
         requestBody: json(changeName),
         responses: {
-          ...ok("The changed record.", record),
+          ...registerResponse(
+            `${prefix}UpdateResponse`,
+            "The changed record.",
+            itemName,
+          ),
           ...problems("update"),
         },
       };
     }
 
     if (has("delete")) {
+      schemas[deleteResultName] = {
+        type: "object",
+        description: `Result of deleting a ${entity.singular}.`,
+        additionalProperties: false,
+      };
       item["delete"] = {
         operationId: `${entity.entity}.delete`,
         tags: [tag],
         summary: `Delete a ${entity.singular}`,
-        responses: { ...ok("Deleted.", {}), ...problems("delete") },
+        responses: {
+          ...registerResponse(
+            `${prefix}DeleteResponse`,
+            "Deleted.",
+            deleteResultName,
+          ),
+          ...problems("delete"),
+        },
       };
     }
 

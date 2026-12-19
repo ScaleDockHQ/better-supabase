@@ -567,4 +567,67 @@ describe("verifyPassport from the session cookie", () => {
       (await verifyPassport(request, optionsFor({ headers: "all" }))).ok,
     ).toBe(true);
   });
+
+  it("rejects an ended session across header and chunked cookie fixtures before calling resolveUser", async () => {
+    const revoked = new Set<string>(["sid_revoked"]);
+    const resolveUser = vi.fn((principal) => ({ id: principal.sub }));
+
+    const activeToken = await key.sign(claims({ sid: "sid_active" }));
+    const endedToken = await key.sign(claims({ sid: "sid_revoked" }));
+    const { cookie: endedChunked } = await chunked(endedToken);
+    const { cookie: activeChunked } = await chunked(activeToken);
+
+    const isSessionEnded = vi.fn(async (principal) =>
+      revoked.has(principal.claims.sid ?? ""),
+    );
+
+    const activeRes = await verifyPassport(
+      withCookie(activeChunked),
+      optionsFor({ headers: "cookie", isSessionEnded, resolveUser }),
+    );
+
+    expect(activeRes.ok).toBe(true);
+    expect(resolveUser).toHaveBeenCalledOnce();
+
+    const endedRes = await verifyPassport(
+      withCookie(endedChunked),
+      optionsFor({ headers: "cookie", isSessionEnded, resolveUser }),
+    );
+
+    expect(endedRes).toMatchObject({
+      ok: false,
+      error: { kind: "unauthorized", hint: "PASSPORT_SESSION_ENDED" },
+    });
+    expect(resolveUser).toHaveBeenCalledOnce();
+
+    const headerEndedRes = await verifyPassport(
+      withHeader(endedToken),
+      optionsFor({ isSessionEnded, resolveUser }),
+    );
+
+    expect(headerEndedRes).toMatchObject({
+      ok: false,
+      error: { kind: "unauthorized", hint: "PASSPORT_SESSION_ENDED" },
+    });
+
+    const brokenRes = await verifyPassport(
+      withCookie(activeChunked),
+      optionsFor({
+        headers: "cookie",
+        isSessionEnded: () => {
+          throw new Error("redis down");
+        },
+        resolveUser,
+      }),
+    );
+
+    expect(brokenRes).toMatchObject({
+      ok: false,
+      error: {
+        kind: "unexpected",
+        message: "isSessionEnded failed: redis down",
+      },
+    });
+    expect(resolveUser).toHaveBeenCalledOnce();
+  });
 });

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"publicHolidays">;
+export type Insert = InsertOf<"publicHolidays">;
+export type Update = UpdateOf<"publicHolidays">;
 
 export const publicHolidaysTable = /*#__PURE__*/ defineTable({"key":"publicHolidays","name":"public_holidays","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"holidayDate":{"db":"holiday_date","type":"date"},"name":{"db":"name","type":"text"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"public_holidays_organization_id_holiday_date_key":["organizationId","holidayDate"]},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"public_holidays_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

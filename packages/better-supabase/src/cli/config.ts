@@ -20,7 +20,7 @@ import { configIssues } from "./config-schema.ts";
 import { databaseUrlCredential } from "./core/credentials.ts";
 import { CliError } from "./core/errors.ts";
 import { display, readStdin } from "./core/io.ts";
-import { importFresh } from "./fresh-import.ts";
+import { importFresh, getStagedFile } from "./fresh-import.ts";
 import { withModuleSchemas } from "./module-schemas.ts";
 import { withSchemaTags } from "./schema-tags.ts";
 import { withSettingsSchemas } from "./settings-schemas.ts";
@@ -82,7 +82,7 @@ export async function importExport(
   path: string,
   name: string,
 ): Promise<unknown> {
-  if (!existsSync(path)) {
+  if (!existsSync(path) && getStagedFile(path) === undefined) {
     throw new CliError("not_found", `Module not found: ${path}`);
   }
 

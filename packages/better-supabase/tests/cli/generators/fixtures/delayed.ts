@@ -13,13 +13,18 @@ interface File {
 }
 
 interface Delayed {
-  readonly apiVersion: 2;
+  readonly apiVersion: 3;
   readonly name: string;
   readonly version: string;
   readonly options: Options;
   readonly pure: true;
   readonly workerSafe: true;
-  generate(input: { readonly meta: unknown }): Promise<File[]>;
+  generate(input: {
+    readonly meta: unknown;
+    readonly config?: { readonly schemas?: readonly string[] };
+    readonly provenance?: unknown;
+    readonly dependencyTypes?: readonly unknown[];
+  }): Promise<File[]>;
 }
 
 const wait = (ms: number): Promise<void> =>
@@ -29,7 +34,7 @@ const wait = (ms: number): Promise<void> =>
 
 export function delayed(options: Options): Delayed {
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     name: `delayed-${options.id}`,
     version: "1.0.0",
     options,
@@ -52,10 +57,38 @@ export function delayed(options: Options): Delayed {
   };
 }
 
+/**
+ * An external API 3 generator that records schema scoping, provenance, and
+ * dependency types.
+ */
+export function externalReport(options: { readonly id: string }): Delayed {
+  return {
+    apiVersion: 3,
+    name: `external-${options.id}`,
+    version: "1.0.0",
+    options,
+    pure: true,
+    workerSafe: true,
+    generate(input) {
+      return Promise.resolve([
+        {
+          path: `out/report-${options.id}.json`,
+          contents: JSON.stringify({
+            id: options.id,
+            schemas: input.config?.schemas ?? [],
+            provenance: input.provenance ?? null,
+            dependencyTypes: input.dependencyTypes ?? [],
+          }),
+        },
+      ]);
+    },
+  };
+}
+
 /** A generator whose `generate` throws a string, not an `Error`. */
 export function throwsText(): Delayed {
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     name: "delayed-a",
     version: "1.0.0",
     options: { id: "a" },
