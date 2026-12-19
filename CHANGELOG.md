@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.118.0 (2026-12-19)
+
+- Consolidate extension contracts, tighten security and precision defaults, and add operational controls:
+
+  - Breaking: `PaymentProvider` now uses `apiVersion: 3` with unversioned payment inputs. `@better-supabase/mollie` rejects unsupported fees and mandates before dispatch instead of ignoring them.
+  - Breaking: `Embedder` now uses `apiVersion: 2` across `knowledge`, `memory`, and `search`. Retired the deprecated `tasks.remove`, `deals.remove`, `remove_initiative`, `delete_task`, `delete_deal`, and `*.deleted` aliases.
+  - Breaking: `membershipsExtension` defaults `onMissing` to `"error"`, `createAgentRuntime` fails closed when tools have no authorizer or explicit public permission, `gen.codecs.int8` and `gen.codecs.numeric` default to `"string"`, and `comments.page` uses `sentAt` cursors with accurate `hasMore` reporting at the 500-row cap.
+  - Add `authorization.doctor.cwd`, `queue.drainAll`, `DownloadOptions.maxBytes`, pre-dispatch signed URL `ttl` validation, and a Realtime private replay cap of up to 100 messages.
+- Adds atomic staging and `.better-supabase/gen-manifest.json` ownership tracking for `better-supabase gen`, upgrades the generator plugin contract to `apiVersion: 3` with normalized Supabase relationships, RPC nullability, domains, and provenance metadata, splits declarative block SQL from data/seed upgrades, adds opt-in row-level field decision reads on `AuthorizationProvider`, and fixes Workflow persistence/live delivery, Eve event suppression, Runtime Cache expiry/tags, MCP subject alignment, and idempotent schedule reconciliation.
+- Unify AI SDK streaming pre-flush helpers (`preFlushUIChunks` and `preFlushUIChunkCount`), explicit `sendSources` visibility, durable `data-*` message saving, and AI Gateway 424 classification; switch Workflow starts to stable `hook` and `minRetention` options; add `tenantPolicyOnly` purchase invoice submission, `comments.page`, `TableTagEntry` formatters, `invalidateAll` with `refresh` forwarding, chunked `stateMachine.states` over 200 IDs, per-verb template row policies, `partialRelease: "held-only"` in `blocks.inventory`, and `$from` thenable support in `better-supabase/better-result`. Breaking: `Embedder` now requires `apiVersion: 2` (`EmbedResult`), and `snapshot` accepts snapshot v3 only.
+
 ## 0.117.0 (2026-12-18)
 
 - Replace legacy purchase invoice approval levels with locked-draft `approvals`

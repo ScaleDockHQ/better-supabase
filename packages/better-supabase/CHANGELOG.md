@@ -1,5 +1,20 @@
 # better-supabase
 
+## 0.118.0
+
+### Minor Changes
+
+- [#1508](https://github.com/ScaleDockHQ/better-supabase/pull/1508) [`720a08b`](https://github.com/ScaleDockHQ/better-supabase/commit/720a08bb862c2f10a1f88b7f2ae4f6590eefb015) Thanks [@martijn00](https://github.com/martijn00)! - Consolidate extension contracts, tighten security and precision defaults, and add operational controls:
+  
+  - Breaking: `PaymentProvider` now uses `apiVersion: 3` with unversioned payment inputs. `@better-supabase/mollie` rejects unsupported fees and mandates before dispatch instead of ignoring them.
+  - Breaking: `Embedder` now uses `apiVersion: 2` across `knowledge`, `memory`, and `search`. Retired the deprecated `tasks.remove`, `deals.remove`, `remove_initiative`, `delete_task`, `delete_deal`, and `*.deleted` aliases.
+  - Breaking: `membershipsExtension` defaults `onMissing` to `"error"`, `createAgentRuntime` fails closed when tools have no authorizer or explicit public permission, `gen.codecs.int8` and `gen.codecs.numeric` default to `"string"`, and `comments.page` uses `sentAt` cursors with accurate `hasMore` reporting at the 500-row cap.
+  - Add `authorization.doctor.cwd`, `queue.drainAll`, `DownloadOptions.maxBytes`, pre-dispatch signed URL `ttl` validation, and a Realtime private replay cap of up to 100 messages.
+
+- [#1509](https://github.com/ScaleDockHQ/better-supabase/pull/1509) [`e45f47a`](https://github.com/ScaleDockHQ/better-supabase/commit/e45f47a078599280ca75f242c1e95f82bd89f64a) Thanks [@martijn00](https://github.com/martijn00)! - Adds atomic staging and `.better-supabase/gen-manifest.json` ownership tracking for `better-supabase gen`, upgrades the generator plugin contract to `apiVersion: 3` with normalized Supabase relationships, RPC nullability, domains, and provenance metadata, splits declarative block SQL from data/seed upgrades, adds opt-in row-level field decision reads on `AuthorizationProvider`, and fixes Workflow persistence/live delivery, Eve event suppression, Runtime Cache expiry/tags, MCP subject alignment, and idempotent schedule reconciliation.
+
+- [#1506](https://github.com/ScaleDockHQ/better-supabase/pull/1506) [`7792752`](https://github.com/ScaleDockHQ/better-supabase/commit/7792752ce81f6d0aff9d103b9b33a37c00bf00e3) Thanks [@martijn00](https://github.com/martijn00)! - Unify AI SDK streaming pre-flush helpers (`preFlushUIChunks` and `preFlushUIChunkCount`), explicit `sendSources` visibility, durable `data-*` message saving, and AI Gateway 424 classification; switch Workflow starts to stable `hook` and `minRetention` options; add `tenantPolicyOnly` purchase invoice submission, `comments.page`, `TableTagEntry` formatters, `invalidateAll` with `refresh` forwarding, chunked `stateMachine.states` over 200 IDs, per-verb template row policies, `partialRelease: "held-only"` in `blocks.inventory`, and `$from` thenable support in `better-supabase/better-result`. Breaking: `Embedder` now requires `apiVersion: 2` (`EmbedResult`), and `snapshot` accepts snapshot v3 only.
+
 ## 0.117.0
 
 ### Minor Changes
