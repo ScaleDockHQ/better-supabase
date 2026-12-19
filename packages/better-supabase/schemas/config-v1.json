@@ -7585,6 +7585,10 @@
                 "type": "string",
                 "default": "keep"
               },
+              "partialRelease": {
+                "type": "string",
+                "default": "backorder-first"
+              },
               "transferBackorders": {
                 "type": "boolean",
                 "default": true
@@ -7782,7 +7786,11 @@
               "approvalRequired": {
                 "type": "string"
               },
-              "policy": {}
+              "policy": {},
+              "tenantPolicyOnly": {
+                "type": "boolean",
+                "default": false
+              }
             }
           }
         }
