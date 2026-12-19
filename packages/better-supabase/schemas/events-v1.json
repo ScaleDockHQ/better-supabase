@@ -1072,9 +1072,6 @@
     "deal.created.v1": {
       "$ref": "#/$defs/DealEventData"
     },
-    "deal.deleted.v1": {
-      "$ref": "#/$defs/DealEventData"
-    },
     "deal.purged.v1": {
       "$ref": "#/$defs/DealEventData"
     },
@@ -1631,9 +1628,6 @@
       "$ref": "#/$defs/InitiativeEventData"
     },
     "initiative.created.v1": {
-      "$ref": "#/$defs/InitiativeEventData"
-    },
-    "initiative.deleted.v1": {
       "$ref": "#/$defs/InitiativeEventData"
     },
     "initiative.purged.v1": {
@@ -3452,9 +3446,6 @@
       "$ref": "#/$defs/TaskEventData"
     },
     "task.delegated.v1": {
-      "$ref": "#/$defs/TaskEventData"
-    },
-    "task.deleted.v1": {
       "$ref": "#/$defs/TaskEventData"
     },
     "task.failed.v1": {

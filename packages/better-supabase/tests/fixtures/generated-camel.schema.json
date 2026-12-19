@@ -1085,7 +1085,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "integer"
+          "type": "string"
         },
         "organizationId": {
           "type": "string",
@@ -1411,7 +1411,7 @@
           "type": "string"
         },
         "priceCents": {
-          "type": "integer"
+          "type": "string"
         },
         "currency": {
           "type": "string"
@@ -1440,7 +1440,7 @@
           "type": "string"
         },
         "priceCents": {
-          "type": "integer"
+          "type": "string"
         },
         "currency": {
           "type": "string"
@@ -1466,7 +1466,7 @@
           "type": "string"
         },
         "priceCents": {
-          "type": "integer"
+          "type": "string"
         },
         "currency": {
           "type": "string"
@@ -1504,7 +1504,7 @@
           "type": "string"
         },
         "budgetMinor": {
-          "type": "integer"
+          "type": "string"
         },
         "currency": {
           "type": "string"
@@ -1580,7 +1580,7 @@
           "type": "string"
         },
         "budgetMinor": {
-          "type": "integer"
+          "type": "string"
         },
         "currency": {
           "type": "string"
@@ -1647,7 +1647,7 @@
           "type": "string"
         },
         "budgetMinor": {
-          "type": "integer"
+          "type": "string"
         },
         "currency": {
           "type": "string"
@@ -1710,7 +1710,7 @@
           "type": "string"
         },
         "budgetMinor": {
-          "type": "integer"
+          "type": "string"
         },
         "currency": {
           "type": "string"
@@ -1738,13 +1738,13 @@
         },
         "openTasks": {
           "type": [
-            "integer",
+            "string",
             "null"
           ]
         },
         "doneTasks": {
           "type": [
-            "integer",
+            "string",
             "null"
           ]
         },
@@ -2804,7 +2804,7 @@
           },
           "noteCount": {
             "type": [
-              "integer",
+              "string",
               "null"
             ]
           }
@@ -3078,7 +3078,7 @@
           "id": {},
           "rank": {
             "type": [
-              "integer",
+              "string",
               "null"
             ]
           },

@@ -48,7 +48,7 @@ Deals on pipelines: amounts in minor units, a company and contacts, a deal team,
 - Entities: `deal`
 - Tables: `deals`
 - Permission keys: `deals.read`, `deals.write`, `deals.manage`
-- Events (`DealsEvents`): `deal.archived`, `deal.closed`, `deal.created`, `deal.deleted`, `deal.purged`, `deal.reopened`, `deal.restored`, `deal.updated`
+- Events (`DealsEvents`): `deal.archived`, `deal.closed`, `deal.created`, `deal.purged`, `deal.reopened`, `deal.restored`, `deal.updated`
 
 ## quotes
 

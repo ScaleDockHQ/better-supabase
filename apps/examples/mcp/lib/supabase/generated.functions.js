@@ -28,7 +28,7 @@ export default {
     "returns": "record",
     "returnsSet": true,
     "volatility": "stable",
-    "result": {"columns":[{"db":"customer_id","name":"customerId"},{"db":"last_note_at","name":"lastNoteAt"},{"db":"note_count","name":"noteCount"}]}
+    "result": {"columns":[{"db":"customer_id","name":"customerId"},{"db":"last_note_at","name":"lastNoteAt"},{"db":"note_count","name":"noteCount","codec":"string"}]}
   },
   "customers_by_status": {
     "name": "customers_by_status",
@@ -154,7 +154,8 @@ export default {
     "args": [{"name":"ef_search","type":"int4"},{"name":"k","type":"int4"},{"name":"query","type":"vector"}],
     "returns": "record",
     "returnsSet": true,
-    "volatility": "stable"
+    "volatility": "stable",
+    "result": {"columns":[{"db":"id"},{"db":"rank","codec":"string"},{"db":"score"}]}
   },
   "set_my_avatar_path": {
     "name": "set_my_avatar_path",

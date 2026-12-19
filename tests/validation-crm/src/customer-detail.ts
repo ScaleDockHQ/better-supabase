@@ -33,7 +33,7 @@ const LOCATION_COLUMNS = [
 export function customerDetail(
   db: CrmDb,
   organizationId: string,
-  customerId: number,
+  customerId: string,
 ) {
   return db.customers.get(
     { where: { id: customerId, organizationId } },

@@ -33,7 +33,9 @@ function service(body: Json = []) {
     });
 
   return {
-    customers: createCustomersService(createSupabase(schema).connect(client)),
+    customers: createCustomersService(
+      createSupabase(schema).connect(client, { tenant: ORG }),
+    ),
     requests,
   };
 }
@@ -78,7 +80,7 @@ describe("CRM customers on better-supabase", () => {
 
     type Row = Page["items"][number];
 
-    expectTypeOf<Row["id"]>().toEqualTypeOf<number>();
+    expectTypeOf<Row["id"]>().toEqualTypeOf<string>();
     expectTypeOf<Row["status"]>().toEqualTypeOf<
       "prospect" | "active" | "archived"
     >();
@@ -115,10 +117,10 @@ describe("CRM customers on better-supabase", () => {
     });
 
     const customers = createCustomersService(
-      createSupabase(schema).connect(client),
+      createSupabase(schema).connect(client, { tenant: ORG }),
     );
 
-    const result = await customers.deleteCustomer(1);
+    const result = await customers.deleteCustomer("1");
     expect(result).toMatchObject({
       ok: false,
       error: { kind: "conflict", status: 409 },

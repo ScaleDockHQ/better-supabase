@@ -26,7 +26,8 @@ export default {
     "args": [{"name":"p_customer_ids","type":"uuid"}],
     "returns": "record",
     "returnsSet": true,
-    "volatility": "stable"
+    "volatility": "stable",
+    "result": {"columns":[{"db":"customer_id"},{"db":"last_note_at"},{"db":"note_count","codec":"string"}]}
   },
   "customers_by_status": {
     "name": "customers_by_status",
@@ -138,7 +139,8 @@ export default {
     "args": [{"name":"ef_search","type":"int4"},{"name":"k","type":"int4"},{"name":"query","type":"vector"}],
     "returns": "notes",
     "returnsSet": true,
-    "volatility": "stable"
+    "volatility": "stable",
+    "result": {"table":"notes"}
   },
   "search_notes_scores": {
     "name": "search_notes_scores",
@@ -146,7 +148,8 @@ export default {
     "args": [{"name":"ef_search","type":"int4"},{"name":"k","type":"int4"},{"name":"query","type":"vector"}],
     "returns": "record",
     "returnsSet": true,
-    "volatility": "stable"
+    "volatility": "stable",
+    "result": {"columns":[{"db":"id"},{"db":"rank","codec":"string"},{"db":"score"}]}
   },
   "set_my_avatar_path": {
     "name": "set_my_avatar_path",

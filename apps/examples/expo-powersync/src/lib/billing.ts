@@ -42,7 +42,7 @@ export async function loadPlanCatalog(
     plans: plans.map((plan) => ({
       key: plan.key,
       name: plan.name,
-      priceCents: plan.price_cents,
+      priceCents: Number(plan.price_cents),
     })),
     current: subscription?.plan_key ?? undefined,
   };

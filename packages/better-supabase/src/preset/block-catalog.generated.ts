@@ -3499,7 +3499,6 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "deal.archived",
         "deal.closed",
         "deal.created",
-        "deal.deleted",
         "deal.purged",
         "deal.reopened",
         "deal.restored",
@@ -3577,7 +3576,6 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "task.closed",
         "task.created",
         "task.delegated",
-        "task.deleted",
         "task.failed",
         "task.held",
         "task.hold_released",
@@ -7402,7 +7400,6 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [
         "initiative.archived",
         "initiative.created",
-        "initiative.deleted",
         "initiative.purged",
         "initiative.restored",
         "initiative.updated",

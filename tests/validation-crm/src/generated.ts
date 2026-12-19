@@ -975,7 +975,7 @@ export type Models = {
       organizationId: string;
       agendaCollectionId: string;
       userId: string | null;
-      teamId: number | null;
+      teamId: string | null;
       role: "viewer" | "editor";
       position: number;
       createdBy: string | null;
@@ -987,7 +987,7 @@ export type Models = {
       organizationId: string;
       agendaCollectionId: string;
       userId?: string | null;
-      teamId?: number | null;
+      teamId?: string | null;
       role?: "viewer" | "editor";
       position?: number;
       createdBy?: string | null;
@@ -999,7 +999,7 @@ export type Models = {
       organizationId?: string;
       agendaCollectionId?: string;
       userId?: string | null;
-      teamId?: number | null;
+      teamId?: string | null;
       role?: "viewer" | "editor";
       position?: number;
       createdBy?: string | null;
@@ -1388,7 +1388,7 @@ export type Models = {
       isOrganizer: boolean;
       createdAt: string;
       updatedAt: string;
-      customerId: number | null;
+      customerId: string | null;
       customerContactId: string | null;
     };
     Insert: {
@@ -1404,7 +1404,7 @@ export type Models = {
       isOrganizer?: boolean;
       createdAt?: string;
       updatedAt?: string;
-      customerId?: number | null;
+      customerId?: string | null;
       customerContactId?: string | null;
     };
     Update: {
@@ -1420,7 +1420,7 @@ export type Models = {
       isOrganizer?: boolean;
       createdAt?: string;
       updatedAt?: string;
-      customerId?: number | null;
+      customerId?: string | null;
       customerContactId?: string | null;
     };
     Relations: {
@@ -2002,7 +2002,7 @@ export type Models = {
       reason: string;
       recommendedAction: string | null;
       assignedUserId: string | null;
-      assignedTeamId: number | null;
+      assignedTeamId: string | null;
       requestedBy: string | null;
       acceptedBy: string | null;
       resolvedBy: string | null;
@@ -2021,7 +2021,7 @@ export type Models = {
       reason: string;
       recommendedAction?: string | null;
       assignedUserId?: string | null;
-      assignedTeamId?: number | null;
+      assignedTeamId?: string | null;
       requestedBy?: string | null;
       acceptedBy?: string | null;
       resolvedBy?: string | null;
@@ -2040,7 +2040,7 @@ export type Models = {
       reason?: string;
       recommendedAction?: string | null;
       assignedUserId?: string | null;
-      assignedTeamId?: number | null;
+      assignedTeamId?: string | null;
       requestedBy?: string | null;
       acceptedBy?: string | null;
       resolvedBy?: string | null;
@@ -2472,7 +2472,7 @@ export type Models = {
       inputTemplate: string | null;
       maxSteps: number | null;
       maxOutputTokens: number | null;
-      temperature: number | null;
+      temperature: string | null;
       timeoutMs: number | null;
       createdAt: string;
       updatedAt: string;
@@ -2483,7 +2483,7 @@ export type Models = {
       inputTemplate?: string | null;
       maxSteps?: number | null;
       maxOutputTokens?: number | null;
-      temperature?: number | null;
+      temperature?: string | null;
       timeoutMs?: number | null;
       createdAt?: string;
       updatedAt?: string;
@@ -2494,7 +2494,7 @@ export type Models = {
       inputTemplate?: string | null;
       maxSteps?: number | null;
       maxOutputTokens?: number | null;
-      temperature?: number | null;
+      temperature?: string | null;
       timeoutMs?: number | null;
       createdAt?: string;
       updatedAt?: string;
@@ -2519,7 +2519,7 @@ export type Models = {
       subjectId: string;
       content: string;
       source: string;
-      confidence: number;
+      confidence: string;
       metadata: Json;
       expiresAt: string | null;
       deletedAt: string | null;
@@ -2544,7 +2544,7 @@ export type Models = {
       subjectId: string;
       content: string;
       source: string;
-      confidence?: number;
+      confidence?: string;
       metadata?: Json;
       expiresAt?: string | null;
       deletedAt?: string | null;
@@ -2569,7 +2569,7 @@ export type Models = {
       subjectId?: string;
       content?: string;
       source?: string;
-      confidence?: number;
+      confidence?: string;
       metadata?: Json;
       expiresAt?: string | null;
       deletedAt?: string | null;
@@ -2672,7 +2672,7 @@ export type Models = {
       model: string | null;
       inputTokens: number | null;
       outputTokens: number | null;
-      costMicros: number | null;
+      costMicros: string | null;
       durationMs: number | null;
       errorCode: string | null;
       errorMessage: string | null;
@@ -2694,7 +2694,7 @@ export type Models = {
       model?: string | null;
       inputTokens?: number | null;
       outputTokens?: number | null;
-      costMicros?: number | null;
+      costMicros?: string | null;
       durationMs?: number | null;
       errorCode?: string | null;
       errorMessage?: string | null;
@@ -2716,7 +2716,7 @@ export type Models = {
       model?: string | null;
       inputTokens?: number | null;
       outputTokens?: number | null;
-      costMicros?: number | null;
+      costMicros?: string | null;
       durationMs?: number | null;
       errorCode?: string | null;
       errorMessage?: string | null;
@@ -3150,12 +3150,12 @@ export type Models = {
       id: string;
       organizationId: string;
       productId: string | null;
-      customerAssetId: number | null;
+      customerAssetId: string | null;
       key: string;
       label: string;
       valueType: "text" | "number" | "boolean" | "date" | "url";
       textValue: string | null;
-      numberValue: number | null;
+      numberValue: string | null;
       booleanValue: boolean | null;
       dateValue: string | null;
       urlValue: string | null;
@@ -3167,12 +3167,12 @@ export type Models = {
       id?: string;
       organizationId: string;
       productId?: string | null;
-      customerAssetId?: number | null;
+      customerAssetId?: string | null;
       key: string;
       label: string;
       valueType: "text" | "number" | "boolean" | "date" | "url";
       textValue?: string | null;
-      numberValue?: number | null;
+      numberValue?: string | null;
       booleanValue?: boolean | null;
       dateValue?: string | null;
       urlValue?: string | null;
@@ -3184,12 +3184,12 @@ export type Models = {
       id?: string;
       organizationId?: string;
       productId?: string | null;
-      customerAssetId?: number | null;
+      customerAssetId?: string | null;
       key?: string;
       label?: string;
       valueType?: "text" | "number" | "boolean" | "date" | "url";
       textValue?: string | null;
-      numberValue?: number | null;
+      numberValue?: string | null;
       booleanValue?: boolean | null;
       dateValue?: string | null;
       urlValue?: string | null;
@@ -3262,7 +3262,7 @@ export type Models = {
       id: string;
       organizationId: string;
       productId: string | null;
-      customerAssetId: number | null;
+      customerAssetId: string | null;
       tagId: string;
       createdAt: string;
     };
@@ -3270,7 +3270,7 @@ export type Models = {
       id?: string;
       organizationId: string;
       productId?: string | null;
-      customerAssetId?: number | null;
+      customerAssetId?: string | null;
       tagId: string;
       createdAt?: string;
     };
@@ -3278,7 +3278,7 @@ export type Models = {
       id?: string;
       organizationId?: string;
       productId?: string | null;
-      customerAssetId?: number | null;
+      customerAssetId?: string | null;
       tagId?: string;
       createdAt?: string;
     };
@@ -3305,8 +3305,8 @@ export type Models = {
       clockInAt: string;
       clockOutAt: string | null;
       breakMinutes: number;
-      clockInLatitude: number | null;
-      clockInLongitude: number | null;
+      clockInLatitude: string | null;
+      clockInLongitude: string | null;
       note: string | null;
       createdAt: string;
       updatedAt: string;
@@ -3319,8 +3319,8 @@ export type Models = {
       clockInAt?: string;
       clockOutAt?: string | null;
       breakMinutes?: number;
-      clockInLatitude?: number | null;
-      clockInLongitude?: number | null;
+      clockInLatitude?: string | null;
+      clockInLongitude?: string | null;
       note?: string | null;
       createdAt?: string;
       updatedAt?: string;
@@ -3333,8 +3333,8 @@ export type Models = {
       clockInAt?: string;
       clockOutAt?: string | null;
       breakMinutes?: number;
-      clockInLatitude?: number | null;
-      clockInLongitude?: number | null;
+      clockInLatitude?: string | null;
+      clockInLongitude?: string | null;
       note?: string | null;
       createdAt?: string;
       updatedAt?: string;
@@ -3363,7 +3363,7 @@ export type Models = {
       normalizedFilters: Json;
       includeRestricted: boolean;
       status: "pending" | "running" | "completed" | "failed" | "expired";
-      rowCount: number | null;
+      rowCount: string | null;
       storagePath: string | null;
       expiresAt: string | null;
       downloadedAt: string | null;
@@ -3381,7 +3381,7 @@ export type Models = {
       normalizedFilters?: Json;
       includeRestricted?: boolean;
       status?: "pending" | "running" | "completed" | "failed" | "expired";
-      rowCount?: number | null;
+      rowCount?: string | null;
       storagePath?: string | null;
       expiresAt?: string | null;
       downloadedAt?: string | null;
@@ -3399,7 +3399,7 @@ export type Models = {
       normalizedFilters?: Json;
       includeRestricted?: boolean;
       status?: "pending" | "running" | "completed" | "failed" | "expired";
-      rowCount?: number | null;
+      rowCount?: string | null;
       storagePath?: string | null;
       expiresAt?: string | null;
       downloadedAt?: string | null;
@@ -3582,8 +3582,8 @@ export type Models = {
       sourcePeriodStart: string;
       sourcePeriodEnd: string;
       expiresAt: string;
-      creditsGranted: number;
-      creditsRemaining: number;
+      creditsGranted: string;
+      creditsRemaining: string;
       createdAt: string;
       updatedAt: string;
     };
@@ -3595,8 +3595,8 @@ export type Models = {
       sourcePeriodStart: string;
       sourcePeriodEnd: string;
       expiresAt: string;
-      creditsGranted?: number;
-      creditsRemaining?: number;
+      creditsGranted?: string;
+      creditsRemaining?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -3608,8 +3608,8 @@ export type Models = {
       sourcePeriodStart?: string;
       sourcePeriodEnd?: string;
       expiresAt?: string;
-      creditsGranted?: number;
-      creditsRemaining?: number;
+      creditsGranted?: string;
+      creditsRemaining?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -3629,7 +3629,7 @@ export type Models = {
     Row: {
       planKey: "starter" | "pro" | "business" | "enterprise";
       packageKey: string;
-      includedCredits: number;
+      includedCredits: string;
       label: string;
       displayOrder: number;
       isDefault: boolean;
@@ -3640,7 +3640,7 @@ export type Models = {
     Insert: {
       planKey: "starter" | "pro" | "business" | "enterprise";
       packageKey: string;
-      includedCredits?: number;
+      includedCredits?: string;
       label: string;
       displayOrder?: number;
       isDefault?: boolean;
@@ -3651,7 +3651,7 @@ export type Models = {
     Update: {
       planKey?: "starter" | "pro" | "business" | "enterprise";
       packageKey?: string;
-      includedCredits?: number;
+      includedCredits?: string;
       label?: string;
       displayOrder?: number;
       isDefault?: boolean;
@@ -3786,12 +3786,12 @@ export type Models = {
       id: string;
       planKey: "starter" | "pro" | "business" | "enterprise";
       meterKey: string;
-      includedQuantity: number;
+      includedQuantity: string;
       isUnlimited: boolean;
-      creditWeight: number;
+      creditWeight: string;
       pricingModel: "fixed" | "cost_plus";
-      overageUnitPriceMicros: number;
-      baseCostUnitPriceMicros: number | null;
+      overageUnitPriceMicros: string;
+      baseCostUnitPriceMicros: string | null;
       markupBps: number;
       resetInterval: string;
       enforcementMode: "included_plus_overage" | "soft_limit" | "hard_limit";
@@ -3802,12 +3802,12 @@ export type Models = {
       id?: string;
       planKey: "starter" | "pro" | "business" | "enterprise";
       meterKey: string;
-      includedQuantity?: number;
+      includedQuantity?: string;
       isUnlimited?: boolean;
-      creditWeight?: number;
+      creditWeight?: string;
       pricingModel?: "fixed" | "cost_plus";
-      overageUnitPriceMicros?: number;
-      baseCostUnitPriceMicros?: number | null;
+      overageUnitPriceMicros?: string;
+      baseCostUnitPriceMicros?: string | null;
       markupBps?: number;
       resetInterval?: string;
       enforcementMode?: "included_plus_overage" | "soft_limit" | "hard_limit";
@@ -3818,12 +3818,12 @@ export type Models = {
       id?: string;
       planKey?: "starter" | "pro" | "business" | "enterprise";
       meterKey?: string;
-      includedQuantity?: number;
+      includedQuantity?: string;
       isUnlimited?: boolean;
-      creditWeight?: number;
+      creditWeight?: string;
       pricingModel?: "fixed" | "cost_plus";
-      overageUnitPriceMicros?: number;
-      baseCostUnitPriceMicros?: number | null;
+      overageUnitPriceMicros?: string;
+      baseCostUnitPriceMicros?: string | null;
       markupBps?: number;
       resetInterval?: string;
       enforcementMode?: "included_plus_overage" | "soft_limit" | "hard_limit";
@@ -4093,7 +4093,7 @@ export type Models = {
       path: string;
       fileName: string;
       mediaType: string;
-      byteSize: number;
+      byteSize: string;
       status: "pending" | "ready" | "failed" | "deleted";
       metadata: Json;
       createdBy: string | null;
@@ -4108,7 +4108,7 @@ export type Models = {
       path: string;
       fileName: string;
       mediaType: string;
-      byteSize?: number;
+      byteSize?: string;
       status?: "pending" | "ready" | "failed" | "deleted";
       metadata?: Json;
       createdBy?: string | null;
@@ -4123,7 +4123,7 @@ export type Models = {
       path?: string;
       fileName?: string;
       mediaType?: string;
-      byteSize?: number;
+      byteSize?: string;
       status?: "pending" | "ready" | "failed" | "deleted";
       metadata?: Json;
       createdBy?: string | null;
@@ -4295,7 +4295,7 @@ export type Models = {
       organizationId: string | null;
       kind: "user" | "customer" | "system" | "channel";
       userId: string | null;
-      customerId: number | null;
+      customerId: string | null;
       channelConnectionId: string | null;
       externalActorId: string | null;
       createdAt: string;
@@ -4306,7 +4306,7 @@ export type Models = {
       organizationId?: string | null;
       kind: "user" | "customer" | "system" | "channel";
       userId?: string | null;
-      customerId?: number | null;
+      customerId?: string | null;
       channelConnectionId?: string | null;
       externalActorId?: string | null;
       createdAt?: string;
@@ -4317,7 +4317,7 @@ export type Models = {
       organizationId?: string | null;
       kind?: "user" | "customer" | "system" | "channel";
       userId?: string | null;
-      customerId?: number | null;
+      customerId?: string | null;
       channelConnectionId?: string | null;
       externalActorId?: string | null;
       createdAt?: string;
@@ -4463,36 +4463,36 @@ export type Models = {
       organizationId: string;
       subjectType: "customer" | "task" | "quote" | "invoice" | "customer-asset";
       subjectId: string;
-      customerId: number | null;
+      customerId: string | null;
       taskId: string | null;
       quoteId: string | null;
       invoiceId: string | null;
       createdAt: string;
-      customerAssetId: number | null;
+      customerAssetId: string | null;
     };
     Insert: {
       id?: string;
       organizationId: string;
       subjectType: "customer" | "task" | "quote" | "invoice" | "customer-asset";
       subjectId: string;
-      customerId?: number | null;
+      customerId?: string | null;
       taskId?: string | null;
       quoteId?: string | null;
       invoiceId?: string | null;
       createdAt?: string;
-      customerAssetId?: number | null;
+      customerAssetId?: string | null;
     };
     Update: {
       id?: string;
       organizationId?: string;
       subjectType?: "customer" | "task" | "quote" | "invoice" | "customer-asset";
       subjectId?: string;
-      customerId?: number | null;
+      customerId?: string | null;
       taskId?: string | null;
       quoteId?: string | null;
       invoiceId?: string | null;
       createdAt?: string;
-      customerAssetId?: number | null;
+      customerAssetId?: string | null;
     };
     Relations: {
       customerAsset: { table: "customerAssets"; kind: "one"; nullable: true };
@@ -4699,11 +4699,11 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      customerAssetId: number;
+      customerAssetId: string;
       storagePath: string;
       fileName: string;
       contentType: string;
-      byteSize: number;
+      byteSize: string;
       altText: string | null;
       position: number;
       createdBy: string | null;
@@ -4713,11 +4713,11 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      customerAssetId: number;
+      customerAssetId: string;
       storagePath: string;
       fileName: string;
       contentType: string;
-      byteSize: number;
+      byteSize: string;
       altText?: string | null;
       position?: number;
       createdBy?: string | null;
@@ -4727,11 +4727,11 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      customerAssetId?: number;
+      customerAssetId?: string;
       storagePath?: string;
       fileName?: string;
       contentType?: string;
-      byteSize?: number;
+      byteSize?: string;
       altText?: string | null;
       position?: number;
       createdBy?: string | null;
@@ -4755,10 +4755,10 @@ export type Models = {
   };
   customerAssets: {
     Row: {
-      id: number;
+      id: string;
       organizationId: string;
       productId: string;
-      customerId: number;
+      customerId: string;
       customerLocationId: string | null;
       serialNumber: string | null;
       assetTag: string | null;
@@ -4772,7 +4772,7 @@ export type Models = {
       createdAt: string;
       updatedAt: string;
       purchasedOn: string | null;
-      purchasePrice: number | null;
+      purchasePrice: string | null;
       currency: string;
       serviceIntervalDays: number | null;
       warrantyProvider: string | null;
@@ -4783,10 +4783,10 @@ export type Models = {
       variantId: string;
     };
     Insert: {
-      id?: number;
+      id?: string;
       organizationId: string;
       productId: string;
-      customerId: number;
+      customerId: string;
       customerLocationId?: string | null;
       serialNumber?: string | null;
       assetTag?: string | null;
@@ -4800,7 +4800,7 @@ export type Models = {
       createdAt?: string;
       updatedAt?: string;
       purchasedOn?: string | null;
-      purchasePrice?: number | null;
+      purchasePrice?: string | null;
       currency?: string;
       serviceIntervalDays?: number | null;
       warrantyProvider?: string | null;
@@ -4811,10 +4811,10 @@ export type Models = {
       variantId?: string;
     };
     Update: {
-      id?: number;
+      id?: string;
       organizationId?: string;
       productId?: string;
-      customerId?: number;
+      customerId?: string;
       customerLocationId?: string | null;
       serialNumber?: string | null;
       assetTag?: string | null;
@@ -4828,7 +4828,7 @@ export type Models = {
       createdAt?: string;
       updatedAt?: string;
       purchasedOn?: string | null;
-      purchasePrice?: number | null;
+      purchasePrice?: string | null;
       currency?: string;
       serviceIntervalDays?: number | null;
       warrantyProvider?: string | null;
@@ -4867,19 +4867,19 @@ export type Models = {
   customerAssignees: {
     Row: {
       organizationId: string;
-      customerId: number;
+      customerId: string;
       userId: string;
       createdAt: string;
     };
     Insert: {
       organizationId: string;
-      customerId: number;
+      customerId: string;
       userId: string;
       createdAt?: string;
     };
     Update: {
       organizationId?: string;
-      customerId?: number;
+      customerId?: string;
       userId?: string;
       createdAt?: string;
     };
@@ -4901,7 +4901,7 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      customerId: number;
+      customerId: string;
       contactProfileId: string;
       jobTitle: string | null;
       isPrimary: boolean;
@@ -4912,7 +4912,7 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      customerId: number;
+      customerId: string;
       contactProfileId: string;
       jobTitle?: string | null;
       isPrimary?: boolean;
@@ -4923,7 +4923,7 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      customerId?: number;
+      customerId?: string;
       contactProfileId?: string;
       jobTitle?: string | null;
       isPrimary?: boolean;
@@ -4955,7 +4955,7 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      customerId: number;
+      customerId: string;
       name: string;
       addressLine1: string | null;
       addressLine2: string | null;
@@ -4970,7 +4970,7 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      customerId: number;
+      customerId: string;
       name: string;
       addressLine1?: string | null;
       addressLine2?: string | null;
@@ -4985,7 +4985,7 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      customerId?: number;
+      customerId?: string;
       name?: string;
       addressLine1?: string | null;
       addressLine2?: string | null;
@@ -5014,19 +5014,19 @@ export type Models = {
   customerTags: {
     Row: {
       organizationId: string;
-      customerId: number;
+      customerId: string;
       tagId: string;
       createdAt: string;
     };
     Insert: {
       organizationId: string;
-      customerId: number;
+      customerId: string;
       tagId: string;
       createdAt?: string;
     };
     Update: {
       organizationId?: string;
-      customerId?: number;
+      customerId?: string;
       tagId?: string;
       createdAt?: string;
     };
@@ -5046,7 +5046,7 @@ export type Models = {
   };
   customers: {
     Row: {
-      id: number;
+      id: string;
       organizationId: string;
       companyName: string | null;
       kvk: string | null;
@@ -5065,11 +5065,11 @@ export type Models = {
       archivedAt: string | null;
       isBusiness: boolean;
       sortName: string | null;
-      monthlyBudgetHours: number | null;
+      monthlyBudgetHours: string | null;
       budgetWarnedMonth: string | null;
     };
     Insert: {
-      id?: number;
+      id?: string;
       organizationId: string;
       companyName?: string | null;
       kvk?: string | null;
@@ -5088,11 +5088,11 @@ export type Models = {
       archivedAt?: string | null;
       isBusiness?: boolean;
       sortName?: string | null;
-      monthlyBudgetHours?: number | null;
+      monthlyBudgetHours?: string | null;
       budgetWarnedMonth?: string | null;
     };
     Update: {
-      id?: number;
+      id?: string;
       organizationId?: string;
       companyName?: string | null;
       kvk?: string | null;
@@ -5111,7 +5111,7 @@ export type Models = {
       archivedAt?: string | null;
       isBusiness?: boolean;
       sortName?: string | null;
-      monthlyBudgetHours?: number | null;
+      monthlyBudgetHours?: string | null;
       budgetWarnedMonth?: string | null;
     };
     Relations: {
@@ -5275,7 +5275,7 @@ export type Models = {
       contractId: string;
       kind: "fixed" | "percentage" | "discretionary";
       frequency: "once" | "monthly" | "quarterly" | "yearly";
-      amount: number | null;
+      amount: string | null;
       description: string | null;
       position: number;
       createdAt: string;
@@ -5287,7 +5287,7 @@ export type Models = {
       contractId: string;
       kind?: "fixed" | "percentage" | "discretionary";
       frequency?: "once" | "monthly" | "quarterly" | "yearly";
-      amount?: number | null;
+      amount?: string | null;
       description?: string | null;
       position?: number;
       createdAt?: string;
@@ -5299,7 +5299,7 @@ export type Models = {
       contractId?: string;
       kind?: "fixed" | "percentage" | "discretionary";
       frequency?: "once" | "monthly" | "quarterly" | "yearly";
-      amount?: number | null;
+      amount?: string | null;
       description?: string | null;
       position?: number;
       createdAt?: string;
@@ -5327,15 +5327,15 @@ export type Models = {
       startsOn: string;
       endsOn: string | null;
       isFlexible: boolean;
-      hoursPerWeek: number | null;
+      hoursPerWeek: string | null;
       payBasis: "hourly" | "monthly" | "annual" | "fixed_fee";
-      payAmount: number | null;
+      payAmount: string | null;
       currency: string;
       payFrequency: "weekly" | "four_weekly" | "monthly";
-      holidayAllowancePct: number;
+      holidayAllowancePct: string;
       probationEndsOn: string | null;
       noticePeriodDays: number | null;
-      leaveEntitlementHoursOverride: number | null;
+      leaveEntitlementHoursOverride: string | null;
       documentStoragePath: string | null;
       signedAt: string | null;
       signatureProvider: string | null;
@@ -5354,15 +5354,15 @@ export type Models = {
       startsOn: string;
       endsOn?: string | null;
       isFlexible?: boolean;
-      hoursPerWeek?: number | null;
+      hoursPerWeek?: string | null;
       payBasis?: "hourly" | "monthly" | "annual" | "fixed_fee";
-      payAmount?: number | null;
+      payAmount?: string | null;
       currency?: string;
       payFrequency?: "weekly" | "four_weekly" | "monthly";
-      holidayAllowancePct?: number;
+      holidayAllowancePct?: string;
       probationEndsOn?: string | null;
       noticePeriodDays?: number | null;
-      leaveEntitlementHoursOverride?: number | null;
+      leaveEntitlementHoursOverride?: string | null;
       documentStoragePath?: string | null;
       signedAt?: string | null;
       signatureProvider?: string | null;
@@ -5381,15 +5381,15 @@ export type Models = {
       startsOn?: string;
       endsOn?: string | null;
       isFlexible?: boolean;
-      hoursPerWeek?: number | null;
+      hoursPerWeek?: string | null;
       payBasis?: "hourly" | "monthly" | "annual" | "fixed_fee";
-      payAmount?: number | null;
+      payAmount?: string | null;
       currency?: string;
       payFrequency?: "weekly" | "four_weekly" | "monthly";
-      holidayAllowancePct?: number;
+      holidayAllowancePct?: string;
       probationEndsOn?: string | null;
       noticePeriodDays?: number | null;
-      leaveEntitlementHoursOverride?: number | null;
+      leaveEntitlementHoursOverride?: string | null;
       documentStoragePath?: string | null;
       signedAt?: string | null;
       signatureProvider?: string | null;
@@ -5426,7 +5426,7 @@ export type Models = {
       storagePath: string | null;
       fileName: string | null;
       mimeType: string | null;
-      sizeBytes: number | null;
+      sizeBytes: string | null;
       issuedOn: string | null;
       expiresOn: string | null;
       reminderDaysBefore: number;
@@ -5445,7 +5445,7 @@ export type Models = {
       storagePath?: string | null;
       fileName?: string | null;
       mimeType?: string | null;
-      sizeBytes?: number | null;
+      sizeBytes?: string | null;
       issuedOn?: string | null;
       expiresOn?: string | null;
       reminderDaysBefore?: number;
@@ -5464,7 +5464,7 @@ export type Models = {
       storagePath?: string | null;
       fileName?: string | null;
       mimeType?: string | null;
-      sizeBytes?: number | null;
+      sizeBytes?: string | null;
       issuedOn?: string | null;
       expiresOn?: string | null;
       reminderDaysBefore?: number;
@@ -5585,7 +5585,7 @@ export type Models = {
       employeeId: string;
       definitionId: string;
       valueText: string | null;
-      valueNumber: number | null;
+      valueNumber: string | null;
       valueDate: string | null;
       valueBool: boolean | null;
       optionId: string | null;
@@ -5597,7 +5597,7 @@ export type Models = {
       employeeId: string;
       definitionId: string;
       valueText?: string | null;
-      valueNumber?: number | null;
+      valueNumber?: string | null;
       valueDate?: string | null;
       valueBool?: boolean | null;
       optionId?: string | null;
@@ -5609,7 +5609,7 @@ export type Models = {
       employeeId?: string;
       definitionId?: string;
       valueText?: string | null;
-      valueNumber?: number | null;
+      valueNumber?: string | null;
       valueDate?: string | null;
       valueBool?: boolean | null;
       optionId?: string | null;
@@ -5647,7 +5647,7 @@ export type Models = {
       completedBy: string | null;
       taskId: string | null;
       equipmentAssignmentId: string | null;
-      position: number;
+      position: string;
       createdAt: string;
       updatedAt: string;
     };
@@ -5665,7 +5665,7 @@ export type Models = {
       completedBy?: string | null;
       taskId?: string | null;
       equipmentAssignmentId?: string | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -5683,7 +5683,7 @@ export type Models = {
       completedBy?: string | null;
       taskId?: string | null;
       equipmentAssignmentId?: string | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -5990,7 +5990,7 @@ export type Models = {
       lastName: string | null;
       workEmail: string | null;
       jobTitle: string | null;
-      departmentTeamId: number | null;
+      departmentTeamId: string | null;
       reportsToEmployeeId: string | null;
       startDate: string | null;
       endDate: string | null;
@@ -6017,7 +6017,7 @@ export type Models = {
       lastName?: string | null;
       workEmail?: string | null;
       jobTitle?: string | null;
-      departmentTeamId?: number | null;
+      departmentTeamId?: string | null;
       reportsToEmployeeId?: string | null;
       startDate?: string | null;
       endDate?: string | null;
@@ -6044,7 +6044,7 @@ export type Models = {
       lastName?: string | null;
       workEmail?: string | null;
       jobTitle?: string | null;
-      departmentTeamId?: number | null;
+      departmentTeamId?: string | null;
       reportsToEmployeeId?: string | null;
       startDate?: string | null;
       endDate?: string | null;
@@ -6177,7 +6177,7 @@ export type Models = {
       assetTag: string | null;
       status: "available" | "assigned" | "repair" | "retired";
       purchaseDate: string | null;
-      purchasePrice: number | null;
+      purchasePrice: string | null;
       currency: string;
       warrantyEndsOn: string | null;
       notes: string | null;
@@ -6195,7 +6195,7 @@ export type Models = {
       assetTag?: string | null;
       status?: "available" | "assigned" | "repair" | "retired";
       purchaseDate?: string | null;
-      purchasePrice?: number | null;
+      purchasePrice?: string | null;
       currency?: string;
       warrantyEndsOn?: string | null;
       notes?: string | null;
@@ -6213,7 +6213,7 @@ export type Models = {
       assetTag?: string | null;
       status?: "available" | "assigned" | "repair" | "retired";
       purchaseDate?: string | null;
-      purchasePrice?: number | null;
+      purchasePrice?: string | null;
       currency?: string;
       warrantyEndsOn?: string | null;
       notes?: string | null;
@@ -6340,7 +6340,7 @@ export type Models = {
       organizationId: string;
       name: string;
       glCode: string | null;
-      defaultVatRate: number | null;
+      defaultVatRate: string | null;
       iconName: string | null;
       archivedAt: string | null;
       position: number;
@@ -6352,7 +6352,7 @@ export type Models = {
       organizationId: string;
       name: string;
       glCode?: string | null;
-      defaultVatRate?: number | null;
+      defaultVatRate?: string | null;
       iconName?: string | null;
       archivedAt?: string | null;
       position?: number;
@@ -6364,7 +6364,7 @@ export type Models = {
       organizationId?: string;
       name?: string;
       glCode?: string | null;
-      defaultVatRate?: number | null;
+      defaultVatRate?: string | null;
       iconName?: string | null;
       archivedAt?: string | null;
       position?: number;
@@ -6443,9 +6443,9 @@ export type Models = {
       organizationId: string;
       categoryId: string | null;
       name: string;
-      maxAmount: number | null;
+      maxAmount: string | null;
       period: "per_expense" | "per_day" | "per_trip";
-      receiptRequiredAbove: number | null;
+      receiptRequiredAbove: string | null;
       mode: "warn" | "block";
       active: boolean;
       createdAt: string;
@@ -6456,9 +6456,9 @@ export type Models = {
       organizationId: string;
       categoryId?: string | null;
       name: string;
-      maxAmount?: number | null;
+      maxAmount?: string | null;
       period?: "per_expense" | "per_day" | "per_trip";
-      receiptRequiredAbove?: number | null;
+      receiptRequiredAbove?: string | null;
       mode?: "warn" | "block";
       active?: boolean;
       createdAt?: string;
@@ -6469,9 +6469,9 @@ export type Models = {
       organizationId?: string;
       categoryId?: string | null;
       name?: string;
-      maxAmount?: number | null;
+      maxAmount?: string | null;
       period?: "per_expense" | "per_day" | "per_trip";
-      receiptRequiredAbove?: number | null;
+      receiptRequiredAbove?: string | null;
       mode?: "warn" | "block";
       active?: boolean;
       createdAt?: string;
@@ -6499,7 +6499,7 @@ export type Models = {
       destination: string | null;
       startsOn: string;
       endsOn: string;
-      customerId: number | null;
+      customerId: string | null;
       createdAt: string;
       updatedAt: string;
     };
@@ -6511,7 +6511,7 @@ export type Models = {
       destination?: string | null;
       startsOn: string;
       endsOn: string;
-      customerId?: number | null;
+      customerId?: string | null;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -6523,7 +6523,7 @@ export type Models = {
       destination?: string | null;
       startsOn?: string;
       endsOn?: string;
-      customerId?: number | null;
+      customerId?: string | null;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -6555,20 +6555,20 @@ export type Models = {
       merchant: string | null;
       description: string | null;
       spentOn: string;
-      amount: number;
+      amount: string;
       currency: string;
-      exchangeRate: number;
-      amountBase: number;
-      vatAmount: number | null;
-      vatRate: number | null;
+      exchangeRate: string;
+      amountBase: string;
+      vatAmount: string | null;
+      vatRate: string | null;
       paymentMethod: "company_card" | "out_of_pocket" | "mileage" | "per_diem";
-      distanceKm: number | null;
-      mileageRate: number | null;
+      distanceKm: string | null;
+      mileageRate: string | null;
       routeFrom: string | null;
       routeTo: string | null;
       roundTrip: boolean;
-      perDiemDays: number | null;
-      customerId: number | null;
+      perDiemDays: string | null;
+      customerId: string | null;
       taskId: string | null;
       billable: boolean;
       status: "draft" | "submitted" | "approved" | "rejected" | "reimbursed";
@@ -6578,7 +6578,7 @@ export type Models = {
       receiptMimeType: string | null;
       receiptSha256: string | null;
       source: "manual" | "email" | "photo" | "card_feed";
-      extractionConfidence: number | null;
+      extractionConfidence: string | null;
       submittedAt: string | null;
       decidedBy: string | null;
       decidedAt: string | null;
@@ -6602,20 +6602,20 @@ export type Models = {
       merchant?: string | null;
       description?: string | null;
       spentOn: string;
-      amount: number;
+      amount: string;
       currency?: string;
-      exchangeRate?: number;
-      amountBase?: number;
-      vatAmount?: number | null;
-      vatRate?: number | null;
+      exchangeRate?: string;
+      amountBase?: string;
+      vatAmount?: string | null;
+      vatRate?: string | null;
       paymentMethod?: "company_card" | "out_of_pocket" | "mileage" | "per_diem";
-      distanceKm?: number | null;
-      mileageRate?: number | null;
+      distanceKm?: string | null;
+      mileageRate?: string | null;
       routeFrom?: string | null;
       routeTo?: string | null;
       roundTrip?: boolean;
-      perDiemDays?: number | null;
-      customerId?: number | null;
+      perDiemDays?: string | null;
+      customerId?: string | null;
       taskId?: string | null;
       billable?: boolean;
       status?: "draft" | "submitted" | "approved" | "rejected" | "reimbursed";
@@ -6625,7 +6625,7 @@ export type Models = {
       receiptMimeType?: string | null;
       receiptSha256?: string | null;
       source?: "manual" | "email" | "photo" | "card_feed";
-      extractionConfidence?: number | null;
+      extractionConfidence?: string | null;
       submittedAt?: string | null;
       decidedBy?: string | null;
       decidedAt?: string | null;
@@ -6649,20 +6649,20 @@ export type Models = {
       merchant?: string | null;
       description?: string | null;
       spentOn?: string;
-      amount?: number;
+      amount?: string;
       currency?: string;
-      exchangeRate?: number;
-      amountBase?: number;
-      vatAmount?: number | null;
-      vatRate?: number | null;
+      exchangeRate?: string;
+      amountBase?: string;
+      vatAmount?: string | null;
+      vatRate?: string | null;
       paymentMethod?: "company_card" | "out_of_pocket" | "mileage" | "per_diem";
-      distanceKm?: number | null;
-      mileageRate?: number | null;
+      distanceKm?: string | null;
+      mileageRate?: string | null;
       routeFrom?: string | null;
       routeTo?: string | null;
       roundTrip?: boolean;
-      perDiemDays?: number | null;
-      customerId?: number | null;
+      perDiemDays?: string | null;
+      customerId?: string | null;
       taskId?: string | null;
       billable?: boolean;
       status?: "draft" | "submitted" | "approved" | "rejected" | "reimbursed";
@@ -6672,7 +6672,7 @@ export type Models = {
       receiptMimeType?: string | null;
       receiptSha256?: string | null;
       source?: "manual" | "email" | "photo" | "card_feed";
-      extractionConfidence?: number | null;
+      extractionConfidence?: string | null;
       submittedAt?: string | null;
       decidedBy?: string | null;
       decidedAt?: string | null;
@@ -6891,7 +6891,7 @@ export type Models = {
       id: string;
       organizationId: string;
       driveId: string;
-      teamId: number | null;
+      teamId: string | null;
       userId: string | null;
       role: "viewer" | "commenter" | "editor";
       createdBy: string | null;
@@ -6901,7 +6901,7 @@ export type Models = {
       id?: string;
       organizationId: string;
       driveId: string;
-      teamId?: number | null;
+      teamId?: string | null;
       userId?: string | null;
       role?: "viewer" | "commenter" | "editor";
       createdBy?: string | null;
@@ -6911,7 +6911,7 @@ export type Models = {
       id?: string;
       organizationId?: string;
       driveId?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       userId?: string | null;
       role?: "viewer" | "commenter" | "editor";
       createdBy?: string | null;
@@ -7003,7 +7003,7 @@ export type Models = {
       id: string;
       organizationId: string;
       nodeId: string;
-      teamId: number | null;
+      teamId: string | null;
       userId: string | null;
       role: "viewer" | "commenter" | "editor";
       createdBy: string | null;
@@ -7013,7 +7013,7 @@ export type Models = {
       id?: string;
       organizationId: string;
       nodeId: string;
-      teamId?: number | null;
+      teamId?: string | null;
       userId?: string | null;
       role?: "viewer" | "commenter" | "editor";
       createdBy?: string | null;
@@ -7023,7 +7023,7 @@ export type Models = {
       id?: string;
       organizationId?: string;
       nodeId?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       userId?: string | null;
       role?: "viewer" | "commenter" | "editor";
       createdBy?: string | null;
@@ -7103,7 +7103,7 @@ export type Models = {
       deletedBy: string | null;
       purgeAfter: string | null;
       legalHoldUntil: string | null;
-      customerId: number | null;
+      customerId: string | null;
     };
     Insert: {
       id?: string;
@@ -7124,7 +7124,7 @@ export type Models = {
       deletedBy?: string | null;
       purgeAfter?: string | null;
       legalHoldUntil?: string | null;
-      customerId?: number | null;
+      customerId?: string | null;
     };
     Update: {
       id?: string;
@@ -7145,7 +7145,7 @@ export type Models = {
       deletedBy?: string | null;
       purgeAfter?: string | null;
       legalHoldUntil?: string | null;
-      customerId?: number | null;
+      customerId?: string | null;
     };
     Relations: {
       fileComments: { table: "fileComments"; kind: "many"; nullable: true };
@@ -7233,21 +7233,21 @@ export type Models = {
   fileStorageSettings: {
     Row: {
       organizationId: string;
-      quotaBytes: number | null;
+      quotaBytes: string | null;
       enterpriseRetentionDays: number | null;
       createdAt: string;
       updatedAt: string;
     };
     Insert: {
       organizationId: string;
-      quotaBytes?: number | null;
+      quotaBytes?: string | null;
       enterpriseRetentionDays?: number | null;
       createdAt?: string;
       updatedAt?: string;
     };
     Update: {
       organizationId?: string;
-      quotaBytes?: number | null;
+      quotaBytes?: string | null;
       enterpriseRetentionDays?: number | null;
       createdAt?: string;
       updatedAt?: string;
@@ -7275,8 +7275,8 @@ export type Models = {
       status: "reserved" | "uploaded" | "finalized" | "cancelled" | "expired" | "failed";
       fileName: string;
       mediaType: string;
-      expectedBytes: number;
-      actualBytes: number | null;
+      expectedBytes: string;
+      actualBytes: string | null;
       storageBucket: string;
       storagePath: string;
       checksum: string | null;
@@ -7298,8 +7298,8 @@ export type Models = {
       status?: "reserved" | "uploaded" | "finalized" | "cancelled" | "expired" | "failed";
       fileName: string;
       mediaType: string;
-      expectedBytes: number;
-      actualBytes?: number | null;
+      expectedBytes: string;
+      actualBytes?: string | null;
       storageBucket: string;
       storagePath: string;
       checksum?: string | null;
@@ -7321,8 +7321,8 @@ export type Models = {
       status?: "reserved" | "uploaded" | "finalized" | "cancelled" | "expired" | "failed";
       fileName?: string;
       mediaType?: string;
-      expectedBytes?: number;
-      actualBytes?: number | null;
+      expectedBytes?: string;
+      actualBytes?: string | null;
       storageBucket?: string;
       storagePath?: string;
       checksum?: string | null;
@@ -7362,7 +7362,7 @@ export type Models = {
       nodeId: string;
       versionNumber: number;
       mediaType: string;
-      byteSize: number;
+      byteSize: string;
       storageBucket: string;
       storagePath: string;
       checksum: string | null;
@@ -7380,7 +7380,7 @@ export type Models = {
       nodeId: string;
       versionNumber: number;
       mediaType: string;
-      byteSize: number;
+      byteSize: string;
       storageBucket: string;
       storagePath: string;
       checksum?: string | null;
@@ -7398,7 +7398,7 @@ export type Models = {
       nodeId?: string;
       versionNumber?: number;
       mediaType?: string;
-      byteSize?: number;
+      byteSize?: string;
       storageBucket?: string;
       storagePath?: string;
       checksum?: string | null;
@@ -7442,7 +7442,7 @@ export type Models = {
       versionId: string | null;
       archivePath: string;
       mediaType: string | null;
-      byteSize: number;
+      byteSize: string;
       storageBucket: string | null;
       storagePath: string | null;
       createdAt: string;
@@ -7455,7 +7455,7 @@ export type Models = {
       versionId?: string | null;
       archivePath: string;
       mediaType?: string | null;
-      byteSize?: number;
+      byteSize?: string;
       storageBucket?: string | null;
       storagePath?: string | null;
       createdAt?: string;
@@ -7468,7 +7468,7 @@ export type Models = {
       versionId?: string | null;
       archivePath?: string;
       mediaType?: string | null;
-      byteSize?: number;
+      byteSize?: string;
       storageBucket?: string | null;
       storagePath?: string | null;
       createdAt?: string;
@@ -7500,7 +7500,7 @@ export type Models = {
       fileName: string;
       totalItems: number;
       completedItems: number;
-      totalBytes: number;
+      totalBytes: string;
       artifactStorageBucket: string | null;
       artifactStoragePath: string | null;
       artifactExpiresAt: string | null;
@@ -7521,7 +7521,7 @@ export type Models = {
       fileName: string;
       totalItems?: number;
       completedItems?: number;
-      totalBytes?: number;
+      totalBytes?: string;
       artifactStorageBucket?: string | null;
       artifactStoragePath?: string | null;
       artifactExpiresAt?: string | null;
@@ -7542,7 +7542,7 @@ export type Models = {
       fileName?: string;
       totalItems?: number;
       completedItems?: number;
-      totalBytes?: number;
+      totalBytes?: string;
       artifactStorageBucket?: string | null;
       artifactStoragePath?: string | null;
       artifactExpiresAt?: string | null;
@@ -7578,7 +7578,7 @@ export type Models = {
       stageId: string;
       status: "active" | "rejected" | "hired" | "withdrawn";
       source: "careers_page" | "manual" | "referral" | "agency";
-      position: number;
+      position: string;
       coverLetter: string | null;
       rejectionReason: string | null;
       stageEnteredAt: string;
@@ -7594,7 +7594,7 @@ export type Models = {
       stageId: string;
       status?: "active" | "rejected" | "hired" | "withdrawn";
       source?: "careers_page" | "manual" | "referral" | "agency";
-      position?: number;
+      position?: string;
       coverLetter?: string | null;
       rejectionReason?: string | null;
       stageEnteredAt?: string;
@@ -7610,7 +7610,7 @@ export type Models = {
       stageId?: string;
       status?: "active" | "rejected" | "hired" | "withdrawn";
       source?: "careers_page" | "manual" | "referral" | "agency";
-      position?: number;
+      position?: string;
       coverLetter?: string | null;
       rejectionReason?: string | null;
       stageEnteredAt?: string;
@@ -7657,7 +7657,7 @@ export type Models = {
       employeeId: string | null;
       createdAt: string;
       updatedAt: string;
-      cvExperienceYears: number | null;
+      cvExperienceYears: string | null;
       cvSkills: string[];
     };
     Insert: {
@@ -7678,7 +7678,7 @@ export type Models = {
       employeeId?: string | null;
       createdAt?: string;
       updatedAt?: string;
-      cvExperienceYears?: number | null;
+      cvExperienceYears?: string | null;
       cvSkills?: string[];
     };
     Update: {
@@ -7699,7 +7699,7 @@ export type Models = {
       employeeId?: string | null;
       createdAt?: string;
       updatedAt?: string;
-      cvExperienceYears?: number | null;
+      cvExperienceYears?: string | null;
       cvSkills?: string[];
     };
     Relations: {
@@ -7852,11 +7852,11 @@ export type Models = {
       location: string | null;
       employmentKind: "employee" | "contractor" | "intern";
       contractType: "permanent" | "fixed_term" | "on_call" | "freelance" | null;
-      hoursPerWeek: number | null;
-      salaryMin: number | null;
-      salaryMax: number | null;
+      hoursPerWeek: string | null;
+      salaryMin: string | null;
+      salaryMax: string | null;
       currency: string;
-      teamId: number | null;
+      teamId: string | null;
       hiringManagerEmployeeId: string | null;
       status: "draft" | "open" | "closed";
       publishedOnCareersPage: boolean;
@@ -7875,11 +7875,11 @@ export type Models = {
       location?: string | null;
       employmentKind?: "employee" | "contractor" | "intern";
       contractType?: "permanent" | "fixed_term" | "on_call" | "freelance" | null;
-      hoursPerWeek?: number | null;
-      salaryMin?: number | null;
-      salaryMax?: number | null;
+      hoursPerWeek?: string | null;
+      salaryMin?: string | null;
+      salaryMax?: string | null;
       currency?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       hiringManagerEmployeeId?: string | null;
       status?: "draft" | "open" | "closed";
       publishedOnCareersPage?: boolean;
@@ -7898,11 +7898,11 @@ export type Models = {
       location?: string | null;
       employmentKind?: "employee" | "contractor" | "intern";
       contractType?: "permanent" | "fixed_term" | "on_call" | "freelance" | null;
-      hoursPerWeek?: number | null;
-      salaryMin?: number | null;
-      salaryMax?: number | null;
+      hoursPerWeek?: string | null;
+      salaryMin?: string | null;
+      salaryMax?: string | null;
       currency?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       hiringManagerEmployeeId?: string | null;
       status?: "draft" | "open" | "closed";
       publishedOnCareersPage?: boolean;
@@ -8152,11 +8152,11 @@ export type Models = {
   hrSettings: {
     Row: {
       organizationId: string;
-      fullTimeHoursPerWeek: number;
+      fullTimeHoursPerWeek: string;
       payDay: number | null;
       payFrequency: "weekly" | "four_weekly" | "monthly";
       timeOffRequiresApproval: boolean;
-      allowNegativeBalanceHours: number;
+      allowNegativeBalanceHours: string;
       leaveYearStartMonth: number;
       publicHolidayCountry: string;
       teamCapacityWarningThreshold: number;
@@ -8166,9 +8166,9 @@ export type Models = {
       billingRoundingMinutes: number;
       billingRoundingMode: "up" | "nearest";
       budgetWarningPct: number;
-      expenseAutoApproveBelow: number | null;
-      mileageRate: number;
-      perDiemRate: number | null;
+      expenseAutoApproveBelow: string | null;
+      mileageRate: string;
+      perDiemRate: string | null;
       expenseCaptureEnabled: boolean;
       expiredCertificateMode: "warn" | "block";
       autoCreateEmployeeForMembers: boolean;
@@ -8183,11 +8183,11 @@ export type Models = {
     };
     Insert: {
       organizationId: string;
-      fullTimeHoursPerWeek?: number;
+      fullTimeHoursPerWeek?: string;
       payDay?: number | null;
       payFrequency?: "weekly" | "four_weekly" | "monthly";
       timeOffRequiresApproval?: boolean;
-      allowNegativeBalanceHours?: number;
+      allowNegativeBalanceHours?: string;
       leaveYearStartMonth?: number;
       publicHolidayCountry?: string;
       teamCapacityWarningThreshold?: number;
@@ -8197,9 +8197,9 @@ export type Models = {
       billingRoundingMinutes?: number;
       billingRoundingMode?: "up" | "nearest";
       budgetWarningPct?: number;
-      expenseAutoApproveBelow?: number | null;
-      mileageRate?: number;
-      perDiemRate?: number | null;
+      expenseAutoApproveBelow?: string | null;
+      mileageRate?: string;
+      perDiemRate?: string | null;
       expenseCaptureEnabled?: boolean;
       expiredCertificateMode?: "warn" | "block";
       autoCreateEmployeeForMembers?: boolean;
@@ -8214,11 +8214,11 @@ export type Models = {
     };
     Update: {
       organizationId?: string;
-      fullTimeHoursPerWeek?: number;
+      fullTimeHoursPerWeek?: string;
       payDay?: number | null;
       payFrequency?: "weekly" | "four_weekly" | "monthly";
       timeOffRequiresApproval?: boolean;
-      allowNegativeBalanceHours?: number;
+      allowNegativeBalanceHours?: string;
       leaveYearStartMonth?: number;
       publicHolidayCountry?: string;
       teamCapacityWarningThreshold?: number;
@@ -8228,9 +8228,9 @@ export type Models = {
       billingRoundingMinutes?: number;
       billingRoundingMode?: "up" | "nearest";
       budgetWarningPct?: number;
-      expenseAutoApproveBelow?: number | null;
-      mileageRate?: number;
-      perDiemRate?: number | null;
+      expenseAutoApproveBelow?: string | null;
+      mileageRate?: string;
+      perDiemRate?: string | null;
       expenseCaptureEnabled?: boolean;
       expiredCertificateMode?: "warn" | "block";
       autoCreateEmployeeForMembers?: boolean;
@@ -8561,7 +8561,7 @@ export type Models = {
       status: "pending" | "sent" | "discarded" | "superseded";
       text: string;
       model: string | null;
-      confidence: number | null;
+      confidence: string | null;
       escalationReason: string | null;
       editedBy: string | null;
       decidedBy: string | null;
@@ -8578,7 +8578,7 @@ export type Models = {
       status?: "pending" | "sent" | "discarded" | "superseded";
       text: string;
       model?: string | null;
-      confidence?: number | null;
+      confidence?: string | null;
       escalationReason?: string | null;
       editedBy?: string | null;
       decidedBy?: string | null;
@@ -8595,7 +8595,7 @@ export type Models = {
       status?: "pending" | "sent" | "discarded" | "superseded";
       text?: string;
       model?: string | null;
-      confidence?: number | null;
+      confidence?: string | null;
       escalationReason?: string | null;
       editedBy?: string | null;
       decidedBy?: string | null;
@@ -8692,12 +8692,12 @@ export type Models = {
       externalChannelId: string | null;
       externalThreadId: string;
       externalActorId: string | null;
-      customerId: number | null;
+      customerId: string | null;
       metadata: Json;
       createdAt: string;
       updatedAt: string;
       assignedUserId: string | null;
-      assignedTeamId: number | null;
+      assignedTeamId: string | null;
       takeoverStatus: "ai" | "requested" | "human" | "resolved";
       takeoverReason: string | null;
       takeoverAt: string | null;
@@ -8711,12 +8711,12 @@ export type Models = {
       externalChannelId?: string | null;
       externalThreadId: string;
       externalActorId?: string | null;
-      customerId?: number | null;
+      customerId?: string | null;
       metadata?: Json;
       createdAt?: string;
       updatedAt?: string;
       assignedUserId?: string | null;
-      assignedTeamId?: number | null;
+      assignedTeamId?: string | null;
       takeoverStatus?: "ai" | "requested" | "human" | "resolved";
       takeoverReason?: string | null;
       takeoverAt?: string | null;
@@ -8730,12 +8730,12 @@ export type Models = {
       externalChannelId?: string | null;
       externalThreadId?: string;
       externalActorId?: string | null;
-      customerId?: number | null;
+      customerId?: string | null;
       metadata?: Json;
       createdAt?: string;
       updatedAt?: string;
       assignedUserId?: string | null;
-      assignedTeamId?: number | null;
+      assignedTeamId?: string | null;
       takeoverStatus?: "ai" | "requested" | "human" | "resolved";
       takeoverReason?: string | null;
       takeoverAt?: string | null;
@@ -9219,7 +9219,7 @@ export type Models = {
       organizationId: string;
       stockRecordId: string | null;
       productId: string;
-      quantity: number;
+      quantity: string;
       state: "reserved" | "consumed" | "backordered";
       taskMaterialId: string | null;
       quoteVersionLineId: string | null;
@@ -9235,7 +9235,7 @@ export type Models = {
       organizationId: string;
       stockRecordId?: string | null;
       productId: string;
-      quantity: number;
+      quantity: string;
       state?: "reserved" | "consumed" | "backordered";
       taskMaterialId?: string | null;
       quoteVersionLineId?: string | null;
@@ -9251,7 +9251,7 @@ export type Models = {
       organizationId?: string;
       stockRecordId?: string | null;
       productId?: string;
-      quantity?: number;
+      quantity?: string;
       state?: "reserved" | "consumed" | "backordered";
       taskMaterialId?: string | null;
       quoteVersionLineId?: string | null;
@@ -9336,10 +9336,10 @@ export type Models = {
       productId: string;
       locationId: string | null;
       movementType: "initial_count" | "purchase_receipt" | "sale" | "reservation" | "reservation_release" | "reservation_transfer" | "adjustment" | "transfer_out" | "transfer_in" | "return" | "write_off" | "cycle_count";
-      onHandDelta: number;
-      allocatedDelta: number;
-      quantityAfter: number;
-      allocatedAfter: number;
+      onHandDelta: string;
+      allocatedDelta: string;
+      quantityAfter: string;
+      allocatedAfter: string;
       reason: string | null;
       createdBy: string | null;
       occurredAt: string;
@@ -9361,10 +9361,10 @@ export type Models = {
       productId: string;
       locationId?: string | null;
       movementType: "initial_count" | "purchase_receipt" | "sale" | "reservation" | "reservation_release" | "reservation_transfer" | "adjustment" | "transfer_out" | "transfer_in" | "return" | "write_off" | "cycle_count";
-      onHandDelta: number;
-      allocatedDelta?: number;
-      quantityAfter: number;
-      allocatedAfter: number;
+      onHandDelta: string;
+      allocatedDelta?: string;
+      quantityAfter: string;
+      allocatedAfter: string;
       reason?: string | null;
       createdBy?: string | null;
       occurredAt?: string;
@@ -9386,10 +9386,10 @@ export type Models = {
       productId?: string;
       locationId?: string | null;
       movementType?: "initial_count" | "purchase_receipt" | "sale" | "reservation" | "reservation_release" | "reservation_transfer" | "adjustment" | "transfer_out" | "transfer_in" | "return" | "write_off" | "cycle_count";
-      onHandDelta?: number;
-      allocatedDelta?: number;
-      quantityAfter?: number;
-      allocatedAfter?: number;
+      onHandDelta?: string;
+      allocatedDelta?: string;
+      quantityAfter?: string;
+      allocatedAfter?: string;
       reason?: string | null;
       createdBy?: string | null;
       occurredAt?: string;
@@ -9434,9 +9434,9 @@ export type Models = {
       productId: string;
       variantId: string;
       locationId: string | null;
-      reorderPoint: number;
-      reorderQuantity: number | null;
-      maxLevel: number | null;
+      reorderPoint: string;
+      reorderQuantity: string | null;
+      maxLevel: string | null;
       supplierId: string | null;
       createdAt: string;
       updatedAt: string;
@@ -9447,9 +9447,9 @@ export type Models = {
       productId: string;
       variantId: string;
       locationId?: string | null;
-      reorderPoint: number;
-      reorderQuantity?: number | null;
-      maxLevel?: number | null;
+      reorderPoint: string;
+      reorderQuantity?: string | null;
+      maxLevel?: string | null;
       supplierId?: string | null;
       createdAt?: string;
       updatedAt?: string;
@@ -9460,9 +9460,9 @@ export type Models = {
       productId?: string;
       variantId?: string;
       locationId?: string | null;
-      reorderPoint?: number;
-      reorderQuantity?: number | null;
-      maxLevel?: number | null;
+      reorderPoint?: string;
+      reorderQuantity?: string | null;
+      maxLevel?: string | null;
       supplierId?: string | null;
       createdAt?: string;
       updatedAt?: string;
@@ -9492,8 +9492,8 @@ export type Models = {
       organizationId: string;
       productId: string;
       locationId: string | null;
-      onHandQuantity: number;
-      allocatedQuantity: number;
+      onHandQuantity: string;
+      allocatedQuantity: string;
       lotNumber: string | null;
       serialNumber: string | null;
       expiresOn: string | null;
@@ -9504,7 +9504,7 @@ export type Models = {
       createdAt: string;
       updatedAt: string;
       binLocation: string | null;
-      unitCost: number | null;
+      unitCost: string | null;
       currency: string | null;
       lastCountedOn: string | null;
       variantId: string;
@@ -9514,8 +9514,8 @@ export type Models = {
       organizationId: string;
       productId: string;
       locationId?: string | null;
-      onHandQuantity?: number;
-      allocatedQuantity?: number;
+      onHandQuantity?: string;
+      allocatedQuantity?: string;
       lotNumber?: string | null;
       serialNumber?: string | null;
       expiresOn?: string | null;
@@ -9526,7 +9526,7 @@ export type Models = {
       createdAt?: string;
       updatedAt?: string;
       binLocation?: string | null;
-      unitCost?: number | null;
+      unitCost?: string | null;
       currency?: string | null;
       lastCountedOn?: string | null;
       variantId?: string;
@@ -9536,8 +9536,8 @@ export type Models = {
       organizationId?: string;
       productId?: string;
       locationId?: string | null;
-      onHandQuantity?: number;
-      allocatedQuantity?: number;
+      onHandQuantity?: string;
+      allocatedQuantity?: string;
       lotNumber?: string | null;
       serialNumber?: string | null;
       expiresOn?: string | null;
@@ -9548,7 +9548,7 @@ export type Models = {
       createdAt?: string;
       updatedAt?: string;
       binLocation?: string | null;
-      unitCost?: number | null;
+      unitCost?: string | null;
       currency?: string | null;
       lastCountedOn?: string | null;
       variantId?: string;
@@ -9640,17 +9640,17 @@ export type Models = {
       taskId: string | null;
       title: string;
       description: string | null;
-      quantity: number;
+      quantity: string;
       unit: string | null;
-      unitPrice: number;
-      vatRate: number;
+      unitPrice: string;
+      vatRate: string;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
+      discountValue: string;
       pricingMode: "unit" | "hourly" | "fixed";
-      position: number;
+      position: string;
       createdAt: string;
       updatedAt: string;
-      directCostUnitAmount: number | null;
+      directCostUnitAmount: string | null;
       directCostCurrency: string | null;
       directCostSource: "inventory_allocation" | "product_catalog" | null;
       directCostConfidence: "allocated" | "catalog" | null;
@@ -9671,17 +9671,17 @@ export type Models = {
       taskId?: string | null;
       title: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       pricingMode?: "unit" | "hourly" | "fixed";
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
-      directCostUnitAmount?: number | null;
+      directCostUnitAmount?: string | null;
       directCostCurrency?: string | null;
       directCostSource?: "inventory_allocation" | "product_catalog" | null;
       directCostConfidence?: "allocated" | "catalog" | null;
@@ -9702,17 +9702,17 @@ export type Models = {
       taskId?: string | null;
       title?: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       pricingMode?: "unit" | "hourly" | "fixed";
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
-      directCostUnitAmount?: number | null;
+      directCostUnitAmount?: string | null;
       directCostCurrency?: string | null;
       directCostSource?: "inventory_allocation" | "product_catalog" | null;
       directCostConfidence?: "allocated" | "catalog" | null;
@@ -9934,8 +9934,8 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      customerId: number;
-      number: number | null;
+      customerId: string;
+      number: string | null;
       numberYear: number | null;
       numberPrefix: string;
       formattedNumber: string | null;
@@ -9948,10 +9948,10 @@ export type Models = {
       currency: string;
       vatInclusive: boolean;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
-      subtotalExcl: number;
-      vatTotal: number;
-      totalIncl: number;
+      discountValue: string;
+      subtotalExcl: string;
+      vatTotal: string;
+      totalIncl: string;
       issueDate: string | null;
       dueDate: string | null;
       publicMessage: string | null;
@@ -9996,8 +9996,8 @@ export type Models = {
       termsPdfVersionId: string | null;
       customerContactId: string | null;
       customerReference: string | null;
-      amountDueCents: number;
-      amountPaidCents: number;
+      amountDueCents: string;
+      amountPaidCents: string;
       onlinePaymentEnabled: boolean;
       uncollectibleAt: string | null;
       uncollectibleReason: string | null;
@@ -10007,8 +10007,8 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      customerId: number;
-      number?: number | null;
+      customerId: string;
+      number?: string | null;
       numberYear?: number | null;
       numberPrefix?: string;
       formattedNumber?: string | null;
@@ -10021,10 +10021,10 @@ export type Models = {
       currency?: string;
       vatInclusive?: boolean;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      discountValue?: string;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       issueDate?: string | null;
       dueDate?: string | null;
       publicMessage?: string | null;
@@ -10069,8 +10069,8 @@ export type Models = {
       termsPdfVersionId?: string | null;
       customerContactId?: string | null;
       customerReference?: string | null;
-      amountDueCents?: number;
-      amountPaidCents?: number;
+      amountDueCents?: string;
+      amountPaidCents?: string;
       onlinePaymentEnabled?: boolean;
       uncollectibleAt?: string | null;
       uncollectibleReason?: string | null;
@@ -10080,8 +10080,8 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      customerId?: number;
-      number?: number | null;
+      customerId?: string;
+      number?: string | null;
       numberYear?: number | null;
       numberPrefix?: string;
       formattedNumber?: string | null;
@@ -10094,10 +10094,10 @@ export type Models = {
       currency?: string;
       vatInclusive?: boolean;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      discountValue?: string;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       issueDate?: string | null;
       dueDate?: string | null;
       publicMessage?: string | null;
@@ -10142,8 +10142,8 @@ export type Models = {
       termsPdfVersionId?: string | null;
       customerContactId?: string | null;
       customerReference?: string | null;
-      amountDueCents?: number;
-      amountPaidCents?: number;
+      amountDueCents?: string;
+      amountPaidCents?: string;
       onlinePaymentEnabled?: boolean;
       uncollectibleAt?: string | null;
       uncollectibleReason?: string | null;
@@ -10248,7 +10248,7 @@ export type Models = {
       id: string;
       collectionId: string;
       organizationId: string;
-      teamId: number | null;
+      teamId: string | null;
       userId: string | null;
       createdBy: string | null;
       createdAt: string;
@@ -10257,7 +10257,7 @@ export type Models = {
       id?: string;
       collectionId: string;
       organizationId: string;
-      teamId?: number | null;
+      teamId?: string | null;
       userId?: string | null;
       createdBy?: string | null;
       createdAt?: string;
@@ -10266,7 +10266,7 @@ export type Models = {
       id?: string;
       collectionId?: string;
       organizationId?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       userId?: string | null;
       createdBy?: string | null;
       createdAt?: string;
@@ -10352,7 +10352,7 @@ export type Models = {
       storageBucket: string | null;
       storagePath: string | null;
       mediaType: string | null;
-      byteSize: number | null;
+      byteSize: string | null;
       checksum: string | null;
       status: "pending" | "processing" | "ready" | "failed" | "stale" | "deleted";
       errorMessage: string | null;
@@ -10372,7 +10372,7 @@ export type Models = {
       storageBucket?: string | null;
       storagePath?: string | null;
       mediaType?: string | null;
-      byteSize?: number | null;
+      byteSize?: string | null;
       checksum?: string | null;
       status?: "pending" | "processing" | "ready" | "failed" | "stale" | "deleted";
       errorMessage?: string | null;
@@ -10392,7 +10392,7 @@ export type Models = {
       storageBucket?: string | null;
       storagePath?: string | null;
       mediaType?: string | null;
-      byteSize?: number | null;
+      byteSize?: string | null;
       checksum?: string | null;
       status?: "pending" | "processing" | "ready" | "failed" | "stale" | "deleted";
       errorMessage?: string | null;
@@ -10728,16 +10728,16 @@ export type Models = {
       variantId: string | null;
       title: string;
       description: string | null;
-      quantity: number;
-      quantityCancelled: number;
+      quantity: string;
+      quantityCancelled: string;
       unit: string | null;
-      unitPrice: number;
-      vatRate: number;
+      unitPrice: string;
+      vatRate: string;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
+      discountValue: string;
       promotionId: string | null;
       quoteLineId: string | null;
-      position: number;
+      position: string;
       createdAt: string;
       updatedAt: string;
     };
@@ -10750,16 +10750,16 @@ export type Models = {
       variantId?: string | null;
       title: string;
       description?: string | null;
-      quantity: number;
-      quantityCancelled?: number;
+      quantity: string;
+      quantityCancelled?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       promotionId?: string | null;
       quoteLineId?: string | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -10772,16 +10772,16 @@ export type Models = {
       variantId?: string | null;
       title?: string;
       description?: string | null;
-      quantity?: number;
-      quantityCancelled?: number;
+      quantity?: string;
+      quantityCancelled?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       promotionId?: string | null;
       quoteLineId?: string | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -10813,9 +10813,9 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      number: number;
+      number: string;
       numberPrefix: string;
-      customerId: number;
+      customerId: string;
       customerContactId: string | null;
       channel: "manual" | "quote" | "inbox" | "api" | "integration";
       source: string | null;
@@ -10846,16 +10846,16 @@ export type Models = {
       vatInclusive: boolean;
       vatRegime: "standard" | "reverse_charge" | "exempt" | "kor" | "margin_scheme";
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
+      discountValue: string;
       discountDescription: string | null;
       promotionId: string | null;
       requestedDeliveryDate: string | null;
       templateId: string | null;
       notes: string | null;
       customerNote: string | null;
-      subtotalExcl: number;
-      vatTotal: number;
-      totalIncl: number;
+      subtotalExcl: string;
+      vatTotal: string;
+      totalIncl: string;
       confirmedAt: string | null;
       completedAt: string | null;
       cancelledAt: string | null;
@@ -10868,9 +10868,9 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      number: number;
+      number: string;
       numberPrefix?: string;
-      customerId: number;
+      customerId: string;
       customerContactId?: string | null;
       channel?: "manual" | "quote" | "inbox" | "api" | "integration";
       source?: string | null;
@@ -10901,16 +10901,16 @@ export type Models = {
       vatInclusive?: boolean;
       vatRegime?: "standard" | "reverse_charge" | "exempt" | "kor" | "margin_scheme";
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       discountDescription?: string | null;
       promotionId?: string | null;
       requestedDeliveryDate?: string | null;
       templateId?: string | null;
       notes?: string | null;
       customerNote?: string | null;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       confirmedAt?: string | null;
       completedAt?: string | null;
       cancelledAt?: string | null;
@@ -10923,9 +10923,9 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      number?: number;
+      number?: string;
       numberPrefix?: string;
-      customerId?: number;
+      customerId?: string;
       customerContactId?: string | null;
       channel?: "manual" | "quote" | "inbox" | "api" | "integration";
       source?: string | null;
@@ -10956,16 +10956,16 @@ export type Models = {
       vatInclusive?: boolean;
       vatRegime?: "standard" | "reverse_charge" | "exempt" | "kor" | "margin_scheme";
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       discountDescription?: string | null;
       promotionId?: string | null;
       requestedDeliveryDate?: string | null;
       templateId?: string | null;
       notes?: string | null;
       customerNote?: string | null;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       confirmedAt?: string | null;
       completedAt?: string | null;
       cancelledAt?: string | null;
@@ -11179,24 +11179,24 @@ export type Models = {
     Row: {
       organizationId: string;
       autoTopUpEnabled: boolean;
-      monthlyLimitMicros: number | null;
-      currentPeriodAmountMicros: number;
+      monthlyLimitMicros: string | null;
+      currentPeriodAmountMicros: string;
       createdAt: string;
       updatedAt: string;
     };
     Insert: {
       organizationId: string;
       autoTopUpEnabled?: boolean;
-      monthlyLimitMicros?: number | null;
-      currentPeriodAmountMicros?: number;
+      monthlyLimitMicros?: string | null;
+      currentPeriodAmountMicros?: string;
       createdAt?: string;
       updatedAt?: string;
     };
     Update: {
       organizationId?: string;
       autoTopUpEnabled?: boolean;
-      monthlyLimitMicros?: number | null;
-      currentPeriodAmountMicros?: number;
+      monthlyLimitMicros?: string | null;
+      currentPeriodAmountMicros?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -11439,19 +11439,19 @@ export type Models = {
       organizationId: string;
       entity: "task" | "quote" | "invoice" | "order" | "purchase_order" | "shipment";
       period: string;
-      lastNumber: number;
+      lastNumber: string;
     };
     Insert: {
       organizationId: string;
       entity: "task" | "quote" | "invoice" | "order" | "purchase_order" | "shipment";
       period?: string;
-      lastNumber?: number;
+      lastNumber?: string;
     };
     Update: {
       organizationId?: string;
       entity?: "task" | "quote" | "invoice" | "order" | "purchase_order" | "shipment";
       period?: string;
-      lastNumber?: number;
+      lastNumber?: string;
     };
     Relations: {
       organization: { table: "organizations"; kind: "one"; nullable: false };
@@ -11643,7 +11643,7 @@ export type Models = {
       planKey: "starter" | "pro" | "business" | "enterprise";
       planName: string;
       creditPackageKey: string | null;
-      includedCredits: number | null;
+      includedCredits: string | null;
       interval: "month" | "year" | null;
       quantity: number;
       status: "none" | "incomplete" | "incomplete_expired" | "trialing" | "active" | "past_due" | "canceled" | "unpaid" | "paused";
@@ -11652,7 +11652,7 @@ export type Models = {
       cancelAt: string | null;
       cancelAtPeriodEnd: boolean;
       trialEnd: string | null;
-      catalogMonthlyAmount: number | null;
+      catalogMonthlyAmount: string | null;
       catalogCurrency: string | null;
       effectiveAt: string;
       changeKind: "created" | "plan_changed" | "status_changed" | "quantity_changed" | "schedule_changed" | "updated";
@@ -11666,7 +11666,7 @@ export type Models = {
       planKey: "starter" | "pro" | "business" | "enterprise";
       planName: string;
       creditPackageKey?: string | null;
-      includedCredits?: number | null;
+      includedCredits?: string | null;
       interval?: "month" | "year" | null;
       quantity: number;
       status: "none" | "incomplete" | "incomplete_expired" | "trialing" | "active" | "past_due" | "canceled" | "unpaid" | "paused";
@@ -11675,7 +11675,7 @@ export type Models = {
       cancelAt?: string | null;
       cancelAtPeriodEnd: boolean;
       trialEnd?: string | null;
-      catalogMonthlyAmount?: number | null;
+      catalogMonthlyAmount?: string | null;
       catalogCurrency?: string | null;
       effectiveAt: string;
       changeKind: "created" | "plan_changed" | "status_changed" | "quantity_changed" | "schedule_changed" | "updated";
@@ -11689,7 +11689,7 @@ export type Models = {
       planKey?: "starter" | "pro" | "business" | "enterprise";
       planName?: string;
       creditPackageKey?: string | null;
-      includedCredits?: number | null;
+      includedCredits?: string | null;
       interval?: "month" | "year" | null;
       quantity?: number;
       status?: "none" | "incomplete" | "incomplete_expired" | "trialing" | "active" | "past_due" | "canceled" | "unpaid" | "paused";
@@ -11698,7 +11698,7 @@ export type Models = {
       cancelAt?: string | null;
       cancelAtPeriodEnd?: boolean;
       trialEnd?: string | null;
-      catalogMonthlyAmount?: number | null;
+      catalogMonthlyAmount?: string | null;
       catalogCurrency?: string | null;
       effectiveAt?: string;
       changeKind?: "created" | "plan_changed" | "status_changed" | "quantity_changed" | "schedule_changed" | "updated";
@@ -11729,7 +11729,7 @@ export type Models = {
       planKey: "starter" | "pro" | "business" | "enterprise";
       planName: string;
       creditPackageKey: string | null;
-      includedCredits: number | null;
+      includedCredits: string | null;
       interval: "month" | "year" | null;
       status: "none" | "incomplete" | "incomplete_expired" | "trialing" | "active" | "past_due" | "canceled" | "unpaid" | "paused";
       quantity: number;
@@ -11753,7 +11753,7 @@ export type Models = {
       planKey: "starter" | "pro" | "business" | "enterprise";
       planName: string;
       creditPackageKey?: string | null;
-      includedCredits?: number | null;
+      includedCredits?: string | null;
       interval?: "month" | "year" | null;
       status: "none" | "incomplete" | "incomplete_expired" | "trialing" | "active" | "past_due" | "canceled" | "unpaid" | "paused";
       quantity?: number;
@@ -11777,7 +11777,7 @@ export type Models = {
       planKey?: "starter" | "pro" | "business" | "enterprise";
       planName?: string;
       creditPackageKey?: string | null;
-      includedCredits?: number | null;
+      includedCredits?: string | null;
       interval?: "month" | "year" | null;
       status?: "none" | "incomplete" | "incomplete_expired" | "trialing" | "active" | "past_due" | "canceled" | "unpaid" | "paused";
       quantity?: number;
@@ -11919,7 +11919,7 @@ export type Models = {
       organizationId: string;
       meterKey: string;
       userId: string | null;
-      quantity: number;
+      quantity: string;
       source: "ai" | "api" | "channel" | "email" | "mcp" | "system" | "workflow";
       sourceId: string | null;
       idempotencyKey: string | null;
@@ -11934,7 +11934,7 @@ export type Models = {
       organizationId: string;
       meterKey: string;
       userId?: string | null;
-      quantity: number;
+      quantity: string;
       source: "ai" | "api" | "channel" | "email" | "mcp" | "system" | "workflow";
       sourceId?: string | null;
       idempotencyKey?: string | null;
@@ -11949,7 +11949,7 @@ export type Models = {
       organizationId?: string;
       meterKey?: string;
       userId?: string | null;
-      quantity?: number;
+      quantity?: string;
       source?: "ai" | "api" | "channel" | "email" | "mcp" | "system" | "workflow";
       sourceId?: string | null;
       idempotencyKey?: string | null;
@@ -11979,10 +11979,10 @@ export type Models = {
       meterKey: string;
       periodStart: string;
       periodEnd: string;
-      quantity: number;
-      includedQuantity: number;
-      overageQuantity: number;
-      overageAmountMicros: number;
+      quantity: string;
+      includedQuantity: string;
+      overageQuantity: string;
+      overageAmountMicros: string;
       stripeEventName: string | null;
       stripeEventId: string | null;
       stripeSyncStatus: "not_billable" | "pending" | "synced" | "failed";
@@ -11997,10 +11997,10 @@ export type Models = {
       meterKey: string;
       periodStart: string;
       periodEnd: string;
-      quantity?: number;
-      includedQuantity?: number;
-      overageQuantity?: number;
-      overageAmountMicros?: number;
+      quantity?: string;
+      includedQuantity?: string;
+      overageQuantity?: string;
+      overageAmountMicros?: string;
       stripeEventName?: string | null;
       stripeEventId?: string | null;
       stripeSyncStatus?: "not_billable" | "pending" | "synced" | "failed";
@@ -12015,10 +12015,10 @@ export type Models = {
       meterKey?: string;
       periodStart?: string;
       periodEnd?: string;
-      quantity?: number;
-      includedQuantity?: number;
-      overageQuantity?: number;
-      overageAmountMicros?: number;
+      quantity?: string;
+      includedQuantity?: string;
+      overageQuantity?: string;
+      overageAmountMicros?: string;
       stripeEventName?: string | null;
       stripeEventId?: string | null;
       stripeSyncStatus?: "not_billable" | "pending" | "synced" | "failed";
@@ -12110,7 +12110,7 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      rate: number;
+      rate: string;
       isDefault: boolean;
       position: number;
       createdAt: string;
@@ -12119,7 +12119,7 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      rate: number;
+      rate: string;
       isDefault?: boolean;
       position?: number;
       createdAt?: string;
@@ -12128,7 +12128,7 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      rate?: number;
+      rate?: string;
       isDefault?: boolean;
       position?: number;
       createdAt?: string;
@@ -12178,8 +12178,8 @@ export type Models = {
       iban: string | null;
       phone: string | null;
       defaultCurrency: string;
-      defaultVatRate: number;
-      defaultHourlyRate: number;
+      defaultVatRate: string;
+      defaultHourlyRate: string;
       operatingCountry: string | null;
       fiscalYearStartMonth: number;
       fiscalYearStartDay: number;
@@ -12224,8 +12224,8 @@ export type Models = {
       iban?: string | null;
       phone?: string | null;
       defaultCurrency?: string;
-      defaultVatRate?: number;
-      defaultHourlyRate?: number;
+      defaultVatRate?: string;
+      defaultHourlyRate?: string;
       operatingCountry?: string | null;
       fiscalYearStartMonth?: number;
       fiscalYearStartDay?: number;
@@ -12270,8 +12270,8 @@ export type Models = {
       iban?: string | null;
       phone?: string | null;
       defaultCurrency?: string;
-      defaultVatRate?: number;
-      defaultHourlyRate?: number;
+      defaultVatRate?: string;
+      defaultHourlyRate?: string;
       operatingCountry?: string | null;
       fiscalYearStartMonth?: number;
       fiscalYearStartDay?: number;
@@ -12757,7 +12757,7 @@ export type Models = {
       fileName: string;
       storagePath: string;
       contentType: string | null;
-      byteSize: number | null;
+      byteSize: string | null;
       position: number;
       createdBy: string | null;
       createdAt: string;
@@ -12770,7 +12770,7 @@ export type Models = {
       fileName: string;
       storagePath: string;
       contentType?: string | null;
-      byteSize?: number | null;
+      byteSize?: string | null;
       position?: number;
       createdBy?: string | null;
       createdAt?: string;
@@ -12783,7 +12783,7 @@ export type Models = {
       fileName?: string;
       storagePath?: string;
       contentType?: string | null;
-      byteSize?: number | null;
+      byteSize?: string | null;
       position?: number;
       createdBy?: string | null;
       createdAt?: string;
@@ -13015,13 +13015,13 @@ export type Models = {
       supplierId: string;
       supplierSku: string | null;
       orderCode: string | null;
-      unitCost: number | null;
+      unitCost: string | null;
       currency: string | null;
       isPreferred: boolean;
       createdAt: string;
       updatedAt: string;
-      minOrderQuantity: number | null;
-      orderMultiple: number | null;
+      minOrderQuantity: string | null;
+      orderMultiple: string | null;
       leadTimeDays: number | null;
       isActive: boolean;
       externalId: string | null;
@@ -13034,13 +13034,13 @@ export type Models = {
       supplierId: string;
       supplierSku?: string | null;
       orderCode?: string | null;
-      unitCost?: number | null;
+      unitCost?: string | null;
       currency?: string | null;
       isPreferred?: boolean;
       createdAt?: string;
       updatedAt?: string;
-      minOrderQuantity?: number | null;
-      orderMultiple?: number | null;
+      minOrderQuantity?: string | null;
+      orderMultiple?: string | null;
       leadTimeDays?: number | null;
       isActive?: boolean;
       externalId?: string | null;
@@ -13053,13 +13053,13 @@ export type Models = {
       supplierId?: string;
       supplierSku?: string | null;
       orderCode?: string | null;
-      unitCost?: number | null;
+      unitCost?: string | null;
       currency?: string | null;
       isPreferred?: boolean;
       createdAt?: string;
       updatedAt?: string;
-      minOrderQuantity?: number | null;
-      orderMultiple?: number | null;
+      minOrderQuantity?: string | null;
+      orderMultiple?: string | null;
       leadTimeDays?: number | null;
       isActive?: boolean;
       externalId?: string | null;
@@ -13122,9 +13122,9 @@ export type Models = {
       sku: string | null;
       ean: string | null;
       manufacturerPartNumber: string | null;
-      sellingPrice: number | null;
-      purchasePrice: number | null;
-      averageCost: number | null;
+      sellingPrice: string | null;
+      purchasePrice: string | null;
+      averageCost: string | null;
       weightGrams: number | null;
       status: "active" | "discontinued" | "archived";
       allowBackorder: boolean;
@@ -13142,9 +13142,9 @@ export type Models = {
       sku?: string | null;
       ean?: string | null;
       manufacturerPartNumber?: string | null;
-      sellingPrice?: number | null;
-      purchasePrice?: number | null;
-      averageCost?: number | null;
+      sellingPrice?: string | null;
+      purchasePrice?: string | null;
+      averageCost?: string | null;
       weightGrams?: number | null;
       status?: "active" | "discontinued" | "archived";
       allowBackorder?: boolean;
@@ -13162,9 +13162,9 @@ export type Models = {
       sku?: string | null;
       ean?: string | null;
       manufacturerPartNumber?: string | null;
-      sellingPrice?: number | null;
-      purchasePrice?: number | null;
-      averageCost?: number | null;
+      sellingPrice?: string | null;
+      purchasePrice?: string | null;
+      averageCost?: string | null;
       weightGrams?: number | null;
       status?: "active" | "discontinued" | "archived";
       allowBackorder?: boolean;
@@ -13220,9 +13220,9 @@ export type Models = {
       model: string | null;
       sku: string | null;
       ean: string | null;
-      defaultPurchasePrice: number | null;
-      defaultSellingPrice: number | null;
-      vatPercentage: number | null;
+      defaultPurchasePrice: string | null;
+      defaultSellingPrice: string | null;
+      vatPercentage: string | null;
       status: "active" | "discontinued" | "archived";
       createdBy: string | null;
       updatedBy: string | null;
@@ -13249,9 +13249,9 @@ export type Models = {
       model?: string | null;
       sku?: string | null;
       ean?: string | null;
-      defaultPurchasePrice?: number | null;
-      defaultSellingPrice?: number | null;
-      vatPercentage?: number | null;
+      defaultPurchasePrice?: string | null;
+      defaultSellingPrice?: string | null;
+      vatPercentage?: string | null;
       status?: "active" | "discontinued" | "archived";
       createdBy?: string | null;
       updatedBy?: string | null;
@@ -13278,9 +13278,9 @@ export type Models = {
       model?: string | null;
       sku?: string | null;
       ean?: string | null;
-      defaultPurchasePrice?: number | null;
-      defaultSellingPrice?: number | null;
-      vatPercentage?: number | null;
+      defaultPurchasePrice?: string | null;
+      defaultSellingPrice?: string | null;
+      vatPercentage?: string | null;
       status?: "active" | "discontinued" | "archived";
       createdBy?: string | null;
       updatedBy?: string | null;
@@ -13351,7 +13351,7 @@ export type Models = {
       dateFormat: "dd/MM/yyyy" | "dd-MM-yyyy" | "dd.MM.yyyy" | "MM/dd/yyyy" | "yyyy-MM-dd";
       timeFormat: "12h" | "24h";
       activeOrganizationId: string | null;
-      activeTeamId: number | null;
+      activeTeamId: string | null;
       disabledAt: string | null;
       createdAt: string;
       updatedAt: string;
@@ -13369,7 +13369,7 @@ export type Models = {
       dateFormat?: "dd/MM/yyyy" | "dd-MM-yyyy" | "dd.MM.yyyy" | "MM/dd/yyyy" | "yyyy-MM-dd";
       timeFormat?: "12h" | "24h";
       activeOrganizationId?: string | null;
-      activeTeamId?: number | null;
+      activeTeamId?: string | null;
       disabledAt?: string | null;
       createdAt?: string;
       updatedAt?: string;
@@ -13387,7 +13387,7 @@ export type Models = {
       dateFormat?: "dd/MM/yyyy" | "dd-MM-yyyy" | "dd.MM.yyyy" | "MM/dd/yyyy" | "yyyy-MM-dd";
       timeFormat?: "12h" | "24h";
       activeOrganizationId?: string | null;
-      activeTeamId?: number | null;
+      activeTeamId?: string | null;
       disabledAt?: string | null;
       createdAt?: string;
       updatedAt?: string;
@@ -13412,7 +13412,7 @@ export type Models = {
       organizationId: string;
       promotionId: string;
       kind: "all" | "business" | "individual" | "customer" | "customer_tag";
-      customerId: number | null;
+      customerId: string | null;
       tagId: string | null;
     };
     Insert: {
@@ -13420,7 +13420,7 @@ export type Models = {
       organizationId: string;
       promotionId: string;
       kind: "all" | "business" | "individual" | "customer" | "customer_tag";
-      customerId?: number | null;
+      customerId?: string | null;
       tagId?: string | null;
     };
     Update: {
@@ -13428,7 +13428,7 @@ export type Models = {
       organizationId?: string;
       promotionId?: string;
       kind?: "all" | "business" | "individual" | "customer" | "customer_tag";
-      customerId?: number | null;
+      customerId?: string | null;
       tagId?: string | null;
     };
     Relations: {
@@ -13450,10 +13450,10 @@ export type Models = {
       id: string;
       organizationId: string;
       promotionId: string;
-      customerId: number | null;
+      customerId: string | null;
       subjectType: "quote" | "order" | "invoice";
       subjectId: string;
-      amount: number;
+      amount: string;
       state: "pending" | "committed" | "released";
       committedAt: string | null;
       releasedAt: string | null;
@@ -13464,10 +13464,10 @@ export type Models = {
       id?: string;
       organizationId: string;
       promotionId: string;
-      customerId?: number | null;
+      customerId?: string | null;
       subjectType: "quote" | "order" | "invoice";
       subjectId: string;
-      amount?: number;
+      amount?: string;
       state?: "pending" | "committed" | "released";
       committedAt?: string | null;
       releasedAt?: string | null;
@@ -13478,10 +13478,10 @@ export type Models = {
       id?: string;
       organizationId?: string;
       promotionId?: string;
-      customerId?: number | null;
+      customerId?: string | null;
       subjectType?: "quote" | "order" | "invoice";
       subjectId?: string;
-      amount?: number;
+      amount?: string;
       state?: "pending" | "committed" | "released";
       committedAt?: string | null;
       releasedAt?: string | null;
@@ -13555,11 +13555,11 @@ export type Models = {
       description: string | null;
       code: string | null;
       kind: "percentage" | "fixed_amount" | "free_shipping";
-      value: number;
+      value: string;
       currency: string;
       appliesTo: "document" | "lines";
-      minSubtotal: number | null;
-      minQuantity: number | null;
+      minSubtotal: string | null;
+      minQuantity: string | null;
       startsAt: string | null;
       endsAt: string | null;
       usageLimitTotal: number | null;
@@ -13578,11 +13578,11 @@ export type Models = {
       description?: string | null;
       code?: string | null;
       kind?: "percentage" | "fixed_amount" | "free_shipping";
-      value?: number;
+      value?: string;
       currency?: string;
       appliesTo?: "document" | "lines";
-      minSubtotal?: number | null;
-      minQuantity?: number | null;
+      minSubtotal?: string | null;
+      minQuantity?: string | null;
       startsAt?: string | null;
       endsAt?: string | null;
       usageLimitTotal?: number | null;
@@ -13601,11 +13601,11 @@ export type Models = {
       description?: string | null;
       code?: string | null;
       kind?: "percentage" | "fixed_amount" | "free_shipping";
-      value?: number;
+      value?: string;
       currency?: string;
       appliesTo?: "document" | "lines";
-      minSubtotal?: number | null;
-      minQuantity?: number | null;
+      minSubtotal?: string | null;
+      minQuantity?: string | null;
       startsAt?: string | null;
       endsAt?: string | null;
       usageLimitTotal?: number | null;
@@ -13686,11 +13686,11 @@ export type Models = {
       productSupplierLinkId: string | null;
       supplierSku: string | null;
       title: string;
-      quantityOrdered: number;
-      quantityReceived: number;
-      quantityCancelled: number;
-      unitCost: number;
-      vatRate: number;
+      quantityOrdered: string;
+      quantityReceived: string;
+      quantityCancelled: string;
+      unitCost: string;
+      vatRate: string;
       expectedAt: string | null;
       position: number;
       createdAt: string;
@@ -13705,11 +13705,11 @@ export type Models = {
       productSupplierLinkId?: string | null;
       supplierSku?: string | null;
       title: string;
-      quantityOrdered: number;
-      quantityReceived?: number;
-      quantityCancelled?: number;
-      unitCost?: number;
-      vatRate?: number;
+      quantityOrdered: string;
+      quantityReceived?: string;
+      quantityCancelled?: string;
+      unitCost?: string;
+      vatRate?: string;
       expectedAt?: string | null;
       position?: number;
       createdAt?: string;
@@ -13724,11 +13724,11 @@ export type Models = {
       productSupplierLinkId?: string | null;
       supplierSku?: string | null;
       title?: string;
-      quantityOrdered?: number;
-      quantityReceived?: number;
-      quantityCancelled?: number;
-      unitCost?: number;
-      vatRate?: number;
+      quantityOrdered?: string;
+      quantityReceived?: string;
+      quantityCancelled?: string;
+      unitCost?: string;
+      vatRate?: string;
       expectedAt?: string | null;
       position?: number;
       createdAt?: string;
@@ -13757,21 +13757,21 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      number: number;
+      number: string;
       numberPrefix: string;
       supplierId: string;
       status: "draft" | "sent" | "partially_received" | "received" | "closed" | "cancelled";
       currency: string;
-      exchangeRate: number;
+      exchangeRate: string;
       expectedAt: string | null;
       shipToLocationId: string | null;
       supplierReference: string | null;
       templateId: string | null;
       notes: string | null;
       supplierNotes: string | null;
-      subtotalExcl: number;
-      vatTotal: number;
-      totalIncl: number;
+      subtotalExcl: string;
+      vatTotal: string;
+      totalIncl: string;
       sentAt: string | null;
       receivedAt: string | null;
       closedAt: string | null;
@@ -13784,21 +13784,21 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      number: number;
+      number: string;
       numberPrefix?: string;
       supplierId: string;
       status?: "draft" | "sent" | "partially_received" | "received" | "closed" | "cancelled";
       currency?: string;
-      exchangeRate?: number;
+      exchangeRate?: string;
       expectedAt?: string | null;
       shipToLocationId?: string | null;
       supplierReference?: string | null;
       templateId?: string | null;
       notes?: string | null;
       supplierNotes?: string | null;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       sentAt?: string | null;
       receivedAt?: string | null;
       closedAt?: string | null;
@@ -13811,21 +13811,21 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      number?: number;
+      number?: string;
       numberPrefix?: string;
       supplierId?: string;
       status?: "draft" | "sent" | "partially_received" | "received" | "closed" | "cancelled";
       currency?: string;
-      exchangeRate?: number;
+      exchangeRate?: string;
       expectedAt?: string | null;
       shipToLocationId?: string | null;
       supplierReference?: string | null;
       templateId?: string | null;
       notes?: string | null;
       supplierNotes?: string | null;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       sentAt?: string | null;
       receivedAt?: string | null;
       closedAt?: string | null;
@@ -13859,21 +13859,21 @@ export type Models = {
   quoteAssets: {
     Row: {
       quoteId: string;
-      customerAssetId: number;
+      customerAssetId: string;
       organizationId: string;
       position: number;
       createdAt: string;
     };
     Insert: {
       quoteId: string;
-      customerAssetId: number;
+      customerAssetId: string;
       organizationId: string;
       position?: number;
       createdAt?: string;
     };
     Update: {
       quoteId?: string;
-      customerAssetId?: number;
+      customerAssetId?: string;
       organizationId?: string;
       position?: number;
       createdAt?: string;
@@ -13953,17 +13953,17 @@ export type Models = {
       taskId: string | null;
       title: string;
       description: string | null;
-      quantity: number;
+      quantity: string;
       unit: string | null;
-      unitPrice: number;
-      vatRate: number;
+      unitPrice: string;
+      vatRate: string;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
+      discountValue: string;
       isOptional: boolean;
       pricingMode: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods: number | null;
-      position: number;
+      position: string;
       createdAt: string;
       updatedAt: string;
       stockMode: "auto" | "task" | "none";
@@ -13980,17 +13980,17 @@ export type Models = {
       taskId?: string | null;
       title: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       isOptional?: boolean;
       pricingMode?: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods?: number | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
       stockMode?: "auto" | "task" | "none";
@@ -14007,17 +14007,17 @@ export type Models = {
       taskId?: string | null;
       title?: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       isOptional?: boolean;
       pricingMode?: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods?: number | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
       stockMode?: "auto" | "task" | "none";
@@ -14146,17 +14146,17 @@ export type Models = {
       taskId: string | null;
       title: string;
       description: string | null;
-      quantity: number;
+      quantity: string;
       unit: string | null;
-      unitPrice: number;
-      vatRate: number;
+      unitPrice: string;
+      vatRate: string;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
+      discountValue: string;
       isOptional: boolean;
       pricingMode: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods: number | null;
-      position: number;
+      position: string;
       createdAt: string;
       stockMode: "auto" | "task" | "none";
       variantId: string | null;
@@ -14172,17 +14172,17 @@ export type Models = {
       taskId?: string | null;
       title: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       isOptional?: boolean;
       pricingMode?: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods?: number | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       stockMode?: "auto" | "task" | "none";
       variantId?: string | null;
@@ -14198,17 +14198,17 @@ export type Models = {
       taskId?: string | null;
       title?: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       isOptional?: boolean;
       pricingMode?: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods?: number | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       stockMode?: "auto" | "task" | "none";
       variantId?: string | null;
@@ -14247,10 +14247,10 @@ export type Models = {
       currency: string;
       vatInclusive: boolean;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
-      subtotalExcl: number;
-      vatTotal: number;
-      totalIncl: number;
+      discountValue: string;
+      subtotalExcl: string;
+      vatTotal: string;
+      totalIncl: string;
       reason: string | null;
       publishedBy: string | null;
       publishedAt: string;
@@ -14283,7 +14283,7 @@ export type Models = {
       termsPdfVersionId: string | null;
       depositKind: "none" | "percent" | "fixed";
       depositRequiredToAccept: boolean;
-      depositValue: number;
+      depositValue: string;
     };
     Insert: {
       id?: string;
@@ -14299,10 +14299,10 @@ export type Models = {
       currency: string;
       vatInclusive?: boolean;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      discountValue?: string;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       reason?: string | null;
       publishedBy?: string | null;
       publishedAt?: string;
@@ -14335,7 +14335,7 @@ export type Models = {
       termsPdfVersionId?: string | null;
       depositKind?: "none" | "percent" | "fixed";
       depositRequiredToAccept?: boolean;
-      depositValue?: number;
+      depositValue?: string;
     };
     Update: {
       id?: string;
@@ -14351,10 +14351,10 @@ export type Models = {
       currency?: string;
       vatInclusive?: boolean;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      discountValue?: string;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       reason?: string | null;
       publishedBy?: string | null;
       publishedAt?: string;
@@ -14387,7 +14387,7 @@ export type Models = {
       termsPdfVersionId?: string | null;
       depositKind?: "none" | "percent" | "fixed";
       depositRequiredToAccept?: boolean;
-      depositValue?: number;
+      depositValue?: string;
     };
     Relations: {
       quoteVersionLines: { table: "quoteVersionLines"; kind: "many"; nullable: true };
@@ -14411,8 +14411,8 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      customerId: number;
-      number: number;
+      customerId: string;
+      number: string;
       numberPrefix: string;
       version: number;
       supersedesQuoteId: string | null;
@@ -14424,10 +14424,10 @@ export type Models = {
       currency: string;
       vatInclusive: boolean;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
-      subtotalExcl: number;
-      vatTotal: number;
-      totalIncl: number;
+      discountValue: string;
+      subtotalExcl: string;
+      vatTotal: string;
+      totalIncl: string;
       publicMessage: string | null;
       sentAt: string | null;
       acceptedAt: string | null;
@@ -14480,15 +14480,15 @@ export type Models = {
       changesRequestedAt: string | null;
       depositKind: "none" | "percent" | "fixed";
       depositRequiredToAccept: boolean;
-      depositValue: number;
+      depositValue: string;
       createOrderOnAccept: boolean;
       promotionId: string | null;
     };
     Insert: {
       id?: string;
       organizationId: string;
-      customerId: number;
-      number: number;
+      customerId: string;
+      number: string;
       numberPrefix?: string;
       version?: number;
       supersedesQuoteId?: string | null;
@@ -14500,10 +14500,10 @@ export type Models = {
       currency?: string;
       vatInclusive?: boolean;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      discountValue?: string;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       publicMessage?: string | null;
       sentAt?: string | null;
       acceptedAt?: string | null;
@@ -14556,15 +14556,15 @@ export type Models = {
       changesRequestedAt?: string | null;
       depositKind?: "none" | "percent" | "fixed";
       depositRequiredToAccept?: boolean;
-      depositValue?: number;
+      depositValue?: string;
       createOrderOnAccept?: boolean;
       promotionId?: string | null;
     };
     Update: {
       id?: string;
       organizationId?: string;
-      customerId?: number;
-      number?: number;
+      customerId?: string;
+      number?: string;
       numberPrefix?: string;
       version?: number;
       supersedesQuoteId?: string | null;
@@ -14576,10 +14576,10 @@ export type Models = {
       currency?: string;
       vatInclusive?: boolean;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
-      subtotalExcl?: number;
-      vatTotal?: number;
-      totalIncl?: number;
+      discountValue?: string;
+      subtotalExcl?: string;
+      vatTotal?: string;
+      totalIncl?: string;
       publicMessage?: string | null;
       sentAt?: string | null;
       acceptedAt?: string | null;
@@ -14632,7 +14632,7 @@ export type Models = {
       changesRequestedAt?: string | null;
       depositKind?: "none" | "percent" | "fixed";
       depositRequiredToAccept?: boolean;
-      depositValue?: number;
+      depositValue?: string;
       createOrderOnAccept?: boolean;
       promotionId?: string | null;
     };
@@ -14753,7 +14753,7 @@ export type Models = {
       purchaseOrderLineId: string | null;
       productId: string | null;
       variantId: string | null;
-      quantity: number;
+      quantity: string;
       lotNumber: string | null;
       serialNumber: string | null;
       expiresOn: string | null;
@@ -14769,7 +14769,7 @@ export type Models = {
       purchaseOrderLineId?: string | null;
       productId?: string | null;
       variantId?: string | null;
-      quantity: number;
+      quantity: string;
       lotNumber?: string | null;
       serialNumber?: string | null;
       expiresOn?: string | null;
@@ -14785,7 +14785,7 @@ export type Models = {
       purchaseOrderLineId?: string | null;
       productId?: string | null;
       variantId?: string | null;
-      quantity?: number;
+      quantity?: string;
       lotNumber?: string | null;
       serialNumber?: string | null;
       expiresOn?: string | null;
@@ -14814,7 +14814,7 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      number: number;
+      number: string;
       numberPrefix: string;
       direction: "outbound" | "inbound" | "return";
       orderId: string | null;
@@ -14847,7 +14847,7 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      number: number;
+      number: string;
       numberPrefix?: string;
       direction?: "outbound" | "inbound" | "return";
       orderId?: string | null;
@@ -14880,7 +14880,7 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      number?: number;
+      number?: string;
       numberPrefix?: string;
       direction?: "outbound" | "inbound" | "return";
       orderId?: string | null;
@@ -15300,15 +15300,15 @@ export type Models = {
       organizationId: string;
       taskId: string;
       productId: string;
-      quantity: number;
+      quantity: string;
       unit: string | null;
-      unitPrice: number;
-      vatRate: number;
+      unitPrice: string;
+      vatRate: string;
       currency: string | null;
       stockState: "untracked" | "reserved" | "consumed";
       consumedAt: string | null;
       notes: string | null;
-      position: number;
+      position: string;
       createdBy: string | null;
       updatedBy: string | null;
       createdAt: string;
@@ -15322,15 +15322,15 @@ export type Models = {
       organizationId: string;
       taskId: string;
       productId: string;
-      quantity: number;
+      quantity: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       currency?: string | null;
       stockState?: "untracked" | "reserved" | "consumed";
       consumedAt?: string | null;
       notes?: string | null;
-      position?: number;
+      position?: string;
       createdBy?: string | null;
       updatedBy?: string | null;
       createdAt?: string;
@@ -15344,15 +15344,15 @@ export type Models = {
       organizationId?: string;
       taskId?: string;
       productId?: string;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       currency?: string | null;
       stockState?: "untracked" | "reserved" | "consumed";
       consumedAt?: string | null;
       notes?: string | null;
-      position?: number;
+      position?: string;
       createdBy?: string | null;
       updatedBy?: string | null;
       createdAt?: string;
@@ -15453,16 +15453,16 @@ export type Models = {
     Row: {
       id: string;
       organizationId: string;
-      number: number;
-      customerId: number | null;
-      customerAssetId: number | null;
+      number: string;
+      customerId: string | null;
+      customerAssetId: string | null;
       title: string;
       description: string | null;
       status: "todo" | "in_progress" | "on_hold" | "done";
       priority: "low" | "medium" | "high" | "urgent";
       startAt: string | null;
       dueAt: string | null;
-      position: number;
+      position: string;
       createdBy: string | null;
       updatedBy: string | null;
       archivedAt: string | null;
@@ -15471,7 +15471,7 @@ export type Models = {
       parentTaskId: string | null;
       taskTemplateId: string | null;
       endAt: string | null;
-      budgetHours: number | null;
+      budgetHours: string | null;
       budgetWarnedAt: string | null;
       holdReasonId: string | null;
       invoiceTiming: "manual" | "on-completion";
@@ -15479,16 +15479,16 @@ export type Models = {
     Insert: {
       id?: string;
       organizationId: string;
-      number: number;
-      customerId?: number | null;
-      customerAssetId?: number | null;
+      number: string;
+      customerId?: string | null;
+      customerAssetId?: string | null;
       title: string;
       description?: string | null;
       status?: "todo" | "in_progress" | "on_hold" | "done";
       priority?: "low" | "medium" | "high" | "urgent";
       startAt?: string | null;
       dueAt?: string | null;
-      position?: number;
+      position?: string;
       createdBy?: string | null;
       updatedBy?: string | null;
       archivedAt?: string | null;
@@ -15497,7 +15497,7 @@ export type Models = {
       parentTaskId?: string | null;
       taskTemplateId?: string | null;
       endAt?: string | null;
-      budgetHours?: number | null;
+      budgetHours?: string | null;
       budgetWarnedAt?: string | null;
       holdReasonId?: string | null;
       invoiceTiming?: "manual" | "on-completion";
@@ -15505,16 +15505,16 @@ export type Models = {
     Update: {
       id?: string;
       organizationId?: string;
-      number?: number;
-      customerId?: number | null;
-      customerAssetId?: number | null;
+      number?: string;
+      customerId?: string | null;
+      customerAssetId?: string | null;
       title?: string;
       description?: string | null;
       status?: "todo" | "in_progress" | "on_hold" | "done";
       priority?: "low" | "medium" | "high" | "urgent";
       startAt?: string | null;
       dueAt?: string | null;
-      position?: number;
+      position?: string;
       createdBy?: string | null;
       updatedBy?: string | null;
       archivedAt?: string | null;
@@ -15523,7 +15523,7 @@ export type Models = {
       parentTaskId?: string | null;
       taskTemplateId?: string | null;
       endAt?: string | null;
-      budgetHours?: number | null;
+      budgetHours?: string | null;
       budgetWarnedAt?: string | null;
       holdReasonId?: string | null;
       invoiceTiming?: "manual" | "on-completion";
@@ -15568,21 +15568,21 @@ export type Models = {
   teamMembers: {
     Row: {
       organizationId: string;
-      teamId: number;
+      teamId: string;
       userId: string;
       createdAt: string;
       updatedAt: string;
     };
     Insert: {
       organizationId: string;
-      teamId: number;
+      teamId: string;
       userId: string;
       createdAt?: string;
       updatedAt?: string;
     };
     Update: {
       organizationId?: string;
-      teamId?: number;
+      teamId?: string;
       userId?: string;
       createdAt?: string;
       updatedAt?: string;
@@ -15603,7 +15603,7 @@ export type Models = {
   };
   teams: {
     Row: {
-      id: number;
+      id: string;
       organizationId: string;
       name: string;
       slug: string;
@@ -15616,7 +15616,7 @@ export type Models = {
       description: string | null;
     };
     Insert: {
-      id?: number;
+      id?: string;
       organizationId: string;
       name: string;
       slug: string;
@@ -15629,7 +15629,7 @@ export type Models = {
       description?: string | null;
     };
     Update: {
-      id?: number;
+      id?: string;
       organizationId?: string;
       name?: string;
       slug?: string;
@@ -15678,14 +15678,14 @@ export type Models = {
       productId: string | null;
       title: string;
       description: string | null;
-      quantity: number;
+      quantity: string;
       unit: string | null;
-      unitPrice: number;
-      vatRate: number;
+      unitPrice: string;
+      vatRate: string;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
+      discountValue: string;
       pricingMode: "unit" | "hourly" | "fixed";
-      position: number;
+      position: string;
       createdAt: string;
       updatedAt: string;
       variantId: string | null;
@@ -15699,14 +15699,14 @@ export type Models = {
       productId?: string | null;
       title: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       pricingMode?: "unit" | "hourly" | "fixed";
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
       variantId?: string | null;
@@ -15720,14 +15720,14 @@ export type Models = {
       productId?: string | null;
       title?: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       pricingMode?: "unit" | "hourly" | "fixed";
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
       variantId?: string | null;
@@ -15760,7 +15760,7 @@ export type Models = {
       assigneeUserId: string | null;
       relativeTo: "start" | "end";
       offsetDays: number;
-      position: number;
+      position: string;
       createdAt: string;
       updatedAt: string;
     };
@@ -15776,7 +15776,7 @@ export type Models = {
       assigneeUserId?: string | null;
       relativeTo?: "start" | "end";
       offsetDays?: number;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -15792,7 +15792,7 @@ export type Models = {
       assigneeUserId?: string | null;
       relativeTo?: "start" | "end";
       offsetDays?: number;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -15819,17 +15819,17 @@ export type Models = {
       productId: string | null;
       title: string;
       description: string | null;
-      quantity: number;
+      quantity: string;
       unit: string | null;
-      unitPrice: number;
-      vatRate: number;
+      unitPrice: string;
+      vatRate: string;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
+      discountValue: string;
       isOptional: boolean;
       pricingMode: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods: number | null;
-      position: number;
+      position: string;
       createdAt: string;
       updatedAt: string;
       variantId: string | null;
@@ -15843,17 +15843,17 @@ export type Models = {
       productId?: string | null;
       title: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       isOptional?: boolean;
       pricingMode?: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods?: number | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
       variantId?: string | null;
@@ -15867,17 +15867,17 @@ export type Models = {
       productId?: string | null;
       title?: string;
       description?: string | null;
-      quantity?: number;
+      quantity?: string;
       unit?: string | null;
-      unitPrice?: number;
-      vatRate?: number;
+      unitPrice?: string;
+      vatRate?: string;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       isOptional?: boolean;
       pricingMode?: "unit" | "hourly" | "subscription" | "fixed";
       subscriptionInterval?: "weekly" | "monthly" | "quarterly" | "yearly" | null;
       subscriptionPeriods?: number | null;
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
       variantId?: string | null;
@@ -15938,8 +15938,8 @@ export type Models = {
       description: string | null;
       status: "todo" | "in_progress" | "on_hold" | "done";
       priority: "low" | "medium" | "high" | "urgent";
-      customerId: number | null;
-      customerAssetId: number | null;
+      customerId: string | null;
+      customerAssetId: string | null;
       createdAt: string;
       updatedAt: string;
     };
@@ -15950,8 +15950,8 @@ export type Models = {
       description?: string | null;
       status?: "todo" | "in_progress" | "on_hold" | "done";
       priority?: "low" | "medium" | "high" | "urgent";
-      customerId?: number | null;
-      customerAssetId?: number | null;
+      customerId?: string | null;
+      customerAssetId?: string | null;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -15962,8 +15962,8 @@ export type Models = {
       description?: string | null;
       status?: "todo" | "in_progress" | "on_hold" | "done";
       priority?: "low" | "medium" | "high" | "urgent";
-      customerId?: number | null;
-      customerAssetId?: number | null;
+      customerId?: string | null;
+      customerAssetId?: string | null;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -15990,7 +15990,7 @@ export type Models = {
       title: string;
       status: "todo" | "in_progress" | "on_hold" | "done";
       priority: "low" | "medium" | "high" | "urgent";
-      position: number;
+      position: string;
       createdAt: string;
       updatedAt: string;
     };
@@ -16001,7 +16001,7 @@ export type Models = {
       title: string;
       status?: "todo" | "in_progress" | "on_hold" | "done";
       priority?: "low" | "medium" | "high" | "urgent";
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -16012,7 +16012,7 @@ export type Models = {
       title?: string;
       status?: "todo" | "in_progress" | "on_hold" | "done";
       priority?: "low" | "medium" | "high" | "urgent";
-      position?: number;
+      position?: string;
       createdAt?: string;
       updatedAt?: string;
     };
@@ -16132,7 +16132,7 @@ export type Models = {
       currency: string;
       vatInclusive: boolean;
       discountKind: "none" | "percentage" | "fixed";
-      discountValue: number;
+      discountValue: string;
       defaultDueDays: number | null;
       defaultValidityDays: number | null;
       vatRegime: "standard" | "reverse_charge" | "exempt" | "kor" | "margin_scheme";
@@ -16147,7 +16147,7 @@ export type Models = {
       updatedAt: string;
       depositKind: "none" | "percent" | "fixed";
       depositRequiredToAccept: boolean;
-      depositValue: number;
+      depositValue: string;
       lifecycleWorkflowKey: string | null;
     };
     Insert: {
@@ -16167,7 +16167,7 @@ export type Models = {
       currency?: string;
       vatInclusive?: boolean;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       defaultDueDays?: number | null;
       defaultValidityDays?: number | null;
       vatRegime?: "standard" | "reverse_charge" | "exempt" | "kor" | "margin_scheme";
@@ -16182,7 +16182,7 @@ export type Models = {
       updatedAt?: string;
       depositKind?: "none" | "percent" | "fixed";
       depositRequiredToAccept?: boolean;
-      depositValue?: number;
+      depositValue?: string;
       lifecycleWorkflowKey?: string | null;
     };
     Update: {
@@ -16202,7 +16202,7 @@ export type Models = {
       currency?: string;
       vatInclusive?: boolean;
       discountKind?: "none" | "percentage" | "fixed";
-      discountValue?: number;
+      discountValue?: string;
       defaultDueDays?: number | null;
       defaultValidityDays?: number | null;
       vatRegime?: "standard" | "reverse_charge" | "exempt" | "kor" | "margin_scheme";
@@ -16217,7 +16217,7 @@ export type Models = {
       updatedAt?: string;
       depositKind?: "none" | "percent" | "fixed";
       depositRequiredToAccept?: boolean;
-      depositValue?: number;
+      depositValue?: string;
       lifecycleWorkflowKey?: string | null;
     };
     Relations: {
@@ -16262,10 +16262,10 @@ export type Models = {
       billable: boolean;
       employeeId: string | null;
       agendaItemId: string | null;
-      customerId: number | null;
+      customerId: string | null;
       source: "manual" | "timer" | "agenda" | "planning" | "suggestion";
-      costRate: number | null;
-      billRate: number | null;
+      costRate: string | null;
+      billRate: string | null;
       timesheetId: string | null;
       invoiceLineId: string | null;
     };
@@ -16282,10 +16282,10 @@ export type Models = {
       billable?: boolean;
       employeeId?: string | null;
       agendaItemId?: string | null;
-      customerId?: number | null;
+      customerId?: string | null;
       source?: "manual" | "timer" | "agenda" | "planning" | "suggestion";
-      costRate?: number | null;
-      billRate?: number | null;
+      costRate?: string | null;
+      billRate?: string | null;
       timesheetId?: string | null;
       invoiceLineId?: string | null;
     };
@@ -16302,10 +16302,10 @@ export type Models = {
       billable?: boolean;
       employeeId?: string | null;
       agendaItemId?: string | null;
-      customerId?: number | null;
+      customerId?: string | null;
       source?: "manual" | "timer" | "agenda" | "planning" | "suggestion";
-      costRate?: number | null;
-      billRate?: number | null;
+      costRate?: string | null;
+      billRate?: string | null;
       timesheetId?: string | null;
       invoiceLineId?: string | null;
     };
@@ -16366,7 +16366,7 @@ export type Models = {
       name: string;
       startsOn: string;
       endsOn: string;
-      teamId: number | null;
+      teamId: string | null;
       mode: "warn" | "block";
       createdBy: string | null;
       createdAt: string;
@@ -16377,7 +16377,7 @@ export type Models = {
       name: string;
       startsOn: string;
       endsOn: string;
-      teamId?: number | null;
+      teamId?: string | null;
       mode?: "warn" | "block";
       createdBy?: string | null;
       createdAt?: string;
@@ -16388,7 +16388,7 @@ export type Models = {
       name?: string;
       startsOn?: string;
       endsOn?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       mode?: "warn" | "block";
       createdBy?: string | null;
       createdAt?: string;
@@ -16412,7 +16412,7 @@ export type Models = {
       organizationId: string;
       userId: string;
       token: string;
-      teamId: number | null;
+      teamId: string | null;
       createdAt: string;
       rotatedAt: string | null;
     };
@@ -16421,7 +16421,7 @@ export type Models = {
       organizationId: string;
       userId: string;
       token?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       createdAt?: string;
       rotatedAt?: string | null;
     };
@@ -16430,7 +16430,7 @@ export type Models = {
       organizationId?: string;
       userId?: string;
       token?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       createdAt?: string;
       rotatedAt?: string | null;
     };
@@ -16456,7 +16456,7 @@ export type Models = {
       employeeId: string;
       timeOffTypeId: string;
       kind: "grant" | "accrual" | "taken" | "adjustment" | "carryover" | "expiry";
-      hours: number;
+      hours: string;
       effectiveOn: string;
       expiresOn: string | null;
       timeOffRequestId: string | null;
@@ -16470,7 +16470,7 @@ export type Models = {
       employeeId: string;
       timeOffTypeId: string;
       kind: "grant" | "accrual" | "taken" | "adjustment" | "carryover" | "expiry";
-      hours: number;
+      hours: string;
       effectiveOn: string;
       expiresOn?: string | null;
       timeOffRequestId?: string | null;
@@ -16484,7 +16484,7 @@ export type Models = {
       employeeId?: string;
       timeOffTypeId?: string;
       kind?: "grant" | "accrual" | "taken" | "adjustment" | "carryover" | "expiry";
-      hours?: number;
+      hours?: string;
       effectiveOn?: string;
       expiresOn?: string | null;
       timeOffRequestId?: string | null;
@@ -16513,9 +16513,9 @@ export type Models = {
       organizationId: string;
       timeOffTypeId: string;
       name: string;
-      annualHours: number;
+      annualHours: string;
       accrualMethod: "upfront" | "monthly";
-      carryoverMaxHours: number | null;
+      carryoverMaxHours: string | null;
       carryoverExpiresAfterMonths: number | null;
       prorateByContractHours: boolean;
       isDefault: boolean;
@@ -16527,9 +16527,9 @@ export type Models = {
       organizationId: string;
       timeOffTypeId: string;
       name: string;
-      annualHours?: number;
+      annualHours?: string;
       accrualMethod?: "upfront" | "monthly";
-      carryoverMaxHours?: number | null;
+      carryoverMaxHours?: string | null;
       carryoverExpiresAfterMonths?: number | null;
       prorateByContractHours?: boolean;
       isDefault?: boolean;
@@ -16541,9 +16541,9 @@ export type Models = {
       organizationId?: string;
       timeOffTypeId?: string;
       name?: string;
-      annualHours?: number;
+      annualHours?: string;
       accrualMethod?: "upfront" | "monthly";
-      carryoverMaxHours?: number | null;
+      carryoverMaxHours?: string | null;
       carryoverExpiresAfterMonths?: number | null;
       prorateByContractHours?: boolean;
       isDefault?: boolean;
@@ -16578,7 +16578,7 @@ export type Models = {
       endPart: "full" | "morning" | "afternoon" | "hours";
       startTime: string | null;
       endTime: string | null;
-      hours: number;
+      hours: string;
       status: "pending" | "approved" | "rejected" | "cancelled";
       note: string | null;
       attachmentStoragePath: string | null;
@@ -16601,7 +16601,7 @@ export type Models = {
       endPart?: "full" | "morning" | "afternoon" | "hours";
       startTime?: string | null;
       endTime?: string | null;
-      hours?: number;
+      hours?: string;
       status?: "pending" | "approved" | "rejected" | "cancelled";
       note?: string | null;
       attachmentStoragePath?: string | null;
@@ -16624,7 +16624,7 @@ export type Models = {
       endPart?: "full" | "morning" | "afternoon" | "hours";
       startTime?: string | null;
       endTime?: string | null;
-      hours?: number;
+      hours?: string;
       status?: "pending" | "approved" | "rejected" | "cancelled";
       note?: string | null;
       attachmentStoragePath?: string | null;
@@ -17212,7 +17212,7 @@ export type Models = {
       id: string;
       definitionId: string;
       organizationId: string;
-      teamId: number | null;
+      teamId: string | null;
       userId: string | null;
       createdBy: string | null;
       createdAt: string;
@@ -17221,7 +17221,7 @@ export type Models = {
       id?: string;
       definitionId: string;
       organizationId: string;
-      teamId?: number | null;
+      teamId?: string | null;
       userId?: string | null;
       createdBy?: string | null;
       createdAt?: string;
@@ -17230,7 +17230,7 @@ export type Models = {
       id?: string;
       definitionId?: string;
       organizationId?: string;
-      teamId?: number | null;
+      teamId?: string | null;
       userId?: string | null;
       createdBy?: string | null;
       createdAt?: string;
@@ -18659,7 +18659,7 @@ export type Functions = {
       p_employee_id: string | null;
       p_week_start: string | null;
     };
-    Returns: { "day": string | null; "isHoliday": boolean | null; "loggedHours": number | null; "scheduledHours": number | null; "timeOffHours": number | null }[];
+    Returns: { "day": string | null; "isHoliday": boolean | null; "loggedHours": string | null; "scheduledHours": string | null; "timeOffHours": string | null }[];
   };
   ensure_agenda_planning_calendar: {
     Args: {
@@ -18922,7 +18922,7 @@ export type Functions = {
     Args: {
       p_organization_id: string | null;
     };
-    Returns: { "availableBytes": number | null; "quotaBytes": number | null; "reservedBytes": number | null; "retentionDays": number | null; "segments": Json; "storedBytes": number | null }[];
+    Returns: { "availableBytes": string | null; "quotaBytes": string | null; "reservedBytes": string | null; "retentionDays": number | null; "segments": Json; "storedBytes": string | null }[];
   };
   get_invitation_by_token: {
     Args: {
@@ -19266,7 +19266,7 @@ export type Functions = {
     Args: {
       p_organization_id: string | null;
     };
-    Returns: { "available": number | null; "currency": string | null; "incoming": number | null; "productId": string | null; "productName": string | null; "productSupplierLinkId": string | null; "reorderPoint": number | null; "sku": string | null; "suggestedQuantity": number | null; "supplierId": string | null; "supplierName": string | null; "supplierSku": string | null; "unitCost": number | null; "variantId": string | null; "variantTitle": string | null }[];
+    Returns: { "available": string | null; "currency": string | null; "incoming": string | null; "productId": string | null; "productName": string | null; "productSupplierLinkId": string | null; "reorderPoint": string | null; "sku": string | null; "suggestedQuantity": string | null; "supplierId": string | null; "supplierName": string | null; "supplierSku": string | null; "unitCost": string | null; "variantId": string | null; "variantTitle": string | null }[];
   };
   inventory_variant_incoming: {
     Args: {
@@ -19279,7 +19279,7 @@ export type Functions = {
       p_organization_id: string | null;
       p_product_ids?: string[] | null | undefined;
     };
-    Returns: { "allocated": number | null; "available": number | null; "backordered": number | null; "incoming": number | null; "isDefault": boolean | null; "onHand": number | null; "productId": string | null; "reorderPoint": number | null; "sku": string | null; "stockStatus": string | null; "variantId": string | null; "variantPosition": number | null; "variantTitle": string | null }[];
+    Returns: { "allocated": string | null; "available": string | null; "backordered": string | null; "incoming": string | null; "isDefault": boolean | null; "onHand": string | null; "productId": string | null; "reorderPoint": string | null; "sku": string | null; "stockStatus": string | null; "variantId": string | null; "variantPosition": number | null; "variantTitle": string | null }[];
   };
   is_agenda_collection_subscribed: {
     Args: {
@@ -19481,7 +19481,7 @@ export type Functions = {
       p_offset?: number | null | undefined;
       p_organization_id: string | null;
     };
-    Returns: { "archivedAt": string | null; "assignedTeamId": number | null; "assignedUserId": string | null; "chatThreadId": string | null; "chatThreadTitle": string | null; "connectionId": string | null; "connectionKind": string | null; "connectionName": string | null; "connectionStatus": string | null; "contactAvatarPath": string | null; "contactDisplayName": string | null; "contactEmail": string | null; "contactFirstName": string | null; "contactLastName": string | null; "contactPhone": string | null; "continuationCursor": string | null; "createdAt": string | null; "customerId": number | null; "externalActorId": string | null; "externalChannelId": string | null; "externalThreadId": string | null; "id": string | null; "lastDeliveryError": string | null; "lastDeliveryStatus": string | null; "lastMessageAt": string | null; "lastMessageId": string | null; "lastMessageRole": string | null; "lastMessageText": string | null; "metadata": Json; "organizationId": string | null; "pinnedAt": string | null; "readAt": string | null; "streamStatus": string | null; "takeoverAt": string | null; "takeoverReason": string | null; "takeoverStatus": string | null; "unread": boolean | null; "updatedAt": string | null }[];
+    Returns: { "archivedAt": string | null; "assignedTeamId": string | null; "assignedUserId": string | null; "chatThreadId": string | null; "chatThreadTitle": string | null; "connectionId": string | null; "connectionKind": string | null; "connectionName": string | null; "connectionStatus": string | null; "contactAvatarPath": string | null; "contactDisplayName": string | null; "contactEmail": string | null; "contactFirstName": string | null; "contactLastName": string | null; "contactPhone": string | null; "continuationCursor": string | null; "createdAt": string | null; "customerId": string | null; "externalActorId": string | null; "externalChannelId": string | null; "externalThreadId": string | null; "id": string | null; "lastDeliveryError": string | null; "lastDeliveryStatus": string | null; "lastMessageAt": string | null; "lastMessageId": string | null; "lastMessageRole": string | null; "lastMessageText": string | null; "metadata": Json; "organizationId": string | null; "pinnedAt": string | null; "readAt": string | null; "streamStatus": string | null; "takeoverAt": string | null; "takeoverReason": string | null; "takeoverStatus": string | null; "unread": boolean | null; "updatedAt": string | null }[];
   };
   list_notification_ignored_user_ids: {
     Args: {
@@ -19578,7 +19578,7 @@ export type Functions = {
       p_order_id: string | null;
       p_organization_id: string | null;
     };
-    Returns: { "allocated": number | null; "backordered": number | null; "fulfilled": number | null; "invoiced": number | null; "orderLineId": string | null; "returned": number | null }[];
+    Returns: { "allocated": string | null; "backordered": string | null; "fulfilled": string | null; "invoiced": string | null; "orderLineId": string | null; "returned": string | null }[];
   };
   org_permission_holder_user_ids: {
     Args: {
@@ -20230,7 +20230,7 @@ export type Functions = {
       p_thread_id: string | null;
       p_user_id: string | null;
     };
-    Returns: { "confidence": number | null; "content": string | null; "contentHash": string | null; "createdAt": string | null; "createdBy": string | null; "deletedAt": string | null; "expiresAt": string | null; "id": string | null; "kind": string | null; "lastUsedAt": string | null; "metadata": Json; "organizationId": string | null; "scope": string | null; "score": number | null; "source": string | null; "subjectId": string | null; "subjectType": string | null; "threadId": string | null; "updatedAt": string | null; "useCount": number | null; "userId": string | null; "visibility": string | null }[];
+    Returns: { "confidence": string | null; "content": string | null; "contentHash": string | null; "createdAt": string | null; "createdBy": string | null; "deletedAt": string | null; "expiresAt": string | null; "id": string | null; "kind": string | null; "lastUsedAt": string | null; "metadata": Json; "organizationId": string | null; "scope": string | null; "score": number | null; "source": string | null; "subjectId": string | null; "subjectType": string | null; "threadId": string | null; "updatedAt": string | null; "useCount": number | null; "userId": string | null; "visibility": string | null }[];
   };
   seed_organization_document_templates: {
     Args: {

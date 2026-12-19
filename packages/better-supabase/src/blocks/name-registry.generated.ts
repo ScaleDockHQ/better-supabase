@@ -973,7 +973,7 @@ export interface BlockNameRegistry {
       readonly "members": "tenant" | "deal" | "user" | "role";
       readonly "lines": "id" | "tenant" | "parent" | "productType" | "productId" | "description" | "quantity" | "unitAmount" | "discountBps" | "taxRateBps" | "taxCode" | "position" | "createdAt";
     };
-    readonly functions: "archive_deal" | "close_deal" | "create_deal" | "deal_board" | "deal_forecast" | "deal_health" | "deal_updated_at" | "delete_deal" | "get_deal" | "import_deal" | "list_deals_for_subject" | "mark_deal_won" | "page_deals" | "purge_deal" | "reopen_deal" | "set_deal_contacts" | "set_deal_lines" | "set_deal_lines_recount" | "set_deal_members" | "update_deals";
+    readonly functions: "archive_deal" | "close_deal" | "create_deal" | "deal_board" | "deal_forecast" | "deal_health" | "deal_updated_at" | "get_deal" | "import_deal" | "list_deals_for_subject" | "mark_deal_won" | "page_deals" | "purge_deal" | "reopen_deal" | "set_deal_contacts" | "set_deal_lines" | "set_deal_lines_recount" | "set_deal_members" | "update_deals";
     readonly actions: "read" | "write" | "manage" | "purge";
     readonly hooks: "before_deal_create" | "after_deal_create" | "before_deal_update" | "after_deal_update";
     readonly entities: {
@@ -2200,7 +2200,7 @@ export interface BlockNameRegistry {
       readonly "initiatives": "id" | "tenant" | "name" | "description" | "status" | "priority" | "owner" | "targetOn" | "parent" | "rank" | "archivedAt" | "createdAt" | "updatedAt";
       readonly "links": "initiative" | "project" | "tenant";
     };
-    readonly functions: "archive_initiative" | "get_initiative" | "link_initiative_project" | "page_initiatives" | "page_project_updates" | "purge_initiative" | "remove_initiative" | "save_initiative" | "save_project_update";
+    readonly functions: "archive_initiative" | "get_initiative" | "link_initiative_project" | "page_initiatives" | "page_project_updates" | "purge_initiative" | "save_initiative" | "save_project_update";
     readonly actions: "read" | "manage";
     readonly hooks: never;
     readonly entities: {
@@ -2884,7 +2884,7 @@ export interface BlockNameRegistry {
       readonly "snapshots": "id" | "tenant" | "iteration" | "day" | "scope" | "started" | "completed";
       readonly "identifiers": "tenant" | "identifier" | "item" | "createdAt";
     };
-    readonly functions: "accept_task" | "add_task_blocker" | "archive_project" | "archive_task" | "archive_tasks" | "claim_next_task" | "claim_task" | "clone_project" | "clone_task" | "close_task" | "create_task" | "create_tasks" | "decline_task" | "delegate_task" | "delete_task" | "delete_task_checklist_item" | "delete_tasks" | "expire_task_claims" | "get_iteration" | "get_project" | "get_task" | "hold_task" | "iteration_burnup" | "list_task_checklist" | "list_task_materials" | "list_task_specification" | "list_tasks" | "mark_duplicate" | "mark_task_materials_invoiced" | "page_iterations" | "page_milestones" | "page_projects" | "page_tasks" | "purge_task" | "purge_tasks" | "release_task_blocker" | "release_task_blockers" | "release_task_claim" | "release_task_hold" | "remove_iteration" | "remove_milestone" | "remove_project" | "renew_task_claim" | "roll_iterations" | "save_iteration_cadence" | "save_milestone" | "set_project_health" | "set_task_assignees" | "snooze_task" | "task_actor" | "task_claim" | "task_claims_changed" | "task_material_totals" | "task_stage_times" | "task_tree" | "tasks_changed" | "update_tasks" | "upsert_iteration" | "upsert_project" | "upsert_task_checklist_item" | "upsert_task_material_line" | "upsert_task_specification_line";
+    readonly functions: "accept_task" | "add_task_blocker" | "archive_project" | "archive_task" | "archive_tasks" | "claim_next_task" | "claim_task" | "clone_project" | "clone_task" | "close_task" | "create_task" | "create_tasks" | "decline_task" | "delegate_task" | "delete_task_checklist_item" | "expire_task_claims" | "get_iteration" | "get_project" | "get_task" | "hold_task" | "iteration_burnup" | "list_task_checklist" | "list_task_materials" | "list_task_specification" | "list_tasks" | "mark_duplicate" | "mark_task_materials_invoiced" | "page_iterations" | "page_milestones" | "page_projects" | "page_tasks" | "purge_task" | "purge_tasks" | "release_task_blocker" | "release_task_blockers" | "release_task_claim" | "release_task_hold" | "remove_iteration" | "remove_milestone" | "remove_project" | "renew_task_claim" | "roll_iterations" | "save_iteration_cadence" | "save_milestone" | "set_project_health" | "set_task_assignees" | "snooze_task" | "task_actor" | "task_claim" | "task_claims_changed" | "task_material_totals" | "task_stage_times" | "task_tree" | "tasks_changed" | "update_tasks" | "upsert_iteration" | "upsert_project" | "upsert_task_checklist_item" | "upsert_task_material_line" | "upsert_task_specification_line";
     readonly actions: "read" | "write" | "manage" | "share" | "create" | "delete" | "claim" | "purge";
     readonly hooks: "before_task_create" | "after_task_create" | "before_task_update" | "after_task_update" | "before_task_clone" | "after_task_clone" | "before_task_close";
     readonly entities: {

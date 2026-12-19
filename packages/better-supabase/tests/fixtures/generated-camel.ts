@@ -369,7 +369,7 @@ export type Models = {
   };
   notes: {
     Row: {
-      id: number;
+      id: string;
       organizationId: string;
       customerId: string;
       kind: "call" | "meeting" | "email";
@@ -495,21 +495,21 @@ export type Models = {
     Row: {
       key: string;
       name: string;
-      priceCents: number;
+      priceCents: string;
       currency: string;
       position: number;
     };
     Insert: {
       key: string;
       name: string;
-      priceCents?: number;
+      priceCents?: string;
       currency?: string;
       position?: number;
     };
     Update: {
       key?: string;
       name?: string;
-      priceCents?: number;
+      priceCents?: string;
       currency?: string;
       position?: number;
     };
@@ -530,7 +530,7 @@ export type Models = {
       createdAt: string;
       updatedAt: string;
       name: string;
-      budgetMinor: number;
+      budgetMinor: string;
       currency: string;
       leadId: string | null;
       labelId: string | null;
@@ -543,7 +543,7 @@ export type Models = {
       createdAt?: string;
       updatedAt?: string;
       name: string;
-      budgetMinor?: number;
+      budgetMinor?: string;
       currency?: string;
       leadId?: string | null;
       labelId?: string | null;
@@ -556,7 +556,7 @@ export type Models = {
       createdAt?: string;
       updatedAt?: string;
       name?: string;
-      budgetMinor?: number;
+      budgetMinor?: string;
       currency?: string;
       leadId?: string | null;
       labelId?: string | null;
@@ -586,13 +586,13 @@ export type Models = {
       createdAt: string;
       updatedAt: string;
       name: string;
-      budgetMinor: number;
+      budgetMinor: string;
       currency: string;
       leadId: string | null;
       labelId: string | null;
       deletedAt: string | null;
-      openTasks: number | null;
-      doneTasks: number | null;
+      openTasks: string | null;
+      doneTasks: string | null;
       nextDueOn: string | null;
     };
     Insert: never;
@@ -821,7 +821,7 @@ export type Functions = {
     Args: {
       p_customer_ids?: string[] | null | undefined;
     };
-    Returns: { "customerId": string | null; "lastNoteAt": string | null; "noteCount": number | null }[];
+    Returns: { "customerId": string | null; "lastNoteAt": string | null; "noteCount": string | null }[];
   };
   customers_by_status: {
     Args: {
@@ -922,7 +922,7 @@ export type Functions = {
       k?: number | null | undefined;
       query: string | null;
     };
-    Returns: { "id": Json; "rank": number | null; "score": number | null }[];
+    Returns: { "id": Json; "rank": string | null; "score": number | null }[];
   };
   set_my_avatar_path: {
     Args: {

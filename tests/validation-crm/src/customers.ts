@@ -159,7 +159,7 @@ export function createCustomersService(db: CrmDb) {
       });
     },
 
-    getCustomer(organizationId: string, customerId: number) {
+    getCustomer(organizationId: string, customerId: string) {
       return db.customers.get(
         { where: { id: customerId, organizationId } },
         {
@@ -185,12 +185,12 @@ export function createCustomersService(db: CrmDb) {
       );
     },
 
-    updateCustomer(customerId: number, input: CustomerInput) {
+    updateCustomer(customerId: string, input: CustomerInput) {
       return db.customers.update(customerId, input, { select: LIST_COLUMNS });
     },
 
     archiveCustomer(
-      customerId: number,
+      customerId: string,
       reason: string | null = null,
     ): AsyncResult<void> {
       return db.customers
@@ -202,7 +202,7 @@ export function createCustomersService(db: CrmDb) {
         .map(() => undefined);
     },
 
-    unarchiveCustomer(customerId: number): AsyncResult<void> {
+    unarchiveCustomer(customerId: string): AsyncResult<void> {
       return db.customers
         .update(customerId, {
           status: "active",
@@ -213,7 +213,7 @@ export function createCustomersService(db: CrmDb) {
     },
 
     /** `CustomerInUseError`: a foreign key still points at the customer. */
-    deleteCustomer(customerId: number): AsyncResult<void> {
+    deleteCustomer(customerId: string): AsyncResult<void> {
       return db.customers
         .delete(customerId)
         .mapError((error) =>
