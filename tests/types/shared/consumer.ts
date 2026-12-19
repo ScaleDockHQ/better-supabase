@@ -36,7 +36,12 @@ import { forwardMutations, httpSink } from "better-supabase/events";
 import { zod } from "better-supabase/generators/zod";
 import { createHono } from "better-supabase/hono";
 import { defineListQuery } from "better-supabase/list";
-import { createNext, nextCache, requireAal } from "better-supabase/next";
+import {
+  createNext,
+  createNextActions,
+  nextCache,
+  requireAal,
+} from "better-supabase/next";
 import { createImageLoader } from "better-supabase/next/image";
 import { createOrpc } from "better-supabase/orpc";
 import { otel } from "better-supabase/otel";
@@ -185,6 +190,10 @@ export function integrations(): unknown[] {
     env,
     server,
     createNext(betterSupabase),
+    createNextActions(betterSupabase).action(
+      { requireTenant: true },
+      (_, ctx) => ctx.db.customers.active(),
+    ),
     createHono(betterSupabase),
     createOrpc(betterSupabase),
     createEdge(betterSupabase),

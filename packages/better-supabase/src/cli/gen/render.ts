@@ -251,6 +251,7 @@ export async function render(
   );
 
   const metaFiles = metaPaths(config.output);
+  const functionsDts = metaFiles.js.replace(/\.meta\.js$/, ".functions.d.ts");
 
   const split =
     config.gen.tableModules !== false &&
@@ -292,10 +293,13 @@ export async function render(
       ? [
           {
             path: metaFiles.js.replace(/\.meta\.js$/, ".functions.js"),
-            contents: emitFunctions(model.meta.functions),
+            contents: emitFunctions(
+              model.meta.functions,
+              `./${basename(functionsDts)}`,
+            ),
           },
           {
-            path: metaFiles.js.replace(/\.meta\.js$/, ".functions.d.ts"),
+            path: functionsDts,
             contents: emitFunctionsTypes(runtime.runtimeImport),
           },
         ]

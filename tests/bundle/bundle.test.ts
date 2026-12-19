@@ -278,8 +278,11 @@ async function closure(entry: string, dynamic = true): Promise<Closure> {
   return { files: [...files], externals: [...externals].toSorted(), gzip };
 }
 
-/** Min+gzip of a consumer's entry chunk and the chunks it imports statically. */
-async function shipped(name: string, source: string): Promise<number> {
+/** Min+gzip of the static imports, and of all chunks including lazy imports. */
+async function shipped(
+  name: string,
+  source: string,
+): Promise<{ eager: number; total: number }> {
   const file = join(WORK, `${name.replaceAll(/\W+/g, "-")}.js`);
   await writeFile(file, source);
 
@@ -323,7 +326,14 @@ async function shipped(name: string, source: string): Promise<number> {
     );
   };
 
-  return visit(entry.fileName);
+  const eager = visit(entry.fileName);
+  let total = eager;
+
+  for (const name of chunks.keys()) {
+    total += visit(name);
+  }
+
+  return { eager, total };
 }
 
 function overBaseline(
@@ -807,6 +817,36 @@ describe("bundle", () => {
     ).toEqual([]);
   });
 
+  it("drops the read and route code from an action-only bundle, including lazy chunks", async () => {
+    await mkdir(WORK, { recursive: true });
+    await copyFile(
+      join(PACKAGE, "tests/fixtures/generated.meta.js"),
+      join(WORK, "generated.meta.js"),
+    );
+
+    const action = (factory: "createNext" | "createNextActions") =>
+      shipped(
+        `${factory}-customer-action`,
+        `
+import { defineSchema, createSupabase } from "better-supabase";
+import { ${factory} } from "better-supabase/next";
+import * as v from "valibot";
+import meta from "./generated.meta.js";
+const bsb = ${factory}(createSupabase(defineSchema(meta)));
+export const save = bsb.action(
+  { input: v.object({ id: v.string(), name: v.string() }), requireTenant: true },
+  ({ id, name }, { db }) => db.customers.update(id, { name }),
+);
+`,
+      );
+
+    const full = await action("createNext");
+    const actions = await action("createNextActions");
+
+    expect(actions.eager).toBeLessThan(full.eager - 10_000);
+    expect(actions.total).toBeLessThan(full.total - 20_000);
+  });
+
   it("keeps /client/native and /powersync free of @supabase/ssr", () => {
     for (const subpath of ["./client/native", "./powersync"]) {
       expect(closures.get(subpath)?.externals ?? []).not.toContain(
@@ -892,7 +932,7 @@ describe("bundle", () => {
     );
 
     for (const [name, source] of Object.entries(CONSUMERS)) {
-      sizes[name] = await shipped(name, source);
+      sizes[name] = (await shipped(name, source)).eager;
     }
 
     if (process.env["BUNDLE_UPDATE"]) {

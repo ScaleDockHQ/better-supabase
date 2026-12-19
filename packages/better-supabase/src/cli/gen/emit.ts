@@ -1,3 +1,4 @@
+import type { FunctionMeta, SchemaMeta } from "../../schema/types.ts";
 import type { SchemaExtension } from "./blocks.ts";
 import type { ColumnModel, FunctionModel, Model } from "./model.ts";
 import type { TableModuleInfo } from "./tables.ts";
@@ -295,19 +296,74 @@ function compactJson(meta: Readonly<Record<string, unknown>>): string {
   return `{\n${entries.join(",\n")}\n}`;
 }
 
+function functionEntry(fn: FunctionMeta): string {
+  const { name, schema, args, returns, returnsSet, volatility, ...extra } = fn;
+
+  const parameters = args.map((arg) =>
+    arg.optional === undefined
+      ? `arg(${q(arg.name)},${q(arg.type)})`
+      : JSON.stringify(arg),
+  );
+
+  const fields = [
+    q(name),
+    q(schema),
+    `[${parameters.join(",")}]`,
+    q(returns),
+    String(returnsSet),
+    q(volatility),
+  ];
+
+  if (Object.keys(extra).length > 0) {
+    fields.push(JSON.stringify(extra));
+  }
+
+  return `  rpc(${fields.join(",")}),`;
+}
+
 /** Function metadata as its own module, loaded on the first `rpc` call. */
 export function emitFunctions(
-  functions: Readonly<Record<string, unknown>>,
+  functions: SchemaMeta["functions"],
   types = "./generated.functions.d.ts",
 ): string {
-  return [
+  const header = [
     GENERATED_HEADER,
     // Deno does not pick up a sibling .d.ts without this pragma.
     `// @ts-self-types="${types}"`,
     "/* oxlint-disable */",
     "/* eslint-disable */",
     "",
-    `export default ${compactJson(functions)};`,
+  ];
+
+  const entries = Object.entries(functions);
+
+  // In small catalogues gzip already handles the repeated field names.
+  // The factories stay in the lazy chunk, never in the runtime entry.
+  if (entries.length < 32 || entries.some(([key, fn]) => key !== fn.name)) {
+    return [...header, `export default ${compactJson(functions)};`, ""].join(
+      "\n",
+    );
+  }
+
+  return [
+    ...header,
+    "/** @param {string} name @param {string} type */",
+    "const arg = (name, type) => ({ name, type });",
+    "/**",
+    " * @param {string} name",
+    " * @param {string} schema",
+    " * @param {{name: string, type: string, optional?: boolean}[]} args",
+    " * @param {string} returns",
+    " * @param {boolean} returnsSet",
+    ' * @param {"stable" | "volatile" | "immutable"} volatility',
+    " * @param {object} [extra]",
+    " */",
+    "const rpc = (name, schema, args, returns, returnsSet, volatility, extra) =>",
+    "  [name, { name, schema, args, returns, returnsSet, volatility, ...extra }];",
+    "",
+    "export default Object.fromEntries([",
+    ...entries.map(([, fn]) => functionEntry(fn)),
+    "]);",
     "",
   ].join("\n");
 }

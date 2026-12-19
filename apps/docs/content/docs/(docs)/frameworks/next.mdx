@@ -751,6 +751,24 @@ Hono and oRPC guards too.
 
 ## Server actions
 
+If a server bundle only needs `action` and `blockAction`, use
+`createNextActions` in place of `createNext`. A bundler can then drop the proxy
+handler, route handlers, record helpers and Server Component reads. Both
+factories use the same action checks, tenant resolution and cache invalidation.
+
+```ts title="src/lib/supabase/actions.ts"
+import "server-only";
+import { createNextActions } from "better-supabase/next";
+import { betterSupabase } from "./index";
+
+export const bsb = createNextActions(betterSupabase);
+```
+
+Pass the same server and action options, including `durableCache.store` if
+the actions invalidate reads in another deployment. If the bundle already
+imports `createNext`, reuse that instance. A second factory has its own
+request memo and won't reduce the bundle.
+
 ```ts title="src/app/customers/actions.ts"
 "use server";
 

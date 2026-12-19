@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { createSupabase } from "../../src/core/define.ts";
+import { memoryDurableCacheStore } from "../../src/core/durable-cache.ts";
 import { dbError } from "../../src/core/errors.ts";
-import { createNext } from "../../src/next/index.ts";
+import { AsyncResult, ok } from "../../src/core/result.ts";
+import { createNext, createNextActions } from "../../src/next/index.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { schema } from "../fixtures/generated-camel.ts";
 
@@ -26,13 +28,17 @@ const PROJECT_URL = "https://abcdefghijklmnopqrst.supabase.co";
 const signer = await createTestSigner();
 const refuseAll = vi.fn<() => undefined | ReturnType<typeof dbError>>();
 
-const bsb = createNext(createSupabase(schema), {
+const serverOptions = {
   env: {
     url: PROJECT_URL,
     publishableKey: "sb_publishable_test",
     jwksUrl: new URL(`${PROJECT_URL}/auth/v1/.well-known/jwks.json`),
   },
   auth: { jwks: signer.jwks },
+};
+
+const bsb = createNext(createSupabase(schema), {
+  ...serverOptions,
   actions: {
     envelope: (outcome) => ({
       message: outcome.ok ? "Saved" : outcome.error.message,
@@ -82,5 +88,64 @@ describe("NextOptions.actions", () => {
     const outcome = await bsb.action({}, () => ({ boxed: 7 }))(undefined);
 
     expect(outcome).toMatchObject({ ok: true, data: 7 });
+  });
+});
+
+describe("createNextActions", () => {
+  it("checks the caller, resolves the tenant and preserves the app envelope", async () => {
+    const actions = createNextActions(createSupabase(schema), {
+      ...serverOptions,
+      tenant: () => "org",
+      actions: { envelope: (outcome) => ({ saved: outcome.ok }) },
+    });
+
+    const body = vi.fn((tenant: string) => tenant);
+
+    const run = actions.action({ requireTenant: true }, (_, ctx) =>
+      body(ctx.tenant),
+    );
+
+    const result = await run(undefined);
+    expectTypeOf(result.saved).toBeBoolean();
+    expect(result).toEqual({ ok: true, data: "org", error: null, saved: true });
+
+    mocks.headers = new Headers();
+    expect(await run(undefined)).toMatchObject({ ok: false, saved: false });
+    expect(body).toHaveBeenCalledOnce();
+  });
+
+  it("attaches one durable invalidator per definition and expires block tags without a prior read", async () => {
+    const definition = createSupabase(schema);
+    const store = memoryDurableCacheStore();
+    const expire = vi.spyOn(store, "expireTags");
+
+    const options = { ...serverOptions, durableCache: { store } };
+
+    createNextActions(createSupabase(schema), options);
+    const actions = createNextActions(definition, options);
+    createNextActions(definition, options);
+
+    const db = definition.connect({
+      name: "fake",
+      execute: () => Promise.resolve(ok({ rows: [{ id: "c1" }], count: 1 })),
+    });
+
+    await db.customers.update("c1", { name: "Acme" }).orThrow();
+    expect(expire).toHaveBeenCalledExactlyOnceWith([
+      "bsb:customers",
+      "bsb:customers@*",
+      "bsb:customers:c1",
+    ]);
+
+    const add = actions.blockAction(
+      () => ({
+        add: () => AsyncResult.from(() => Promise.resolve(ok("added"))),
+      }),
+      "add",
+      { args: () => [], invalidates: ["notes"] },
+    );
+
+    expect(await add(undefined)).toMatchObject({ ok: true, data: "added" });
+    expect(expire).toHaveBeenLastCalledWith(["bsb:notes", "bsb:notes@*"]);
   });
 });

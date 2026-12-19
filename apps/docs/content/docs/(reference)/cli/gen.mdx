@@ -166,9 +166,12 @@ generated module (`gen.tableModules: false` writes the single module instead). E
 that imports one table module does not load the others. `gen.types.tables.only`
 lists the relations `database.types.ts` includes; the rest are omitted, and
 `gen.types.also` lists more files that get a copy of it, for a monorepo whose apps share the types. The
-server's schema moves to `generated-schema.ts`, which imports every table. The
-generated module keeps the types, `buckets`, the extensions and `clientSchema`,
-a schema with no tables for a browser client.
+server's schema moves to `generated-schema.ts`. By default it loads each table
+on first use and the function catalogue (`generated.functions.js`) on the
+first `$rpc` call. Concurrent calls share that load. If the import fails,
+the next call retries it. `gen.serverTables: "eager"` loads both up front.
+The generated module keeps the types, `buckets`, the extensions and
+`clientSchema`, a schema with no tables for a browser client.
 
 A client on `clientSchema` registers the tables it uses. Pass the module to
 `bsb.table`, which returns the repository, or to a generated hook, which reads
@@ -197,7 +200,7 @@ that imports `generated-schema`, `blocks.generated` or `blocks.config`
 
 `defineListQuery` takes a table module in place of a table name, so a module
 that defines a list for a client component loads one table. Keep server code on
-`schema` from `generated-schema.ts`: a page that imports it loads every table.
+`schema` from `generated-schema.ts` so the browser never imports the server's table loaders.
 `tests/next-build` in this repository holds the Next.js example to that rule.
 
 `--metadata` output and the content mapper write the single-module output.
