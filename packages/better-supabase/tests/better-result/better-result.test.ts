@@ -136,4 +136,104 @@ describe("withBetterResult", () => {
     expect(db.customers.$tableName).toBe("customers");
     expect(() => db.$table("nope" as "customers")).toThrow(TypeError);
   });
+
+  it("converts settled Results, PromiseLike<Result> and rejects invalid $from values", async () => {
+    const { client } = capturingClient();
+    const db = withBetterResult(betterSupabase.connect(client), toResult);
+
+    const okSettled = await db.$from({ ok: true, data: "hello", error: null });
+    expect(okSettled.isOk() && okSettled.value).toBe("hello");
+
+    const errSettled = await db.$from({
+      ok: false,
+      data: null,
+      error: dbError("not_found", "Missing"),
+    });
+
+    expect(errSettled.isErr() && errSettled.error).toBeInstanceOf(NotFound);
+
+    const okPromise = await db.$from(
+      Promise.resolve({ ok: true, data: 42, error: null }),
+    );
+
+    expect(okPromise.isOk() && okPromise.value).toBe(42);
+
+    const errPromise = await db.$from(
+      Promise.resolve({
+        ok: false,
+        data: null,
+        error: dbError("forbidden", "Denied"),
+      }),
+    );
+
+    expect(errPromise.isErr() && errPromise.error).toBeInstanceOf(DbFailure);
+
+    await expect(
+      db.$from(
+        Promise.resolve({ ok: "not-a-bool" } as unknown as {
+          ok: true;
+          data: string;
+          error: null;
+        }),
+      ),
+    ).rejects.toThrow(TypeError);
+
+    expect(() => db.$from(null as unknown as AsyncResult<unknown>)).toThrow(
+      TypeError,
+    );
+    expect(() =>
+      db.$from({ ok: true } as unknown as AsyncResult<unknown>),
+    ).toThrow(TypeError);
+    expect(() =>
+      db.$from({ ok: false } as unknown as AsyncResult<unknown>),
+    ).toThrow(TypeError);
+  });
+
+  it("wraps plugin methods returning thenables, AsyncResult-likes, and plain values", async () => {
+    const fakeRepo = {
+      $tableName: "custom",
+      plain: () => "sync-value",
+      thenableResult: () =>
+        Promise.resolve({ ok: true, data: "from-promise", error: null }),
+      thenablePlain: () => Promise.resolve("plain-promise"),
+      asyncLike: () =>
+        Object.assign(
+          Promise.resolve({ ok: true, data: "async-like", error: null }),
+          {
+            orThrow: () => Promise.resolve("async-like"),
+            map: () => undefined,
+          },
+        ),
+    };
+
+    const fakeDb = {
+      custom: fakeRepo,
+      $table: (name: string) => (name === "custom" ? fakeRepo : undefined),
+      $rpc: () => AsyncResult.ok("rpc"),
+      $run: () => AsyncResult.ok("run"),
+      $many: () => AsyncResult.ok("many"),
+      $search: () => AsyncResult.ok("search"),
+    };
+
+    const db = withBetterResult(
+      fakeDb as unknown as ReturnType<typeof betterSupabase.connect>,
+      toResult,
+    ) as unknown as {
+      custom: {
+        plain: () => string;
+        thenableResult: () => Promise<Result<string, DbFailure>>;
+        thenablePlain: () => Promise<string>;
+        asyncLike: () => Promise<Result<string, DbFailure>>;
+      };
+    };
+
+    expect(db.custom.plain()).toBe("sync-value");
+    expect(await db.custom.thenablePlain()).toBe("plain-promise");
+
+    const fromPromise = await db.custom.thenableResult();
+    expect(fromPromise.isOk() && fromPromise.value).toBe("from-promise");
+
+    const fromLike = await db.custom.asyncLike();
+    expect(fromLike.isOk() && fromLike.value).toBe("async-like");
+  });
 });

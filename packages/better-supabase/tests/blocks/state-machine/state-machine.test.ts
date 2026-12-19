@@ -321,4 +321,64 @@ describe("state machine block", () => {
 
     expect(result.ok).toBe(false);
   });
+
+  it("reads batched states for empty, chunked (>200), and failing calls", async () => {
+    const emptyTransport = recording({});
+
+    expect(
+      await createStateMachine({ transport: emptyTransport.transport })
+        .states({ subjectType: "quote", subjectIds: [] })
+        .orThrow(),
+    ).toEqual({});
+
+    expect(emptyTransport.calls).toHaveLength(0);
+
+    const ids = Array.from({ length: 205 }, (_, i) => `q-${i}`);
+    const chunkCalls: number[] = [];
+
+    const chunkTransport = {
+      call(
+        _schema: string,
+        _fn: string,
+        args: Readonly<Record<string, unknown>>,
+      ) {
+        const chunkIds = args["subject_ids"] as string[];
+
+        chunkCalls.push(chunkIds.length);
+
+        return Promise.resolve(
+          Object.fromEntries(
+            chunkIds.map((id) => [
+              id,
+              {
+                status: "draft",
+                version: 1,
+                updatedAt: "2026-10-01T00:00:00Z",
+                actions: [],
+              },
+            ]),
+          ),
+        );
+      },
+    };
+
+    const merged = await createStateMachine({ transport: chunkTransport })
+      .states({ subjectType: "quote", subjectIds: ids })
+      .orThrow();
+
+    expect(chunkCalls).toEqual([200, 5]);
+    expect(Object.keys(merged)).toHaveLength(205);
+
+    const failingChunkTransport = {
+      call() {
+        return Promise.reject(new Error("boom"));
+      },
+    };
+
+    const failed = await createStateMachine({
+      transport: failingChunkTransport,
+    }).states({ subjectType: "quote", subjectIds: ids });
+
+    expect(failed.ok).toBe(false);
+  });
 });

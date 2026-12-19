@@ -4,7 +4,11 @@ import type { UIMessageChunk } from "ai";
 import { toUIMessageChunk } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resumeUIStreamResponse } from "../../../src/ai-sdk/workflow/index.ts";
+import {
+  preFlushUIChunkCount,
+  preFlushUIChunks,
+  resumeUIStreamResponse,
+} from "../../../src/ai-sdk/workflow/index.ts";
 
 // From @ai-sdk/workflow 2.0.123 the transform hands its options to ai's
 // `toUIMessageChunk` for these parts, so this file records what reaches the
@@ -165,5 +169,18 @@ describe("the options the transform gets", () => {
       "An error occurred.",
       "An error occurred.",
     ]);
+  });
+
+  it("computes preFlushUIChunks and preFlushUIChunkCount for empty and error-bearing parts", async () => {
+    expect(await preFlushUIChunks([])).toEqual([]);
+    expect(await preFlushUIChunkCount([])).toBe(0);
+
+    const masked = await preFlushUIChunks(FAILING, { sendSources: false });
+
+    expect(masked.length).toBeGreaterThan(0);
+
+    const count = await preFlushUIChunkCount(FAILING, { onError: String });
+
+    expect(count).toBe(masked.length);
   });
 });
