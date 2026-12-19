@@ -26,6 +26,8 @@ export interface ExtraSchema {
   readonly title: string;
   readonly description?: string;
   readonly fields: Readonly<Record<string, FieldSpec>>;
+  /** Installed block name when this schema belongs to a block. */
+  readonly block?: string;
 }
 
 /** What a function returns, when it is a table row, a composite or a scalar. */
@@ -271,11 +273,14 @@ function blockInputs(block: GeneratorBlock): ExtraSchema[] {
       return schema === undefined
         ? []
         : [
-            renamedInput(
-              schema,
-              (identifier) => names.rename(identifier),
-              `${camel(entity.to.singular)}${KIND_SUFFIX[kind]}`,
-            ),
+            {
+              ...renamedInput(
+                schema,
+                (identifier) => names.rename(identifier),
+                `${camel(entity.to.singular)}${KIND_SUFFIX[kind]}`,
+              ),
+              block: block.name,
+            },
           ];
     }),
   );

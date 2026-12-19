@@ -120,7 +120,7 @@ function tableLines(table: GeneratorTable, limit: number): string[] {
  */
 export function nuqs(options: NuqsGeneratorOptions = {}): Generator {
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     version: VERSION,
     options,
     pure: true,

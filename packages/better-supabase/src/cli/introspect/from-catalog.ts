@@ -195,6 +195,7 @@ export function fromCatalog(catalog: Catalog): Snapshot {
         name: entry.name,
         type_id: argType(entry.typeSchema ?? fn.schema, entry.udt),
         has_default: false,
+        ...(entry.notNull ? { is_nullable: false } : {}),
       })),
     ];
 

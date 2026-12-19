@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"fileShareLinks">;
+export type Insert = InsertOf<"fileShareLinks">;
+export type Update = UpdateOf<"fileShareLinks">;
 
 export const fileShareLinksTable = /*#__PURE__*/ defineTable({"key":"fileShareLinks","name":"file_share_links","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"nodeId":{"db":"node_id","type":"uuid"},"token":{"db":"token","type":"text"},"role":{"db":"role","type":"text","hasDefault":true,"enum":["viewer","commenter"]},"expiresAt":{"db":"expires_at","type":"timestamptz","nullable":true},"revokedAt":{"db":"revoked_at","type":"timestamptz","nullable":true},"createdBy":{"db":"created_by","type":"uuid","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"file_share_links_token_idx":["token"]},"relations":{"node":{"table":"fileNodes","kind":"one","nullable":false,"foreignKey":"file_share_links_node_id_fkey","columns":["nodeId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"file_share_links_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

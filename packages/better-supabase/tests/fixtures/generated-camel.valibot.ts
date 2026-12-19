@@ -8,32 +8,32 @@ const json: v.GenericSchema<Json> = v.lazy(() =>
   v.union([v.string(), v.number(), v.boolean(), v.null(), v.array(json), v.record(v.string(), v.optional(json))]),
 );
 
-export const changeRequestsRow: v.GenericSchema<RowOf<'changeRequests'>> = v.pipe(v.object({
+export const changeRequestsRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   title: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
   status: v.nullable(v.string()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
-}), v.title("Change requests"), v.description("@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}"));
-export const changeRequestsInsert: v.GenericSchema<InsertOf<'changeRequests'>> = v.pipe(v.object({
+}), v.title("Change requests"), v.description("@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}")) satisfies v.GenericSchema<RowOf<'changeRequests'>>;
+export const changeRequestsInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.pipe(v.string(), v.uuid()),
   title: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
   status: v.exactOptional(v.nullable(v.string())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Change requests insert"), v.description("@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}"));
-export const changeRequestsUpdate: v.GenericSchema<UpdateOf<'changeRequests'>> = v.pipe(v.object({
+}), v.title("Change requests insert"), v.description("@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}")) satisfies v.GenericSchema<InsertOf<'changeRequests'>>;
+export const changeRequestsUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   title: v.exactOptional(v.pipe(v.string(), v.minLength(1), v.maxLength(200))),
   status: v.exactOptional(v.nullable(v.string())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Change requests update"), v.description("@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}"));
+}), v.title("Change requests update"), v.description("@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}")) satisfies v.GenericSchema<UpdateOf<'changeRequests'>>;
 
-export const clientNotesRow: v.GenericSchema<RowOf<'clientNotes'>> = v.pipe(v.object({
+export const clientNotesRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
@@ -41,8 +41,8 @@ export const clientNotesRow: v.GenericSchema<RowOf<'clientNotes'>> = v.pipe(v.ob
   clientName: v.string(),
   diagnosis: v.nullable(v.string()),
   birthDate: v.nullable(v.string()),
-}), v.title("Client notes"), v.description("@bsb encrypted diagnosis=text birth_date=date"));
-export const clientNotesInsert: v.GenericSchema<InsertOf<'clientNotes'>> = v.pipe(v.object({
+}), v.title("Client notes"), v.description("@bsb encrypted diagnosis=text birth_date=date")) satisfies v.GenericSchema<RowOf<'clientNotes'>>;
+export const clientNotesInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
@@ -50,8 +50,8 @@ export const clientNotesInsert: v.GenericSchema<InsertOf<'clientNotes'>> = v.pip
   clientName: v.string(),
   diagnosis: v.exactOptional(v.nullable(v.string())),
   birthDate: v.exactOptional(v.nullable(v.string())),
-}), v.title("Client notes insert"), v.description("@bsb encrypted diagnosis=text birth_date=date"));
-export const clientNotesUpdate: v.GenericSchema<UpdateOf<'clientNotes'>> = v.pipe(v.object({
+}), v.title("Client notes insert"), v.description("@bsb encrypted diagnosis=text birth_date=date")) satisfies v.GenericSchema<InsertOf<'clientNotes'>>;
+export const clientNotesUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
@@ -59,9 +59,9 @@ export const clientNotesUpdate: v.GenericSchema<UpdateOf<'clientNotes'>> = v.pip
   clientName: v.exactOptional(v.string()),
   diagnosis: v.exactOptional(v.nullable(v.string())),
   birthDate: v.exactOptional(v.nullable(v.string())),
-}), v.title("Client notes update"), v.description("@bsb encrypted diagnosis=text birth_date=date"));
+}), v.title("Client notes update"), v.description("@bsb encrypted diagnosis=text birth_date=date")) satisfies v.GenericSchema<UpdateOf<'clientNotes'>>;
 
-export const contactsRow: v.GenericSchema<RowOf<'contacts'>> = v.pipe(v.object({
+export const contactsRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   email: v.string(),
@@ -69,44 +69,44 @@ export const contactsRow: v.GenericSchema<RowOf<'contacts'>> = v.pipe(v.object({
   emailDomain: v.nullable(v.string()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
-}), v.title("Contacts"));
-export const contactsInsert: v.GenericSchema<InsertOf<'contacts'>> = v.pipe(v.object({
+}), v.title("Contacts")) satisfies v.GenericSchema<RowOf<'contacts'>>;
+export const contactsInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.pipe(v.string(), v.uuid()),
   email: v.string(),
   fullName: v.exactOptional(v.nullable(v.string())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Contacts insert"));
-export const contactsUpdate: v.GenericSchema<UpdateOf<'contacts'>> = v.pipe(v.object({
+}), v.title("Contacts insert")) satisfies v.GenericSchema<InsertOf<'contacts'>>;
+export const contactsUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   email: v.exactOptional(v.string()),
   fullName: v.exactOptional(v.nullable(v.string())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Contacts update"));
+}), v.title("Contacts update")) satisfies v.GenericSchema<UpdateOf<'contacts'>>;
 
-export const customerTagsRow: v.GenericSchema<RowOf<'customerTags'>> = v.pipe(v.object({
+export const customerTagsRow = v.pipe(v.object({
   customerId: v.pipe(v.string(), v.uuid()),
   tagId: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
-}), v.title("Customer tags"));
-export const customerTagsInsert: v.GenericSchema<InsertOf<'customerTags'>> = v.pipe(v.object({
+}), v.title("Customer tags")) satisfies v.GenericSchema<RowOf<'customerTags'>>;
+export const customerTagsInsert = v.pipe(v.object({
   customerId: v.pipe(v.string(), v.uuid()),
   tagId: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Customer tags insert"));
-export const customerTagsUpdate: v.GenericSchema<UpdateOf<'customerTags'>> = v.pipe(v.object({
+}), v.title("Customer tags insert")) satisfies v.GenericSchema<InsertOf<'customerTags'>>;
+export const customerTagsUpdate = v.pipe(v.object({
   customerId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   tagId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Customer tags update"));
+}), v.title("Customer tags update")) satisfies v.GenericSchema<UpdateOf<'customerTags'>>;
 
-export const customersRow: v.GenericSchema<RowOf<'customers'>> = v.pipe(v.object({
+export const customersRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   name: v.pipe(v.string(), v.minLength(1), v.maxLength(200), v.description("Trading name."), v.examples(["Acme B.V."])),
@@ -121,8 +121,8 @@ export const customersRow: v.GenericSchema<RowOf<'customers'>> = v.pipe(v.object
   logoPath: v.nullable((v.string() as unknown as v.GenericSchema<NonNullable<RowOf<'customers'>['logoPath']>>)),
   ownerTeamId: v.nullable(v.pipe(v.string(), v.uuid())),
   createdBy: v.nullable(v.pipe(v.string(), v.uuid())),
-}), v.title("Customers"), v.description("Companies the organization sells to."));
-export const customersInsert: v.GenericSchema<InsertOf<'customers'>> = v.pipe(v.object({
+}), v.title("Customers"), v.description("Companies the organization sells to.")) satisfies v.GenericSchema<RowOf<'customers'>>;
+export const customersInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.pipe(v.string(), v.uuid()),
   name: v.pipe(v.string(), v.minLength(1), v.maxLength(200), v.description("Trading name."), v.examples(["Acme B.V."])),
@@ -137,8 +137,8 @@ export const customersInsert: v.GenericSchema<InsertOf<'customers'>> = v.pipe(v.
   logoPath: v.exactOptional(v.nullable((v.string() as unknown as v.GenericSchema<NonNullable<RowOf<'customers'>['logoPath']>>))),
   ownerTeamId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
   createdBy: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
-}), v.title("Customers insert"), v.description("Companies the organization sells to."));
-export const customersUpdate: v.GenericSchema<UpdateOf<'customers'>> = v.pipe(v.object({
+}), v.title("Customers insert"), v.description("Companies the organization sells to.")) satisfies v.GenericSchema<InsertOf<'customers'>>;
+export const customersUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   name: v.exactOptional(v.pipe(v.string(), v.minLength(1), v.maxLength(200), v.description("Trading name."), v.examples(["Acme B.V."]))),
@@ -153,18 +153,18 @@ export const customersUpdate: v.GenericSchema<UpdateOf<'customers'>> = v.pipe(v.
   logoPath: v.exactOptional(v.nullable((v.string() as unknown as v.GenericSchema<NonNullable<RowOf<'customers'>['logoPath']>>))),
   ownerTeamId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
   createdBy: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
-}), v.title("Customers update"), v.description("Companies the organization sells to."));
+}), v.title("Customers update"), v.description("Companies the organization sells to.")) satisfies v.GenericSchema<UpdateOf<'customers'>>;
 
-export const customersWithOwnerRow: v.GenericSchema<RowOf<'customersWithOwner'>> = v.pipe(v.object({
+export const customersWithOwnerRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   name: v.string(),
   status: v.string(),
   ownerTeamId: v.nullable(v.pipe(v.string(), v.uuid())),
   ownerTeamName: v.nullable(v.string()),
-}), v.title("Customers with owner"), v.description("Open customers with the name of the team that owns them, read with the caller's row level security on both tables."));
+}), v.title("Customers with owner"), v.description("Open customers with the name of the team that owns them, read with the caller's row level security on both tables.")) satisfies v.GenericSchema<RowOf<'customersWithOwner'>>;
 
-export const locationsRow: v.GenericSchema<RowOf<'locations'>> = v.pipe(v.object({
+export const locationsRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   customerId: v.pipe(v.string(), v.uuid()),
@@ -173,8 +173,8 @@ export const locationsRow: v.GenericSchema<RowOf<'locations'>> = v.pipe(v.object
   isPrimary: v.boolean(),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
-}), v.title("Locations"));
-export const locationsInsert: v.GenericSchema<InsertOf<'locations'>> = v.pipe(v.object({
+}), v.title("Locations")) satisfies v.GenericSchema<RowOf<'locations'>>;
+export const locationsInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.pipe(v.string(), v.uuid()),
   customerId: v.pipe(v.string(), v.uuid()),
@@ -183,8 +183,8 @@ export const locationsInsert: v.GenericSchema<InsertOf<'locations'>> = v.pipe(v.
   isPrimary: v.exactOptional(v.boolean()),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Locations insert"));
-export const locationsUpdate: v.GenericSchema<UpdateOf<'locations'>> = v.pipe(v.object({
+}), v.title("Locations insert")) satisfies v.GenericSchema<InsertOf<'locations'>>;
+export const locationsUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   customerId: v.exactOptional(v.pipe(v.string(), v.uuid())),
@@ -193,34 +193,34 @@ export const locationsUpdate: v.GenericSchema<UpdateOf<'locations'>> = v.pipe(v.
   isPrimary: v.exactOptional(v.boolean()),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Locations update"));
+}), v.title("Locations update")) satisfies v.GenericSchema<UpdateOf<'locations'>>;
 
-export const membershipsRow: v.GenericSchema<RowOf<'memberships'>> = v.pipe(v.object({
+export const membershipsRow = v.pipe(v.object({
   organizationId: v.pipe(v.string(), v.uuid()),
   userId: v.pipe(v.string(), v.uuid()),
   role: v.pipe(v.string(), v.uuid()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   lastUsedAt: v.nullable(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
-}), v.title("Memberships"));
-export const membershipsInsert: v.GenericSchema<InsertOf<'memberships'>> = v.pipe(v.object({
+}), v.title("Memberships")) satisfies v.GenericSchema<RowOf<'memberships'>>;
+export const membershipsInsert = v.pipe(v.object({
   organizationId: v.pipe(v.string(), v.uuid()),
   userId: v.pipe(v.string(), v.uuid()),
   role: v.pipe(v.string(), v.uuid()),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   lastUsedAt: v.exactOptional(v.nullable(v.pipe(v.string(), v.isoTimestamp()))),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Memberships insert"));
-export const membershipsUpdate: v.GenericSchema<UpdateOf<'memberships'>> = v.pipe(v.object({
+}), v.title("Memberships insert")) satisfies v.GenericSchema<InsertOf<'memberships'>>;
+export const membershipsUpdate = v.pipe(v.object({
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   userId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   role: v.exactOptional(v.pipe(v.string(), v.uuid())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   lastUsedAt: v.exactOptional(v.nullable(v.pipe(v.string(), v.isoTimestamp()))),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Memberships update"));
+}), v.title("Memberships update")) satisfies v.GenericSchema<UpdateOf<'memberships'>>;
 
-export const notesRow: v.GenericSchema<RowOf<'notes'>> = v.pipe(v.object({
+export const notesRow = v.pipe(v.object({
   id: v.string(),
   organizationId: v.pipe(v.string(), v.uuid()),
   customerId: v.pipe(v.string(), v.uuid()),
@@ -230,8 +230,8 @@ export const notesRow: v.GenericSchema<RowOf<'notes'>> = v.pipe(v.object({
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
   embedding: v.nullable(v.string()),
-}), v.title("Notes"));
-export const notesInsert: v.GenericSchema<InsertOf<'notes'>> = v.pipe(v.object({
+}), v.title("Notes")) satisfies v.GenericSchema<RowOf<'notes'>>;
+export const notesInsert = v.pipe(v.object({
   organizationId: v.pipe(v.string(), v.uuid()),
   customerId: v.pipe(v.string(), v.uuid()),
   kind: v.exactOptional(v.picklist(["call", "meeting", "email"])),
@@ -240,8 +240,8 @@ export const notesInsert: v.GenericSchema<InsertOf<'notes'>> = v.pipe(v.object({
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   embedding: v.exactOptional(v.nullable(v.string())),
-}), v.title("Notes insert"));
-export const notesUpdate: v.GenericSchema<UpdateOf<'notes'>> = v.pipe(v.object({
+}), v.title("Notes insert")) satisfies v.GenericSchema<InsertOf<'notes'>>;
+export const notesUpdate = v.pipe(v.object({
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   customerId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   kind: v.exactOptional(v.picklist(["call", "meeting", "email"])),
@@ -250,75 +250,75 @@ export const notesUpdate: v.GenericSchema<UpdateOf<'notes'>> = v.pipe(v.object({
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   embedding: v.exactOptional(v.nullable(v.string())),
-}), v.title("Notes update"));
+}), v.title("Notes update")) satisfies v.GenericSchema<UpdateOf<'notes'>>;
 
-export const organizationsRow: v.GenericSchema<RowOf<'organizations'>> = v.pipe(v.object({
+export const organizationsRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   name: v.string(),
   slug: v.string(),
   brand: v.nullable(v.string()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
-}), v.title("Organizations"));
-export const organizationsInsert: v.GenericSchema<InsertOf<'organizations'>> = v.pipe(v.object({
+}), v.title("Organizations")) satisfies v.GenericSchema<RowOf<'organizations'>>;
+export const organizationsInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   name: v.string(),
   slug: v.string(),
   brand: v.exactOptional(v.nullable(v.string())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Organizations insert"));
-export const organizationsUpdate: v.GenericSchema<UpdateOf<'organizations'>> = v.pipe(v.object({
+}), v.title("Organizations insert")) satisfies v.GenericSchema<InsertOf<'organizations'>>;
+export const organizationsUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   name: v.exactOptional(v.string()),
   slug: v.exactOptional(v.string()),
   brand: v.exactOptional(v.nullable(v.string())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Organizations update"));
+}), v.title("Organizations update")) satisfies v.GenericSchema<UpdateOf<'organizations'>>;
 
-export const planFeaturesRow: v.GenericSchema<RowOf<'planFeatures'>> = v.pipe(v.object({
+export const planFeaturesRow = v.pipe(v.object({
   planKey: v.string(),
   featureKey: v.string(),
   included: v.boolean(),
   value: v.nullable(json),
-}), v.title("Plan features"));
-export const planFeaturesInsert: v.GenericSchema<InsertOf<'planFeatures'>> = v.pipe(v.object({
+}), v.title("Plan features")) satisfies v.GenericSchema<RowOf<'planFeatures'>>;
+export const planFeaturesInsert = v.pipe(v.object({
   planKey: v.string(),
   featureKey: v.string(),
   included: v.exactOptional(v.boolean()),
   value: v.exactOptional(v.nullable(json)),
-}), v.title("Plan features insert"));
-export const planFeaturesUpdate: v.GenericSchema<UpdateOf<'planFeatures'>> = v.pipe(v.object({
+}), v.title("Plan features insert")) satisfies v.GenericSchema<InsertOf<'planFeatures'>>;
+export const planFeaturesUpdate = v.pipe(v.object({
   planKey: v.exactOptional(v.string()),
   featureKey: v.exactOptional(v.string()),
   included: v.exactOptional(v.boolean()),
   value: v.exactOptional(v.nullable(json)),
-}), v.title("Plan features update"));
+}), v.title("Plan features update")) satisfies v.GenericSchema<UpdateOf<'planFeatures'>>;
 
-export const plansRow: v.GenericSchema<RowOf<'plans'>> = v.pipe(v.object({
+export const plansRow = v.pipe(v.object({
   key: v.string(),
   name: v.string(),
   priceCents: v.string(),
   currency: v.string(),
   position: v.pipe(v.number(), v.integer()),
-}), v.title("Plans"));
-export const plansInsert: v.GenericSchema<InsertOf<'plans'>> = v.pipe(v.object({
+}), v.title("Plans")) satisfies v.GenericSchema<RowOf<'plans'>>;
+export const plansInsert = v.pipe(v.object({
   key: v.string(),
   name: v.string(),
   priceCents: v.exactOptional(v.string()),
   currency: v.exactOptional(v.string()),
   position: v.exactOptional(v.pipe(v.number(), v.integer())),
-}), v.title("Plans insert"));
-export const plansUpdate: v.GenericSchema<UpdateOf<'plans'>> = v.pipe(v.object({
+}), v.title("Plans insert")) satisfies v.GenericSchema<InsertOf<'plans'>>;
+export const plansUpdate = v.pipe(v.object({
   key: v.exactOptional(v.string()),
   name: v.exactOptional(v.string()),
   priceCents: v.exactOptional(v.string()),
   currency: v.exactOptional(v.string()),
   position: v.exactOptional(v.pipe(v.number(), v.integer())),
-}), v.title("Plans update"));
+}), v.title("Plans update")) satisfies v.GenericSchema<UpdateOf<'plans'>>;
 
-export const projectsRow: v.GenericSchema<RowOf<'projects'>> = v.pipe(v.object({
+export const projectsRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
@@ -330,8 +330,8 @@ export const projectsRow: v.GenericSchema<RowOf<'projects'>> = v.pipe(v.object({
   labelId: v.nullable(v.pipe(v.string(), v.uuid())),
   internalNotes: v.nullable(v.string()),
   deletedAt: v.nullable(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Projects"), v.description("@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes"));
-export const projectsInsert: v.GenericSchema<InsertOf<'projects'>> = v.pipe(v.object({
+}), v.title("Projects"), v.description("@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes")) satisfies v.GenericSchema<RowOf<'projects'>>;
+export const projectsInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
@@ -343,8 +343,8 @@ export const projectsInsert: v.GenericSchema<InsertOf<'projects'>> = v.pipe(v.ob
   labelId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
   internalNotes: v.exactOptional(v.nullable(v.string())),
   deletedAt: v.exactOptional(v.nullable(v.pipe(v.string(), v.isoTimestamp()))),
-}), v.title("Projects insert"), v.description("@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes"));
-export const projectsUpdate: v.GenericSchema<UpdateOf<'projects'>> = v.pipe(v.object({
+}), v.title("Projects insert"), v.description("@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes")) satisfies v.GenericSchema<InsertOf<'projects'>>;
+export const projectsUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
@@ -356,9 +356,9 @@ export const projectsUpdate: v.GenericSchema<UpdateOf<'projects'>> = v.pipe(v.ob
   labelId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
   internalNotes: v.exactOptional(v.nullable(v.string())),
   deletedAt: v.exactOptional(v.nullable(v.pipe(v.string(), v.isoTimestamp()))),
-}), v.title("Projects update"), v.description("@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes"));
+}), v.title("Projects update"), v.description("@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes")) satisfies v.GenericSchema<UpdateOf<'projects'>>;
 
-export const projectsViewRow: v.GenericSchema<RowOf<'projectsView'>> = v.pipe(v.object({
+export const projectsViewRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
@@ -372,81 +372,81 @@ export const projectsViewRow: v.GenericSchema<RowOf<'projectsView'>> = v.pipe(v.
   openTasks: v.nullable(v.string()),
   doneTasks: v.nullable(v.string()),
   nextDueOn: v.nullable(v.pipe(v.string(), v.isoDate())),
-}), v.title("Projects view"), v.description("The rollups and lookups of public.projects, read with the caller's row level security."));
+}), v.title("Projects view"), v.description("The rollups and lookups of public.projects, read with the caller's row level security.")) satisfies v.GenericSchema<RowOf<'projectsView'>>;
 
-export const savedViewsRow: v.GenericSchema<RowOf<'savedViews'>> = v.pipe(v.object({
+export const savedViewsRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
   name: v.string(),
   filters: json,
   userId: v.nullable(v.pipe(v.string(), v.uuid())),
-}), v.title("Saved views"));
-export const savedViewsInsert: v.GenericSchema<InsertOf<'savedViews'>> = v.pipe(v.object({
+}), v.title("Saved views")) satisfies v.GenericSchema<RowOf<'savedViews'>>;
+export const savedViewsInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   name: v.string(),
   filters: v.exactOptional(json),
   userId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
-}), v.title("Saved views insert"));
-export const savedViewsUpdate: v.GenericSchema<UpdateOf<'savedViews'>> = v.pipe(v.object({
+}), v.title("Saved views insert")) satisfies v.GenericSchema<InsertOf<'savedViews'>>;
+export const savedViewsUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   name: v.exactOptional(v.string()),
   filters: v.exactOptional(json),
   userId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
-}), v.title("Saved views update"));
+}), v.title("Saved views update")) satisfies v.GenericSchema<UpdateOf<'savedViews'>>;
 
-export const subscriptionsRow: v.GenericSchema<RowOf<'subscriptions'>> = v.pipe(v.object({
+export const subscriptionsRow = v.pipe(v.object({
   organizationId: v.pipe(v.string(), v.uuid()),
   planKey: v.string(),
   status: v.picklist(["active", "trialing", "past_due", "canceled"]),
   currentPeriodEnd: v.nullable(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
-}), v.title("Subscriptions"));
-export const subscriptionsInsert: v.GenericSchema<InsertOf<'subscriptions'>> = v.pipe(v.object({
+}), v.title("Subscriptions")) satisfies v.GenericSchema<RowOf<'subscriptions'>>;
+export const subscriptionsInsert = v.pipe(v.object({
   organizationId: v.pipe(v.string(), v.uuid()),
   planKey: v.string(),
   status: v.exactOptional(v.picklist(["active", "trialing", "past_due", "canceled"])),
   currentPeriodEnd: v.exactOptional(v.nullable(v.pipe(v.string(), v.isoTimestamp()))),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Subscriptions insert"));
-export const subscriptionsUpdate: v.GenericSchema<UpdateOf<'subscriptions'>> = v.pipe(v.object({
+}), v.title("Subscriptions insert")) satisfies v.GenericSchema<InsertOf<'subscriptions'>>;
+export const subscriptionsUpdate = v.pipe(v.object({
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   planKey: v.exactOptional(v.string()),
   status: v.exactOptional(v.picklist(["active", "trialing", "past_due", "canceled"])),
   currentPeriodEnd: v.exactOptional(v.nullable(v.pipe(v.string(), v.isoTimestamp()))),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Subscriptions update"));
+}), v.title("Subscriptions update")) satisfies v.GenericSchema<UpdateOf<'subscriptions'>>;
 
-export const tagsRow: v.GenericSchema<RowOf<'tags'>> = v.pipe(v.object({
+export const tagsRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   name: v.string(),
   color: v.picklist(["gray", "red", "green", "blue"]),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
-}), v.title("Tags"));
-export const tagsInsert: v.GenericSchema<InsertOf<'tags'>> = v.pipe(v.object({
+}), v.title("Tags")) satisfies v.GenericSchema<RowOf<'tags'>>;
+export const tagsInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.pipe(v.string(), v.uuid()),
   name: v.string(),
   color: v.exactOptional(v.picklist(["gray", "red", "green", "blue"])),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Tags insert"));
-export const tagsUpdate: v.GenericSchema<UpdateOf<'tags'>> = v.pipe(v.object({
+}), v.title("Tags insert")) satisfies v.GenericSchema<InsertOf<'tags'>>;
+export const tagsUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   name: v.exactOptional(v.string()),
   color: v.exactOptional(v.picklist(["gray", "red", "green", "blue"])),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
-}), v.title("Tags update"));
+}), v.title("Tags update")) satisfies v.GenericSchema<UpdateOf<'tags'>>;
 
-export const tasksRow: v.GenericSchema<RowOf<'tasks'>> = v.pipe(v.object({
+export const tasksRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
@@ -458,8 +458,8 @@ export const tasksRow: v.GenericSchema<RowOf<'tasks'>> = v.pipe(v.object({
   assigneeId: v.nullable(v.pipe(v.string(), v.uuid())),
   projectId: v.pipe(v.string(), v.uuid()),
   rank: v.string(),
-}), v.title("Tasks"), v.description("@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\""));
-export const tasksInsert: v.GenericSchema<InsertOf<'tasks'>> = v.pipe(v.object({
+}), v.title("Tasks"), v.description("@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"")) satisfies v.GenericSchema<RowOf<'tasks'>>;
+export const tasksInsert = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
@@ -471,8 +471,8 @@ export const tasksInsert: v.GenericSchema<InsertOf<'tasks'>> = v.pipe(v.object({
   assigneeId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
   projectId: v.pipe(v.string(), v.uuid()),
   rank: v.exactOptional(v.string()),
-}), v.title("Tasks insert"), v.description("@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\""));
-export const tasksUpdate: v.GenericSchema<UpdateOf<'tasks'>> = v.pipe(v.object({
+}), v.title("Tasks insert"), v.description("@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"")) satisfies v.GenericSchema<InsertOf<'tasks'>>;
+export const tasksUpdate = v.pipe(v.object({
   id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   organizationId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
@@ -484,9 +484,9 @@ export const tasksUpdate: v.GenericSchema<UpdateOf<'tasks'>> = v.pipe(v.object({
   assigneeId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
   projectId: v.exactOptional(v.pipe(v.string(), v.uuid())),
   rank: v.exactOptional(v.string()),
-}), v.title("Tasks update"), v.description("@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\""));
+}), v.title("Tasks update"), v.description("@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"")) satisfies v.GenericSchema<UpdateOf<'tasks'>>;
 
-export const tasksViewRow: v.GenericSchema<RowOf<'tasksView'>> = v.pipe(v.object({
+export const tasksViewRow = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid()),
   organizationId: v.pipe(v.string(), v.uuid()),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
@@ -499,7 +499,7 @@ export const tasksViewRow: v.GenericSchema<RowOf<'tasksView'>> = v.pipe(v.object
   projectId: v.pipe(v.string(), v.uuid()),
   rank: v.string(),
   projectName: v.nullable(v.string()),
-}), v.title("Tasks view"), v.description("The rollups and lookups of public.tasks, read with the caller's row level security."));
+}), v.title("Tasks view"), v.description("The rollups and lookups of public.tasks, read with the caller's row level security.")) satisfies v.GenericSchema<RowOf<'tasksView'>>;
 
 /** Write validators; the generated schema installs them through `validation`. */
 export const validators: {
@@ -538,108 +538,108 @@ export const validators: {
   tasks: { insert: tasksInsert, update: tasksUpdate },
 };
 
-export const appTableSetArgs: v.GenericSchema<{ args: Json; subject_id: string; subject_type: string; tenant: string }> = v.pipe(v.object({
+export const appTableSetArgs = v.pipe(v.object({
   args: json,
   subject_id: v.string(),
   subject_type: v.string(),
   tenant: v.pipe(v.string(), v.uuid()),
-}), v.title("app_table_set arguments"));
+}), v.title("app_table_set arguments")) satisfies v.GenericSchema<{ args: Json; subject_id: string; subject_type: string; tenant: string }>;
 
-export const clientNotesRevealArgs: v.GenericSchema<{ ids: string[] }> = v.pipe(v.object({
+export const clientNotesRevealArgs = v.pipe(v.object({
   ids: v.array(v.pipe(v.string(), v.uuid())),
-}), v.title("client_notes_reveal arguments"));
+}), v.title("client_notes_reveal arguments")) satisfies v.GenericSchema<{ ids: string[] }>;
 
-export const customerNoteCountsArgs: v.GenericSchema<{ p_customer_ids?: string[] }> = v.pipe(v.object({
+export const customerNoteCountsArgs = v.pipe(v.object({
   p_customer_ids: v.exactOptional(v.array(v.pipe(v.string(), v.uuid()))),
-}), v.title("customer_note_counts arguments"));
+}), v.title("customer_note_counts arguments")) satisfies v.GenericSchema<{ p_customer_ids?: string[] }>;
 
-export const customersByStatusArgs: v.GenericSchema<{ p_limit?: number; p_status: string }> = v.pipe(v.object({
+export const customersByStatusArgs = v.pipe(v.object({
   p_limit: v.exactOptional(v.pipe(v.number(), v.integer())),
   p_status: v.string(),
-}), v.title("customers_by_status arguments"));
+}), v.title("customers_by_status arguments")) satisfies v.GenericSchema<{ p_limit?: number; p_status: string }>;
 
-export const importCustomerArgs: v.GenericSchema<{ item: Json; run: string; subject_id: string }> = v.pipe(v.object({
+export const importCustomerArgs = v.pipe(v.object({
   item: json,
   run: v.pipe(v.string(), v.uuid()),
   subject_id: v.string(),
-}), v.title("import_customer arguments"));
+}), v.title("import_customer arguments")) satisfies v.GenericSchema<{ item: Json; run: string; subject_id: string }>;
 
-export const importCustomerBatchArgs: v.GenericSchema<{ items: Json; run: string }> = v.pipe(v.object({
+export const importCustomerBatchArgs = v.pipe(v.object({
   items: json,
   run: v.pipe(v.string(), v.uuid()),
-}), v.title("import_customer_batch arguments"));
+}), v.title("import_customer_batch arguments")) satisfies v.GenericSchema<{ items: Json; run: string }>;
 
-export const importCustomerNoteArgs: v.GenericSchema<{ item: Json; run: string; subject_id: string }> = v.pipe(v.object({
+export const importCustomerNoteArgs = v.pipe(v.object({
   item: json,
   run: v.pipe(v.string(), v.uuid()),
   subject_id: v.string(),
-}), v.title("import_customer_note arguments"));
+}), v.title("import_customer_note arguments")) satisfies v.GenericSchema<{ item: Json; run: string; subject_id: string }>;
 
-export const importCustomerUpdatedAtArgs: v.GenericSchema<{ subject_id: string }> = v.pipe(v.object({
+export const importCustomerUpdatedAtArgs = v.pipe(v.object({
   subject_id: v.string(),
-}), v.title("import_customer_updated_at arguments"));
+}), v.title("import_customer_updated_at arguments")) satisfies v.GenericSchema<{ subject_id: string }>;
 
-export const islandCountsArgs: v.GenericSchema<{ args: Json }> = v.pipe(v.object({
+export const islandCountsArgs = v.pipe(v.object({
   args: json,
-}), v.title("island_counts arguments"));
+}), v.title("island_counts arguments")) satisfies v.GenericSchema<{ args: Json }>;
 
-export const myOrganizationsArgs: v.GenericSchema<{ after_id?: string; after_last_used_at?: string; after_name?: string; page_size?: number }> = v.pipe(v.object({
+export const myOrganizationsArgs = v.pipe(v.object({
   after_id: v.exactOptional(v.pipe(v.string(), v.uuid())),
   after_last_used_at: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   after_name: v.exactOptional(v.string()),
   page_size: v.exactOptional(v.pipe(v.number(), v.integer())),
-}), v.title("my_organizations arguments"));
+}), v.title("my_organizations arguments")) satisfies v.GenericSchema<{ after_id?: string; after_last_used_at?: string; after_name?: string; page_size?: number }>;
 
-export const organizationInvitationsArgs: v.GenericSchema<{ organization: string }> = v.pipe(v.object({
+export const organizationInvitationsArgs = v.pipe(v.object({
   organization: v.pipe(v.string(), v.uuid()),
-}), v.title("organization_invitations arguments"));
+}), v.title("organization_invitations arguments")) satisfies v.GenericSchema<{ organization: string }>;
 
-export const organizationMembersArgs: v.GenericSchema<{ organization: string }> = v.pipe(v.object({
+export const organizationMembersArgs = v.pipe(v.object({
   organization: v.pipe(v.string(), v.uuid()),
-}), v.title("organization_members arguments"));
+}), v.title("organization_members arguments")) satisfies v.GenericSchema<{ organization: string }>;
 
-export const rsFinanceOverviewArgs: v.GenericSchema<{ p: Json }> = v.pipe(v.object({
+export const rsFinanceOverviewArgs = v.pipe(v.object({
   p: json,
-}), v.title("rs_finance_overview arguments"));
+}), v.title("rs_finance_overview arguments")) satisfies v.GenericSchema<{ p: Json }>;
 
-export const rsPipelineOverviewArgs: v.GenericSchema<{ p: Json }> = v.pipe(v.object({
+export const rsPipelineOverviewArgs = v.pipe(v.object({
   p: json,
-}), v.title("rs_pipeline_overview arguments"));
+}), v.title("rs_pipeline_overview arguments")) satisfies v.GenericSchema<{ p: Json }>;
 
-export const rsWorkspaceSummaryArgs: v.GenericSchema<{ p: Json }> = v.pipe(v.object({
+export const rsWorkspaceSummaryArgs = v.pipe(v.object({
   p: json,
-}), v.title("rs_workspace_summary arguments"));
+}), v.title("rs_workspace_summary arguments")) satisfies v.GenericSchema<{ p: Json }>;
 
-export const searchNotesArgs: v.GenericSchema<{ ef_search?: number; k?: number; query: string }> = v.pipe(v.object({
+export const searchNotesArgs = v.pipe(v.object({
   ef_search: v.exactOptional(v.pipe(v.number(), v.integer())),
   k: v.exactOptional(v.pipe(v.number(), v.integer())),
   query: v.string(),
-}), v.title("search_notes arguments"));
+}), v.title("search_notes arguments")) satisfies v.GenericSchema<{ ef_search?: number; k?: number; query: string }>;
 
-export const searchNotesScoresArgs: v.GenericSchema<{ ef_search?: number; k?: number; query: string }> = v.pipe(v.object({
+export const searchNotesScoresArgs = v.pipe(v.object({
   ef_search: v.exactOptional(v.pipe(v.number(), v.integer())),
   k: v.exactOptional(v.pipe(v.number(), v.integer())),
   query: v.string(),
-}), v.title("search_notes_scores arguments"));
+}), v.title("search_notes_scores arguments")) satisfies v.GenericSchema<{ ef_search?: number; k?: number; query: string }>;
 
-export const setMyAvatarPathArgs: v.GenericSchema<{ avatar_path: string }> = v.pipe(v.object({
+export const setMyAvatarPathArgs = v.pipe(v.object({
   avatar_path: v.string(),
-}), v.title("set_my_avatar_path arguments"));
+}), v.title("set_my_avatar_path arguments")) satisfies v.GenericSchema<{ avatar_path: string }>;
 
-export const shellBootstrapArgs: v.GenericSchema<{ args: Json }> = v.pipe(v.object({
+export const shellBootstrapArgs = v.pipe(v.object({
   args: json,
-}), v.title("shell_bootstrap arguments"));
+}), v.title("shell_bootstrap arguments")) satisfies v.GenericSchema<{ args: Json }>;
 
-export const updateMyProfileArgs: v.GenericSchema<{ full_name: string }> = v.pipe(v.object({
+export const updateMyProfileArgs = v.pipe(v.object({
   full_name: v.string(),
-}), v.title("update_my_profile arguments"));
+}), v.title("update_my_profile arguments")) satisfies v.GenericSchema<{ full_name: string }>;
 
-export const workBulkStateArgs: v.GenericSchema<{ args: Json; subject_id: string; subject_type: string; tenant: string }> = v.pipe(v.object({
+export const workBulkStateArgs = v.pipe(v.object({
   args: json,
   subject_id: v.string(),
   subject_type: v.string(),
   tenant: v.pipe(v.string(), v.uuid()),
-}), v.title("work_bulk_state arguments"));
+}), v.title("work_bulk_state arguments")) satisfies v.GenericSchema<{ args: Json; subject_id: string; subject_type: string; tenant: string }>;
 
 export const clientNotesRevealResult: v.GenericSchema<({ birthDate: string | null; diagnosis: string | null; id: string | null })[]> = v.array(v.object({ birthDate: v.nullable(v.pipe(v.string(), v.isoDate())), diagnosis: v.nullable(v.string()), id: v.nullable(v.pipe(v.string(), v.uuid())) }));
 

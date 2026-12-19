@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"organizationAiPolicies">;
+export type Insert = InsertOf<"organizationAiPolicies">;
+export type Update = UpdateOf<"organizationAiPolicies">;
 
 export const organizationAiPoliciesTable = /*#__PURE__*/ defineTable({"key":"organizationAiPolicies","name":"organization_ai_policies","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"executionCeiling":{"db":"execution_ceiling","type":"text","hasDefault":true,"enum":["read","review","agent"]},"approvalRiskThreshold":{"db":"approval_risk_threshold","type":"text","hasDefault":true,"enum":["low","medium","high","critical"]},"backgroundActionsEnabled":{"db":"background_actions_enabled","type":"bool","hasDefault":true},"privateMemoryEnabled":{"db":"private_memory_enabled","type":"bool","hasDefault":true},"privateMemoryRetentionDays":{"db":"private_memory_retention_days","type":"int4","nullable":true},"externalIntegrationsEnabled":{"db":"external_integrations_enabled","type":"bool","hasDefault":true},"dailyCreditBudget":{"db":"daily_credit_budget","type":"int4","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true},"createdBy":{"db":"created_by","type":"uuid","nullable":true,"hasDefault":true},"updatedBy":{"db":"updated_by","type":"uuid","nullable":true,"hasDefault":true},"chatInstructions":{"db":"chat_instructions","type":"text","nullable":true}},"primaryKey":["organizationId"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"organization_ai_policies_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

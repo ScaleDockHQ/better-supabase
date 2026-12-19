@@ -62,9 +62,11 @@ export function emitTableModules(
 ): GeneratedFile[] {
   const runtime = options.runtimeImport ?? "better-supabase";
   const folder = posix.dirname(config.output);
+  const aggregateImport = `../${posix.basename(config.output)}`;
 
   return modules.map((module) => {
     const meta = model.meta.tables[module.key];
+    const writable = meta?.kind === "table";
 
     return {
       path: posix.join(folder, module.file),
@@ -73,7 +75,16 @@ export function emitTableModules(
         "/* oxlint-disable */",
         "/* eslint-disable */",
         "",
+        `import type { ${writable ? "InsertOf, RowOf, UpdateOf" : "RowOf"} } from ${q(aggregateImport)};`,
         `import { defineTable } from ${q(runtime)};`,
+        "",
+        `export type Row = RowOf<${q(module.key)}>;`,
+        ...(writable
+          ? [
+              `export type Insert = InsertOf<${q(module.key)}>;`,
+              `export type Update = UpdateOf<${q(module.key)}>;`,
+            ]
+          : []),
         "",
         `export const ${module.name} = /*#__PURE__*/ defineTable(${JSON.stringify(meta)});`,
         "",

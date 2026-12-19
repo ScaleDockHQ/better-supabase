@@ -100,7 +100,9 @@ function toFunction(
         name,
         udt: raw,
         ...typeSchema,
-        ...(type?.notNull ? { notNull: true as const } : {}),
+        ...(type?.notNull || arg.is_nullable === false
+          ? { notNull: true as const }
+          : {}),
       });
     }
   }

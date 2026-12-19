@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"timeEntryDismissals">;
+export type Insert = InsertOf<"timeEntryDismissals">;
+export type Update = UpdateOf<"timeEntryDismissals">;
 
 export const timeEntryDismissalsTable = /*#__PURE__*/ defineTable({"key":"timeEntryDismissals","name":"time_entry_dismissals","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"employeeId":{"db":"employee_id","type":"uuid"},"signalKey":{"db":"signal_key","type":"text"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["employeeId","signalKey"],"uniqueKeys":{},"relations":{"employee":{"table":"employees","kind":"one","nullable":false,"foreignKey":"time_entry_dismissals_employee_id_organization_id_fkey","columns":["employeeId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"time_entry_dismissals_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

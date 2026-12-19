@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"hrDefaultSchedule">;
+export type Insert = InsertOf<"hrDefaultSchedule">;
+export type Update = UpdateOf<"hrDefaultSchedule">;
 
 export const hrDefaultScheduleTable = /*#__PURE__*/ defineTable({"key":"hrDefaultSchedule","name":"hr_default_schedule","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"cycleWeek":{"db":"cycle_week","type":"int2","hasDefault":true},"weekday":{"db":"weekday","type":"int2"},"startsAt":{"db":"starts_at","type":"time"},"endsAt":{"db":"ends_at","type":"time"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"hr_default_schedule_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

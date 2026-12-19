@@ -68,6 +68,8 @@ export interface ResolvedApiEntity {
   readonly list: ApiListSurface | undefined;
   readonly input: PresetCatalogInputSchema | undefined;
   readonly change: PresetCatalogInputSchema | undefined;
+  /** Declared public payload projection, when the block provides one. */
+  readonly output?: PresetCatalogInputSchema | undefined;
 }
 
 export const invalid = (message: string): CliError =>
@@ -193,6 +195,7 @@ export function resolveApiEntity(
   const schemas = manifest.entitySchemas?.[entityKey];
   const input = schemas?.input;
   const change = schemas?.change;
+  const output = schemas?.output;
 
   const needsSchema = (
     operation: EntityApiOperation,
@@ -279,6 +282,7 @@ export function resolveApiEntity(
           },
     input,
     change,
+    ...(output === undefined ? {} : { output }),
   };
 }
 

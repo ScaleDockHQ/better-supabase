@@ -1,6 +1,6 @@
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:2237341ff9ad2ddfdd3b3812607aa2b0156b5123cef7f0c8ba1d61101727dfcd
+-- @bsb-hash sha256:3658db15151709da45f0127bff9abbe85286446977baeeef2e9574675000ab68
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -68,7 +68,7 @@ begin
   if register_service_principal.role = 'owner' then
     raise exception 'A service principal cannot hold the owner role' using errcode = '22023', hint = 'SERVICE_PRINCIPAL_OWNER';
   end if;
-  if not ((select r."id" from "better_supabase"."roles" r where (r."id"::text = (register_service_principal.role)::text or r."key" = (register_service_principal.role)::text) order by (r."id"::text = (register_service_principal.role)::text) desc limit 1) is not null) then
+  if not ((select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((register_service_principal.role)::text, (null::"better_supabase"."roles")."id") or r."key" = (register_service_principal.role)::text) order by coalesce(r."id" = better_supabase.try_column_type((register_service_principal.role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) is not null) then
     raise exception 'Unknown role %', register_service_principal.role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
   end if;
   if register_service_principal.is_default then
@@ -79,7 +79,7 @@ begin
   values (register_service_principal.principal, register_service_principal.tenant, register_service_principal.name,
     register_service_principal.role, coalesce(register_service_principal.is_default, false), register_service_principal.created_by);
   insert into "public"."memberships" ("organization_id", "user_id", "role")
-  values (register_service_principal.tenant, register_service_principal.principal, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (register_service_principal.role)::text or r."key" = (register_service_principal.role)::text) order by (r."id"::text = (register_service_principal.role)::text) desc limit 1));
+  values (register_service_principal.tenant, register_service_principal.principal, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((register_service_principal.role)::text, (null::"better_supabase"."roles")."id") or r."key" = (register_service_principal.role)::text) order by coalesce(r."id" = better_supabase.try_column_type((register_service_principal.role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
   perform "better_supabase".emit_event('service_principal.created', jsonb_build_object('organizationId', register_service_principal.tenant::text, 'id', register_service_principal.principal, 'name', register_service_principal.name, 'role', register_service_principal.role), 'service-principals/' || register_service_principal.principal::text, (register_service_principal.tenant)::text, null, 'better-supabase/service-accounts');
   perform better_supabase.audit_event(
     event_type => 'service_principal.created',
@@ -127,11 +127,11 @@ begin
   if set_service_principal_role.role = 'owner' then
     raise exception 'A service principal cannot hold the owner role' using errcode = '22023', hint = 'SERVICE_PRINCIPAL_OWNER';
   end if;
-  if not ((select r."id" from "better_supabase"."roles" r where (r."id"::text = (set_service_principal_role.role)::text or r."key" = (set_service_principal_role.role)::text) order by (r."id"::text = (set_service_principal_role.role)::text) desc limit 1) is not null) then
+  if not ((select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((set_service_principal_role.role)::text, (null::"better_supabase"."roles")."id") or r."key" = (set_service_principal_role.role)::text) order by coalesce(r."id" = better_supabase.try_column_type((set_service_principal_role.role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) is not null) then
     raise exception 'Unknown role %', set_service_principal_role.role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
   end if;
   update "better_supabase"."service_principals" set "role" = set_service_principal_role.role where "id" = v_row."id";
-  update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (set_service_principal_role.role)::text or r."key" = (set_service_principal_role.role)::text) order by (r."id"::text = (set_service_principal_role.role)::text) desc limit 1)
+  update "public"."memberships" set "role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((set_service_principal_role.role)::text, (null::"better_supabase"."roles")."id") or r."key" = (set_service_principal_role.role)::text) order by coalesce(r."id" = better_supabase.try_column_type((set_service_principal_role.role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
   where "organization_id" = v_row."tenant_id" and "user_id" = v_row."id";
   perform "better_supabase".emit_event('service_principal.role_changed', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'role', set_service_principal_role.role), 'service-principals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/service-accounts');
   perform better_supabase.audit_event(

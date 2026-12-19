@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"invoiceStatusHistory">;
+export type Insert = InsertOf<"invoiceStatusHistory">;
+export type Update = UpdateOf<"invoiceStatusHistory">;
 
 export const invoiceStatusHistoryTable = /*#__PURE__*/ defineTable({"key":"invoiceStatusHistory","name":"invoice_status_history","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"invoiceId":{"db":"invoice_id","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid"},"fromStatus":{"db":"from_status","type":"invoice_status","nullable":true,"enum":["draft","sent","paid","overdue","cancelled","uncollectible"]},"toStatus":{"db":"to_status","type":"invoice_status","enum":["draft","sent","paid","overdue","cancelled","uncollectible"]},"actorUserId":{"db":"actor_user_id","type":"uuid","nullable":true},"reason":{"db":"reason","type":"text","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"invoice":{"table":"invoices","kind":"one","nullable":false,"foreignKey":"invoice_status_history_invoice_id_fkey","columns":["invoiceId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"invoice_status_history_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

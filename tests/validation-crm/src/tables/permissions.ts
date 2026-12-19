@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"permissions">;
+export type Insert = InsertOf<"permissions">;
+export type Update = UpdateOf<"permissions">;
 
 export const permissionsTable = /*#__PURE__*/ defineTable({"key":"permissions","name":"permissions","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"scope":{"db":"scope","type":"scope_type","enum":["system","organization","user","team"]},"key":{"db":"key","type":"text"},"description":{"db":"description","type":"text","nullable":true},"name":{"db":"name","type":"text"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"permissions_key_key":["key"]},"relations":{"organizationPermissionOverrides":{"table":"organizationPermissionOverrides","kind":"many","nullable":true,"foreignKey":"organization_permission_overrides_permission_id_fkey","columns":["id"],"references":["permissionId"],"direction":"reverse","onDelete":"cascade"},"rolePermissions":{"table":"rolePermissions","kind":"many","nullable":true,"foreignKey":"role_permissions_permission_id_fkey","columns":["id"],"references":["permissionId"],"direction":"reverse","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"}}});

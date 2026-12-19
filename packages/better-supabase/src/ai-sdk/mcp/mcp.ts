@@ -38,6 +38,7 @@ import {
   credentialRefInTenant,
   foreignCredentialRef,
 } from "../../credentials/provider.ts";
+import { connectSubject } from "../../vercel-connect/vercel-connect.ts";
 import { isOAuthRef, vaultOAuthProvider } from "./oauth.ts";
 
 export interface ConnectToolsOptions {
@@ -45,6 +46,18 @@ export interface ConnectToolsOptions {
   readonly connectors: Connectors;
   readonly server: ConnectorServer;
   readonly userId: string;
+  /**
+   * The project's Supabase URL; sets the Connect/credential subject `issuer` to
+   * `<supabaseUrl>/auth/v1` via `connectSubject`, matching route credentials
+   * and `connectAuth` in Eve so grants resolve the same token across all three.
+   * Overridden by `subjectIssuer` when both are provided.
+   */
+  readonly supabaseUrl?: string;
+  /**
+   * Explicit `issuer` for the user's Connect/credential subject when it is not
+   * `<supabaseUrl>/auth/v1`.
+   */
+  readonly subjectIssuer?: string;
   /** For `oauth` servers whose grant lives in Vault. */
   readonly vault?: VaultCredentials;
   /** Resolves `header` refs and grants from other providers (Vercel Connect). */
@@ -164,12 +177,39 @@ interface ConnectMcpModule {
   connectAuthProvider(
     connector: string,
     params: {
-      subject: { type: "user"; id: string };
+      subject: { type: "user"; id: string; issuer?: string };
       scopes?: string[];
       installationId?: string;
     },
     options?: { redirectUrl?: string },
   ): OAuthClientProvider;
+}
+
+function userSubjectOf(options: ConnectToolsOptions): {
+  type: "user";
+  id: string;
+  issuer?: string;
+} {
+  if (options.subjectIssuer !== undefined) {
+    return { type: "user", id: options.userId, issuer: options.subjectIssuer };
+  }
+
+  if (options.supabaseUrl !== undefined) {
+    const subject = connectSubject(
+      { id: options.userId },
+      { supabaseUrl: options.supabaseUrl },
+    );
+
+    if (subject.type === "user") {
+      return {
+        type: "user",
+        id: subject.id,
+        ...(subject.issuer === undefined ? {} : { issuer: subject.issuer }),
+      };
+    }
+  }
+
+  return { type: "user", id: options.userId };
 }
 
 const isConnectMcp = (value: unknown): value is ConnectMcpModule =>
@@ -311,7 +351,7 @@ async function authOf(
           provider: module.connectAuthProvider(
             connector,
             {
-              subject: { type: "user", id: options.userId },
+              subject: userSubjectOf(options),
               scopes: [...grant.scopes],
               ...(typeof installationId === "string" ? { installationId } : {}),
             },
@@ -333,7 +373,7 @@ async function authOf(
       }
 
       const token = await options.credentials.getToken(grant.credentialRef, {
-        subject: { type: "user", id: options.userId },
+        subject: userSubjectOf(options),
         scopes: grant.scopes,
       });
 

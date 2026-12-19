@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"locations">;
+export type Insert = InsertOf<"locations">;
+export type Update = UpdateOf<"locations">;
 
 export const locationsTable = /*#__PURE__*/ defineTable({"key":"locations","name":"locations","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"customerId":{"db":"customer_id","type":"uuid"},"label":{"db":"label","type":"text"},"city":{"db":"city","type":"text","nullable":true},"isPrimary":{"db":"is_primary","type":"bool","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"customer":{"table":"customers","kind":"one","nullable":false,"foreignKey":"locations_customer_id_fkey","columns":["customerId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"locations_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{}});

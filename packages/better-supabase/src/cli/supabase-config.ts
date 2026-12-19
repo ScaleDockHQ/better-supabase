@@ -191,8 +191,21 @@ function relativePath(from: string, path: string): string {
 interface SupabaseConfigIo {
   loadCliConfig(
     cwd: string,
-    options: { readonly tomlOnly: boolean; readonly search: boolean },
+    options: {
+      readonly tomlOnly: boolean;
+      readonly search: boolean;
+      readonly projectRef?: string;
+    },
   ): Promise<{ readonly document?: Record<string, unknown> } | null>;
+}
+
+/** Options for `readSupabaseConfig` and `supabaseConfigFromText`. */
+export interface ReadSupabaseConfigOptions {
+  /**
+   * Hosted project ref whose `[remotes.<name>]` override block should be merged
+   * over the base config.
+   */
+  readonly projectRef?: string;
 }
 
 /**
@@ -461,14 +474,86 @@ export function makeSupabaseConfig(parts: {
   };
 }
 
+function isTomlTable(value: TomlValue | undefined): value is TomlTable {
+  return typeof value === "object" && !Array.isArray(value);
+}
+
+/** Deep-merges a `[remotes.<name>]` subtree over the base document. */
+function mergeRemoteSubtree(base: TomlTable, remote: TomlTable): TomlTable {
+  const result: Record<string, TomlValue> = { ...base };
+
+  for (const [key, value] of Object.entries(remote)) {
+    const existing = Object.hasOwn(result, key) ? result[key] : undefined;
+
+    result[key] =
+      isTomlTable(existing) && isTomlTable(value)
+        ? mergeRemoteSubtree(existing, value)
+        : value;
+  }
+
+  return result;
+}
+
+function remoteSetsDbSeedEnabled(remote: TomlTable): boolean {
+  const db = remote["db"];
+  const seed = isTomlTable(db) ? db["seed"] : undefined;
+
+  return isTomlTable(seed) && Object.hasOwn(seed, "enabled");
+}
+
+function withDbSeedDisabled(document: TomlTable): TomlTable {
+  const db = isTomlTable(document["db"]) ? document["db"] : {};
+  const seed = isTomlTable(db["seed"]) ? db["seed"] : {};
+
+  return { ...document, db: { ...db, seed: { ...seed, enabled: false } } };
+}
+
+/**
+ * Merges the `[remotes.<name>]` block whose `project_id` matches `projectRef`
+ * over `document`, matching `@supabase/config`'s override rules (including
+ * disabling `db.seed.enabled` unless the remote sets it, and stripping
+ * `remotes`). Returns `document` unchanged when no remote matches.
+ */
+function applyRemoteOverride(
+  document: TomlTable,
+  projectRef: string,
+): TomlTable {
+  const remotes = document["remotes"];
+
+  if (!isTomlTable(remotes)) {
+    return document;
+  }
+
+  const matched = Object.values(remotes).find(
+    (remote): remote is TomlTable =>
+      isTomlTable(remote) && remote["project_id"] === projectRef,
+  );
+
+  if (matched === undefined) {
+    return document;
+  }
+
+  let merged = mergeRemoteSubtree(document, matched);
+
+  if (!remoteSetsDbSeedEnabled(matched)) {
+    merged = withDbSeedDisabled(merged);
+  }
+
+  const { remotes: _stripped, ...rest } = merged;
+
+  return rest;
+}
+
 /**
  * A config from its text, parsed without `@supabase/config` (so `env()` values
  * stay as written). `file` is `config.toml`, `config.json` or `config.jsonc`;
- * the format follows its extension.
+ * the format follows its extension. When `options.projectRef` is set, the
+ * matching `[remotes.<name>]` override is merged over the base document.
  */
 export function supabaseConfigFromText(
   text: string,
   file = "supabase/config.toml",
+  options: ReadSupabaseConfigOptions = {},
 ): SupabaseConfig {
   const format: ConfigFormat = file.endsWith(".toml")
     ? "toml"
@@ -476,12 +561,19 @@ export function supabaseConfigFromText(
       ? "jsonc"
       : "json";
 
+  const parsedDocument = parseText(text, format);
+
+  const document =
+    options.projectRef === undefined
+      ? parsedDocument
+      : applyRemoteOverride(parsedDocument, options.projectRef);
+
   return makeSupabaseConfig({
     path: file,
     dir: posix.dirname(file),
     format,
     text,
-    document: parseText(text, format),
+    document,
     parser: format === "toml" ? "smol-toml" : "jsonc-parser",
   });
 }
@@ -494,14 +586,17 @@ const parsed = new Map<
 /**
  * Reads the project config (`config.json`, `config.jsonc` or `config.toml`, the
  * order the CLI prefers) from `root` or the nearest parent that has one
- * (`findSupabaseRoot`). A file with `env()` values goes through
- * `@supabase/config` when it is installed, which resolves them; any other file,
- * or a project without it, is parsed directly (smol-toml, jsonc-parser), since
- * loading `@supabase/config` costs hundreds of milliseconds. Parses are reused
- * while the file's text is unchanged.
+ * (`findSupabaseRoot`). A file with `env()` values or an explicitly selected
+ * `options.projectRef` goes through `@supabase/config` when it is installed,
+ * which resolves `env()` and merges `[remotes.<name>]` overrides; any other
+ * file, or a project without `@supabase/config`, is parsed directly (smol-toml,
+ * jsonc-parser) with `[remotes.<name>]` overrides still applied when
+ * `options.projectRef` is set, since loading `@supabase/config` costs hundreds
+ * of milliseconds. Parses are reused while the file's text is unchanged.
  */
 export async function readSupabaseConfig(
   root: string,
+  options: ReadSupabaseConfigOptions = {},
 ): Promise<SupabaseConfig | undefined> {
   const found = findSupabaseRoot(root);
 
@@ -517,17 +612,23 @@ export async function readSupabaseConfig(
 
   const absolute = join(found, "supabase", file.name);
   const text = await readFile(absolute, "utf-8");
-  const key = `${root}\0${absolute}`;
+  const key = `${root}\0${absolute}\0${options.projectRef ?? ""}`;
   const cached = parsed.get(key);
 
   if (cached?.text === text) {
     return cached.config;
   }
 
-  const config = parseSupabaseConfig(found, text, file.format, {
-    path: relativePath(root, absolute),
-    dir: relativePath(root, join(found, "supabase")),
-  });
+  const config = parseSupabaseConfig(
+    found,
+    text,
+    file.format,
+    {
+      path: relativePath(root, absolute),
+      dir: relativePath(root, join(found, "supabase")),
+    },
+    options,
+  );
 
   parsed.set(key, { text, config });
 
@@ -539,14 +640,21 @@ async function parseSupabaseConfig(
   text: string,
   format: ConfigFormat,
   location: { readonly path: string; readonly dir: string },
+  options: ReadSupabaseConfigOptions = {},
 ): Promise<SupabaseConfig> {
-  const io = text.includes("env(") ? await getSupabaseConfig() : undefined;
+  const { projectRef } = options;
+
+  const io =
+    text.includes("env(") || projectRef !== undefined
+      ? await getSupabaseConfig()
+      : undefined;
 
   if (io) {
     try {
       const loaded = await io.loadCliConfig(found, {
         tomlOnly: format === "toml",
         search: false,
+        ...(projectRef === undefined ? {} : { projectRef }),
       });
 
       if (loaded?.document) {
@@ -564,11 +672,18 @@ async function parseSupabaseConfig(
     }
   }
 
+  const rawDocument = parseText(text, format);
+
+  const document =
+    projectRef === undefined
+      ? rawDocument
+      : applyRemoteOverride(rawDocument, projectRef);
+
   return makeSupabaseConfig({
     ...location,
     format,
     text,
-    document: parseText(text, format),
+    document,
     parser: format === "toml" ? "smol-toml" : "jsonc-parser",
   });
 }
@@ -713,6 +828,27 @@ function parsePgFunctionUri(
   const match = /^pg-functions:\/\/[^/]+\/([^/]+)\/([^/?#]+)$/.exec(uri.trim());
 
   return match ? { schema: match[1]!, name: match[2]! } : undefined;
+}
+
+/**
+ * Extra search path schemas from `[api].extra_search_path`, used by PostgREST
+ * for view relationships without exposing those helper schemas as API schemas.
+ */
+export function apiExtraSearchPath(document: TomlTable): string[] {
+  const raw = tomlGet(document, ["api", "extra_search_path"]);
+
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  return [
+    ...new Set(
+      raw
+        .filter((entry): entry is string => typeof entry === "string")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== ""),
+    ),
+  ];
 }
 
 /** The enabled Auth hooks with a `pg-functions://` URI, by hook name. */

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"customerTags">;
+export type Insert = InsertOf<"customerTags">;
+export type Update = UpdateOf<"customerTags">;
 
 export const customerTagsTable = /*#__PURE__*/ defineTable({"key":"customerTags","name":"customer_tags","schema":"public","kind":"table","columns":{"customerId":{"db":"customer_id","type":"uuid"},"tagId":{"db":"tag_id","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["customerId","tagId"],"uniqueKeys":{},"relations":{"customer":{"table":"customers","kind":"one","nullable":false,"foreignKey":"customer_tags_customer_id_fkey","columns":["customerId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"customer_tags_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"tag":{"table":"tags","kind":"one","nullable":false,"foreignKey":"customer_tags_tag_id_fkey","columns":["tagId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{}});

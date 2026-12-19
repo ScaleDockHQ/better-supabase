@@ -83,4 +83,107 @@ describe("gatePlan", () => {
 
     expect(gate.accepted).toEqual([]);
   });
+
+  it("rejects an unqualified rename hint that matches multiple tables", () => {
+    const multiPlan: PlanLike = {
+      actions: [],
+      renameCandidates: [
+        {
+          kind: "column",
+          from: "column:public.orders.title",
+          to: "column:public.orders.name",
+          status: "unambiguous",
+        },
+        {
+          kind: "column",
+          from: "column:public.invoices.title",
+          to: "column:public.invoices.name",
+          status: "unambiguous",
+        },
+      ],
+    };
+
+    const rejected = gatePlan(multiPlan, {
+      hints: [{ from: "title", to: "name" }],
+    });
+
+    expect(rejected.accepted).toEqual([]);
+    expect(rejected.ambiguousHints).toEqual([{ from: "title", to: "name" }]);
+    expect(rejected.blocked).toBe(true);
+    expect(
+      rejected.issues.some(
+        (issue) =>
+          issue.code === "plan_rename_hint_ambiguous" &&
+          issue.severity === "error",
+      ),
+    ).toBe(true);
+
+    const qualified = gatePlan(multiPlan, {
+      hints: [{ from: "public.orders.title", to: "public.orders.name" }],
+    });
+
+    expect(qualified.ambiguousHints).toEqual([]);
+    expect(qualified.blocked).toBe(false);
+    expect(qualified.accepted).toHaveLength(1);
+    expect(qualified.accepted[0]?.from).toBe("column:public.orders.title");
+  });
+
+  it("preserves quoted identifiers with case and spaces", () => {
+    const hints = parseRenameHints(
+      '-- bsb: rename "My Schema"."Order Items"."Old Title" -> "My Schema"."Order Items"."New Title"',
+    );
+
+    expect(hints).toEqual([
+      {
+        from: '"My Schema"."Order Items"."Old Title"',
+        to: '"My Schema"."Order Items"."New Title"',
+      },
+    ]);
+
+    const quotedPlan: PlanLike = {
+      actions: [],
+      renameCandidates: [
+        {
+          kind: "column",
+          from: 'column:"My Schema"."Order Items"."Old Title"',
+          to: 'column:"My Schema"."Order Items"."New Title"',
+          status: "unambiguous",
+        },
+        {
+          kind: "column",
+          from: 'column:"My Schema"."Order Items"."old title"',
+          to: 'column:"My Schema"."Order Items"."new title"',
+          status: "unambiguous",
+        },
+      ],
+    };
+
+    const gate = gatePlan(quotedPlan, { hints });
+
+    expect(gate.accepted).toHaveLength(1);
+    expect(gate.accepted[0]?.from).toBe(
+      'column:"My Schema"."Order Items"."Old Title"',
+    );
+    expect(gate.questions).toHaveLength(1);
+  });
+
+  it("distinguishes ordinary drops from destructive operations", () => {
+    const dropPlan: PlanLike = {
+      actions: [
+        { sql: "drop index public.idx_old", verb: "drop", dataLoss: "none" },
+        {
+          sql: "drop policy p on public.items",
+          verb: "drop",
+          dataLoss: "none",
+        },
+      ],
+      renameCandidates: [],
+    };
+
+    const gate = gatePlan(dropPlan);
+
+    expect(gate.ordinaryDrops).toHaveLength(2);
+    expect(gate.destructive).toEqual([]);
+    expect(gate.blocked).toBe(false);
+  });
 });

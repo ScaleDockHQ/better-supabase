@@ -1,0 +1,1375 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "path": "src/blocks.config.ts",
+      "hash": "sha256:681047d88db7d05368728628c7a852eec24c14923dc133bf00c2e53337b9c4c0",
+      "task": "types"
+    },
+    {
+      "path": "src/blocks.generated.ts",
+      "hash": "sha256:70e69aaa26203b51332c5c085ed7736a79d0708fd53e9ea9ef82f82c04cd9731",
+      "task": "types"
+    },
+    {
+      "path": "src/blocks.reads.ts",
+      "hash": "sha256:8d07687e923b0f07ea58c9900fd3a8525c5b49cceb3675e54bae6e966965bc48",
+      "task": "types"
+    },
+    {
+      "path": "src/blocks/permissions.ts",
+      "hash": "sha256:c9bcab8239cd3bf442d34cc8f77d0fd37eb70812e52c0e6dab8c74edd805cda5",
+      "task": "types"
+    },
+    {
+      "path": "src/blocks/slices.ts",
+      "hash": "sha256:dae5c16cba7a60070382cc6387b600ce46594a5b52c275c4dfef5bd04a42b0ed",
+      "task": "types"
+    },
+    {
+      "path": "src/database.types.ts",
+      "hash": "sha256:856cefa8700001aa2ee5811c9ca47ecd1680bfd5c10b6b63ba17b207bb894591",
+      "task": "types"
+    },
+    {
+      "path": "src/generated-schema.ts",
+      "hash": "sha256:a3762641c3b1498e6075620c3f0b4c120ca60684e2b69ee658adee4dbf3f6dd2",
+      "task": "types"
+    },
+    {
+      "path": "src/generated.meta.d.ts",
+      "hash": "sha256:4d704abd47e30486ceda7fd4867825866d3819581c593089734140a37c71f13a",
+      "task": "types"
+    },
+    {
+      "path": "src/generated.meta.js",
+      "hash": "sha256:2d292ddfbd5d58f6248eb19c3802122118dd063f5b1c70982734132d1a40e7ab",
+      "task": "types"
+    },
+    {
+      "path": "src/generated.ts",
+      "hash": "sha256:5c5bac88221758484a8897dc2c380ceb12836db2679a69a35d75a56d4daf37d8",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-calendar-connection-secrets.ts",
+      "hash": "sha256:b7c23e8f23368548904b4d193c6de989ad34394a0b7f71026f3f83e39da7bec0",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-calendar-connections.ts",
+      "hash": "sha256:ff920e45bf89629d915383ca1f9c8ba3fb9dc0bf3b950a246653cb2eb8631839",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-calendar-feeds.ts",
+      "hash": "sha256:9556b00c39a1665e41d514aa98ec81eb99ecc84c3d91ade7128d2b6c82f345ce",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-collection-grants.ts",
+      "hash": "sha256:a8fd747b2fdbfc6e6dcefcbd426f4a4a42d39580d0ca8bc5f6896a2a109377cf",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-collection-notification-preferences.ts",
+      "hash": "sha256:5a49ec0e714c369d98b5f58efe371098f48eed8a3ac2ad3a72229854c3c5cd73",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-collection-notification-reminders.ts",
+      "hash": "sha256:cf1a2134aa3a39f087fec1dfe19c015534f8c8c0cb1efe05915ac9a2c84be46e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-collection-preferences.ts",
+      "hash": "sha256:c444b19f2f62e2a7b1e6f569b0541cee56539703e58dc75e94045044a78a17aa",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-collections.ts",
+      "hash": "sha256:8d52e3470afc1da22fa414be9a7e74f62f5e73e38f73f3ca3eef0e1ad204ff98",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-external-calendars.ts",
+      "hash": "sha256:46d8f22d64a31808d300ceb34de0bdd5ac7035a69897c5a218af165a0aa447e7",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-external-event-mappings.ts",
+      "hash": "sha256:51cf771d1d5a84a786dc1d810bf8b504a59d7f288396983a9a053c597d84ff7b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-item-attendees.ts",
+      "hash": "sha256:ae633c78c76973b5f3aec523b1853793a7ed979e733ee7864798f14e41adb340",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-item-recurrence-dates.ts",
+      "hash": "sha256:e5414a1cb604ea225c627c71ae43a9c5dca2196cf428de0091f86b6ed4f1fea0",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-item-recurrence-rules.ts",
+      "hash": "sha256:07fabe034def5ea5b6b50c5df60b79e389707dbf46b6cf28b9fc2ca906b1f72b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-item-reminders.ts",
+      "hash": "sha256:4709a3540a9078e1262878334fc5238d2c481f7ce1c8002b467084942af981fc",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-item-users.ts",
+      "hash": "sha256:fce806676da368b15b0a44e4dc3591d789aed8fe12f2a3dcf6f927420210ebf4",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-items.ts",
+      "hash": "sha256:f818f47de904cd0b039ba09c1640f800e70643d769162ffe944b5e30e61c2d4a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-suggestion-decisions.ts",
+      "hash": "sha256:feaf0df8d7bb54b22168ed8836682344e8a06df987109e0b4aa062b5fe4e1433",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-task-projections.ts",
+      "hash": "sha256:7a720ac3a3269868114fc57fbcb504884fbbaf064346ae4f208cf585c99b5e2f",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/agenda-time-off-projections.ts",
+      "hash": "sha256:552ac7f3f1a9499c94a7d3ad27526bf7fd376f40e3b9ef9bfc589ac9091b4566",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-agent-delegations.ts",
+      "hash": "sha256:46741d9e127051d08e53c57081d1db1ec85717de94567d6d677dfff7a76970b6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-agent-run-events.ts",
+      "hash": "sha256:6d8f2951a565b54523eb4134cdd360713554d902b5c617828a2edda6eaaee1ac",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-agent-run-handoffs.ts",
+      "hash": "sha256:37e919238e519c4863ce993ab76a073e604399b34c091e41ff7d641c28a6b547",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-agent-run-steps.ts",
+      "hash": "sha256:237202a2ba4f2eb0cfa25e5dbeb46f7177561d6398c822b8040e7eb2631b04e5",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-agent-runs.ts",
+      "hash": "sha256:70914f12261ea6c1b8cd157a39f6e18ec21b6ea2fa9e3449330c76f0deae5484",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-agent-tool-checkpoints.ts",
+      "hash": "sha256:138b25d99bbeb204cdca96afef39ff21cb3ff2369700cde65e97db889d6be171",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-contextual-artifact-events.ts",
+      "hash": "sha256:3ef53adf92e05e4f699d2cbe8178fc8df98d994a6cfcc916996ed7adcc16d352",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-contextual-artifacts.ts",
+      "hash": "sha256:0fc03df2f75e169d1362e62fc010548149af6db44047438220f30a48e1766a97",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-function-settings.ts",
+      "hash": "sha256:c628efe57ef72401c7d7ca438e17989fbca6da18cf490e6fad52df4d8fec172d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-memory-items.ts",
+      "hash": "sha256:5a8a2f818ae48cd0ad421ebe2104c7d5ae21d651d3053fbc7d2d2767e92a1824",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-model-settings.ts",
+      "hash": "sha256:47f8ff4258eb8584630b4598e0868a287b96e8c2ccb8f1ee75665150affa1c61",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-model-use-defaults.ts",
+      "hash": "sha256:c7f9af90da6e939736b56a9b176ff80d0e4c2a683b638924489f976833400982",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/ai-telemetry-events.ts",
+      "hash": "sha256:260b59091ed5f9c16b34b01f66991101baefeb3010e378f7767675068662c1e6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/approval-decisions.ts",
+      "hash": "sha256:0eb5cae35f2182d35c688b9860843967a4edf46b06b708dcd25ec198b2a54cbb",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/approval-delegations.ts",
+      "hash": "sha256:3dd1c02169bbf791fee410b3e19623273557401f8d0ac7671fcee3da58e83ad6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/approval-events.ts",
+      "hash": "sha256:11cf5ed0b43d3c6b616755b0bd739d6286d6f202f6ebd2bc17ddb2f33b80902e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/approval-policies.ts",
+      "hash": "sha256:4ddaa069dc5d99189822b011e364fe68e1b23da8e39fb31386b995569529650f",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/approval-requests.ts",
+      "hash": "sha256:fe53da578f5c96f52bab65baa6d27db4116dd8e8ed06155fdf36c10a8581ea6c",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/asset-custom-attributes.ts",
+      "hash": "sha256:a1981632fd80fba0042380966415e905aba3616a2b12b3a7c4ab5c751ad2c09a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/asset-images.ts",
+      "hash": "sha256:be46fee7ccc1e93cde8b698516fbe4d636978b58c78d0329ee21328cdb5cd1b5",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/asset-tags.ts",
+      "hash": "sha256:7b8ee57a79588b4f57ce9e1b0c937c67a7f8854d7089d18f166a1710e3c4212a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/attendance-records.ts",
+      "hash": "sha256:9612f99607b7c8e6af599c3db5d02190f8a8d31f6877280ed87def97f2b83a51",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/audit-log-export-jobs.ts",
+      "hash": "sha256:8e885c7871a7b249af228ea3529a1ba427bd0cc0926e1df8e4af56b7a37eee9d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/audit-log-restricted-details.ts",
+      "hash": "sha256:6901cafa226097789273f240ce7bcad56bd50eee1ebed45fc84fe911485b171b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/audit-log-table-registry.ts",
+      "hash": "sha256:cd626573d835401511a480c4244b9bea9403c1165e4ef447de2c5e030e1c7cba",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/audit-logs.ts",
+      "hash": "sha256:93136d664f7b94d4f3938f3dcc7ccf5f08ce77344e930607a40b69ed1cae5c74",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/billing-credit-rollover-periods.ts",
+      "hash": "sha256:d40ea2cd0ff56e85c730cb8feeb88e1bf06f5c07be5ce23fafdf0b61ee0c2591",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/billing-plan-credit-packages.ts",
+      "hash": "sha256:f8d0a85557b55124dbc0a285dbbe4727281bcbade4439319e9d7619c0fd3e1f9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/billing-plan-features.ts",
+      "hash": "sha256:55a9588eb9dc47169cb097be3d11d36381d1afd6bcf37b8ce489860aa7b30925",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/billing-plan-prices.ts",
+      "hash": "sha256:ca79002ffddeb264512c33ef59ea6012221a483ef73b3175973dcd99b7e40bac",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/billing-plan-usage-limits.ts",
+      "hash": "sha256:43e5d040e9e0fec3490c09c96a11e59bb577d47e85668912a04d7e2a12eb068a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/billing-plans.ts",
+      "hash": "sha256:32dae9715dff6e90f715f8ecdabd0f00c8d2b693988ed6e1073aa44a850e2e44",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/billing-usage-meters.ts",
+      "hash": "sha256:303c8ecf815e3029a3c62b8df09c00ee7742e36048a19d2d62c032d06e7865b3",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/brand-images.ts",
+      "hash": "sha256:02bcd1c59eeb7dc69f7d4034b17332c7a8b0d2bfdb118aac8e9e3a8a70046c36",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/brand-tags.ts",
+      "hash": "sha256:87bf093026e7ce4494996e3fa558b6c193a5ff7c81059dd39626b24afcdf8d45",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/brands.ts",
+      "hash": "sha256:5e1df66a5a56cd1dbfcd5124fb9e688222fb437ec080e418170060c40e01cb66",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/chat-attachments.ts",
+      "hash": "sha256:bcd21430f94622f40685d93bc92f4ad579d59d4601d0a6b042665c3c68b5739c",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/chat-message-feedback.ts",
+      "hash": "sha256:1ba77d3f1bea0c990198939efe2cca9fa31eeae9bf9e1e5297c679f6f4c10d16",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/chat-messages.ts",
+      "hash": "sha256:491c91b69addb59b20951f3b83f8b12debcf2ee9133af409481d8f5b9e7fa37c",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/chat-suggestion-snapshots.ts",
+      "hash": "sha256:6bef821b81a31bd33f6bf50ce5d89c1455c5bcd47b9a33f17802d417846f7882",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/chat-thread-participants.ts",
+      "hash": "sha256:7f0207de3006984011c9cb68b1e1f1e5d64d4b39b073b619c797149de69cfc8d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/chat-thread-share-links.ts",
+      "hash": "sha256:0f363c83fba405cd4fb5c375b285e128ad0597f93beb1faf690f314438040e54",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/chat-threads.ts",
+      "hash": "sha256:169aa76eac32daebfb5d5cb555b2d5fca623a4d5b4a37ccded39a1f1cf875281",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/comment-threads.ts",
+      "hash": "sha256:cf90c8a0bd1ad95a9337b808c9cfaeed6f0db01d26f310cb994f7a54d0e3bc55",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/comments.ts",
+      "hash": "sha256:45bdbfb74c8609115bca2429c6d01584888b80663dd7e140186f6328b6c7ffae",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/contact-methods.ts",
+      "hash": "sha256:e3012a952c8049984e99895e55cdc55f036c8ff90cb5a6cb93e1b467c4381acb",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/contact-profiles.ts",
+      "hash": "sha256:f1e4b84500bf92dc172e44cff8603170efe1a3a3457676c098065b3a8bf91628",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/currencies.ts",
+      "hash": "sha256:edbd02ea2a6d5fc15c24e8a83298d08738068223ff8839c6ef84fdf26a87721d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/customer-asset-files.ts",
+      "hash": "sha256:dd201efff7481e55a7ad81e4ca1aeb02e63b73ca2cfc70ca5ac9d3ba2884ff9c",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/customer-assets.ts",
+      "hash": "sha256:f0c0d99082db16a08be0e27d011c0342541cf8c542495d8423ab03d6420824af",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/customer-assignees.ts",
+      "hash": "sha256:ad06603036e41a0d2d1f13eeec32abf4187b2d83cf16436699feeb3f272216e0",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/customer-contacts.ts",
+      "hash": "sha256:7f4fa38d0dc08fcfcee58558a51435ce891dfb2b1498bbb0883bcdf021a7aba3",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/customer-locations.ts",
+      "hash": "sha256:902db3358c3eb3f1bb0a9ff6f8429d05323f03a083a282351c9c707639de2cd6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/customer-tags.ts",
+      "hash": "sha256:dc17a757e4769313d58d2a77a7a5cb00220685f8f6ee282d00c9cdc9936d5691",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/customers.ts",
+      "hash": "sha256:118c3003819f16968dff428664982dfe796ba28006f1351a816078b0a3cb8232",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/document-views.ts",
+      "hash": "sha256:921563f3e0a02cd3ef069bb95a07987ce31bf300080158f6b4f6eb7408096655",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/email-deliveries.ts",
+      "hash": "sha256:00caec02edd3a308c50c330eb2756574c01854a3479d02b24a97781cb49116e7",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-contract-bonuses.ts",
+      "hash": "sha256:e3b4544703b5c04e0c247c66493bd9e88931fb188322d5b82ca0fa51e889332c",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-contracts.ts",
+      "hash": "sha256:144b5ac5da02f9f8558f7a1eadfdc5d74270cf48c3e9865f6652b052d297906b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-documents.ts",
+      "hash": "sha256:e42597c5644c5549e94d905cb5514bc0e0db084481a96723c12736f1e6ef69ff",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-field-definitions.ts",
+      "hash": "sha256:9a852f2872bfeb458065eb83c8b3f24936c24dab7ba800009583803dd0f368b9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-field-options.ts",
+      "hash": "sha256:c5080b09c9d26ca07434ea3bb81f5e0693f34e79b5cd75fa4d606d4889a8b031",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-field-values.ts",
+      "hash": "sha256:6a81c5dbddc86f17a40d77acdf9d63e24375f9252cf72e11857d6305bcaedd12",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-journey-items.ts",
+      "hash": "sha256:e5195916241b1b9924ed059092c8ea3c65682f871e758b8ec7186a70ab0b4f66",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-journeys.ts",
+      "hash": "sha256:c691600ef8eca27c86194b3b5fa00eb330c400a88ec4e1958664da31069d9396",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-private-details.ts",
+      "hash": "sha256:29ced1c11e16ae2ba1220a71cf4b1275bd93453c5a38fb0dd96f0354a270ce9e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-skills.ts",
+      "hash": "sha256:74be232a47859a28cf3171f70beb3fb7a307ef4165f6aebad77277c7f9ee3851",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-time-off-policies.ts",
+      "hash": "sha256:c2ce5e3a6fc8b3365d6b349398095a0e05d5415183e44a8bee554725c670dfad",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employee-work-schedules.ts",
+      "hash": "sha256:7e7d3b0c6e63ae746538e0280c58a7e17191b861e695ba7eafd5cf89a3126ed9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/employees.ts",
+      "hash": "sha256:e13e3b2a145e20bc19009926c0c5abf44e88b5d2de1e54973bb4c10256f6f1ef",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/equipment-assignments.ts",
+      "hash": "sha256:8d760a7a14d4699ef1b641e164e8c0f2d25e83ceef8928d6d89fc9893ce63490",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/equipment-items.ts",
+      "hash": "sha256:fb31ccf0602c3f661a371898fb8db0d43a8f7fbdc6bb271c30d88770afd6f1a5",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/equipment-requests.ts",
+      "hash": "sha256:bbaabf843eb630562dfcc94fa8d48551b358af22673f9fe5faf6b222095cf988",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/expense-capture-addresses.ts",
+      "hash": "sha256:42e691e3ef3b542bc3b10d7dace329a4ae44aa0d6f8652419c3e04c59e117106",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/expense-categories.ts",
+      "hash": "sha256:01961da971401ffbac284830719f7312f71a7bad91eab7fb0026dd6346290464",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/expense-flags.ts",
+      "hash": "sha256:8605878f5717c9ff8524ec34e79898b28849597bc7a6240455b6512456cd90a6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/expense-policies.ts",
+      "hash": "sha256:c05c82b3a9d5a87deea8ae125107d6c299e8f21acc354a13bd8e551f6640f548",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/expense-trips.ts",
+      "hash": "sha256:465af9aced7e57fd9a01f4ac5deeba544cbbfefee1a4ea25b50ac9eea685e485",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/expenses.ts",
+      "hash": "sha256:567d5e0c16a4c26df5de8045849e351afe47754adf51bfa5bcbc25707d26ef38",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-comments.ts",
+      "hash": "sha256:2507d39ec451a01ef114700d86db290b5c435cdbea542c43e2f2766b9f5371a9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-copy-operation-items.ts",
+      "hash": "sha256:fc71935a6f7dd174aec3026759ab7fa55b84f3d8361083d1fb74fdbff5ba86e8",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-copy-operations.ts",
+      "hash": "sha256:7c84b6ead323691393084040ec14126c18da8fb199d11770650d5529a88c1ea3",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-drive-grants.ts",
+      "hash": "sha256:d21b218de8d4f4511fbe8fd5d0ad4cb2d323a865290dfa7ff4f22a8d403fdb62",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-drives.ts",
+      "hash": "sha256:3b84813dc02fcadbdfca3ff60994809c8907e4aee7953eaab1f96c57c1423e28",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-node-grants.ts",
+      "hash": "sha256:b4c37218866cf4c9effa6b0b6b1e988da870bfacadee095fd3fc1cb13d39402b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-node-user-state.ts",
+      "hash": "sha256:ae619437fa7e946e4ad3606cdc731ab51d017dc7011d177cfc26d31fedee1c29",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-nodes.ts",
+      "hash": "sha256:8dc016db1a9056501d82d65e46ce6ff6af113a5bc39b736e4bd60fe1ac27d320",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-share-links.ts",
+      "hash": "sha256:599b2d19b309c456c07a525d11369b7fee0121d9d3693e099f1e08834435cc56",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-storage-settings.ts",
+      "hash": "sha256:39921bf08603a01d19f24ed041da0fcdda0ef485118ed38272565e0574b102ae",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-upload-reservations.ts",
+      "hash": "sha256:ec78e990a06c06f9a65b0bc03017efe29310a5a5fa1e85717140561db80e48f2",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-versions.ts",
+      "hash": "sha256:cce809b87b0fa8aa4821c5826b589be954f7bf491da5fa25a084f428065bfcb0",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-zip-export-items.ts",
+      "hash": "sha256:0d3329780162106efe075f444f8af170f6f4ce758432299bb4be39bececb9608",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/file-zip-exports.ts",
+      "hash": "sha256:4b26220d5d94704499f96119ce0518349ec9ef796f95b4c6e08896ac02e7e32c",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-applications.ts",
+      "hash": "sha256:8ea282fb41c3b209d24ce57dceca360e193f952e939aa353a4af9f88369302d8",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-candidates.ts",
+      "hash": "sha256:ef0f47a487afbe49e5567e7ef046dff427db312fa4570cccb73694280e894e39",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-email-templates.ts",
+      "hash": "sha256:a36fab9e1a5d355cb1c5d615fbd87a8aed9860f3d83ef6f9879d741bde484017",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-interview-interviewers.ts",
+      "hash": "sha256:09534baf87f6dc616d30e3d06b00bf43e67f8f8b906a271d2e2cca0bbc7f44fe",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-interviews.ts",
+      "hash": "sha256:404baf4a5fd55a99c8720880d341248689dfd4632634c5aa57fed6e967c4c9c2",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-jobs.ts",
+      "hash": "sha256:03f0ddf5e37f896415f34d7e5424b024cd70c8d5eaad0c248bf53b34840c31e3",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-scorecard-scores.ts",
+      "hash": "sha256:31b7cc60bacf54f18dc11ef9f8cd34819dd4587ff5e6b62bfb1a766ccdd10610",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-scorecards.ts",
+      "hash": "sha256:a4c7aeeb86b96ef1e9dffe39f5d8b04132d76739a586a8157f77c29ec4a73baa",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-stage-criteria.ts",
+      "hash": "sha256:54fde2d9a533baf446807b49bcc251cdd478f58e655d36b00376b8a90de5fd4b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hiring-stages.ts",
+      "hash": "sha256:100ad92d1c69d773bcd35379e883fa903ec8b72bd96e9ef5b7e437eb1dbfc0ad",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hr-default-schedule.ts",
+      "hash": "sha256:f4165907d38b7936128a947d31e30c1e3ec5d2aaf2a3369155e310a289584102",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/hr-settings.ts",
+      "hash": "sha256:133bfb73f349301a35c01b222422d773dc0dcff40e16b8266c09a1e56ad91882",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-automation-runs.ts",
+      "hash": "sha256:04a61606a51f92a1677082f67b4d1cf1d3438ebae0467b9762e9685a0b1b5f8b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-connection-secrets.ts",
+      "hash": "sha256:9276bfa1c67de8a7b76e3d518a0863bfeef4e8282c29832e6d50aac56bc9c435",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-connections.ts",
+      "hash": "sha256:ec22dd423693e9cf26a9b94588a068b4073ed9fdd568d2d77ea57cd52f343222",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-deliveries.ts",
+      "hash": "sha256:fa5289a4ecb802c5bfa95d5122f2f158442bd8b993354f3b79f3a9eb93ac5543",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-delivery-attempts.ts",
+      "hash": "sha256:7bcf77af92a24548d3ffeec9e39eac92fad2ca1a14c93a6c6c09a543ef6f11ea",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-draft-suggestions.ts",
+      "hash": "sha256:d55fb937ba3b49b0369ffc8789112ab8616408b987afb90b55bb8bf4913562e6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-endpoints.ts",
+      "hash": "sha256:13dc14577c31a9f17f4ea5aeb879ddc33f9b872a157660f4995159edd276911e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-threads.ts",
+      "hash": "sha256:aad37c7de9433dbdfb82c6cdddfe17cde0455593050fa42a7a4bcea1658a38e7",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inbox-webhook-jobs.ts",
+      "hash": "sha256:12dba905cb9cabcfcd1ff87f6a5b21cc26202da02dc970920475d117db698195",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/integration-categories.ts",
+      "hash": "sha256:c7a9f8034da28c75f30cb2f23145a7a36237bfc1d83c3e6cfe9308c3b852444d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/integration-definition-categories.ts",
+      "hash": "sha256:5e7aa2db92842aa9c108053760c692fbbb7d2bc48c20edb62bff593efc225ac4",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/integration-definitions.ts",
+      "hash": "sha256:06728da79e40605c096c06d6b909595eb7d7d86c93ae955d1cd79addb584d395",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/integration-installation-secrets.ts",
+      "hash": "sha256:ce8a8973d176a3bb494c983d24bc1a0fdd538aeac48ac0d371d66ebe73eb17f9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/integration-installations.ts",
+      "hash": "sha256:c35239bc03706ebe5723ddddb60eefd96cee4143d29492694da813cd8012b515",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/integration-requests.ts",
+      "hash": "sha256:15d4f542fd2df4dcb686972d5b16ba07bcefae27e53305828bf45ca8739ad6c9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/integration-user-authorizations.ts",
+      "hash": "sha256:884e4dc7972b2873492f5729c15ff2fe2e32512b599ee61ac2f5dc03e5d65aba",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inventory-allocations.ts",
+      "hash": "sha256:96b8cbecab99cdcb949b251d6b13a5501751fa02ad6c995f917e28c9195e07d8",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inventory-locations.ts",
+      "hash": "sha256:bc733d37810b35ada687cbfc586a6033e0b2e17b07a1b121c543c729abbd0774",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inventory-movements.ts",
+      "hash": "sha256:eaac9a699f5bfa4e5dae62c8f3752bc30bc09ba6b4d74502962bece379291d54",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inventory-reorder-rules.ts",
+      "hash": "sha256:909d4e12979dcfcdb7aa3b5266ba8d476fc95198bb5e9047000ca0e0382ebac2",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/inventory-stock-records.ts",
+      "hash": "sha256:bfcf8813aa8dc2a3171ea8f245bf568a8cbde2e5507b31762472c026459489e0",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/invoice-charges.ts",
+      "hash": "sha256:13206103574a545e991b7defe68f1477a16f29799e8677f96d7336a5a7d9db60",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/invoice-lines.ts",
+      "hash": "sha256:3db2a14780b997ab9b267a4cd73ff4aa4ac7f6731d8ef2388028a32196a66dd4",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/invoice-payments.ts",
+      "hash": "sha256:949e609915be3df061cbe80ad862084e98639a5ce0c6fcd6314199d6179e4c4b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/invoice-status-history.ts",
+      "hash": "sha256:e741878b1958d3c55a206620cbc37889447f20853bbc5e47857f955714a0dbe4",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/invoice-tasks.ts",
+      "hash": "sha256:ecc86b960fd3f480b6df7ea360ab2d61e7f6110247c9c75ff6443482cd7c6278",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/invoices.ts",
+      "hash": "sha256:1c17b1df07f9ae3464cd283e3a6ed1982788d6eb6abd0d1ce8f65994a6f5d7a0",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/knowledge-chunks.ts",
+      "hash": "sha256:494a9846b4fe744adb7d7a8ee81d971ab96844cdadd797c8dd7fc019bfc7047a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/knowledge-collection-grants.ts",
+      "hash": "sha256:23d4b38230e8349c678414d6d73c0b09a92ac9342ef9403073f8c6fd1faef598",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/knowledge-collections.ts",
+      "hash": "sha256:bfcf06a9aa4464ddc1eafa766aa4635552bcfc0cd1307387a89952f30832ef18",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/knowledge-files.ts",
+      "hash": "sha256:e079bd479e5eb650514c4b82d0755500cdb5c0a355b0ceb45f74e08e936a70c2",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/notification-deliveries.ts",
+      "hash": "sha256:1b5011be977591d303f3550f1b50900b823915f0d4ed5e581b333b581ca07e85",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/notification-events.ts",
+      "hash": "sha256:3f11bcc0cb9aa7285baa8c96bae145866552ef742852fe39511a4f9dfd8444d6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/notification-preferences.ts",
+      "hash": "sha256:21c30ca78c71e052256634b49a798fc6895b7bcdb325a13d8c9166d99d0b208d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/notification-recipients.ts",
+      "hash": "sha256:39c08db785a00ec1eb2ae99c53ea4ea2883ab0471f3611c7fdc0f14e5e92e605",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/notification-subscriptions.ts",
+      "hash": "sha256:ea26823e49c9586018da698c63d40de3636fbeddf9eacb648a03afd17f8a9690",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/order-digital-grants.ts",
+      "hash": "sha256:dbfc4941b828ce74dc259929c2be29389c9199412b33597648dfebcc09b2bd06",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/order-lines.ts",
+      "hash": "sha256:56ca6d490f4383e17471a84866b0392e5e791fa5b14a51d476a97e02a579aadd",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/orders.ts",
+      "hash": "sha256:3f918f461c5bc46a6c8df0f0a1e39829fde545e32fd229e701cee88b4d2316e6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-ai-action-policies.ts",
+      "hash": "sha256:caca016bf92f0f7c8388e5392ea6a14def9c31f0cc21231af39ef3c1aea90a1f",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-ai-policies.ts",
+      "hash": "sha256:95d1ac1ad1fbe5f25a5fab66361897bd5cab0b6b27b992a84e5dfc7a70d8ca9f",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-billing-customers.ts",
+      "hash": "sha256:8a48a32084c79f5815a57bbfc28337fbad356b87d2fa3e27f9c5e8734d848726",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-billing-top-ups.ts",
+      "hash": "sha256:a5e54201401c0631b3bfd5122212e5106a8a6f3f02674a8a207585a7cd41b0d9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-brand-images.ts",
+      "hash": "sha256:add24fa60b23007ee34eb70d6cf2e51aa3d0cb753c7b354bf79a1a6b1eb6d2c4",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-invitations.ts",
+      "hash": "sha256:7a579c5709ef07f62b2ba44a520b67d14d6b2a5cacb5c8b7d07d67e7bc51133a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-invoice-recipients.ts",
+      "hash": "sha256:39772fdda7a4d90eb961d8e3ca598d1f948b6587742af77f60ee61ecbe48fc54",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-invoices.ts",
+      "hash": "sha256:b2b1dcbc1e6c1d9bbfc500cb0d6c4129829e48458f375546104ec0ce6c0ceb4e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-number-sequences.ts",
+      "hash": "sha256:c0a51a80623be33a78e633e1be9a104e169ec6605db07fe2b2f879a4a9df9738",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-payment-accounts.ts",
+      "hash": "sha256:fa4212ba283bdd92522a5236e29441736a13384427d29535df4ab74fefb39cdb",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-payment-methods.ts",
+      "hash": "sha256:2d48e7a720134c3cc18d991d08b687d9289c0890eb722ded4b009a05fa2b93d0",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-permission-overrides.ts",
+      "hash": "sha256:2b4e496570342ece0794da5b970684f3c6a01894b3b86177c2e211d02ac6da5d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-subscription-history.ts",
+      "hash": "sha256:3893cd3307a5e4d61ada8a138f2ee9d3335ab5ca7a8d97b7a5662331112db4b1",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-subscriptions.ts",
+      "hash": "sha256:597b366c6ed12cf1b05ca74e3310ffdfe2f3044fc4133ca40c22fbccab5c36c6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-tags.ts",
+      "hash": "sha256:378c826f0c6988e1ddef687a245b5ddc428a6de5b132821ee92349aad7c2a44a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-tax-ids.ts",
+      "hash": "sha256:f480b51df0fd2efcb8da2aae1b6002a72a06ff665653615f0eceac3318799454",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-usage-events.ts",
+      "hash": "sha256:e261f676023e4bc42700f5cfe4d4591c3c5906cd2f89991c119cbbad1138bfc3",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-usage-periods.ts",
+      "hash": "sha256:db338cd72b52fe9ac15a8776641b112418ab9ef76218f0b6414a6a303dd58414",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-users.ts",
+      "hash": "sha256:e4df6fe0de787044f8dd478b658a39d0b61556ddc92644bb70b401ded08b0604",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organization-vat-rates.ts",
+      "hash": "sha256:fe929efd29637f1fb58dc37fb9d96e84fb8cdb3e006e99bcddba62e46b8f9fea",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/organizations.ts",
+      "hash": "sha256:890d06c43ec37c90cc99190cbf796b0911c8769c2eaa6a03da6e2d04834fd14e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/payroll-periods.ts",
+      "hash": "sha256:d6bee41242a3837bc1427620923e4fd6e5f1aba6767b70aa5e7a666e3900af66",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/permissions.ts",
+      "hash": "sha256:450e9f0e1b8b03cf3edf62bee167f2c0a35dce38e04f001e43d403162aecb04a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/platform-settings.ts",
+      "hash": "sha256:c37b1c2bc23ae0af6037e0d0820d8e6e7cd301940434c0abdc53e0935e959cc9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-categories.ts",
+      "hash": "sha256:3b6a2698fe36cf2912fbbaa9145697426230e5b347c644e5efb1e545c6a687d4",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-category-assignments.ts",
+      "hash": "sha256:569ace0a0069e6d4ee31202e6ed08d2dde57bcf93fe22c00fb5e21a39d04f2ba",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-digital-files.ts",
+      "hash": "sha256:ca5b90d991711eefb731534444b72829fd5095dcf9fbbd24aa9f4b43c2c36ca0",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-license-keys.ts",
+      "hash": "sha256:2ec458d6c8dbeb298be8146d276c470f164dcdf8459c4afd117c748c02ca2157",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-option-values.ts",
+      "hash": "sha256:f3cddfc6bd816054446d4e3c0995ff42653aa9617dce1babfa3673c182113ad9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-options.ts",
+      "hash": "sha256:8507156af23fdd20fbea6d127361a563add7a77130a064872b4292d35a990601",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-scan-requests.ts",
+      "hash": "sha256:63722806783dd3a1fbbb4563ecb688061627c863b6e05249978e00fd6b87ab86",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-supplier-links.ts",
+      "hash": "sha256:9054449c2186e660180a5bc4e4d6d1f7b27cd5d1493d99e99dee67b554214862",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-variant-option-values.ts",
+      "hash": "sha256:57198c21e2792265f27f2cc06ae699f92c70ba33fb6585ab0a4d9d12990f9856",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/product-variants.ts",
+      "hash": "sha256:3c42f65dcedaa8dc3b855c2385ba91a4db5d4ea7542a085742fa76498eef7892",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/products.ts",
+      "hash": "sha256:57e1be8d6b24f25a9acecadc2905d5a4f8eb47b4d8b2c16302d20a27009f819d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/profiles.ts",
+      "hash": "sha256:910ff2b45ef5af838f3f9e94fc63abe75d694eadc3950f66d01d1caddbdcfb38",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/promotion-eligibility.ts",
+      "hash": "sha256:fc3b490b0fb32fc085840b2c52f544e509b6c2a6ccf145a45e1b6031947b143c",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/promotion-redemptions.ts",
+      "hash": "sha256:138b1baf74ee8c8e08ad2824acdd79d99834a8bf4202c13d169d7eb0479695a6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/promotion-targets.ts",
+      "hash": "sha256:f904456bd28a33893b191a2dc9922a681724d651f32d9848ed5f7e0a1109afaa",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/promotions.ts",
+      "hash": "sha256:fee2cac903967a18b2e02569b12f26abfa9fcbc8fe331fbf662c813ed29061a1",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/public-holidays.ts",
+      "hash": "sha256:2f211461a4cb1ab232a3babcb63a850a71ea948574a3ef89a409ae44233efcd1",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/purchase-order-lines.ts",
+      "hash": "sha256:a3f903f4dfde22c9f2e9c72fbbb2d962ca934ee886503c98c0941d94f991c94c",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/purchase-orders.ts",
+      "hash": "sha256:bb569e0fd76f63d307f5d2b26c4fd18aca7d6c9b464dae11a8a5d07c9886ab92",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/quote-assets.ts",
+      "hash": "sha256:06ae08661944e847edf699dd31c3000fc972252fcd110d3e1220f96a62b58c5b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/quote-change-requests.ts",
+      "hash": "sha256:1ddba744c83745c8850a3b0147c27c4d04b816631acf594ff14f1910ee9db92a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/quote-lines.ts",
+      "hash": "sha256:23efff3ae8890ffe8a4c76a7ff3c10a2bb9189d59561934d20419b34f275f04a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/quote-status-history.ts",
+      "hash": "sha256:04ca0caa337b5954a68b6d91add04792a8836f30fffd8abca28aabfb8e5f9ef4",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/quote-tasks.ts",
+      "hash": "sha256:b291c5dcdbf9d47ba5fed732f924cc589cac2eb61290e1bc90a2ccae53a83871",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/quote-version-lines.ts",
+      "hash": "sha256:656a96e5caf83225ebd730354a2992e6dcf7f31a6dc20f62a7a7853ceb69b000",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/quote-versions.ts",
+      "hash": "sha256:8b6f8a0cf5b12d8aae222a1d5bbe970f5c26a4008791ffab54f5a250195d7019",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/quotes.ts",
+      "hash": "sha256:4ed304b3087524a7b25b22bc49d3b77208fd72956364fe6ce5e47238728ea1a6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/role-permissions.ts",
+      "hash": "sha256:4768fced95679192ccfd80761556eefc16bb527b2ae83a14952812c50f818e2b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/roles.ts",
+      "hash": "sha256:178589c43156c62e51e37b0a7fa8b33c878a5d991bd2b1b17195ed37df14fd24",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/shipment-lines.ts",
+      "hash": "sha256:feec7c42eacab42ee8198fe56e5a4c00fde7d8612cc254f327e5f05f572511d1",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/shipments.ts",
+      "hash": "sha256:07d87c1412c554b6265de5c75fe136bce5f0028435817c0b6a82848401434bf1",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/sick-leave-cases.ts",
+      "hash": "sha256:4bc6f1229155c2962615dd86ebed9838382f51c5b827b3494828163781919db5",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/skills.ts",
+      "hash": "sha256:427294d33d395bf9714eb05d9fdd152cf85654fd58aa86578623c318d0f896db",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/stripe-webhook-events.ts",
+      "hash": "sha256:305f322fbfe24645d2f98e1a8b98294f4c69625fc567d104aa937c3379b646e4",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/suppliers.ts",
+      "hash": "sha256:fc979545120ce09aeddb204055c47a25fa155e13abd54370f3317d0e911159b9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/task-assignees.ts",
+      "hash": "sha256:8c22212380d5e32d47881ba1c2ccc72a700dc2d17f849d54bc93766932c13e48",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/task-hold-reasons.ts",
+      "hash": "sha256:e7ba3ca539094438983879c9240c7052f71383d1cee4ac4649a96bd3d9a0e6d1",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/task-materials.ts",
+      "hash": "sha256:b9471a2f5a6f5663fe32ae933b501e5d715acca8c8b754af0c5b3cec44849e37",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/task-required-skills.ts",
+      "hash": "sha256:9fd81df7bce6940b7132fb7f04ebb7a6aff7120f1f99f41b4aea86893158fec9",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/task-tags.ts",
+      "hash": "sha256:2ed174c618e6d0a4453f733479400feff462c38dd0e39ad2fd88e45ede4c4359",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/tasks.ts",
+      "hash": "sha256:288a9026cf419f6cfc2d3f98ca9059564850e581c5b4177cb8e9dd8d34b2fc96",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/team-members.ts",
+      "hash": "sha256:c44a5df6d39cf07b6477d65aeeb49498449eae804e80d1dcb971cebd7ddbc77e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/teams.ts",
+      "hash": "sha256:7076c4b28319aeab84048b66183184e207fdacfcb780b2fa3c82ac545b9aa433",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/template-invoice-lines.ts",
+      "hash": "sha256:4655e6ae098caff137608b20800d85e83488e3fa1f6e44345a14ba46add19fc6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/template-onboarding-items.ts",
+      "hash": "sha256:31fe42a9f7fd9fe84bad4130a8b2444e8d0a72a133eb398e67be047f405209cf",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/template-quote-lines.ts",
+      "hash": "sha256:cd31f83d44dea751ca2754eca78ee6dccf076f08f2e8f803779381aff055a6fa",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/template-task-assignees.ts",
+      "hash": "sha256:bd63d6de1d805ae982a557c9f1a8f74b75d0b462e093db18b0d642f1dec74b3d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/template-task-settings.ts",
+      "hash": "sha256:689ef0bedaad89704e83eec8a5d706860242db4dda8f1042f9eb1260de0abf9d",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/template-task-subtasks.ts",
+      "hash": "sha256:bcbac8d4c718ca4319a0c3510ec423bbc9da34d8f571a54cc265fe0b93d834b6",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/template-task-tags.ts",
+      "hash": "sha256:cf7e48001096408c6a3752e2c87c8b48909309073888bb119c19fbc9d1c4b448",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/template-workflows.ts",
+      "hash": "sha256:940ba47ae2ede92bf715d319c01477948acb78bd2b4999b80678ba9468f86fd7",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/templates.ts",
+      "hash": "sha256:0e1fcc03c09db2fdf1818fae18d2b71d78cc9b188b7bbbbce08b3fdc74d7f603",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/time-entries.ts",
+      "hash": "sha256:21477a25831563df7ecfc7265c188f4bdc069d5f1289ff0bde84ba06d725ed36",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/time-entry-dismissals.ts",
+      "hash": "sha256:7b49934e7d25ef8d96aa057440d95a54adbe1b44c012c2cdb40dcd2445ef58ed",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/time-off-blackout-periods.ts",
+      "hash": "sha256:25b7f6d5d497c62bf99106f9b7e3f43f0ec6e5ed6c9d7f50ffe86c41832cd341",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/time-off-feeds.ts",
+      "hash": "sha256:40ef08951476f76e4ced3557ada6b0a8ce178848fef77ca4fe7819e83ac9d19f",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/time-off-ledger.ts",
+      "hash": "sha256:d64b202aded4bf2d940b1eb0d36fcb2ff1b4449c98c855620d2fc4da69e41295",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/time-off-policies.ts",
+      "hash": "sha256:9d3925505001a2f6fbbbb4651d0562229b4468e02cbec573dd871be90e8f46c5",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/time-off-requests.ts",
+      "hash": "sha256:6db80c20aa7008395079ed90c586f3b07f53821137c0ec844862a1da3bae142e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/time-off-types.ts",
+      "hash": "sha256:cc8dc9f40193b6e5c07e598eaee57ceaec54e1a0b60b957f710a14a1cd01751e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/timesheets.ts",
+      "hash": "sha256:7d840ce9f5bb2173f458db2ead97c25d00e8a858a45635e43c2debd0144edde2",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/user-roles.ts",
+      "hash": "sha256:8bdc335878692b5d05f417ba358ebf8783791dcb47acec6cc39b9d68161ca75e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/webhook-deliveries.ts",
+      "hash": "sha256:9ee0e8d2f066dc35efc15b239c3028584f6930c82d84a8d43c5157c628977473",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/webhook-destination-secrets.ts",
+      "hash": "sha256:84b25d0bebd5c133941ec10e992469230cdef6564aa2eb33a537be63d7ffa234",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/webhook-destinations.ts",
+      "hash": "sha256:6962d9e31faa39ebf549fa35232db97135d117b6274dc5f3857f63842520d912",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/webhook-endpoint-secrets.ts",
+      "hash": "sha256:15363ca8f739ce9a2986fdc76c4ffbe95803c157032aaf5a32a8f2add69f0e2a",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/webhook-endpoints.ts",
+      "hash": "sha256:d1c5aa128180401323ffcc87b0fefd684b05e749eedc39e0c0c754f7961f4a05",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-definitions.ts",
+      "hash": "sha256:b72c3017a9cd8200554548e5a17acd9be47edadef7fbac15ebc840eb29c83081",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-events.ts",
+      "hash": "sha256:a171c64ad87ed92c16438a306bd27ce8da1895aefe70c9f82c5c4bd853116599",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-grants.ts",
+      "hash": "sha256:4cabcc5e8237ee681c089eaf2ee293b89fe3aa20cf0fefa144b15d4343feee0e",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-lifecycle-events.ts",
+      "hash": "sha256:e2e8578690a007b43a93fa771b5a04263b8a4304ae08b76fed858a1475ad9a90",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-lifecycles.ts",
+      "hash": "sha256:c3a575fc711d9716c172e34d6f041d2a87077c427f94b655b7b51ed09089b096",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-opt-outs.ts",
+      "hash": "sha256:e61f3e6476fe76c88a42efd9bcff0fc64463bf0ec2dd2c60b3487d76bce07019",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-run-steps.ts",
+      "hash": "sha256:ace460d23e40fb4facacdadfb58c170534dd8c66071b4b70638fc82fc680eabe",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-runs.ts",
+      "hash": "sha256:96d0bfebcf50cd469e1a3d4229d9e8c79ab4f4d86cc104b890d60828c29abe4b",
+      "task": "types"
+    },
+    {
+      "path": "src/tables/workflow-schedules.ts",
+      "hash": "sha256:04642af2e5d3ef13ca70220f64bbfc7176c143e268c86b3c5c88e9241ede5af6",
+      "task": "types"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_014_read_sets.sql",
+      "hash": "sha256:85c58bf5950f56cad7a3b7d983a0cbdda829839fcc8346b60aa7b3dbbf10e6c3",
+      "task": "types"
+    }
+  ]
+}

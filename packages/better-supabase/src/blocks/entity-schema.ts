@@ -53,6 +53,8 @@ export interface EntitySchemas {
   readonly change?: EntitySchema<unknown>;
   /** Listing them (`TaskListOptions`). */
   readonly listFilter?: EntitySchema<unknown>;
+  /** Public payload projection returned by read/write endpoints. */
+  readonly output?: EntitySchema<unknown>;
 }
 
 /** The keys of `EntitySchemas`. */
@@ -60,6 +62,7 @@ export const ENTITY_SCHEMA_KINDS: readonly (keyof EntitySchemas)[] = [
   "input",
   "change",
   "listFilter",
+  "output",
 ];
 
 /** A block's input schemas, by entity key (its default singular noun). */

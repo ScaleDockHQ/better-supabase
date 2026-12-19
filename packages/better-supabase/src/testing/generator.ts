@@ -116,26 +116,34 @@ export function testGeneratorPlugin(
 ): Promise<ConformanceReport> {
   const config = options.config ?? resolveConfig({}, "/project");
 
+  const extras = options.extras ?? { tables: [], buckets: [], realtime: [] };
+
+  const provenance: GeneratorInput["provenance"] = {
+    source: extras.fromMetadata ? "metadata" : "snapshot",
+    unavailable: [],
+  };
+
   const input = (): GeneratorInput => ({
     meta: frozenCopy(options.meta),
     introspection: frozenCopy(options.introspection ?? EMPTY_INTROSPECTION),
-    extras: frozenCopy(
-      options.extras ?? { tables: [], buckets: [], realtime: [] },
-    ),
+    extras: frozenCopy(extras),
     config: frozenCopy({
+      schemas: config.schemas,
       output: config.output,
       databaseTypesOutput: config.databaseTypesOutput,
       casing: config.casing,
       json: config.json,
     }),
     imports: { runtime: options.runtime ?? "better-supabase" },
+    provenance: frozenCopy(provenance),
+    dependencyTypes: frozenCopy([]),
     model: frozenCopy(options.model ?? modelFromMeta(options.meta)),
   });
 
   return conform(`Generator "${generator.name}"`, [
     hasName(generator),
     [
-      "targets generator API 2 and declares a version",
+      "targets generator API 3 and declares a version",
       () => {
         const problem = generatorProblem(generator);
         expect(problem === undefined, problem ?? "");

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"integrationDefinitionCategories">;
+export type Insert = InsertOf<"integrationDefinitionCategories">;
+export type Update = UpdateOf<"integrationDefinitionCategories">;
 
 export const integrationDefinitionCategoriesTable = /*#__PURE__*/ defineTable({"key":"integrationDefinitionCategories","name":"integration_definition_categories","schema":"public","kind":"table","columns":{"definitionId":{"db":"definition_id","type":"uuid"},"categoryId":{"db":"category_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["definitionId","categoryId"],"uniqueKeys":{},"relations":{"category":{"table":"integrationCategories","kind":"one","nullable":false,"foreignKey":"integration_definition_categories_category_id_fkey","columns":["categoryId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"definition":{"table":"integrationDefinitions","kind":"one","nullable":false,"foreignKey":"integration_definition_categories_definition_id_fkey","columns":["definitionId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"}}});

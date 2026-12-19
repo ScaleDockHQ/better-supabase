@@ -5,7 +5,16 @@ import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
 import { readUIMessageStream } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resumeUIStreamResponse } from "../../../src/ai-sdk/workflow/index.ts";
+import type { AiChat } from "../../../src/blocks/ai-chat/index.ts";
+
+import {
+  durableSteps,
+  preFlushUIChunkCount,
+  preFlushUIChunks,
+  resumeUIStreamResponse,
+} from "../../../src/ai-sdk/workflow/index.ts";
+import { createWorkflowToUIChunkTransform } from "../../../src/ai-sdk/workflow/ui-stream.ts";
+import { AsyncResult, ok } from "../../../src/core/result.ts";
 
 // Only the World is faked: the chunks go through the installed AI SDK's own
 // transform, normalizer and client-side reader.
@@ -354,5 +363,178 @@ describe("resuming from the tail header while the run writes", () => {
         whole.message,
       );
     }
+  });
+});
+
+describe("data-weather, message-metadata and sendSources across shared path", () => {
+  const MIXED = [
+    { type: "text-start", id: "t1" },
+    { type: "text-delta", id: "t1", text: "Forecast: " },
+    { type: "data-weather", id: "w1", data: { city: "AMS", tempC: 18 } },
+    { type: "data-weather", data: { status: "fetching" }, transient: true },
+    { type: "data-weather", id: "w1", data: { city: "AMS", tempC: 20 } },
+    {
+      type: "source",
+      sourceType: "url",
+      id: "src1",
+      url: "https://weather.example.test",
+      title: "Weather",
+    },
+    { type: "message-metadata", messageMetadata: { model: "gpt-5", step: 1 } },
+    { type: "text-delta", id: "t1", text: "20C." },
+    { type: "text-end", id: "t1" },
+    FINISH,
+  ] as unknown as readonly ModelCallStreamPart[];
+
+  async function liveMixed(
+    parts: readonly ModelCallStreamPart[],
+    sendSources: boolean,
+  ): Promise<UIMessageChunk[]> {
+    const chunks: UIMessageChunk[] = [];
+
+    const stream = new ReadableStream<ModelCallStreamPart>({
+      start(controller) {
+        for (const part of parts) {
+          controller.enqueue(part);
+        }
+
+        controller.close();
+      },
+    }).pipeThrough(
+      createWorkflowToUIChunkTransform({
+        sendSources,
+        uiStartIndex: 0,
+        onError: String,
+      }),
+    );
+
+    for await (const chunk of stream) {
+      chunks.push(
+        chunk.type === "start" ? { ...chunk, messageId: "m1" } : chunk,
+      );
+    }
+
+    return chunks;
+  }
+
+  it.each([true, false])(
+    "matches preFlushUIChunks, preFlushUIChunkCount, live delivery and resume at every offset (sendSources=%s)",
+    async (sendSources) => {
+      const full = await liveMixed(MIXED, sendSources);
+      const whole = await applied(full);
+
+      expect(whole.errors).toEqual([]);
+      expect(full.some((chunk) => chunk.type === "source-url")).toBe(
+        sendSources,
+      );
+      expect(full.some((chunk) => chunk.type === "data-weather")).toBe(true);
+      expect(full.some((chunk) => chunk.type === "message-metadata")).toBe(
+        true,
+      );
+
+      // Prefix counting matches pre-flush chunks for every prefix, including empty.
+      expect(await preFlushUIChunks([], { sendSources })).toEqual([]);
+      expect(await preFlushUIChunkCount([], { sendSources })).toBe(0);
+
+      for (let len = 1; len < MIXED.length; len += 1) {
+        const prefix = MIXED.slice(0, len);
+        const preFlush = await preFlushUIChunks(prefix, { sendSources });
+        const count = await preFlushUIChunkCount(prefix, { sendSources });
+
+        expect(count).toBe(preFlush.length);
+
+        world(prefix, len - 1);
+
+        const opened = await resumeUIStreamResponse("wrun", {
+          messageId: "m1",
+          sendSources,
+        });
+
+        expect(opened.headers.get("x-workflow-stream-tail-index")).toBe(
+          String(count - 1),
+        );
+      }
+
+      // Resume at every offset 0..full.length reproduces the exact live message.
+      for (let index = 0; index <= full.length; index += 1) {
+        world(MIXED, MIXED.length - 1);
+
+        const resumed = await chunksIn(
+          await resumeUIStreamResponse("wrun", {
+            startIndex: index,
+            messageId: "m1",
+            sendSources,
+          }),
+        );
+
+        expect(resumed).toEqual(
+          index === full.length ? [{ type: "finish" }] : full.slice(index),
+        );
+
+        const result = await applied([...full.slice(0, index), ...resumed]);
+
+        expect(result.errors).toEqual([]);
+        expect(result.message).toEqual(whole.message);
+      }
+    },
+  );
+
+  it("handles empty segments cleanly during resume and persistence", async () => {
+    world([], -1);
+
+    const response = await resumeUIStreamResponse("wrun", {
+      startIndex: 0,
+      messageId: "m1",
+    });
+
+    expect(response.headers.get("x-workflow-stream-tail-index")).toBe("-1");
+    expect(await chunksIn(response)).toEqual([{ type: "finish" }]);
+
+    // Persistence keeps persistent data-weather (deduped by id) and metadata, drops transient.
+    world(MIXED, MIXED.length - 1);
+
+    const savedCalls: { message: { parts: unknown[]; metadata?: unknown } }[] =
+      [];
+
+    const chats = {
+      messages: {
+        saveAssistant: (call: (typeof savedCalls)[number]) => {
+          savedCalls.push(call);
+
+          return AsyncResult.from(async () =>
+            ok({ messageId: "m1", parentId: "u1", created: true }),
+          );
+        },
+      },
+      // SAFETY: test double implements only the method `save` invokes.
+    } as unknown as AiChat;
+
+    await durableSteps(chats).save({
+      chatId: "c1",
+      message: {
+        id: "m1",
+        role: "assistant",
+        parts: [{ type: "text", text: "Forecast: 20C.", state: "done" }],
+      },
+      parentId: "u1",
+      model: "openai/gpt-5",
+      runId: "run1",
+      status: "complete",
+      streams: { workflowRunId: "wrun", streamIds: ["s1"] },
+    });
+
+    expect(savedCalls[0]?.message.parts).toEqual([
+      { type: "text", text: "Forecast: 20C.", state: "done" },
+      {
+        type: "data",
+        name: "weather",
+        id: "w1",
+        data: { city: "AMS", tempC: 20 },
+      },
+    ]);
+    expect(savedCalls[0]?.message.metadata).toEqual({
+      model: "gpt-5",
+      step: 1,
+    });
   });
 });

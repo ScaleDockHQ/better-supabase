@@ -48,46 +48,181 @@ export interface PlanGate {
    * create.
    */
   readonly unresolved: readonly RenameCandidateLike[];
+  /** Hints that matched more than one candidate and were rejected. */
+  readonly ambiguousHints: readonly RenameHint[];
+  /** Ordinary drops (`verb: "drop"`, `dataLoss: "none"`), not blocked. */
+  readonly ordinaryDrops: readonly PlanActionLike[];
   readonly destructive: readonly PlanActionLike[];
-  /** `true` when a destructive action is present and `allowDataLoss` is off. */
+  /** `true` when a destructive action or ambiguous hint blocks the plan. */
   readonly blocked: boolean;
   readonly issues: readonly Issue[];
 }
 
-const HINT = /^--\s*bsb:\s*rename\s+(\S+)\s*->\s*(\S+)\s*$/gmu;
+const HINT_LINE = /^--\s*bsb:\s*rename\s+(.+?)\s*->\s*(.+?)\s*$/gmu;
+
+/** A parsed identifier segment; quoted segments preserve case, unquoted fold. */
+interface IdentSegment {
+  readonly value: string;
+  readonly quoted: boolean;
+}
+
+interface ParsedIdent {
+  readonly kind?: string;
+  readonly segments: readonly IdentSegment[];
+}
+
+/** Parses `kind:schema."Table"."Col"` or `schema.table` preserving quotes. */
+function parseIdentifier(raw: string): ParsedIdent {
+  let input = raw.trim();
+  let kind: string | undefined;
+
+  const colon = findUnquotedColon(input);
+
+  if (colon !== -1) {
+    kind = input.slice(0, colon).trim().toLowerCase();
+    input = input.slice(colon + 1);
+  }
+
+  const segments: IdentSegment[] = [];
+  let index = 0;
+
+  while (index < input.length) {
+    if (input[index] === '"') {
+      index += 1;
+      let value = "";
+
+      while (index < input.length) {
+        if (input[index] === '"') {
+          if (input[index + 1] === '"') {
+            value += '"';
+            index += 2;
+          } else {
+            index += 1;
+            break;
+          }
+        } else {
+          value += input[index] ?? "";
+          index += 1;
+        }
+      }
+
+      segments.push({ value, quoted: true });
+
+      if (input[index] === ".") {
+        index += 1;
+      }
+    } else {
+      let end = index;
+
+      while (end < input.length && input[end] !== ".") {
+        end += 1;
+      }
+
+      const token = input.slice(index, end).trim();
+
+      if (token !== "") {
+        segments.push({ value: token.toLowerCase(), quoted: false });
+      }
+
+      index = end + 1;
+    }
+  }
+
+  return kind === undefined ? { segments } : { kind, segments };
+}
+
+function findUnquotedColon(input: string): number {
+  let inQuotes = false;
+
+  for (let index = 0; index < input.length; index += 1) {
+    const char = input[index];
+
+    if (char === '"') {
+      if (inQuotes && input[index + 1] === '"') {
+        index += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ":" && !inQuotes) {
+      return index;
+    }
+  }
+
+  return -1;
+}
 
 /** The `-- bsb: rename old -> new` lines of a migration or edit log. */
 export function parseRenameHints(text: string): RenameHint[] {
-  return [...text.matchAll(HINT)].flatMap((match) => {
+  return [...text.matchAll(HINT_LINE)].flatMap((match) => {
     const [, from, to] = match;
 
-    return from === undefined || to === undefined ? [] : [{ from, to }];
+    if (from === undefined || to === undefined) {
+      return [];
+    }
+
+    const trimmedFrom = from.trim();
+    const trimmedTo = to.trim();
+
+    return trimmedFrom === "" || trimmedTo === ""
+      ? []
+      : [{ from: trimmedFrom, to: trimmedTo }];
   });
 }
 
-function bare(name: string): string {
-  return name.replaceAll('"', "").toLowerCase();
+function segmentsEqual(have: IdentSegment, wanted: IdentSegment): boolean {
+  if (have.quoted || wanted.quoted) {
+    return have.value === wanted.value;
+  }
+
+  return have.value.toLowerCase() === wanted.value.toLowerCase();
 }
 
-/** `id` names `name`, written as `table` or `schema.table`. */
+/**
+ * `id` names `name`, comparing parsed identifier segments from the right.
+ * Quoted segments are case-sensitive; unquoted segments fold to lowercase.
+ */
 function names(id: string, name: string): boolean {
-  const wanted = bare(name);
-  const have = bare(id);
+  const have = parseIdentifier(id);
+  const wanted = parseIdentifier(name);
 
-  return (
-    have === wanted ||
-    have.endsWith(`.${wanted}`) ||
-    have.endsWith(`:${wanted}`)
-  );
+  if (
+    wanted.segments.length === 0 ||
+    wanted.segments.length > have.segments.length
+  ) {
+    return false;
+  }
+
+  if (
+    wanted.kind !== undefined &&
+    have.kind !== undefined &&
+    wanted.kind !== have.kind
+  ) {
+    return false;
+  }
+
+  const offset = have.segments.length - wanted.segments.length;
+
+  for (let index = 0; index < wanted.segments.length; index += 1) {
+    const haveSeg = have.segments[offset + index];
+    const wantedSeg = wanted.segments[index];
+
+    if (
+      haveSeg === undefined ||
+      wantedSeg === undefined ||
+      !segmentsEqual(haveSeg, wantedSeg)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
-function confirmed(
+function matchesHint(
   candidate: RenameCandidateLike,
-  hints: readonly RenameHint[],
+  hint: RenameHint,
 ): boolean {
-  return hints.some(
-    (hint) => names(candidate.from, hint.from) && names(candidate.to, hint.to),
-  );
+  return names(candidate.from, hint.from) && names(candidate.to, hint.to);
 }
 
 function planIssue(
@@ -100,13 +235,38 @@ function planIssue(
 }
 
 /**
- * Applies the rules of ADR 0106 to a plan: only a recorded rename or a
- * confirmed prompt becomes a rename, an ambiguous candidate never does, and a
- * destructive action is blocked unless data loss is allowed. Returns the
- * decisions and the findings as `Issue`s with `source: "plan"`.
+ * Applies the rules of ADR 0106 to a plan: only a recorded rename that binds
+ * uniquely to one unambiguous candidate becomes a rename, an ambiguous
+ * candidate or ambiguous hint never does, ordinary drops (`dataLoss: "none"`)
+ * are distinguished from destructive actions, and destructive actions are
+ * blocked unless data loss is allowed.
  */
 export function gatePlan(plan: PlanLike, options: GateOptions = {}): PlanGate {
   const hints = options.hints ?? [];
+
+  const unambiguous = plan.renameCandidates.filter(
+    (candidate) => candidate.status === "unambiguous",
+  );
+
+  const ambiguousHints: RenameHint[] = [];
+  const acceptedSet = new Set<RenameCandidateLike>();
+
+  for (const hint of hints) {
+    const matched = unambiguous.filter((candidate) =>
+      matchesHint(candidate, hint),
+    );
+
+    if (matched.length === 1) {
+      const only = matched[0];
+
+      if (only !== undefined) {
+        acceptedSet.add(only);
+      }
+    } else if (matched.length > 1) {
+      ambiguousHints.push(hint);
+    }
+  }
+
   const accepted: RenameCandidateLike[] = [];
   const questions: RenameCandidateLike[] = [];
   const unresolved: RenameCandidateLike[] = [];
@@ -114,20 +274,34 @@ export function gatePlan(plan: PlanLike, options: GateOptions = {}): PlanGate {
   for (const candidate of plan.renameCandidates) {
     if (candidate.status !== "unambiguous") {
       unresolved.push(candidate);
-    } else if (confirmed(candidate, hints)) {
+    } else if (acceptedSet.has(candidate)) {
       accepted.push(candidate);
     } else {
       questions.push(candidate);
     }
   }
 
+  const ordinaryDrops = plan.actions.filter(
+    (action) => action.verb === "drop" && action.dataLoss === "none",
+  );
+
   const destructive = plan.actions.filter(
     (action) => action.dataLoss === "destructive",
   );
 
-  const blocked = destructive.length > 0 && options.allowDataLoss !== true;
+  const blocked =
+    ambiguousHints.length > 0 ||
+    (destructive.length > 0 && options.allowDataLoss !== true);
 
   const issues: Issue[] = [
+    ...ambiguousHints.map((hint) =>
+      planIssue(
+        "plan_rename_hint_ambiguous",
+        "error",
+        hint.to,
+        `Rename hint \`${hint.from} -> ${hint.to}\` matched multiple candidates. Qualify it with schema and table (for example \`public.orders.${hint.from} -> public.orders.${hint.to}\`).`,
+      ),
+    ),
     ...questions.map((candidate) =>
       planIssue(
         "plan_rename_question",
@@ -154,5 +328,14 @@ export function gatePlan(plan: PlanLike, options: GateOptions = {}): PlanGate {
     ),
   ];
 
-  return { accepted, questions, unresolved, destructive, blocked, issues };
+  return {
+    accepted,
+    questions,
+    unresolved,
+    ambiguousHints,
+    ordinaryDrops,
+    destructive,
+    blocked,
+    issues,
+  };
 }

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"plans">;
+export type Insert = InsertOf<"plans">;
+export type Update = UpdateOf<"plans">;
 
 export const plansTable = /*#__PURE__*/ defineTable({"key":"plans","name":"plans","schema":"public","kind":"table","columns":{"key":{"db":"key","type":"text"},"name":{"db":"name","type":"text"},"priceCents":{"db":"price_cents","type":"int8","hasDefault":true,"codec":"string"},"currency":{"db":"currency","type":"text","hasDefault":true},"position":{"db":"position","type":"int4","hasDefault":true}},"primaryKey":["key"],"uniqueKeys":{},"relations":{"planFeatures":{"table":"planFeatures","kind":"many","nullable":true,"foreignKey":"plan_features_plan_key_fkey","columns":["key"],"references":["planKey"],"direction":"reverse","onDelete":"cascade"},"subscriptions":{"table":"subscriptions","kind":"many","nullable":true,"foreignKey":"subscriptions_plan_key_fkey","columns":["key"],"references":["planKey"],"direction":"reverse"}},"flags":{}});

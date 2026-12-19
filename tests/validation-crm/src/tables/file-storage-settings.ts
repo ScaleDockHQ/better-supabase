@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"fileStorageSettings">;
+export type Insert = InsertOf<"fileStorageSettings">;
+export type Update = UpdateOf<"fileStorageSettings">;
 
 export const fileStorageSettingsTable = /*#__PURE__*/ defineTable({"key":"fileStorageSettings","name":"file_storage_settings","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"quotaBytes":{"db":"quota_bytes","type":"int8","nullable":true,"codec":"string"},"enterpriseRetentionDays":{"db":"enterprise_retention_days","type":"int4","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["organizationId"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"file_storage_settings_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

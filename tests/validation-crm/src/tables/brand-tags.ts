@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"brandTags">;
+export type Insert = InsertOf<"brandTags">;
+export type Update = UpdateOf<"brandTags">;
 
 export const brandTagsTable = /*#__PURE__*/ defineTable({"key":"brandTags","name":"brand_tags","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"brandId":{"db":"brand_id","type":"uuid"},"tagId":{"db":"tag_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"brand_tags_brand_tag_idx":["brandId","tagId"]},"relations":{"brand":{"table":"brands","kind":"one","nullable":false,"foreignKey":"brand_tags_brand_id_fkey","columns":["brandId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"brand_tags_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"tag":{"table":"organizationTags","kind":"one","nullable":false,"foreignKey":"brand_tags_tag_id_fkey","columns":["tagId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

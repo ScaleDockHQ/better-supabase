@@ -19,12 +19,14 @@ import {
   vercelNamespaceOf,
   vercelQueueProvider,
   vercelQueueRoute,
+  vercelRetentionSeconds,
   vercelScheduleBridgeRoute,
   vercelScheduleConfig,
   vercelScheduleNameFrom,
   vercelScheduleNameOf,
   vercelScheduler,
   vercelSchedulesErrorOf,
+  vercelSendOptionsOf,
 } from "../../../src/blocks/queue/index.ts";
 import { testScheduleProvider } from "../../../src/testing/index.ts";
 import { fakeSql } from "../../fixtures/fake-sql.ts";
@@ -1045,5 +1047,143 @@ describe("vercelScheduler one-time, enable, disable, run now and get", () => {
     await expect(scheduler.getSchedule?.("x")).rejects.toThrow(
       "needs a @vercel/schedules client",
     );
+  });
+
+  it("makes zero writes on a second identical ensureSchedules reconciliation using getPayload selectively", async () => {
+    const fake = fakeSchedules();
+    const vq = fakeVercelQueues();
+    // An unrelated schedule outside the prefix must not trigger getPayload.
+    await fake.client.create({
+      name: "other_3aunmatched",
+      namespace: "better-supabase",
+      expression: { type: "cron", cron: "0 * * * *" },
+      timezone: "UTC",
+      target: { topic: "reports" },
+      payload: { name: "other:unmatched", queue: "reports", payload: {} },
+    });
+
+    const jobs = createQueue({
+      queues,
+      backend: vercelQueueProvider(vq.client),
+      scheduler: vercelScheduler(fake.client),
+    });
+
+    const defs = [
+      {
+        name: "app:hourly",
+        cron: "0 * * * *",
+        queue: "reports" as const,
+        payload: { kind: "summary" },
+        timeZone: "UTC",
+      },
+    ];
+
+    const first = await jobs.ensureSchedules({
+      definitions: defs,
+      options: { prefix: "app:" },
+    });
+
+    expect(first.ok).toBe(true);
+
+    fake.calls.length = 0;
+
+    const second = await jobs.ensureSchedules({
+      definitions: defs,
+      options: { prefix: "app:" },
+    });
+
+    expect(second.ok).toBe(true);
+    // Zero create/update/delete writes, and getPayload only called for the matched prefix.
+    expect(
+      fake.calls.filter((call) => /^(create|update|delete)\b/.test(call)),
+    ).toEqual([]);
+    expect(fake.calls).toEqual(["getPayload better-supabase/app_3ahourly"]);
+  });
+
+  it("reconciles bridge payloads and probes idempotently and updates when a probe changes", async () => {
+    const fake = fakeSchedules();
+    const sql = fakeSql();
+    const scheduler = vercelScheduler(fake.client, { bridge: "bsb-bridge" });
+
+    const jobs = createQueue({
+      queues,
+      backend: sqlQueueProvider(sql.sql),
+      scheduler,
+    });
+
+    const defs = [
+      {
+        name: "block:tick",
+        cron: "*/5 * * * *",
+        queue: "reports" as const,
+        payload: { kind: "flush" },
+        timeZone: "UTC",
+        probe: "notifications.has_due_work",
+      },
+    ];
+
+    expect(
+      (
+        await jobs.ensureSchedules({
+          definitions: defs,
+          options: { prefix: "block:" },
+        })
+      ).ok,
+    ).toBe(true);
+
+    const got = await scheduler.getSchedule?.("block:tick");
+    expect(got).toMatchObject({
+      name: "block:tick",
+      queue: "reports",
+      probe: "notifications.has_due_work",
+      payload: { kind: "flush" },
+    });
+
+    fake.calls.length = 0;
+    expect(
+      (
+        await jobs.ensureSchedules({
+          definitions: defs,
+          options: { prefix: "block:" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      fake.calls.filter((call) => /^(create|update|delete)\b/.test(call)),
+    ).toEqual([]);
+
+    // Changing the probe triggers an update write.
+    fake.calls.length = 0;
+    expect(
+      (
+        await jobs.ensureSchedules({
+          definitions: [{ ...defs[0]!, probe: "notifications.has_pending" }],
+          options: { prefix: "block:" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      fake.calls.filter((call) => call.startsWith("update ")),
+    ).toHaveLength(1);
+  });
+
+  it("enforces Vercel Queues delay and retention limits", async () => {
+    expect(vercelRetentionSeconds(0)).toBeUndefined();
+    expect(vercelRetentionSeconds(60)).toBe(86_400);
+    expect(vercelRetentionSeconds(86_400)).toBe(90_000);
+    expect(vercelRetentionSeconds(7 * 86_400)).toBe(7 * 86_400);
+    expect(() => vercelRetentionSeconds(7 * 86_400 + 1)).toThrow(/7 days/);
+
+    // Configured retention clamps to [60, 604800] and expands to delay + 3600.
+    expect(await vercelSendOptionsOf(0, undefined, { retention: 10 })).toEqual({
+      delaySeconds: 0,
+      retentionSeconds: 60,
+    });
+    expect(
+      await vercelSendOptionsOf(0, undefined, { retention: 999_999 }),
+    ).toEqual({ delaySeconds: 0, retentionSeconds: 604_800 });
+    expect(
+      await vercelSendOptionsOf(100_000, undefined, { retention: 3600 }),
+    ).toEqual({ delaySeconds: 100_000, retentionSeconds: 103_600 });
   });
 });

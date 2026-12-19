@@ -21,6 +21,7 @@ import { setCacheEnabled } from "../../../src/cli/cache/store.ts";
 import {
   dbDiffCommand,
   dbQueryCommand,
+  reserveMigrationPaths,
   runDbDiff,
   runDbQuery,
 } from "../../../src/cli/commands/db.ts";
@@ -183,6 +184,10 @@ describe("db diff", () => {
 
           return Promise.resolve({
             sql,
+            files: [],
+            segmentProblems: [],
+            schemaDml: [],
+            warnings: [],
             gate: gatePlan({ actions: [], renameCandidates: [] }),
             issues: [],
             diagnostics: [],
@@ -660,5 +665,71 @@ describe("db diff", () => {
     await expect(
       diff(["--in-stack"], deps({ code: 0 }), "pg-delta", remote),
     ).rejects.toThrow(/works on a local stack/);
+  });
+
+  it("rejects proof and safety guard flags before delegating to the CLI fallback", async () => {
+    await expect(diff(["--prove"], deps({ code: 0 }), "migra")).rejects.toThrow(
+      /cannot enforce --prove/,
+    );
+
+    await expect(
+      diff(["--allow-data-loss"], deps({ code: 0 }), "migra"),
+    ).rejects.toThrow(/cannot enforce --allow-data-loss/);
+  });
+
+  it("reserves strictly ordered collision-free migration versions and refuses overwrites", async () => {
+    const fixed = new Date("2026-10-21T08:09:10Z");
+
+    const planned = reserveMigrationPaths(
+      root,
+      "supabase",
+      "add_enum",
+      [
+        {
+          suffix: "_1",
+          contents: "ALTER TYPE public.status ADD VALUE 'archived';\n",
+          transactional: true,
+          actionCount: 1,
+        },
+        {
+          suffix: "_2",
+          contents:
+            "ALTER TABLE public.items ALTER COLUMN status SET DEFAULT 'archived';\n",
+          transactional: true,
+          actionCount: 1,
+        },
+      ],
+      ["supabase/migrations/20261021080910_prev.sql"],
+      fixed,
+    );
+
+    expect(planned.map((p) => p.path)).toEqual([
+      join(root, "supabase/migrations/20261021080911_add_enum_1.sql"),
+      join(root, "supabase/migrations/20261021080912_add_enum_2.sql"),
+    ]);
+
+    await mkdir(join(root, "supabase/migrations"), { recursive: true });
+    await writeFile(
+      join(root, "supabase/migrations/20261021080911_add_enum_1.sql"),
+      "-- existing\n",
+    );
+
+    expect(() =>
+      reserveMigrationPaths(
+        root,
+        "supabase",
+        "add_enum",
+        [
+          {
+            suffix: "_1",
+            contents: "SELECT 1;\n",
+            transactional: true,
+            actionCount: 1,
+          },
+        ],
+        ["supabase/migrations/20261021080910_prev.sql"],
+        fixed,
+      ),
+    ).toThrow(/Refusing to overwrite/);
   });
 });

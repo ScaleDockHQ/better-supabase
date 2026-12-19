@@ -101,7 +101,10 @@ function viewOf(table: TableMeta, entry: AuthorizationFieldView): TableMeta {
 }
 
 function maskedRead(op: SelectOp, entry: AuthorizationFieldView): SelectOp {
-  const column = entry.fieldsColumn;
+  const column =
+    entry.fieldsColumn !== undefined && entry.fieldsColumn.trim() !== ""
+      ? entry.fieldsColumn
+      : undefined;
 
   const selection =
     column === undefined || op.head

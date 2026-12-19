@@ -1,6 +1,13 @@
 import { basename, dirname, join, resolve } from "node:path";
 
-import type { GeneratedFile, ResolvedConfig } from "../../config/index.ts";
+import type {
+  GeneratedFile,
+  GeneratorDependencyType,
+  GeneratorMetadata,
+  GeneratorSourceKind,
+  ResolvedConfig,
+  SnapshotExtras,
+} from "../../config/index.ts";
 import type { Snapshot } from "../introspect/types.ts";
 
 import { blockTables } from "../../sql/index.ts";
@@ -11,6 +18,7 @@ import {
   cachedTypesModule,
   typesModuleKey,
 } from "../introspect/cache.ts";
+import { METADATA_GAPS } from "../introspect/from-metadata.ts";
 import {
   generateDatabaseTypes,
   oxfmtInstalled,
@@ -76,6 +84,76 @@ export interface RenderOptions {
    * `typesModule`. Mapper mode (`gen.contentMapper`) always renders it.
    */
   readonly typesModule?: boolean;
+  /** How the snapshot was obtained, for `GeneratorInput.provenance`. */
+  readonly source?: GeneratorSourceKind;
+}
+
+/**
+ * Scopes `SnapshotExtras` to `schemas` so every generator input shares one
+ * schema scope.
+ */
+function restrictExtras(
+  extras: SnapshotExtras,
+  schemas: readonly string[],
+): SnapshotExtras {
+  const keep = new Set(schemas);
+
+  return {
+    ...extras,
+    tables: extras.tables.filter((table) => keep.has(table.schema)),
+    ...(extras.functions === undefined
+      ? {}
+      : { functions: extras.functions.filter((fn) => keep.has(fn.schema)) }),
+    ...(extras.functionInventory === undefined
+      ? {}
+      : {
+          functionInventory: extras.functionInventory.filter((fn) =>
+            keep.has(fn.schema),
+          ),
+        }),
+  };
+}
+
+/** Extracts plain-data dependency types referenced by `introspection`. */
+function collectDependencyTypes(
+  introspection: GeneratorMetadata,
+): readonly GeneratorDependencyType[] {
+  const byId = new Map(introspection.types.map((entry) => [entry.id, entry]));
+
+  return introspection.types
+    .filter((entry) => entry.schema !== "pg_catalog")
+    .map((entry): GeneratorDependencyType => {
+      const base =
+        entry.base_type_id === null || entry.base_type_id === undefined
+          ? undefined
+          : byId.get(entry.base_type_id);
+
+      if (entry.enums.length > 0) {
+        return {
+          schema: entry.schema,
+          name: entry.name,
+          kind: "enum",
+          enums: [...entry.enums],
+        };
+      }
+
+      if (entry.base_type_id !== null && entry.base_type_id !== undefined) {
+        return {
+          schema: entry.schema,
+          name: entry.name,
+          kind: "domain",
+          ...(base === undefined
+            ? {}
+            : { baseType: { schema: base.schema, name: base.name } }),
+        };
+      }
+
+      if (entry.attributes.length > 0) {
+        return { schema: entry.schema, name: entry.name, kind: "composite" };
+      }
+
+      return { schema: entry.schema, name: entry.name, kind: "other" };
+    });
 }
 
 /** The file the content mapper serves the schema types for. */
@@ -157,11 +235,13 @@ export async function render(
   const output = resolve(config.root, config.output);
 
   const tablesOnly = config.gen.types?.tables?.only;
+  const defaultSchema = config.gen.types?.defaultSchema;
 
   const typegenOptions = {
     schemas: [...config.schemas, ...apiTypeSchemas(config)],
     postgrestVersion: config.postgrestVersion,
     ...(tablesOnly === undefined ? {} : { tablesOnly }),
+    ...(defaultSchema === undefined ? {} : { defaultSchema }),
   };
 
   const databaseTypes = await cachedDatabaseTypes(
@@ -330,19 +410,28 @@ export async function render(
     files.push(hooks);
   }
 
+  const source: GeneratorSourceKind =
+    options.source ?? (snapshot.extras.fromMetadata ? "metadata" : "snapshot");
+
   const generated = await runGenerators(
     config.generators,
     {
       meta: model.meta,
       introspection: model.introspection,
-      extras: snapshot.extras,
+      extras: restrictExtras(snapshot.extras, config.schemas),
       config: {
+        schemas: config.schemas,
         output: config.output,
         databaseTypesOutput: config.databaseTypesOutput,
         casing: config.casing,
         json: config.json,
       },
       imports: { runtime: options.runtimeImport ?? "better-supabase" },
+      provenance: {
+        source,
+        unavailable: snapshot.extras.fromMetadata ? METADATA_GAPS : [],
+      },
+      dependencyTypes: collectDependencyTypes(model.introspection),
       model: generatorModel(model, generatorBlocks(config)),
     },
     { root: config.root, taken: new Set(files.map((file) => file.path)) },

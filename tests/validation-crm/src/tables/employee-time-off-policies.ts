@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"employeeTimeOffPolicies">;
+export type Insert = InsertOf<"employeeTimeOffPolicies">;
+export type Update = UpdateOf<"employeeTimeOffPolicies">;
 
 export const employeeTimeOffPoliciesTable = /*#__PURE__*/ defineTable({"key":"employeeTimeOffPolicies","name":"employee_time_off_policies","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"employeeId":{"db":"employee_id","type":"uuid"},"policyId":{"db":"policy_id","type":"uuid"},"startsOn":{"db":"starts_on","type":"date"},"endsOn":{"db":"ends_on","type":"date","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"employee":{"table":"employees","kind":"one","nullable":false,"foreignKey":"employee_time_off_policies_employee_id_organization_id_fkey","columns":["employeeId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"employee_time_off_policies_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"policy":{"table":"timeOffPolicies","kind":"one","nullable":false,"foreignKey":"employee_time_off_policies_policy_id_organization_id_fkey","columns":["policyId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

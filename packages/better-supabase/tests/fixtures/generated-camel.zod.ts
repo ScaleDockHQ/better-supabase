@@ -4,32 +4,32 @@ import { z } from "zod";
 
 import type { InsertOf, Json, RowOf, UpdateOf } from "./generated-camel.ts";
 
-export const changeRequestsRow: z.ZodType<RowOf<'changeRequests'>> = z.object({
+export const changeRequestsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   title: z.string().min(1).max(200),
   status: z.string().nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Change requests", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" });
-export const changeRequestsInsert: z.ZodType<InsertOf<'changeRequests'>> = z.object({
+}).meta({ title: "Change requests", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" }) satisfies z.ZodType<RowOf<'changeRequests'>>;
+export const changeRequestsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   title: z.string().min(1).max(200),
   status: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Change requests insert", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" });
-export const changeRequestsUpdate: z.ZodType<UpdateOf<'changeRequests'>> = z.object({
+}).meta({ title: "Change requests insert", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" }) satisfies z.ZodType<InsertOf<'changeRequests'>>;
+export const changeRequestsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   title: z.string().min(1).max(200).exactOptional(),
   status: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Change requests update", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" });
+}).meta({ title: "Change requests update", description: "@bsb subject type=change_request id-type=uuid tenant=organization_id title=title url=/change-requests/{id}" }) satisfies z.ZodType<UpdateOf<'changeRequests'>>;
 
-export const clientNotesRow: z.ZodType<RowOf<'clientNotes'>> = z.object({
+export const clientNotesRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -37,8 +37,8 @@ export const clientNotesRow: z.ZodType<RowOf<'clientNotes'>> = z.object({
   clientName: z.string(),
   diagnosis: z.string().nullable(),
   birthDate: z.string().nullable(),
-}).meta({ title: "Client notes", description: "@bsb encrypted diagnosis=text birth_date=date" });
-export const clientNotesInsert: z.ZodType<InsertOf<'clientNotes'>> = z.object({
+}).meta({ title: "Client notes", description: "@bsb encrypted diagnosis=text birth_date=date" }) satisfies z.ZodType<RowOf<'clientNotes'>>;
+export const clientNotesInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -46,8 +46,8 @@ export const clientNotesInsert: z.ZodType<InsertOf<'clientNotes'>> = z.object({
   clientName: z.string(),
   diagnosis: z.string().nullable().exactOptional(),
   birthDate: z.string().nullable().exactOptional(),
-}).meta({ title: "Client notes insert", description: "@bsb encrypted diagnosis=text birth_date=date" });
-export const clientNotesUpdate: z.ZodType<UpdateOf<'clientNotes'>> = z.object({
+}).meta({ title: "Client notes insert", description: "@bsb encrypted diagnosis=text birth_date=date" }) satisfies z.ZodType<InsertOf<'clientNotes'>>;
+export const clientNotesUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -55,9 +55,9 @@ export const clientNotesUpdate: z.ZodType<UpdateOf<'clientNotes'>> = z.object({
   clientName: z.string().exactOptional(),
   diagnosis: z.string().nullable().exactOptional(),
   birthDate: z.string().nullable().exactOptional(),
-}).meta({ title: "Client notes update", description: "@bsb encrypted diagnosis=text birth_date=date" });
+}).meta({ title: "Client notes update", description: "@bsb encrypted diagnosis=text birth_date=date" }) satisfies z.ZodType<UpdateOf<'clientNotes'>>;
 
-export const contactsRow: z.ZodType<RowOf<'contacts'>> = z.object({
+export const contactsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   email: z.string(),
@@ -65,44 +65,44 @@ export const contactsRow: z.ZodType<RowOf<'contacts'>> = z.object({
   emailDomain: z.string().nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Contacts" });
-export const contactsInsert: z.ZodType<InsertOf<'contacts'>> = z.object({
+}).meta({ title: "Contacts" }) satisfies z.ZodType<RowOf<'contacts'>>;
+export const contactsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   email: z.string(),
   fullName: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Contacts insert" });
-export const contactsUpdate: z.ZodType<UpdateOf<'contacts'>> = z.object({
+}).meta({ title: "Contacts insert" }) satisfies z.ZodType<InsertOf<'contacts'>>;
+export const contactsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   email: z.string().exactOptional(),
   fullName: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Contacts update" });
+}).meta({ title: "Contacts update" }) satisfies z.ZodType<UpdateOf<'contacts'>>;
 
-export const customerTagsRow: z.ZodType<RowOf<'customerTags'>> = z.object({
+export const customerTagsRow = z.object({
   customerId: z.guid(),
   tagId: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Customer tags" });
-export const customerTagsInsert: z.ZodType<InsertOf<'customerTags'>> = z.object({
+}).meta({ title: "Customer tags" }) satisfies z.ZodType<RowOf<'customerTags'>>;
+export const customerTagsInsert = z.object({
   customerId: z.guid(),
   tagId: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Customer tags insert" });
-export const customerTagsUpdate: z.ZodType<UpdateOf<'customerTags'>> = z.object({
+}).meta({ title: "Customer tags insert" }) satisfies z.ZodType<InsertOf<'customerTags'>>;
+export const customerTagsUpdate = z.object({
   customerId: z.guid().exactOptional(),
   tagId: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Customer tags update" });
+}).meta({ title: "Customer tags update" }) satisfies z.ZodType<UpdateOf<'customerTags'>>;
 
-export const customersRow: z.ZodType<RowOf<'customers'>> = z.object({
+export const customersRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   name: z.string().min(1).max(200).meta({ description: "Trading name.", examples: ["Acme B.V."] }),
@@ -117,8 +117,8 @@ export const customersRow: z.ZodType<RowOf<'customers'>> = z.object({
   logoPath: (z.string() as unknown as z.ZodType<NonNullable<RowOf<'customers'>['logoPath']>>).nullable(),
   ownerTeamId: z.guid().nullable(),
   createdBy: z.guid().nullable(),
-}).meta({ title: "Customers", description: "Companies the organization sells to." });
-export const customersInsert: z.ZodType<InsertOf<'customers'>> = z.object({
+}).meta({ title: "Customers", description: "Companies the organization sells to." }) satisfies z.ZodType<RowOf<'customers'>>;
+export const customersInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   name: z.string().min(1).max(200).meta({ description: "Trading name.", examples: ["Acme B.V."] }),
@@ -133,8 +133,8 @@ export const customersInsert: z.ZodType<InsertOf<'customers'>> = z.object({
   logoPath: (z.string() as unknown as z.ZodType<NonNullable<RowOf<'customers'>['logoPath']>>).nullable().exactOptional(),
   ownerTeamId: z.guid().nullable().exactOptional(),
   createdBy: z.guid().nullable().exactOptional(),
-}).meta({ title: "Customers insert", description: "Companies the organization sells to." });
-export const customersUpdate: z.ZodType<UpdateOf<'customers'>> = z.object({
+}).meta({ title: "Customers insert", description: "Companies the organization sells to." }) satisfies z.ZodType<InsertOf<'customers'>>;
+export const customersUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   name: z.string().min(1).max(200).meta({ description: "Trading name.", examples: ["Acme B.V."] }).exactOptional(),
@@ -149,18 +149,18 @@ export const customersUpdate: z.ZodType<UpdateOf<'customers'>> = z.object({
   logoPath: (z.string() as unknown as z.ZodType<NonNullable<RowOf<'customers'>['logoPath']>>).nullable().exactOptional(),
   ownerTeamId: z.guid().nullable().exactOptional(),
   createdBy: z.guid().nullable().exactOptional(),
-}).meta({ title: "Customers update", description: "Companies the organization sells to." });
+}).meta({ title: "Customers update", description: "Companies the organization sells to." }) satisfies z.ZodType<UpdateOf<'customers'>>;
 
-export const customersWithOwnerRow: z.ZodType<RowOf<'customersWithOwner'>> = z.object({
+export const customersWithOwnerRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   name: z.string(),
   status: z.string(),
   ownerTeamId: z.guid().nullable(),
   ownerTeamName: z.string().nullable(),
-}).meta({ title: "Customers with owner", description: "Open customers with the name of the team that owns them, read with the caller's row level security on both tables." });
+}).meta({ title: "Customers with owner", description: "Open customers with the name of the team that owns them, read with the caller's row level security on both tables." }) satisfies z.ZodType<RowOf<'customersWithOwner'>>;
 
-export const locationsRow: z.ZodType<RowOf<'locations'>> = z.object({
+export const locationsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   customerId: z.guid(),
@@ -169,8 +169,8 @@ export const locationsRow: z.ZodType<RowOf<'locations'>> = z.object({
   isPrimary: z.boolean(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Locations" });
-export const locationsInsert: z.ZodType<InsertOf<'locations'>> = z.object({
+}).meta({ title: "Locations" }) satisfies z.ZodType<RowOf<'locations'>>;
+export const locationsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   customerId: z.guid(),
@@ -179,8 +179,8 @@ export const locationsInsert: z.ZodType<InsertOf<'locations'>> = z.object({
   isPrimary: z.boolean().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Locations insert" });
-export const locationsUpdate: z.ZodType<UpdateOf<'locations'>> = z.object({
+}).meta({ title: "Locations insert" }) satisfies z.ZodType<InsertOf<'locations'>>;
+export const locationsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   customerId: z.guid().exactOptional(),
@@ -189,34 +189,34 @@ export const locationsUpdate: z.ZodType<UpdateOf<'locations'>> = z.object({
   isPrimary: z.boolean().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Locations update" });
+}).meta({ title: "Locations update" }) satisfies z.ZodType<UpdateOf<'locations'>>;
 
-export const membershipsRow: z.ZodType<RowOf<'memberships'>> = z.object({
+export const membershipsRow = z.object({
   organizationId: z.guid(),
   userId: z.guid(),
   role: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
   lastUsedAt: z.iso.datetime({ offset: true }).nullable(),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Memberships" });
-export const membershipsInsert: z.ZodType<InsertOf<'memberships'>> = z.object({
+}).meta({ title: "Memberships" }) satisfies z.ZodType<RowOf<'memberships'>>;
+export const membershipsInsert = z.object({
   organizationId: z.guid(),
   userId: z.guid(),
   role: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   lastUsedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Memberships insert" });
-export const membershipsUpdate: z.ZodType<UpdateOf<'memberships'>> = z.object({
+}).meta({ title: "Memberships insert" }) satisfies z.ZodType<InsertOf<'memberships'>>;
+export const membershipsUpdate = z.object({
   organizationId: z.guid().exactOptional(),
   userId: z.guid().exactOptional(),
   role: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   lastUsedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Memberships update" });
+}).meta({ title: "Memberships update" }) satisfies z.ZodType<UpdateOf<'memberships'>>;
 
-export const notesRow: z.ZodType<RowOf<'notes'>> = z.object({
+export const notesRow = z.object({
   id: z.string(),
   organizationId: z.guid(),
   customerId: z.guid(),
@@ -226,8 +226,8 @@ export const notesRow: z.ZodType<RowOf<'notes'>> = z.object({
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
   embedding: z.string().nullable(),
-}).meta({ title: "Notes" });
-export const notesInsert: z.ZodType<InsertOf<'notes'>> = z.object({
+}).meta({ title: "Notes" }) satisfies z.ZodType<RowOf<'notes'>>;
+export const notesInsert = z.object({
   organizationId: z.guid(),
   customerId: z.guid(),
   kind: z.enum(["call", "meeting", "email"]).exactOptional(),
@@ -236,8 +236,8 @@ export const notesInsert: z.ZodType<InsertOf<'notes'>> = z.object({
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
   embedding: z.string().nullable().exactOptional(),
-}).meta({ title: "Notes insert" });
-export const notesUpdate: z.ZodType<UpdateOf<'notes'>> = z.object({
+}).meta({ title: "Notes insert" }) satisfies z.ZodType<InsertOf<'notes'>>;
+export const notesUpdate = z.object({
   organizationId: z.guid().exactOptional(),
   customerId: z.guid().exactOptional(),
   kind: z.enum(["call", "meeting", "email"]).exactOptional(),
@@ -246,75 +246,75 @@ export const notesUpdate: z.ZodType<UpdateOf<'notes'>> = z.object({
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
   embedding: z.string().nullable().exactOptional(),
-}).meta({ title: "Notes update" });
+}).meta({ title: "Notes update" }) satisfies z.ZodType<UpdateOf<'notes'>>;
 
-export const organizationsRow: z.ZodType<RowOf<'organizations'>> = z.object({
+export const organizationsRow = z.object({
   id: z.guid(),
   name: z.string(),
   slug: z.string(),
   brand: z.string().nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Organizations" });
-export const organizationsInsert: z.ZodType<InsertOf<'organizations'>> = z.object({
+}).meta({ title: "Organizations" }) satisfies z.ZodType<RowOf<'organizations'>>;
+export const organizationsInsert = z.object({
   id: z.guid().exactOptional(),
   name: z.string(),
   slug: z.string(),
   brand: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Organizations insert" });
-export const organizationsUpdate: z.ZodType<UpdateOf<'organizations'>> = z.object({
+}).meta({ title: "Organizations insert" }) satisfies z.ZodType<InsertOf<'organizations'>>;
+export const organizationsUpdate = z.object({
   id: z.guid().exactOptional(),
   name: z.string().exactOptional(),
   slug: z.string().exactOptional(),
   brand: z.string().nullable().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Organizations update" });
+}).meta({ title: "Organizations update" }) satisfies z.ZodType<UpdateOf<'organizations'>>;
 
-export const planFeaturesRow: z.ZodType<RowOf<'planFeatures'>> = z.object({
+export const planFeaturesRow = z.object({
   planKey: z.string(),
   featureKey: z.string(),
   included: z.boolean(),
   value: z.json().nullable(),
-}).meta({ title: "Plan features" });
-export const planFeaturesInsert: z.ZodType<InsertOf<'planFeatures'>> = z.object({
+}).meta({ title: "Plan features" }) satisfies z.ZodType<RowOf<'planFeatures'>>;
+export const planFeaturesInsert = z.object({
   planKey: z.string(),
   featureKey: z.string(),
   included: z.boolean().exactOptional(),
   value: z.json().nullable().exactOptional(),
-}).meta({ title: "Plan features insert" });
-export const planFeaturesUpdate: z.ZodType<UpdateOf<'planFeatures'>> = z.object({
+}).meta({ title: "Plan features insert" }) satisfies z.ZodType<InsertOf<'planFeatures'>>;
+export const planFeaturesUpdate = z.object({
   planKey: z.string().exactOptional(),
   featureKey: z.string().exactOptional(),
   included: z.boolean().exactOptional(),
   value: z.json().nullable().exactOptional(),
-}).meta({ title: "Plan features update" });
+}).meta({ title: "Plan features update" }) satisfies z.ZodType<UpdateOf<'planFeatures'>>;
 
-export const plansRow: z.ZodType<RowOf<'plans'>> = z.object({
+export const plansRow = z.object({
   key: z.string(),
   name: z.string(),
   priceCents: z.string(),
   currency: z.string(),
   position: z.int(),
-}).meta({ title: "Plans" });
-export const plansInsert: z.ZodType<InsertOf<'plans'>> = z.object({
+}).meta({ title: "Plans" }) satisfies z.ZodType<RowOf<'plans'>>;
+export const plansInsert = z.object({
   key: z.string(),
   name: z.string(),
   priceCents: z.string().exactOptional(),
   currency: z.string().exactOptional(),
   position: z.int().exactOptional(),
-}).meta({ title: "Plans insert" });
-export const plansUpdate: z.ZodType<UpdateOf<'plans'>> = z.object({
+}).meta({ title: "Plans insert" }) satisfies z.ZodType<InsertOf<'plans'>>;
+export const plansUpdate = z.object({
   key: z.string().exactOptional(),
   name: z.string().exactOptional(),
   priceCents: z.string().exactOptional(),
   currency: z.string().exactOptional(),
   position: z.int().exactOptional(),
-}).meta({ title: "Plans update" });
+}).meta({ title: "Plans update" }) satisfies z.ZodType<UpdateOf<'plans'>>;
 
-export const projectsRow: z.ZodType<RowOf<'projects'>> = z.object({
+export const projectsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -326,8 +326,8 @@ export const projectsRow: z.ZodType<RowOf<'projects'>> = z.object({
   labelId: z.guid().nullable(),
   internalNotes: z.string().nullable(),
   deletedAt: z.iso.datetime({ offset: true }).nullable(),
-}).meta({ title: "Projects", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" });
-export const projectsInsert: z.ZodType<InsertOf<'projects'>> = z.object({
+}).meta({ title: "Projects", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" }) satisfies z.ZodType<RowOf<'projects'>>;
+export const projectsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -339,8 +339,8 @@ export const projectsInsert: z.ZodType<InsertOf<'projects'>> = z.object({
   labelId: z.guid().nullable().exactOptional(),
   internalNotes: z.string().nullable().exactOptional(),
   deletedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
-}).meta({ title: "Projects insert", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" });
-export const projectsUpdate: z.ZodType<UpdateOf<'projects'>> = z.object({
+}).meta({ title: "Projects insert", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" }) satisfies z.ZodType<InsertOf<'projects'>>;
+export const projectsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -352,9 +352,9 @@ export const projectsUpdate: z.ZodType<UpdateOf<'projects'>> = z.object({
   labelId: z.guid().nullable().exactOptional(),
   internalNotes: z.string().nullable().exactOptional(),
   deletedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
-}).meta({ title: "Projects update", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" });
+}).meta({ title: "Projects update", description: "@bsb subject type=project id-type=uuid tenant=organization_id title=name url=/projects/{id} deleted-at=deleted_at search versions=name,budget_minor,currency; server internal_notes" }) satisfies z.ZodType<UpdateOf<'projects'>>;
 
-export const projectsViewRow: z.ZodType<RowOf<'projectsView'>> = z.object({
+export const projectsViewRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -368,81 +368,81 @@ export const projectsViewRow: z.ZodType<RowOf<'projectsView'>> = z.object({
   openTasks: z.string().nullable(),
   doneTasks: z.string().nullable(),
   nextDueOn: z.iso.date().nullable(),
-}).meta({ title: "Projects view", description: "The rollups and lookups of public.projects, read with the caller's row level security." });
+}).meta({ title: "Projects view", description: "The rollups and lookups of public.projects, read with the caller's row level security." }) satisfies z.ZodType<RowOf<'projectsView'>>;
 
-export const savedViewsRow: z.ZodType<RowOf<'savedViews'>> = z.object({
+export const savedViewsRow = z.object({
   id: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
   name: z.string(),
   filters: z.json(),
   userId: z.guid().nullable(),
-}).meta({ title: "Saved views" });
-export const savedViewsInsert: z.ZodType<InsertOf<'savedViews'>> = z.object({
+}).meta({ title: "Saved views" }) satisfies z.ZodType<RowOf<'savedViews'>>;
+export const savedViewsInsert = z.object({
   id: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
   name: z.string(),
   filters: z.json().exactOptional(),
   userId: z.guid().nullable().exactOptional(),
-}).meta({ title: "Saved views insert" });
-export const savedViewsUpdate: z.ZodType<UpdateOf<'savedViews'>> = z.object({
+}).meta({ title: "Saved views insert" }) satisfies z.ZodType<InsertOf<'savedViews'>>;
+export const savedViewsUpdate = z.object({
   id: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
   name: z.string().exactOptional(),
   filters: z.json().exactOptional(),
   userId: z.guid().nullable().exactOptional(),
-}).meta({ title: "Saved views update" });
+}).meta({ title: "Saved views update" }) satisfies z.ZodType<UpdateOf<'savedViews'>>;
 
-export const subscriptionsRow: z.ZodType<RowOf<'subscriptions'>> = z.object({
+export const subscriptionsRow = z.object({
   organizationId: z.guid(),
   planKey: z.string(),
   status: z.enum(["active", "trialing", "past_due", "canceled"]),
   currentPeriodEnd: z.iso.datetime({ offset: true }).nullable(),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Subscriptions" });
-export const subscriptionsInsert: z.ZodType<InsertOf<'subscriptions'>> = z.object({
+}).meta({ title: "Subscriptions" }) satisfies z.ZodType<RowOf<'subscriptions'>>;
+export const subscriptionsInsert = z.object({
   organizationId: z.guid(),
   planKey: z.string(),
   status: z.enum(["active", "trialing", "past_due", "canceled"]).exactOptional(),
   currentPeriodEnd: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Subscriptions insert" });
-export const subscriptionsUpdate: z.ZodType<UpdateOf<'subscriptions'>> = z.object({
+}).meta({ title: "Subscriptions insert" }) satisfies z.ZodType<InsertOf<'subscriptions'>>;
+export const subscriptionsUpdate = z.object({
   organizationId: z.guid().exactOptional(),
   planKey: z.string().exactOptional(),
   status: z.enum(["active", "trialing", "past_due", "canceled"]).exactOptional(),
   currentPeriodEnd: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Subscriptions update" });
+}).meta({ title: "Subscriptions update" }) satisfies z.ZodType<UpdateOf<'subscriptions'>>;
 
-export const tagsRow: z.ZodType<RowOf<'tags'>> = z.object({
+export const tagsRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   name: z.string(),
   color: z.enum(["gray", "red", "green", "blue"]),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-}).meta({ title: "Tags" });
-export const tagsInsert: z.ZodType<InsertOf<'tags'>> = z.object({
+}).meta({ title: "Tags" }) satisfies z.ZodType<RowOf<'tags'>>;
+export const tagsInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   name: z.string(),
   color: z.enum(["gray", "red", "green", "blue"]).exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Tags insert" });
-export const tagsUpdate: z.ZodType<UpdateOf<'tags'>> = z.object({
+}).meta({ title: "Tags insert" }) satisfies z.ZodType<InsertOf<'tags'>>;
+export const tagsUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   name: z.string().exactOptional(),
   color: z.enum(["gray", "red", "green", "blue"]).exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
   updatedAt: z.iso.datetime({ offset: true }).exactOptional(),
-}).meta({ title: "Tags update" });
+}).meta({ title: "Tags update" }) satisfies z.ZodType<UpdateOf<'tags'>>;
 
-export const tasksRow: z.ZodType<RowOf<'tasks'>> = z.object({
+export const tasksRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -454,8 +454,8 @@ export const tasksRow: z.ZodType<RowOf<'tasks'>> = z.object({
   assigneeId: z.guid().nullable(),
   projectId: z.guid(),
   rank: z.string(),
-}).meta({ title: "Tasks", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" });
-export const tasksInsert: z.ZodType<InsertOf<'tasks'>> = z.object({
+}).meta({ title: "Tasks", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" }) satisfies z.ZodType<RowOf<'tasks'>>;
+export const tasksInsert = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -467,8 +467,8 @@ export const tasksInsert: z.ZodType<InsertOf<'tasks'>> = z.object({
   assigneeId: z.guid().nullable().exactOptional(),
   projectId: z.guid(),
   rank: z.string().exactOptional(),
-}).meta({ title: "Tasks insert", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" });
-export const tasksUpdate: z.ZodType<UpdateOf<'tasks'>> = z.object({
+}).meta({ title: "Tasks insert", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" }) satisfies z.ZodType<InsertOf<'tasks'>>;
+export const tasksUpdate = z.object({
   id: z.guid().exactOptional(),
   organizationId: z.guid().exactOptional(),
   createdAt: z.iso.datetime({ offset: true }).exactOptional(),
@@ -480,9 +480,9 @@ export const tasksUpdate: z.ZodType<UpdateOf<'tasks'>> = z.object({
   assigneeId: z.guid().nullable().exactOptional(),
   projectId: z.guid().exactOptional(),
   rank: z.string().exactOptional(),
-}).meta({ title: "Tasks update", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" });
+}).meta({ title: "Tasks update", description: "@bsb subject type=task id-type=uuid tenant=organization_id title=title url=/projects/{project_id} search rank=rank rank-group=status; events include=\"status, project_id\"" }) satisfies z.ZodType<UpdateOf<'tasks'>>;
 
-export const tasksViewRow: z.ZodType<RowOf<'tasksView'>> = z.object({
+export const tasksViewRow = z.object({
   id: z.guid(),
   organizationId: z.guid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -495,7 +495,7 @@ export const tasksViewRow: z.ZodType<RowOf<'tasksView'>> = z.object({
   projectId: z.guid(),
   rank: z.string(),
   projectName: z.string().nullable(),
-}).meta({ title: "Tasks view", description: "The rollups and lookups of public.tasks, read with the caller's row level security." });
+}).meta({ title: "Tasks view", description: "The rollups and lookups of public.tasks, read with the caller's row level security." }) satisfies z.ZodType<RowOf<'tasksView'>>;
 
 /** Write validators; the generated schema installs them through `validation`. */
 export const validators: {
@@ -534,108 +534,108 @@ export const validators: {
   tasks: { insert: tasksInsert, update: tasksUpdate },
 };
 
-export const appTableSetArgs: z.ZodType<{ args: Json; subject_id: string; subject_type: string; tenant: string }> = z.object({
+export const appTableSetArgs = z.object({
   args: z.json(),
   subject_id: z.string(),
   subject_type: z.string(),
   tenant: z.guid(),
-}).meta({ title: "app_table_set arguments" });
+}).meta({ title: "app_table_set arguments" }) satisfies z.ZodType<{ args: Json; subject_id: string; subject_type: string; tenant: string }>;
 
-export const clientNotesRevealArgs: z.ZodType<{ ids: string[] }> = z.object({
+export const clientNotesRevealArgs = z.object({
   ids: z.array(z.guid()),
-}).meta({ title: "client_notes_reveal arguments" });
+}).meta({ title: "client_notes_reveal arguments" }) satisfies z.ZodType<{ ids: string[] }>;
 
-export const customerNoteCountsArgs: z.ZodType<{ p_customer_ids?: string[] }> = z.object({
+export const customerNoteCountsArgs = z.object({
   p_customer_ids: z.array(z.guid()).exactOptional(),
-}).meta({ title: "customer_note_counts arguments" });
+}).meta({ title: "customer_note_counts arguments" }) satisfies z.ZodType<{ p_customer_ids?: string[] }>;
 
-export const customersByStatusArgs: z.ZodType<{ p_limit?: number; p_status: string }> = z.object({
+export const customersByStatusArgs = z.object({
   p_limit: z.int().exactOptional(),
   p_status: z.string(),
-}).meta({ title: "customers_by_status arguments" });
+}).meta({ title: "customers_by_status arguments" }) satisfies z.ZodType<{ p_limit?: number; p_status: string }>;
 
-export const importCustomerArgs: z.ZodType<{ item: Json; run: string; subject_id: string }> = z.object({
+export const importCustomerArgs = z.object({
   item: z.json(),
   run: z.guid(),
   subject_id: z.string(),
-}).meta({ title: "import_customer arguments" });
+}).meta({ title: "import_customer arguments" }) satisfies z.ZodType<{ item: Json; run: string; subject_id: string }>;
 
-export const importCustomerBatchArgs: z.ZodType<{ items: Json; run: string }> = z.object({
+export const importCustomerBatchArgs = z.object({
   items: z.json(),
   run: z.guid(),
-}).meta({ title: "import_customer_batch arguments" });
+}).meta({ title: "import_customer_batch arguments" }) satisfies z.ZodType<{ items: Json; run: string }>;
 
-export const importCustomerNoteArgs: z.ZodType<{ item: Json; run: string; subject_id: string }> = z.object({
+export const importCustomerNoteArgs = z.object({
   item: z.json(),
   run: z.guid(),
   subject_id: z.string(),
-}).meta({ title: "import_customer_note arguments" });
+}).meta({ title: "import_customer_note arguments" }) satisfies z.ZodType<{ item: Json; run: string; subject_id: string }>;
 
-export const importCustomerUpdatedAtArgs: z.ZodType<{ subject_id: string }> = z.object({
+export const importCustomerUpdatedAtArgs = z.object({
   subject_id: z.string(),
-}).meta({ title: "import_customer_updated_at arguments" });
+}).meta({ title: "import_customer_updated_at arguments" }) satisfies z.ZodType<{ subject_id: string }>;
 
-export const islandCountsArgs: z.ZodType<{ args: Json }> = z.object({
+export const islandCountsArgs = z.object({
   args: z.json(),
-}).meta({ title: "island_counts arguments" });
+}).meta({ title: "island_counts arguments" }) satisfies z.ZodType<{ args: Json }>;
 
-export const myOrganizationsArgs: z.ZodType<{ after_id?: string; after_last_used_at?: string; after_name?: string; page_size?: number }> = z.object({
+export const myOrganizationsArgs = z.object({
   after_id: z.guid().exactOptional(),
   after_last_used_at: z.iso.datetime({ offset: true }).exactOptional(),
   after_name: z.string().exactOptional(),
   page_size: z.int().exactOptional(),
-}).meta({ title: "my_organizations arguments" });
+}).meta({ title: "my_organizations arguments" }) satisfies z.ZodType<{ after_id?: string; after_last_used_at?: string; after_name?: string; page_size?: number }>;
 
-export const organizationInvitationsArgs: z.ZodType<{ organization: string }> = z.object({
+export const organizationInvitationsArgs = z.object({
   organization: z.guid(),
-}).meta({ title: "organization_invitations arguments" });
+}).meta({ title: "organization_invitations arguments" }) satisfies z.ZodType<{ organization: string }>;
 
-export const organizationMembersArgs: z.ZodType<{ organization: string }> = z.object({
+export const organizationMembersArgs = z.object({
   organization: z.guid(),
-}).meta({ title: "organization_members arguments" });
+}).meta({ title: "organization_members arguments" }) satisfies z.ZodType<{ organization: string }>;
 
-export const rsFinanceOverviewArgs: z.ZodType<{ p: Json }> = z.object({
+export const rsFinanceOverviewArgs = z.object({
   p: z.json(),
-}).meta({ title: "rs_finance_overview arguments" });
+}).meta({ title: "rs_finance_overview arguments" }) satisfies z.ZodType<{ p: Json }>;
 
-export const rsPipelineOverviewArgs: z.ZodType<{ p: Json }> = z.object({
+export const rsPipelineOverviewArgs = z.object({
   p: z.json(),
-}).meta({ title: "rs_pipeline_overview arguments" });
+}).meta({ title: "rs_pipeline_overview arguments" }) satisfies z.ZodType<{ p: Json }>;
 
-export const rsWorkspaceSummaryArgs: z.ZodType<{ p: Json }> = z.object({
+export const rsWorkspaceSummaryArgs = z.object({
   p: z.json(),
-}).meta({ title: "rs_workspace_summary arguments" });
+}).meta({ title: "rs_workspace_summary arguments" }) satisfies z.ZodType<{ p: Json }>;
 
-export const searchNotesArgs: z.ZodType<{ ef_search?: number; k?: number; query: string }> = z.object({
+export const searchNotesArgs = z.object({
   ef_search: z.int().exactOptional(),
   k: z.int().exactOptional(),
   query: z.string(),
-}).meta({ title: "search_notes arguments" });
+}).meta({ title: "search_notes arguments" }) satisfies z.ZodType<{ ef_search?: number; k?: number; query: string }>;
 
-export const searchNotesScoresArgs: z.ZodType<{ ef_search?: number; k?: number; query: string }> = z.object({
+export const searchNotesScoresArgs = z.object({
   ef_search: z.int().exactOptional(),
   k: z.int().exactOptional(),
   query: z.string(),
-}).meta({ title: "search_notes_scores arguments" });
+}).meta({ title: "search_notes_scores arguments" }) satisfies z.ZodType<{ ef_search?: number; k?: number; query: string }>;
 
-export const setMyAvatarPathArgs: z.ZodType<{ avatar_path: string }> = z.object({
+export const setMyAvatarPathArgs = z.object({
   avatar_path: z.string(),
-}).meta({ title: "set_my_avatar_path arguments" });
+}).meta({ title: "set_my_avatar_path arguments" }) satisfies z.ZodType<{ avatar_path: string }>;
 
-export const shellBootstrapArgs: z.ZodType<{ args: Json }> = z.object({
+export const shellBootstrapArgs = z.object({
   args: z.json(),
-}).meta({ title: "shell_bootstrap arguments" });
+}).meta({ title: "shell_bootstrap arguments" }) satisfies z.ZodType<{ args: Json }>;
 
-export const updateMyProfileArgs: z.ZodType<{ full_name: string }> = z.object({
+export const updateMyProfileArgs = z.object({
   full_name: z.string(),
-}).meta({ title: "update_my_profile arguments" });
+}).meta({ title: "update_my_profile arguments" }) satisfies z.ZodType<{ full_name: string }>;
 
-export const workBulkStateArgs: z.ZodType<{ args: Json; subject_id: string; subject_type: string; tenant: string }> = z.object({
+export const workBulkStateArgs = z.object({
   args: z.json(),
   subject_id: z.string(),
   subject_type: z.string(),
   tenant: z.guid(),
-}).meta({ title: "work_bulk_state arguments" });
+}).meta({ title: "work_bulk_state arguments" }) satisfies z.ZodType<{ args: Json; subject_id: string; subject_type: string; tenant: string }>;
 
 export const clientNotesRevealResult: z.ZodType<({ birthDate: string | null; diagnosis: string | null; id: string | null })[]> = z.array(z.object({ birthDate: z.iso.date().nullable(), diagnosis: z.string().nullable(), id: z.guid().nullable() }));
 

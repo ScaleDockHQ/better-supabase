@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"inboxConnectionSecrets">;
+export type Insert = InsertOf<"inboxConnectionSecrets">;
+export type Update = UpdateOf<"inboxConnectionSecrets">;
 
 export const inboxConnectionSecretsTable = /*#__PURE__*/ defineTable({"key":"inboxConnectionSecrets","name":"inbox_connection_secrets","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"connectionId":{"db":"connection_id","type":"uuid"},"kind":{"db":"kind","type":"text"},"credentials":{"db":"credentials","type":"jsonb","json":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"inbox_connection_secrets_connection_id_key":["connectionId"]},"relations":{"connection":{"table":"inboxConnections","kind":"one","nullable":false,"foreignKey":"inbox_connection_secrets_connection_id_fkey","columns":["connectionId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"inbox_connection_secrets_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"},"tenant":"organizationId"}});

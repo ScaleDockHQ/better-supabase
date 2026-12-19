@@ -328,35 +328,66 @@ where n.nspname = any(${schemas}) and c.relkind in ('v', 'm')
 order by 1, 2`;
 
 // Typegen resolves a domain to its base type but leaves out its NOT NULL and
-// CHECK constraints, so record those of each domain the read schemas' functions
-// and columns use.
+// CHECK constraints, so record those of each domain reachable from the read
+// schemas' functions and columns, traversing nested domains, arrays and
+// composites and preserving inherited NOT NULL and CHECK constraints.
 const FUNCTION_DOMAINS = (schemas: string) => `
-select distinct tn.nspname as schema, t.typname as name,
-  t.typnotnull as not_null,
-  coalesce(checks.defs, '{}') as checks
-from pg_type t
-join pg_namespace tn on tn.oid = t.typnamespace
-left join lateral (
-  select array_agg(pg_get_constraintdef(c.oid) order by c.oid) as defs
-  from pg_constraint c
-  where c.contypid = t.oid and c.contype = 'c'
-) checks on true
-where t.typtype = 'd'
-  and t.oid in (
-    select a.type_id
-    from pg_proc p
-    join pg_namespace n on n.oid = p.pronamespace
-    cross join lateral unnest(array_append(coalesce(p.proallargtypes, p.proargtypes::oid[]), p.prorettype)) as a(type_id)
-    where n.nspname = any(${schemas})
-    union
-    select a.atttypid
+with recursive roots(oid) as (
+  select a.type_id
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  cross join lateral unnest(array_append(coalesce(p.proallargtypes, p.proargtypes::oid[]), p.prorettype)) as a(type_id)
+  where n.nspname = any(${schemas})
+  union
+  select a.atttypid
+  from pg_attribute a
+  join pg_class c on c.oid = a.attrelid
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = any(${schemas})
+    and a.attnum > 0 and not a.attisdropped
+    and c.relkind in ('r', 'v', 'm', 'p', 'f')
+),
+reachable(oid) as (
+  select oid from roots
+  union
+  select step.next_oid
+  from reachable r
+  join pg_type t on t.oid = r.oid
+  cross join lateral (
+    select t.typbasetype as next_oid where t.typbasetype <> 0
+    union all
+    select t.typelem as next_oid where t.typelem <> 0 and t.typcategory = 'A'
+    union all
+    select a.atttypid as next_oid
     from pg_attribute a
-    join pg_class c on c.oid = a.attrelid
-    join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = any(${schemas})
-      and a.attnum > 0 and not a.attisdropped
-      and c.relkind in ('r', 'v', 'm', 'p', 'f')
-  )
+    where t.typtype = 'c' and t.typrelid <> 0
+      and a.attrelid = t.typrelid and a.attnum > 0 and not a.attisdropped
+  ) step
+),
+domain_chain(root_oid, oid, depth) as (
+  select t.oid, t.oid, 0
+  from pg_type t
+  where t.typtype = 'd' and t.oid in (select oid from reachable)
+  union all
+  select dc.root_oid, parent.oid, dc.depth + 1
+  from domain_chain dc
+  join pg_type cur on cur.oid = dc.oid
+  join pg_type parent on parent.oid = cur.typbasetype
+  where parent.typtype = 'd'
+)
+select tn.nspname as schema, t.typname as name,
+  bool_or(anc.typnotnull) as not_null,
+  coalesce(
+    array_agg(pg_get_constraintdef(c.oid) order by dc.depth desc, c.oid)
+      filter (where c.oid is not null),
+    '{}'
+  ) as checks
+from domain_chain dc
+join pg_type t on t.oid = dc.root_oid
+join pg_namespace tn on tn.oid = t.typnamespace
+join pg_type anc on anc.oid = dc.oid
+left join pg_constraint c on c.contypid = anc.oid and c.contype = 'c'
+group by tn.nspname, t.typname
 order by 1, 2`;
 
 const HAS_TABLE = (qualified: string) =>

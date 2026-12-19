@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"savedViews">;
+export type Insert = InsertOf<"savedViews">;
+export type Update = UpdateOf<"savedViews">;
 
 export const savedViewsTable = /*#__PURE__*/ defineTable({"key":"savedViews","name":"saved_views","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"updatedAt":{"db":"updated_at","type":"timestamptz","hasDefault":true},"name":{"db":"name","type":"text"},"filters":{"db":"filters","type":"jsonb","hasDefault":true,"json":true},"userId":{"db":"user_id","type":"uuid","nullable":true,"hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{},"flags":{"timestamps":{"createdAt":"createdAt","updatedAt":"updatedAt"}}});

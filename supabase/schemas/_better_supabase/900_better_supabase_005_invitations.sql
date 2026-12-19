@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:f3295c600a1d5dc370583fa2366f63df8af60dfe214c236bd290a998db46c58a
+-- @bsb-hash sha256:9835298212bf1c79bbe854f99b0ed7a66914b7c7e30f29e52c35f9fc70c3808f
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,19 +12,17 @@ create table "better_supabase"."invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz
 );
-alter table "better_supabase"."invitations" alter column "tenant_id" set not null;
-alter table "better_supabase"."invitations" alter column "role" drop default;
-alter table "better_supabase"."invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "created_at" timestamptz not null default now();
-alter table "better_supabase"."invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "declined_at" timestamptz;
-alter table "better_supabase"."invitations" add column "revoked_at" timestamptz;
 create unique index invitations_open_email_idx
   on "better_supabase"."invitations" ("tenant_id", lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
 create index invitations_tenant_created_idx on "better_supabase"."invitations" ("tenant_id", "created_at");
-alter table "better_supabase"."invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -62,17 +60,16 @@ create table "better_supabase"."platform_invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz
 );
-alter table "better_supabase"."platform_invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."platform_invitations" add column "created_at" timestamptz not null default now();
-alter table "better_supabase"."platform_invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."platform_invitations" add column "declined_at" timestamptz;
-alter table "better_supabase"."platform_invitations" add column "revoked_at" timestamptz;
-
 create unique index platform_invitations_open_email_idx
   on "better_supabase"."platform_invitations" (lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
-alter table "better_supabase"."platform_invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."platform_invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -157,10 +154,10 @@ begin
     if not service and not (select coalesce(better_supabase.is_platform('platform.invite'), false)) then
       raise exception 'Not allowed to invite platform users' using errcode = '42501', hint = 'INVITATION_FORBIDDEN';
     end if;
-    if (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
+    if (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) is null then
       raise exception 'Unknown platform role %', invitee_role using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
     end if;
-    if not service and not better_supabase.platform_can_assign(auth.uid(), ((select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by (r."id"::text = (invitee_role)::text) desc limit 1))::text) then
+    if not service and not better_supabase.platform_can_assign(auth.uid(), ((select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1))::text) then
       raise exception 'That role is above your own' using errcode = '42501', hint = 'INVITATION_ROLE_FORBIDDEN';
     end if;
     declare
@@ -174,7 +171,7 @@ begin
     delete from "better_supabase"."platform_invitations" i
     where lower(i."email") = lower(btrim(invitee_email)) and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null;
     insert into "better_supabase"."platform_invitations" ("email", "role", "token_hash", "invited_by", "expires_at")
-    values (lower(btrim(invitee_email)), (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by (r."id"::text = (invitee_role)::text) desc limit 1), encode(extensions.digest(token, 'sha256'), 'hex'), auth.uid(), now() + valid_for)
+    values (lower(btrim(invitee_email)), (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1), encode(extensions.digest(token, 'sha256'), 'hex'), auth.uid(), now() + valid_for)
     returning * into platform_created;
     perform "better_supabase".emit_event('invitation.created', jsonb_build_object('invitationId', platform_created."id", 'organizationId', null, 'email', platform_created."email", 'role', platform_created."role"), 'invitations/' || platform_created."id"::text, null, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
@@ -206,10 +203,10 @@ begin
   if better_supabase.tenant_disabled(tenant) or not exists (select 1 from "public"."organizations" o where o."id" = tenant) then
     raise exception 'The organization is not active' using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  if (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
+  if (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) is null then
     raise exception 'Unknown role %', invitee_role using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
-  if not service and not better_supabase.can_assign(tenant, ((select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by (r."id"::text = (invitee_role)::text) desc limit 1))::text) then
+  if not service and not better_supabase.can_assign(tenant, ((select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1))::text) then
     raise exception 'That role is above your own' using errcode = '42501', hint = 'INVITATION_ROLE_FORBIDDEN';
   end if;
   if exists (
@@ -231,7 +228,7 @@ begin
     and lower(i."email") = lower(btrim(invitee_email))
     and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null;
   insert into "better_supabase"."invitations" ("tenant_id", "email", "role", "token_hash", "invited_by", "expires_at")
-  values (tenant, lower(btrim(invitee_email)), (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by (r."id"::text = (invitee_role)::text) desc limit 1), encode(extensions.digest(token, 'sha256'), 'hex'), auth.uid(), now() + valid_for)
+  values (tenant, lower(btrim(invitee_email)), (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1), encode(extensions.digest(token, 'sha256'), 'hex'), auth.uid(), now() + valid_for)
   returning * into created;
   perform "better_supabase".emit_event('invitation.created', jsonb_build_object('invitationId', created."id", 'organizationId', tenant::text, 'email', created."email", 'role', created."role"), 'invitations/' || created."id"::text, (tenant)::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
@@ -464,10 +461,10 @@ begin
       if not service and not (select coalesce(better_supabase.is_platform('platform.invite'), false)) then
         raise exception 'Not allowed to invite platform users' using errcode = '42501', hint = 'INVITATION_FORBIDDEN';
       end if;
-      if invitee_role is not null and (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
+      if invitee_role is not null and (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) is null then
         raise exception 'Unknown platform role %', invitee_role using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
       end if;
-      if not service and (not better_supabase.platform_can_assign(auth.uid(), (platform_current."role")::text) or (invitee_role is not null and not better_supabase.platform_can_assign(auth.uid(), ((select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by (r."id"::text = (invitee_role)::text) desc limit 1))::text))) then
+      if not service and (not better_supabase.platform_can_assign(auth.uid(), (platform_current."role")::text) or (invitee_role is not null and not better_supabase.platform_can_assign(auth.uid(), ((select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1))::text))) then
         raise exception 'That role is above your own' using errcode = '42501', hint = 'INVITATION_ROLE_FORBIDDEN';
       end if;
       if invitee_email is not null then
@@ -480,7 +477,7 @@ begin
       platform_updated."email" := lower(btrim(invitee_email));
     end if;
     if invitee_role is not null then
-      platform_updated."role" := (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by (r."id"::text = (invitee_role)::text) desc limit 1);
+      platform_updated."role" := (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'platform' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1);
     end if;
     update "better_supabase"."platform_invitations" i
     set "email" = platform_updated."email",
@@ -527,12 +524,12 @@ begin
   if better_supabase.tenant_disabled(tenant) or not exists (select 1 from "public"."organizations" o where o."id" = tenant) then
     raise exception 'The organization is not active' using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  if invitee_role is not null and (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by (r."id"::text = (invitee_role)::text) desc limit 1) is null then
+  if invitee_role is not null and (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) is null then
     raise exception 'Unknown role %', invitee_role using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
   if not service and (
     not better_supabase.can_assign(tenant, current_invite."role"::text)
-    or (invitee_role is not null and not better_supabase.can_assign(tenant, ((select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by (r."id"::text = (invitee_role)::text) desc limit 1))::text))
+    or (invitee_role is not null and not better_supabase.can_assign(tenant, ((select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1))::text))
   ) then
     raise exception 'That role is above your own' using errcode = '42501', hint = 'INVITATION_ROLE_FORBIDDEN';
   end if;
@@ -555,7 +552,7 @@ begin
       updated."email" := lower(btrim(invitee_email));
     end if;
     if invitee_role is not null then
-      updated."role" := (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invitee_role)::text or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by (r."id"::text = (invitee_role)::text) desc limit 1);
+      updated."role" := (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id") or r."key" = (invitee_role)::text) and r."scope"::text = 'tenant' order by coalesce(r."id" = better_supabase.try_column_type((invitee_role)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1);
     end if;
     update "better_supabase"."invitations" i
     set "email" = updated."email",
@@ -857,12 +854,12 @@ begin
   ) then
     raise exception 'The person who invited you can no longer assign that role' using errcode = '42501', hint = 'INVITATION_INVITER_REVOKED';
   end if;
-  if (select r."id" from "better_supabase"."roles" r where (r."id"::text = (pinvite."role")::text or r."key" = (pinvite."role")::text) order by (r."id"::text = (pinvite."role")::text) desc limit 1) is null then
+  if (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((pinvite."role")::text, (null::"better_supabase"."roles")."id") or r."key" = (pinvite."role")::text) order by coalesce(r."id" = better_supabase.try_column_type((pinvite."role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) is null then
     raise exception 'Unknown platform role %', pinvite."role" using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
   perform set_config('better_supabase.accepting_invitation', pinvite."id"::text, true);
   insert into "better_supabase"."platform_roles" ("user_id", "role_id")
-  values (me, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (pinvite."role")::text or r."key" = (pinvite."role")::text) order by (r."id"::text = (pinvite."role")::text) desc limit 1))
+  values (me, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((pinvite."role")::text, (null::"better_supabase"."roles")."id") or r."key" = (pinvite."role")::text) order by coalesce(r."id" = better_supabase.try_column_type((pinvite."role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1))
   on conflict do nothing;
   perform set_config('better_supabase.accepting_invitation', '', true);
   update "better_supabase"."platform_invitations"
@@ -923,7 +920,7 @@ begin
     end if;
   perform set_config('better_supabase.accepting_invitation', invite."id"::text, true);
   insert into "public"."memberships" ("organization_id", "user_id", "role")
-  values (invite."tenant_id", me, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invite."role")::text or r."key" = (invite."role")::text) order by (r."id"::text = (invite."role")::text) desc limit 1));
+  values (invite."tenant_id", me, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invite."role")::text, (null::"better_supabase"."roles")."id") or r."key" = (invite."role")::text) order by coalesce(r."id" = better_supabase.try_column_type((invite."role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
   perform set_config('better_supabase.accepting_invitation', '', true);
   update "better_supabase"."invitations"
   set "accepted_at" = now(), "accepted_by" = me
@@ -1011,12 +1008,12 @@ begin
   ) then
     raise exception 'The person who invited you can no longer assign that role' using errcode = '42501', hint = 'INVITATION_INVITER_REVOKED';
   end if;
-  if (select r."id" from "better_supabase"."roles" r where (r."id"::text = (pinvite."role")::text or r."key" = (pinvite."role")::text) order by (r."id"::text = (pinvite."role")::text) desc limit 1) is null then
+  if (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((pinvite."role")::text, (null::"better_supabase"."roles")."id") or r."key" = (pinvite."role")::text) order by coalesce(r."id" = better_supabase.try_column_type((pinvite."role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1) is null then
     raise exception 'Unknown platform role %', pinvite."role" using errcode = '23514', hint = 'INVITATION_ROLE_UNKNOWN';
   end if;
   perform set_config('better_supabase.accepting_invitation', pinvite."id"::text, true);
   insert into "better_supabase"."platform_roles" ("user_id", "role_id")
-  values (me, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (pinvite."role")::text or r."key" = (pinvite."role")::text) order by (r."id"::text = (pinvite."role")::text) desc limit 1))
+  values (me, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((pinvite."role")::text, (null::"better_supabase"."roles")."id") or r."key" = (pinvite."role")::text) order by coalesce(r."id" = better_supabase.try_column_type((pinvite."role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1))
   on conflict do nothing;
   perform set_config('better_supabase.accepting_invitation', '', true);
   update "better_supabase"."platform_invitations"
@@ -1077,7 +1074,7 @@ begin
     end if;
   perform set_config('better_supabase.accepting_invitation', invite."id"::text, true);
   insert into "public"."memberships" ("organization_id", "user_id", "role")
-  values (invite."tenant_id", me, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (invite."role")::text or r."key" = (invite."role")::text) order by (r."id"::text = (invite."role")::text) desc limit 1));
+  values (invite."tenant_id", me, (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((invite."role")::text, (null::"better_supabase"."roles")."id") or r."key" = (invite."role")::text) order by coalesce(r."id" = better_supabase.try_column_type((invite."role")::text, (null::"better_supabase"."roles")."id"), false) desc limit 1));
   perform set_config('better_supabase.accepting_invitation', '', true);
   update "better_supabase"."invitations"
   set "accepted_at" = now(), "accepted_by" = me

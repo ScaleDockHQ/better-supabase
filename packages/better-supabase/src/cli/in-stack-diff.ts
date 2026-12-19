@@ -6,6 +6,7 @@ import type {
   PlanSchemaFilesResult,
 } from "@supabase/pg-delta";
 import type * as FrontendsModule from "@supabase/pg-delta/frontends";
+import type { RenderedPlanFile } from "@supabase/pg-delta/frontends";
 import type { Pool } from "pg";
 
 import { existsSync } from "node:fs";
@@ -16,6 +17,7 @@ import type { Issue, PlanGate, RenameHint } from "../create/index.ts";
 import type { PlanCache, StoredPlan } from "./cache/plan-store.ts";
 import type { PgQueryable } from "./db.ts";
 import type { CliEnv } from "./env.ts";
+import type { DiffWarning, SchemaDmlFinding } from "./in-stack-segments.ts";
 import type { PlanScope } from "./plan-scope.ts";
 import type { PlatformStatement } from "./platform-statements.ts";
 
@@ -24,6 +26,11 @@ import { isStoredPlan, planKey } from "./cache/plan-store.ts";
 import { targetFingerprint } from "./cache/target-fingerprint.ts";
 import { CliError } from "./core/errors.ts";
 import { connect } from "./db.ts";
+import {
+  extractDiffWarnings,
+  findSchemaDml,
+  validateRunnerSegments,
+} from "./in-stack-segments.ts";
 import {
   assumedSchemas,
   assumedUnmodeledKinds,
@@ -98,9 +105,16 @@ export function migrationVersion(now: Date): string {
   return now.toISOString().replaceAll(/[-:T]/g, "").slice(0, 14);
 }
 
+export type { DiffWarning, SchemaDmlFinding };
+
+export { extractDiffWarnings, findSchemaDml, validateRunnerSegments };
+
 export type PgDelta = typeof PgDeltaModule;
 
-export type Frontends = Pick<typeof FrontendsModule, "listCustomFiles">;
+export type { RenderedPlanFile };
+
+export type Frontends = Pick<typeof FrontendsModule, "listCustomFiles"> &
+  Partial<Pick<typeof FrontendsModule, "renderPlanFiles">>;
 
 /**
  * A `_custom/` file pg-delta loads into the shadow only. It never reaches your
@@ -183,6 +197,21 @@ export interface InStackDiffOptions {
 export interface InStackDiffResult {
   /** The migration SQL, empty when nothing changed or the gate blocked it. */
   readonly sql: string;
+  /**
+   * The exact migration file bodies rendered by pg-delta `renderPlanFiles`
+   * after the gates, preserving routine settings, commit boundaries and
+   * standalone statements.
+   */
+  readonly files: readonly RenderedPlanFile[];
+  /** Runner compatibility problems found in the rendered migration segments. */
+  readonly segmentProblems: readonly string[];
+  /** DML statements found in declarative schema files outside migrations. */
+  readonly schemaDml: readonly SchemaDmlFinding[];
+  /**
+   * Non-blocking warnings with source locations, present on cold and cached
+   * runs.
+   */
+  readonly warnings: readonly DiffWarning[];
   readonly gate: PlanGate;
   /** The gate's findings, as `Issue`s with `source: "plan"`. */
   readonly issues: readonly Issue[];
@@ -366,6 +395,36 @@ function actionsSql(actions: readonly { readonly sql: string }[]): string {
       return sql.endsWith(";") ? sql : `${sql};`;
     })
     .join("\n\n");
+}
+
+/**
+ * Renders a gated plan into ordered migration file bodies using
+ * `renderPlanFiles`.
+ */
+function renderMigrationFiles(
+  delta: PgDelta,
+  plan: Plan,
+): readonly RenderedPlanFile[] {
+  if (plan.actions.length === 0) {
+    return [];
+  }
+
+  if (typeof delta.renderPlanFiles === "function") {
+    return delta.renderPlanFiles(plan, { allowDrops: true }).files;
+  }
+
+  const sql = actionsSql(plan.actions);
+
+  return sql === ""
+    ? []
+    : [
+        {
+          suffix: null,
+          contents: `${sql}\n`,
+          transactional: true,
+          actionCount: plan.actions.length,
+        },
+      ];
 }
 
 /**
@@ -568,21 +627,40 @@ export async function inStackDiff(
     const platformBlocked =
       platform.length > 0 && options.allowPlatformStatements !== true;
 
+    const schemaDml = findSchemaDml(result.skipped);
+    const warnings = extractDiffWarnings(diagnostics);
+
     // A refused plan is not kept, so the next run plans and refuses it again.
-    if (platformBlocked) {
+    if (platformBlocked || schemaDml.length > 0) {
       pending.clear();
     }
 
+    const canRender =
+      !gate.blocked &&
+      blocking.length === 0 &&
+      !platformBlocked &&
+      schemaDml.length === 0;
+
+    const renderedFiles = canRender
+      ? renderMigrationFiles(delta, result.plan)
+      : [];
+
+    const segmentProblems = validateRunnerSegments(renderedFiles);
+    const validFiles = segmentProblems.length === 0 ? renderedFiles : [];
+
     const sql =
-      gate.blocked || blocking.length > 0 || platformBlocked
+      validFiles.length === 0
         ? ""
-        : actionsSql(result.plan.actions);
+        : validFiles.map((file) => file.contents.trimEnd()).join("\n\n");
 
     const proof =
       options.prove === true && sql !== "" && result.fresh !== undefined
         ? await proveOnClone(
             delta,
             result.fresh,
+            validFiles,
+            files,
+            profile,
             (await pools()).scratch,
             options,
             openPool,
@@ -595,6 +673,10 @@ export async function inStackDiff(
     outcome = {
       custom,
       sql: proof?.status === "failed" ? "" : sql,
+      files: proof?.status === "failed" ? [] : validFiles,
+      segmentProblems,
+      schemaDml,
+      warnings,
       gate,
       issues: gate.issues,
       diagnostics,
@@ -920,13 +1002,18 @@ async function exemptKinds(
 
 /**
  * Applies the plan to a clone of the stack and reports what pg-delta's proof
- * found: leftover drift, a failed action, or rows that changed. A stack that
- * cannot be cloned skips the proof with the reason, and `db diff` fails on a
- * skipped proof unless `--allow-unproven` is set (ADR 1325).
+ * found: leftover drift, a failed action, or rows that changed. Then replays
+ * the exact rendered migration files on a clean clone and requires a second
+ * empty diff before reporting `proved`. A stack that cannot be cloned skips the
+ * proof with the reason, and `db diff` fails on a skipped proof unless
+ * `--allow-unproven` is set (ADR 1325).
  */
 async function proveOnClone(
   delta: PgDelta,
   result: PlanSchemaFilesResult,
+  renderedFiles: readonly RenderedPlanFile[],
+  schemaFiles: readonly { readonly name: string; readonly sql: string }[],
+  profile: ReturnType<typeof scopedProfile>,
   scratch: PoolHandle,
   options: InStackDiffOptions,
   openPool: (url: string) => Promise<PoolHandle>,
@@ -959,14 +1046,95 @@ async function proveOnClone(
       ...result.profile.proveOptions,
     });
 
-    if (verdict.ok) {
-      return { status: "proved" };
+    if (!verdict.ok) {
+      return { status: "failed", problems: proofProblems(verdict) };
     }
-
-    return { status: "failed", problems: proofProblems(verdict) };
   } finally {
     await pool.end();
     await clone.cleanup();
+  }
+
+  if (
+    renderedFiles.length === 0 ||
+    typeof delta.renderPlanFiles !== "function"
+  ) {
+    return { status: "proved" };
+  }
+
+  let replayClone: StackClone;
+
+  try {
+    log("Replaying the exact rendered migration files on a fresh clone");
+    replayClone = await cloneStack(options.url);
+  } catch (cause) {
+    return {
+      status: "skipped",
+      reason:
+        cause instanceof CloneRefusedError
+          ? cause.message
+          : `the stack could not be cloned for rendered file replay (${cause instanceof Error ? cause.message : String(cause)})`,
+    };
+  }
+
+  const replayPool = await openPool(replayClone.url);
+
+  try {
+    for (const file of renderedFiles) {
+      const label =
+        file.suffix === null ? "migration" : `segment ${file.suffix}`;
+
+      try {
+        if (file.transactional) {
+          await replayPool.query("begin");
+
+          try {
+            await replayPool.query(file.contents);
+            await replayPool.query("commit");
+          } catch (cause) {
+            await replayPool.query("rollback").catch(() => {});
+            throw cause;
+          }
+        } else {
+          await replayPool.query(file.contents);
+        }
+      } catch (cause) {
+        return {
+          status: "failed",
+          problems: [
+            `rendered ${label} failed to apply: ${cause instanceof Error ? cause.message : String(cause)}`,
+          ],
+        };
+      }
+    }
+
+    const verifyShadow = await delta.provisionCoLocatedShadow(options.url);
+    const verifyScratch = await openPool(verifyShadow.url);
+
+    try {
+      const verify = await delta.planSchemaFiles(
+        replayPool,
+        verifyScratch,
+        [...schemaFiles],
+        { profile, ...PLAN_OPTIONS, acceptRenames: [] },
+      );
+
+      if (verify.plan.actions.length > 0) {
+        return {
+          status: "failed",
+          problems: [
+            `replaying the rendered migration files left ${String(verify.plan.actions.length)} diff action(s) on the second diff`,
+          ],
+        };
+      }
+    } finally {
+      await verifyScratch.end();
+      await verifyShadow.cleanup();
+    }
+
+    return { status: "proved" };
+  } finally {
+    await replayPool.end();
+    await replayClone.cleanup();
   }
 }
 

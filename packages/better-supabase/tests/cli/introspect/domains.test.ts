@@ -5,9 +5,17 @@ import { describe, expect, it } from "vitest";
 
 import type { Snapshot } from "../../../src/cli/introspect/types.ts";
 
+import { resolveColumnType } from "../../../src/cli/gen/composites.ts";
 import { buildModel } from "../../../src/cli/gen/model.ts";
 import { toCatalog } from "../../../src/cli/introspect/catalog.ts";
-import { baseTypeOf } from "../../../src/cli/introspect/domains.ts";
+import {
+  baseTypeOf,
+  domainIndex,
+} from "../../../src/cli/introspect/domains.ts";
+import {
+  fromMetadata,
+  METADATA_GAPS,
+} from "../../../src/cli/introspect/from-metadata.ts";
 import { introspect } from "../../../src/cli/introspect/index.ts";
 import { liteSource } from "../../../src/cli/introspect/lite.ts";
 import {
@@ -195,5 +203,103 @@ describe("baseTypeOf", () => {
       const entry = { ...type, base_type_id };
       expect(baseTypeOf([entry], entry)).toBe(entry);
     }
+  });
+
+  it("traverses nested domains, element vs column nullability, and metadata-only gaps", async () => {
+    const snapshot = await snapshotOf(SCORES);
+    const domains = domainIndex(snapshot.extras.domains);
+
+    // high_score inherits NOT NULL and CHECK constraints from score.
+    expect(domains.get("public.high_score")?.notNull).toBe(true);
+    expect(
+      domains.get("public.high_score")?.checks?.length,
+    ).toBeGreaterThanOrEqual(2);
+
+    const catalog = toCatalog(snapshot);
+    const games = catalog.tables.find((table) => table.name === "games")!;
+    const historyCol = games.columns.find((col) => col.name === "history")!;
+
+    const resolvedHistory = resolveColumnType(
+      historyCol,
+      domains,
+      snapshot.generator.types,
+    );
+
+    // Column is nullable, while array elements are NOT NULL with minimum: 0.
+    expect(resolvedHistory.notNull).toBe(false);
+    expect(resolvedHistory.elementNotNull).toBe(true);
+    expect(resolvedHistory.elementBounds).toMatchObject({ minimum: 0 });
+
+    // Composite attribute inherits domain NOT NULL and bounds.
+    const lastCol = games.columns.find((col) => col.name === "last")!;
+
+    const resolvedLast = resolveColumnType(
+      lastCol,
+      domains,
+      snapshot.generator.types,
+    );
+
+    expect(resolvedLast.fields?.["best"]).toMatchObject({
+      type: "int4",
+      minimum: 0,
+    });
+    expect(resolvedLast.fields?.["best"]?.nullable).toBeUndefined();
+
+    // Metadata-only snapshot reports unavailable domain constraints and invents no bounds.
+    expect(METADATA_GAPS).toContain("domain constraints");
+    const metaOnly = fromMetadata(snapshot.generator);
+    const metaModel = buildModel(metaOnly, resolveConfig({}, "/app"));
+    expect(
+      metaModel.meta.tables["games"]?.columns["points"]?.minimum,
+    ).toBeUndefined();
+  });
+
+  it("carries arg.is_nullable === false into $rpc, codecs, and notices", async () => {
+    const snapshot = await snapshotOf(`
+      create function public.recent_events()
+      returns table (id uuid, occurred_at timestamptz)
+      language sql as $$ select gen_random_uuid(), now() $$;
+    `);
+
+    const patched: Snapshot = {
+      ...snapshot,
+      generator: {
+        ...snapshot.generator,
+        functions: snapshot.generator.functions.map((fn) =>
+          fn.name === "recent_events"
+            ? {
+                ...fn,
+                args: fn.args.map((arg) =>
+                  arg.mode === "table" ? { ...arg, is_nullable: false } : arg,
+                ),
+              }
+            : fn,
+        ),
+      },
+    };
+
+    const config = resolveConfig(
+      { gen: { codecs: { timestamptz: "instant" } } },
+      "/app",
+    );
+
+    const built = buildModel(patched, config);
+
+    const fn = built.functions.find(
+      (entry) => entry.meta.name === "recent_events",
+    );
+
+    expect(fn?.returns).toBe(
+      '{ "id": string; "occurred_at": Temporal.Instant }[]',
+    );
+    expect(fn?.returnsFields?.["id"]?.nullable).toBeUndefined();
+    expect(fn?.returnsFields?.["occurred_at"]?.nullable).toBeUndefined();
+    const fnResult = built.meta.functions["recent_events"]?.result;
+    expect(
+      fnResult && "columns" in fnResult ? fnResult.columns : [],
+    ).toMatchObject([{ db: "id" }, { db: "occurred_at", codec: "instant" }]);
+    expect(
+      built.notices.some((notice) => notice.includes("recent_events")),
+    ).toBe(false);
   });
 });

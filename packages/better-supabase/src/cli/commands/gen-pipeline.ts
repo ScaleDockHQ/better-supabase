@@ -7,6 +7,7 @@ import type { CliEnv } from "../env.ts";
 import type { Paint } from "../style.ts";
 
 import { failedResult, parseNames } from "../core/errors.ts";
+import { withStagedFiles } from "../core/files.ts";
 import { GEN_TASKS, isGenTask } from "../names.ts";
 import { runEnv } from "./env.ts";
 import { runPowerSync } from "./powersync.ts";
@@ -25,7 +26,13 @@ export interface StepOptions {
   readonly env: CliEnv;
   readonly check: boolean;
   readonly dryRun?: boolean;
+  readonly force?: boolean;
   readonly paint: Paint;
+  /**
+   * Staged files produced by earlier tasks in this run (absolute paths to
+   * contents), exposed to downstream imports/readers in every mode.
+   */
+  readonly staged?: Map<string, string>;
 }
 
 /** Tasks run in this order whatever order the config lists them in. */
@@ -110,10 +117,10 @@ const STEPS: Readonly<
     (options: StepOptions) => Promise<CommandResult>
   >
 > = {
-  sql: ({ config, check, dryRun, paint }) =>
-    runSql(config, { _: ["sync"], check, "dry-run": dryRun }, paint),
-  powersync: ({ config, check, dryRun }) =>
-    runPowerSync(config, { check, "dry-run": dryRun }),
+  sql: ({ config, check, dryRun, force, paint }) =>
+    runSql(config, { _: ["sync"], check, "dry-run": dryRun, force }, paint),
+  powersync: ({ config, check, dryRun, force }) =>
+    runPowerSync(config, { check, "dry-run": dryRun, force }),
   spec: ({ config, check, dryRun }) =>
     runSpec(
       specOptionsFromConfig(
@@ -122,8 +129,8 @@ const STEPS: Readonly<
         dryRun === true ? { dryRun } : {},
       ),
     ),
-  seed: ({ config, check, dryRun, env }) =>
-    runSeed(config, { check, "dry-run": dryRun }, env),
+  seed: ({ config, check, dryRun, force, env }) =>
+    runSeed(config, { check, "dry-run": dryRun, force }, env),
   env: async ({ config, check, dryRun, env }) =>
     check
       ? {
@@ -134,9 +141,11 @@ const STEPS: Readonly<
 };
 
 /**
- * Runs the steps after `types`, in order. A write run stops at the first
- * failure, since later steps read what earlier ones wrote; `--check` runs every
- * step so it reports everything that is out of date.
+ * Runs the steps after `types`, in order. Non-env steps run with the staged
+ * files from earlier steps exposed to imports and readers in every mode; `env`
+ * stays separate because it writes local environment keys. A write run stops at
+ * the first failure, since later steps read what earlier ones wrote; `--check`
+ * runs every step so it reports everything that is out of date.
  */
 export async function runSteps(
   tasks: readonly GenTask[],
@@ -144,6 +153,7 @@ export async function runSteps(
   previous: readonly TaskResult[] = [],
 ): Promise<TaskResult[]> {
   const results = [...previous];
+  const staged = options.staged;
 
   for (const task of tasks) {
     if (task === "types") {
@@ -154,7 +164,14 @@ export async function runSteps(
       break;
     }
 
-    const result = await STEPS[task](options).catch(failedResult);
+    const execute = (): Promise<CommandResult> => STEPS[task](options);
+
+    const runStep =
+      task === "env" || staged === undefined || staged.size === 0
+        ? execute
+        : (): Promise<CommandResult> => withStagedFiles(staged, execute);
+
+    const result = await runStep().catch(failedResult);
     results.push({ task, result });
   }
 

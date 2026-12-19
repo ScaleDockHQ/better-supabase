@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"promotionTargets">;
+export type Insert = InsertOf<"promotionTargets">;
+export type Update = UpdateOf<"promotionTargets">;
 
 export const promotionTargetsTable = /*#__PURE__*/ defineTable({"key":"promotionTargets","name":"promotion_targets","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"promotionId":{"db":"promotion_id","type":"uuid"},"kind":{"db":"kind","type":"promotion_target_kind","enum":["product","variant","category"]},"productId":{"db":"product_id","type":"uuid","nullable":true},"variantId":{"db":"variant_id","type":"uuid","nullable":true},"categoryId":{"db":"category_id","type":"uuid","nullable":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"category":{"table":"productCategories","kind":"one","nullable":true,"foreignKey":"promotion_targets_category_id_fkey","columns":["categoryId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"promotion_targets_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"product":{"table":"products","kind":"one","nullable":true,"foreignKey":"promotion_targets_product_id_fkey","columns":["productId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"promotion":{"table":"promotions","kind":"one","nullable":false,"foreignKey":"promotion_targets_promotion_id_organization_id_fkey","columns":["promotionId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"variant":{"table":"productVariants","kind":"one","nullable":true,"foreignKey":"promotion_targets_variant_id_fkey","columns":["variantId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"tenant":"organizationId"}});

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"taskRequiredSkills">;
+export type Insert = InsertOf<"taskRequiredSkills">;
+export type Update = UpdateOf<"taskRequiredSkills">;
 
 export const taskRequiredSkillsTable = /*#__PURE__*/ defineTable({"key":"taskRequiredSkills","name":"task_required_skills","schema":"public","kind":"table","columns":{"organizationId":{"db":"organization_id","type":"uuid"},"taskId":{"db":"task_id","type":"uuid"},"skillId":{"db":"skill_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["taskId","skillId"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"task_required_skills_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"skill":{"table":"skills","kind":"one","nullable":false,"foreignKey":"task_required_skills_skill_id_organization_id_fkey","columns":["skillId","organizationId"],"references":["id","organizationId"],"direction":"forward"},"task":{"table":"tasks","kind":"one","nullable":false,"foreignKey":"task_required_skills_task_id_fkey","columns":["taskId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

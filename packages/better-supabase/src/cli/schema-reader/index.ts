@@ -2,6 +2,7 @@ import type { ScanToken, SupportedVersion } from "@supabase/pg-parser";
 
 import {
   PgParser,
+  getSupportedVersions,
   isSupportedVersion,
   unwrapScanResult,
 } from "@supabase/pg-parser";
@@ -31,16 +32,48 @@ export type { CodeStatement, CodeToken } from "./code-tokens.ts";
 
 export { indexOfWords, nameAt, wordsAt } from "./code-tokens.ts";
 
-/** The Postgres grammar used when `db.major_version` is missing or unknown. */
+/** The Postgres grammar used when `db.major_version` is missing. */
 const DEFAULT_VERSION: SupportedVersion = 17;
+
+/**
+ * Thrown when `db.major_version` names a Postgres major that
+ * `@supabase/pg-parser` has no grammar for (for example Postgres 18 when only
+ * 15, 16 and 17 ship). A missing version defaults to Postgres 17; an explicit
+ * unsupported version never silently falls back to another grammar.
+ */
+export class UnsupportedPostgresVersionError extends Error {
+  override readonly name = "UnsupportedPostgresVersionError";
+  readonly major: number;
+  readonly supported: readonly SupportedVersion[];
+
+  constructor(major: number) {
+    const supported = getSupportedVersions();
+
+    super(
+      `Postgres ${String(major)} is not supported by @supabase/pg-parser (supported majors: ${supported.join(", ")}).`,
+    );
+    this.major = major;
+    this.supported = supported;
+  }
+}
 
 const parsers = new Map<SupportedVersion, PgParser<SupportedVersion>>();
 
-/** The grammar the reader uses for `db.major_version`. */
-function grammarFor(major: number | undefined): SupportedVersion {
-  return major !== undefined && isSupportedVersion(major)
-    ? major
-    : DEFAULT_VERSION;
+/**
+ * The grammar the reader uses for `db.major_version`. A missing version uses
+ * `DEFAULT_VERSION`; an explicit unsupported version throws
+ * `UnsupportedPostgresVersionError`.
+ */
+export function grammarFor(major: number | undefined): SupportedVersion {
+  if (major === undefined) {
+    return DEFAULT_VERSION;
+  }
+
+  if (isSupportedVersion(major)) {
+    return major;
+  }
+
+  throw new UnsupportedPostgresVersionError(major);
 }
 
 function parserFor(major: number | undefined): PgParser<SupportedVersion> {
@@ -377,6 +410,8 @@ export async function getFileFacts(
   text: string,
   options: { path?: string; majorVersion?: number } = {},
 ): Promise<FileFacts> {
+  grammarFor(options.majorVersion);
+
   const known = primed.get(text);
 
   if (known !== undefined) {
@@ -467,6 +502,8 @@ async function primeFile(
   file: { readonly path: string; readonly text: string },
   options: { majorVersion?: number },
 ): Promise<SchemaReadFailure | undefined> {
+  grammarFor(options.majorVersion);
+
   const { text } = file;
   const reader = { ...options, path: file.path };
 
@@ -818,6 +855,8 @@ export async function primeStatements(
   texts: readonly string[],
   options: { majorVersion?: number } = {},
 ): Promise<void> {
+  grammarFor(options.majorVersion);
+
   for (const text of texts) {
     if (split.has(text)) {
       continue;
@@ -901,6 +940,8 @@ export async function getCodeStatements(
   text: string,
   options: { majorVersion?: number } = {},
 ): Promise<readonly CodeStatement[]> {
+  grammarFor(options.majorVersion);
+
   const known = coded.get(text);
 
   if (known !== undefined) {
@@ -1004,6 +1045,8 @@ export async function canonicalSql(
   text: string,
   options: { majorVersion?: number } = {},
 ): Promise<string | undefined> {
+  grammarFor(options.majorVersion);
+
   if (text.includes("\0")) {
     return undefined;
   }

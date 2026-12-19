@@ -77,16 +77,34 @@ export interface Queryable {
   query(sql: string): Promise<{ rows: any[] }>;
 }
 
+export interface GeneratorMetadataOptions {
+  /**
+   * Extra schemas on PostgREST's `db-extra-search-path`
+   * (`api.extra_search_path`), used to trace view relationships without
+   * exposing those helper schemas in the introspected metadata.
+   */
+  readonly extraSearchPath?: readonly string[];
+}
+
 /** Introspects `schemas`, keeping only the types they reference. */
 export async function getGeneratorMetadata(
   db: Queryable,
   schemas: readonly string[],
+  options: GeneratorMetadataOptions = {},
 ): Promise<GeneratorMetadata> {
   const { introspect } = await introspectionModule();
 
+  const extraSearchPath =
+    options.extraSearchPath && options.extraSearchPath.length > 0
+      ? [...options.extraSearchPath]
+      : undefined;
+
   return pruneTypes(
     withoutRpcFunctions(
-      await introspect(db, { includedSchemas: [...schemas] }),
+      await introspect(db, {
+        includedSchemas: [...schemas],
+        ...(extraSearchPath === undefined ? {} : { extraSearchPath }),
+      }),
     ),
     schemas,
   );
@@ -324,6 +342,12 @@ export interface DatabaseTypesOptions {
   readonly postgrestVersion: string;
   /** Relation names to keep. Unset keeps every relation in `schemas`. */
   readonly tablesOnly?: readonly string[];
+  /**
+   * Explicit default schema for the generated TypeScript `DefaultSchema` alias.
+   * Omitted when unset so the default stays byte-compatible with `supabase gen
+   * types`.
+   */
+  readonly defaultSchema?: string;
 }
 
 /**
@@ -430,6 +454,9 @@ export function generateDatabaseTypes(
     {
       postgrestVersion: options.postgrestVersion,
       detectOneToOneRelationships: true,
+      ...(options.defaultSchema === undefined
+        ? {}
+        : { defaultSchema: options.defaultSchema }),
       format: formatTypes,
     },
   );

@@ -1,6 +1,6 @@
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:3576ae5f9228de68a608bba6d5c4be36df692012f090b9d5188863c17f611c5a
+-- @bsb-hash sha256:179785e49d618dcaa81037adea26a7d1eb4662ee800dafd2fcaafea57b0f187b
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -174,7 +174,7 @@ begin
   v_result := coalesce(case approval_fact.kind
     when 'role' then exists (
       select 1 from "public"."memberships" m
-      where m."organization_id" = approval_fact.tenant and m."user_id" = v_me and m."role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (approval_fact.value)::text or r."key" = (approval_fact.value)::text) order by (r."id"::text = (approval_fact.value)::text) desc limit 1)
+      where m."organization_id" = approval_fact.tenant and m."user_id" = v_me and m."role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((approval_fact.value)::text, (null::"better_supabase"."roles")."id") or r."key" = (approval_fact.value)::text) order by coalesce(r."id" = better_supabase.try_column_type((approval_fact.value)::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
     )
     when 'team' then exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = approval_fact.value and tm."user_id" = v_me)
     when 'manager' then (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -338,7 +338,7 @@ begin
     or ((q.bsb_step -> 'approvers') ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q."tenant_id" and g.p = (q.bsb_step -> 'approvers') ->> 'permission'))
     or ((q.bsb_step -> 'approvers') ->> 'role' is not null and exists (
       select 1 from "public"."memberships" mm
-      where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = ((q.bsb_step -> 'approvers') ->> 'role')::text or r."key" = ((q.bsb_step -> 'approvers') ->> 'role')::text) order by (r."id"::text = ((q.bsb_step -> 'approvers') ->> 'role')::text) desc limit 1)
+      where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type(((q.bsb_step -> 'approvers') ->> 'role')::text, (null::"better_supabase"."roles")."id") or r."key" = ((q.bsb_step -> 'approvers') ->> 'role')::text) order by coalesce(r."id" = better_supabase.try_column_type(((q.bsb_step -> 'approvers') ->> 'role')::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
     ))
     or ((q.bsb_step -> 'approvers') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'approvers') ->> 'team' and tm."user_id" = q.bsb_me))
     or (coalesce(((q.bsb_step -> 'approvers') ->> 'manager')::boolean, false) and (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -353,7 +353,7 @@ begin
     or ((q.bsb_step -> 'escalateTo') ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q."tenant_id" and g.p = (q.bsb_step -> 'escalateTo') ->> 'permission'))
     or ((q.bsb_step -> 'escalateTo') ->> 'role' is not null and exists (
       select 1 from "public"."memberships" mm
-      where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = ((q.bsb_step -> 'escalateTo') ->> 'role')::text or r."key" = ((q.bsb_step -> 'escalateTo') ->> 'role')::text) order by (r."id"::text = ((q.bsb_step -> 'escalateTo') ->> 'role')::text) desc limit 1)
+      where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type(((q.bsb_step -> 'escalateTo') ->> 'role')::text, (null::"better_supabase"."roles")."id") or r."key" = ((q.bsb_step -> 'escalateTo') ->> 'role')::text) order by coalesce(r."id" = better_supabase.try_column_type(((q.bsb_step -> 'escalateTo') ->> 'role')::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
     ))
     or ((q.bsb_step -> 'escalateTo') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'escalateTo') ->> 'team' and tm."user_id" = q.bsb_me))
     or (coalesce(((q.bsb_step -> 'escalateTo') ->> 'manager')::boolean, false) and (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -395,7 +395,7 @@ begin
     or ((q.bsb_step -> 'approvers') ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q."tenant_id" and g.p = (q.bsb_step -> 'approvers') ->> 'permission'))
     or ((q.bsb_step -> 'approvers') ->> 'role' is not null and exists (
       select 1 from "public"."memberships" mm
-      where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = ((q.bsb_step -> 'approvers') ->> 'role')::text or r."key" = ((q.bsb_step -> 'approvers') ->> 'role')::text) order by (r."id"::text = ((q.bsb_step -> 'approvers') ->> 'role')::text) desc limit 1)
+      where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type(((q.bsb_step -> 'approvers') ->> 'role')::text, (null::"better_supabase"."roles")."id") or r."key" = ((q.bsb_step -> 'approvers') ->> 'role')::text) order by coalesce(r."id" = better_supabase.try_column_type(((q.bsb_step -> 'approvers') ->> 'role')::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
     ))
     or ((q.bsb_step -> 'approvers') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'approvers') ->> 'team' and tm."user_id" = q.bsb_me))
     or (coalesce(((q.bsb_step -> 'approvers') ->> 'manager')::boolean, false) and (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -410,7 +410,7 @@ begin
     or ((q.bsb_step -> 'escalateTo') ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q."tenant_id" and g.p = (q.bsb_step -> 'escalateTo') ->> 'permission'))
     or ((q.bsb_step -> 'escalateTo') ->> 'role' is not null and exists (
       select 1 from "public"."memberships" mm
-      where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = ((q.bsb_step -> 'escalateTo') ->> 'role')::text or r."key" = ((q.bsb_step -> 'escalateTo') ->> 'role')::text) order by (r."id"::text = ((q.bsb_step -> 'escalateTo') ->> 'role')::text) desc limit 1)
+      where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type(((q.bsb_step -> 'escalateTo') ->> 'role')::text, (null::"better_supabase"."roles")."id") or r."key" = ((q.bsb_step -> 'escalateTo') ->> 'role')::text) order by coalesce(r."id" = better_supabase.try_column_type(((q.bsb_step -> 'escalateTo') ->> 'role')::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
     ))
     or ((q.bsb_step -> 'escalateTo') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'escalateTo') ->> 'team' and tm."user_id" = q.bsb_me))
     or (coalesce(((q.bsb_step -> 'escalateTo') ->> 'manager')::boolean, false) and (coalesce((select mgr."user_id" from "better_supabase"."employees" me
@@ -486,7 +486,7 @@ begin
       select x::uuid from jsonb_array_elements_text(coalesce(v_approvers -> 'users', '[]'::jsonb)) x
       union
       select m."user_id" from "public"."memberships" m
-      where m."organization_id" = v_req."tenant_id" and m."role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_approvers ->> 'role')::text or r."key" = (v_approvers ->> 'role')::text) order by (r."id"::text = (v_approvers ->> 'role')::text) desc limit 1)
+      where m."organization_id" = v_req."tenant_id" and m."role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((v_approvers ->> 'role')::text, (null::"better_supabase"."roles")."id") or r."key" = (v_approvers ->> 'role')::text) order by coalesce(r."id" = better_supabase.try_column_type((v_approvers ->> 'role')::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
       union
       select tm."user_id" from "better_supabase"."team_members" tm
       where tm."team_id"::text = v_approvers ->> 'team'
@@ -3596,7 +3596,7 @@ begin
     union
     select m."user_id" from "public"."memberships" m
     where m."organization_id" = approval_step_users.tenant and approval_step_users.approvers ->> 'role' is not null
-      and m."role" = (select r."id" from "better_supabase"."roles" r where (r."id"::text = (approval_step_users.approvers ->> 'role')::text or r."key" = (approval_step_users.approvers ->> 'role')::text) order by (r."id"::text = (approval_step_users.approvers ->> 'role')::text) desc limit 1)
+      and m."role" = (select r."id" from "better_supabase"."roles" r where (r."id" = better_supabase.try_column_type((approval_step_users.approvers ->> 'role')::text, (null::"better_supabase"."roles")."id") or r."key" = (approval_step_users.approvers ->> 'role')::text) order by coalesce(r."id" = better_supabase.try_column_type((approval_step_users.approvers ->> 'role')::text, (null::"better_supabase"."roles")."id"), false) desc limit 1)
     union
     select t.u from (select tm."user_id" from "better_supabase"."team_members" tm where tm."team_id"::text = approval_step_users.approvers ->> 'team') t(u)
     where approval_step_users.approvers ->> 'team' is not null

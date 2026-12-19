@@ -63,7 +63,7 @@ export function standardSchema(
   options: StandardSchemaGeneratorOptions = {},
 ): Generator {
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     version: VERSION,
     options,
     pure: true,

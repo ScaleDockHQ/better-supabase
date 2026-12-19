@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"quoteChangeRequests">;
+export type Insert = InsertOf<"quoteChangeRequests">;
+export type Update = UpdateOf<"quoteChangeRequests">;
 
 export const quoteChangeRequestsTable = /*#__PURE__*/ defineTable({"key":"quoteChangeRequests","name":"quote_change_requests","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"quoteId":{"db":"quote_id","type":"uuid"},"version":{"db":"version","type":"int4"},"comment":{"db":"comment","type":"text"},"requestedByName":{"db":"requested_by_name","type":"text"},"requestedByEmail":{"db":"requested_by_email","type":"text"},"ip":{"db":"ip","type":"text","nullable":true},"userAgent":{"db":"user_agent","type":"text","nullable":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"quote_change_requests_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"quote":{"table":"quotes","kind":"one","nullable":false,"foreignKey":"quote_change_requests_quote_id_fkey","columns":["quoteId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

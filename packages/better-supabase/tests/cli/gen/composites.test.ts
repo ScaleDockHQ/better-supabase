@@ -71,14 +71,20 @@ describe("resolveColumnType", () => {
     });
   });
 
-  it("leaves the constraints of an array's element domain out", () => {
+  it("preserves the constraints of an array's element domain", () => {
     expect(
       resolveColumnType(
         { ...column, format: "_int4", isArray: true },
         domains,
         [int4, score, { ...int4, id: 1007, name: "_int4" }],
       ),
-    ).toEqual({ type: "int4", array: true, notNull: false });
+    ).toEqual({
+      type: "int4",
+      array: true,
+      notNull: false,
+      elementBounds: { minimum: 0 },
+      elementNotNull: true,
+    });
   });
 
   it("follows a domain over a domain to its base", () => {

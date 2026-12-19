@@ -81,6 +81,16 @@ export interface VerifyPassportOptions<U = never> {
   /** The key set: a JWKS URL or inline keys. Default: `PASSPORT_JWKS_URL`. */
   readonly jwks?: URL | Jwks;
   /**
+   * Optional revocation check called after signature and claims verification.
+   * Return `true` when the session (for example `principal.claims.sid` or a
+   * back-channel logout record) has ended; `verifyPassport` then fails with
+   * `unauthorized` (`PASSPORT_SESSION_ENDED`) before calling `resolveUser`. A
+   * throw resolves to an `unexpected` error so a broken store fails closed.
+   */
+  readonly isSessionEnded?: (
+    principal: PassportPrincipal,
+  ) => boolean | Promise<boolean>;
+  /**
    * Maps the verified caller to the app's own user, such as a profile row found
    * by `external_sub`. The library stores no mapping. A throw resolves to an
    * `unexpected` error.
@@ -452,17 +462,35 @@ export function verifyPassport<U = never>(
     // SAFETY: claimsProblem checked iss, sub and the other required claims.
     const claims = verified.data as PassportClaims;
 
+    const principal: PassportPrincipal = {
+      // SAFETY: claimsProblem checked that iss is Passport's issuer.
+      iss: claims.iss!,
+      sub: claims.sub,
+      claims,
+    };
+
+    if (options.isSessionEnded !== undefined) {
+      try {
+        if (await options.isSessionEnded(principal)) {
+          return err(
+            dbError("unauthorized", "The Passport session has ended", {
+              hint: "PASSPORT_SESSION_ENDED",
+            }),
+          );
+        }
+      } catch (cause) {
+        return err(
+          dbError("unexpected", `isSessionEnded failed: ${errorText(cause)}`),
+        );
+      }
+    }
+
     if (!options.resolveUser) {
       return ok({ claims, user: undefined });
     }
 
     try {
-      const user = await options.resolveUser({
-        // SAFETY: claimsProblem checked that iss is Passport's issuer.
-        iss: claims.iss!,
-        sub: claims.sub,
-        claims,
-      });
+      const user = await options.resolveUser(principal);
 
       return ok({ claims, user });
     } catch (cause) {

@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"expenseCaptureAddresses">;
+export type Insert = InsertOf<"expenseCaptureAddresses">;
+export type Update = UpdateOf<"expenseCaptureAddresses">;
 
 export const expenseCaptureAddressesTable = /*#__PURE__*/ defineTable({"key":"expenseCaptureAddresses","name":"expense_capture_addresses","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"employeeId":{"db":"employee_id","type":"uuid"},"token":{"db":"token","type":"text","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true},"rotatedAt":{"db":"rotated_at","type":"timestamptz","nullable":true}},"primaryKey":["id"],"uniqueKeys":{"expense_capture_addresses_employee_id_key":["employeeId"],"expense_capture_addresses_token_key":["token"]},"relations":{"employee":{"table":"employees","kind":"one","nullable":false,"foreignKey":"expense_capture_addresses_employee_id_organization_id_fkey","columns":["employeeId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"expense_capture_addresses_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

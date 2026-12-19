@@ -42,7 +42,32 @@ export { renderKey } from "./pipeline/render-key.ts";
 
 export { entityRenamePlan } from "./entity-upgrade.ts";
 
-export { moduleDataDir, moduleFilePaths } from "./paths.ts";
+export {
+  moduleDataDir,
+  moduleDir,
+  moduleFilePaths,
+  structuredObjectPath,
+  type SqlFileLayout,
+  type SqlObjectTarget,
+} from "./paths.ts";
+
+export {
+  extractSqlObjects,
+  groupStatementsByOwner,
+  routineFamilyOf,
+  splitSqlWithComments,
+  type SqlObjectKind,
+  type SqlStatementMeta,
+  type StructuredSqlGroup,
+} from "./structured.ts";
+
+export {
+  compareSqlLayouts,
+  type LayoutChangeEntry,
+  type LayoutConversionReport,
+  type LayoutDependencyChange,
+  type SqlFileOwnershipSummary,
+} from "./layout-report.ts";
 
 export {
   blockFileState,

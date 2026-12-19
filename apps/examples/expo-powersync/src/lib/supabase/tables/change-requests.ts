@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"change_requests">;
+export type Insert = InsertOf<"change_requests">;
+export type Update = UpdateOf<"change_requests">;
 
 export const change_requestsTable = /*#__PURE__*/ defineTable({"key":"change_requests","name":"change_requests","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organization_id":{"db":"organization_id","type":"uuid"},"title":{"db":"title","type":"text"},"status":{"db":"status","type":"text","nullable":true},"created_at":{"db":"created_at","type":"timestamptz","hasDefault":true},"updated_at":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"change_requests_organization_id_fkey","columns":["organization_id"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"tenant":"organization_id"}});

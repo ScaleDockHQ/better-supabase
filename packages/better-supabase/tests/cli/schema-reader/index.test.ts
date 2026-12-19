@@ -352,3 +352,64 @@ select better_supabase.audit('notes');`);
     ).toBe("select 1;");
   });
 });
+
+describe("Postgres major version handling", () => {
+  it("defaults a missing majorVersion to 17 and keeps supported versions", async () => {
+    const reader = await freshReader();
+
+    expect(reader.grammarFor(undefined)).toBe(17);
+    expect(reader.grammarFor(15)).toBe(15);
+    expect(reader.grammarFor(16)).toBe(16);
+    expect(reader.grammarFor(17)).toBe(17);
+  });
+
+  it("refuses unsupported Postgres majors instead of certifying Postgres 18 with grammar 17", async () => {
+    const reader = await freshReader();
+    const sql = "create table public.items (id int primary key);\n";
+
+    // Prime under grammar 17 first to verify cached entries never certify Postgres 18.
+    await reader.primeFiles([{ path: "items.sql", text: sql }], {
+      majorVersion: 17,
+    });
+
+    expect(() => reader.grammarFor(18)).toThrow(
+      reader.UnsupportedPostgresVersionError,
+    );
+    expect(() => reader.grammarFor(14)).toThrow(
+      reader.UnsupportedPostgresVersionError,
+    );
+
+    await expect(
+      reader.getFileFacts(sql, { path: "items.sql", majorVersion: 18 }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+    await expect(
+      reader.primeFiles([{ path: "items.sql", text: sql }], {
+        majorVersion: 18,
+      }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+    await expect(
+      reader.primeFiles([{ path: "items.sql", text: sql }], {
+        majorVersion: 18,
+        lenient: true,
+      }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+    await expect(
+      reader.scanSql(sql, { majorVersion: 18 }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+    await expect(
+      reader.parseStatements(sql, { majorVersion: 18 }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+    await expect(
+      reader.canonicalSql(sql, { majorVersion: 18 }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+    await expect(
+      reader.excerptOf(sql, "items", () => true, { majorVersion: 18 }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+    await expect(
+      reader.primeStatements([sql], { majorVersion: 18 }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+    await expect(
+      reader.getCodeStatements(sql, { majorVersion: 18 }),
+    ).rejects.toBeInstanceOf(reader.UnsupportedPostgresVersionError);
+  });
+});

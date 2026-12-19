@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"productOptionValues">;
+export type Insert = InsertOf<"productOptionValues">;
+export type Update = UpdateOf<"productOptionValues">;
 
 export const productOptionValuesTable = /*#__PURE__*/ defineTable({"key":"productOptionValues","name":"product_option_values","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"optionId":{"db":"option_id","type":"uuid"},"value":{"db":"value","type":"text"},"position":{"db":"position","type":"int4","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{},"relations":{"option":{"table":"productOptions","kind":"one","nullable":false,"foreignKey":"product_option_values_option_id_fkey","columns":["optionId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"product_option_values_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"productVariantOptionValues":{"table":"productVariantOptionValues","kind":"many","nullable":true,"foreignKey":"product_variant_option_values_option_value_id_fkey","columns":["id"],"references":["optionValueId"],"direction":"reverse","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

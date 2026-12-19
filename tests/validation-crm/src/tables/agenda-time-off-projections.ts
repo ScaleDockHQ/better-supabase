@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"agendaTimeOffProjections">;
+export type Insert = InsertOf<"agendaTimeOffProjections">;
+export type Update = UpdateOf<"agendaTimeOffProjections">;
 
 export const agendaTimeOffProjectionsTable = /*#__PURE__*/ defineTable({"key":"agendaTimeOffProjections","name":"agenda_time_off_projections","schema":"public","kind":"table","columns":{"timeOffRequestId":{"db":"time_off_request_id","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid"},"agendaItemId":{"db":"agenda_item_id","type":"uuid"},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["timeOffRequestId"],"uniqueKeys":{},"relations":{"agendaItem":{"table":"agendaItems","kind":"one","nullable":false,"foreignKey":"agenda_time_off_projections_agenda_item_id_organization_id_fkey","columns":["agendaItemId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"agenda_time_off_projections_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"timeOffRequest":{"table":"timeOffRequests","kind":"one","nullable":false,"foreignKey":"agenda_time_off_projections_time_off_request_id_organizati_fkey","columns":["timeOffRequestId","organizationId"],"references":["id","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

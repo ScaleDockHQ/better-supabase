@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"hiringInterviewInterviewers">;
+export type Insert = InsertOf<"hiringInterviewInterviewers">;
+export type Update = UpdateOf<"hiringInterviewInterviewers">;
 
 export const hiringInterviewInterviewersTable = /*#__PURE__*/ defineTable({"key":"hiringInterviewInterviewers","name":"hiring_interview_interviewers","schema":"public","kind":"table","columns":{"interviewId":{"db":"interview_id","type":"uuid"},"userId":{"db":"user_id","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid"}},"primaryKey":["interviewId","userId"],"uniqueKeys":{},"relations":{"interview":{"table":"hiringInterviews","kind":"one","nullable":false,"foreignKey":"hiring_interview_interviewers_interview_id_fkey","columns":["interviewId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"hiring_interview_interviewers_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"tenant":"organizationId"}});

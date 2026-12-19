@@ -66,13 +66,14 @@ export function roleValue(
 
   if (through) {
     const text = `(${expr})::text`;
+    const typed = `better_supabase.try_column_type(${text}, (null::${through.table}).${through.id})`;
 
     const only =
       tenantRoles && through.where
         ? ` and (${through.where.replaceAll("{row}", "r")})`
         : "";
 
-    return `(select r.${through.id} from ${through.table} r where (r.${through.id}::text = ${text} or r.${through.column}::text = ${text})${only}${scope.where} order by (r.${through.id}::text = ${text}) desc${scope.order} limit 1)`;
+    return `(select r.${through.id} from ${through.table} r where (r.${through.id} = ${typed} or r.${through.column}::text = ${text})${only}${scope.where} order by coalesce(r.${through.id} = ${typed}, false) desc${scope.order} limit 1)`;
   }
 
   if (accessModel(ctx) !== "catalog") {
@@ -80,11 +81,13 @@ export function roleValue(
   }
 
   const access = ctx.of("permissions");
+  const rolesTable = access.table("roles");
   const rid = access.col("roles", "id");
   const key = access.col("roles", "key");
   const text = `(${expr})::text`;
+  const typed = `better_supabase.try_column_type(${text}, (null::${rolesTable}).${rid})`;
 
-  return `(select r.${rid} from ${access.table("roles")} r where (r.${rid}::text = ${text} or r.${key} = ${text})${scope.where} order by (r.${rid}::text = ${text}) desc${scope.order} limit 1)`;
+  return `(select r.${rid} from ${rolesTable} r where (r.${rid} = ${typed} or r.${key} = ${text})${scope.where} order by coalesce(r.${rid} = ${typed}, false) desc${scope.order} limit 1)`;
 }
 
 /**

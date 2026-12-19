@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"notificationSubscriptions">;
+export type Insert = InsertOf<"notificationSubscriptions">;
+export type Update = UpdateOf<"notificationSubscriptions">;
 
 export const notificationSubscriptionsTable = /*#__PURE__*/ defineTable({"key":"notificationSubscriptions","name":"notification_subscriptions","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organizationId":{"db":"organization_id","type":"uuid"},"userId":{"db":"user_id","type":"uuid"},"subjectType":{"db":"subject_type","type":"text","enum":["task","chat-thread","inbox-thread","workflow-run","agenda-item","customer","quote","invoice","workflow","hiring-application","order"]},"subjectId":{"db":"subject_id","type":"text"},"level":{"db":"level","type":"text","hasDefault":true,"enum":["participating","all","ignore"]},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"notification_subscriptions_organization_id_user_id_subject__key":["organizationId","userId","subjectType","subjectId"]},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"notification_subscriptions_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organizationUser":{"table":"organizationUsers","kind":"one","nullable":false,"foreignKey":"notification_subscriptions_user_id_organization_id_fkey","columns":["userId","organizationId"],"references":["userId","organizationId"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

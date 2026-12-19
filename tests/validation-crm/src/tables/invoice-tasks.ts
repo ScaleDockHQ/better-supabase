@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"invoiceTasks">;
+export type Insert = InsertOf<"invoiceTasks">;
+export type Update = UpdateOf<"invoiceTasks">;
 
 export const invoiceTasksTable = /*#__PURE__*/ defineTable({"key":"invoiceTasks","name":"invoice_tasks","schema":"public","kind":"table","columns":{"invoiceId":{"db":"invoice_id","type":"uuid"},"taskId":{"db":"task_id","type":"uuid"},"organizationId":{"db":"organization_id","type":"uuid"},"position":{"db":"position","type":"int4","hasDefault":true},"createdAt":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["invoiceId","taskId"],"uniqueKeys":{},"relations":{"invoice":{"table":"invoices","kind":"one","nullable":false,"foreignKey":"invoice_tasks_invoice_id_fkey","columns":["invoiceId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"invoice_tasks_organization_id_fkey","columns":["organizationId"],"references":["id"],"direction":"forward","onDelete":"cascade"},"task":{"table":"tasks","kind":"one","nullable":false,"foreignKey":"invoice_tasks_task_id_fkey","columns":["taskId"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"createdAt"},"tenant":"organizationId"}});

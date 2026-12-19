@@ -17,9 +17,9 @@ describe("better-supabase/generators/*", () => {
     ["factories", factories.factories],
     ["nuqs", nuqs.nuqs],
     ["tags", tags.tags],
-  ])("%s is a generator at apiVersion 2", (name, make) => {
+  ])("%s is a generator at apiVersion 3", (name, make) => {
     expect(make().name).toBe(name);
-    expect(make().apiVersion).toBe(2);
+    expect(make().apiVersion).toBe(3);
   });
 
   it("exports toJsonSchema next to jsonSchema", () => {

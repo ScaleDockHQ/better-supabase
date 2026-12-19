@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"memberships">;
+export type Insert = InsertOf<"memberships">;
+export type Update = UpdateOf<"memberships">;
 
 export const membershipsTable = /*#__PURE__*/ defineTable({"key":"memberships","name":"memberships","schema":"public","kind":"table","columns":{"organization_id":{"db":"organization_id","type":"uuid"},"user_id":{"db":"user_id","type":"uuid"},"role":{"db":"role","type":"uuid"},"created_at":{"db":"created_at","type":"timestamptz","hasDefault":true},"last_used_at":{"db":"last_used_at","type":"timestamptz","nullable":true},"updated_at":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["organization_id","user_id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"memberships_organization_id_fkey","columns":["organization_id"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"tenant":"organization_id"}});
