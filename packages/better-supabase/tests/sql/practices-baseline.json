@@ -254,7 +254,7 @@
     "row-triggers": 6
   },
   "deals": {
-    "security-definer-functions": 96,
+    "security-definer-functions": 90,
     "row-triggers": 12,
     "fractional-number-column": 1,
     "table-without-created-at": 2
@@ -623,7 +623,7 @@
     "table-without-created-at": 2
   },
   "projects": {
-    "security-definer-functions": 36,
+    "security-definer-functions": 30,
     "row-triggers": 6,
     "table-without-created-at": 1,
     "tenant-table-without-tenant-index": 3
@@ -835,7 +835,7 @@
     "row-triggers": 6
   },
   "tasks": {
-    "security-definer-functions": 321,
+    "security-definer-functions": 309,
     "row-triggers": 50,
     "fractional-number-column": 5,
     "table-without-created-at": 1,

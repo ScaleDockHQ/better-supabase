@@ -1,12 +1,13 @@
 import type { BlockOptions } from "../../core/block-helpers.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { Logger } from "../../core/logger.ts";
-import type { Embedder as KnowledgeEmbedder } from "../knowledge/knowledge.ts";
+import type { Embedder } from "../knowledge/knowledge.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { AsyncResult } from "../../core/result.ts";
 import {
   blockCall,
+  injectableOf,
   nullableText,
   optionalInstant,
   optionalText,
@@ -15,6 +16,8 @@ import {
   run,
   textOf,
 } from "../shared.ts";
+
+export type { Embedder };
 
 export interface SearchOptions extends Pick<
   BlockOptions,
@@ -118,29 +121,6 @@ export interface PendingEmbedding {
   readonly text: string;
 }
 
-/** Embeds texts in order, one vector per text: an AI SDK `embedMany` call. */
-export type EmbedFunction = (
-  texts: readonly string[],
-) => Promise<readonly (readonly number[])[]>;
-
-/**
- * What `embedPending` accepts: a function, or the `Embedder` object of the
- * knowledge and memory blocks (`embedWith(model)`), so one embedder serves
- * every block.
- */
-export type Embedder = EmbedFunction | KnowledgeEmbedder;
-
-async function embedAll(
-  embedder: Embedder,
-  texts: readonly string[],
-): Promise<readonly (readonly number[])[]> {
-  if (typeof embedder === "function") {
-    return embedder(texts);
-  }
-
-  return (await embedder.embed(texts)).embeddings;
-}
-
 export interface Search {
   /**
    * Searches as the caller: `websearch_to_tsquery` syntax (`"exact phrase"`,
@@ -206,6 +186,7 @@ export interface Search {
   embedPending(input: {
     embed: Embedder;
     limit?: number | undefined;
+    signal?: AbortSignal | undefined;
   }): AsyncResult<number>;
 }
 
@@ -394,16 +375,18 @@ export function createSearch(options: SearchOptions): Search {
       service("search_reindex", { subject_type: subjectType ?? null }, Number),
     pendingEmbeddings,
     setEmbedding,
-    embedPending: ({ embed, limit = 100 }) =>
-      pendingEmbeddings(limit).andThen((pending) =>
+    embedPending: ({ embed, limit = 100, signal }) => {
+      const checked = injectableOf("embedder", embed, [2]);
+
+      return pendingEmbeddings(limit).andThen((pending) =>
         run(async () => {
           if (pending.length === 0) {
             return 0;
           }
 
-          const vectors = await embedAll(
-            embed,
+          const { embeddings: vectors } = await checked.embed(
             pending.map((item) => item.text),
+            signal === undefined ? undefined : { signal },
           );
 
           if (vectors.length !== pending.length) {
@@ -423,7 +406,8 @@ export function createSearch(options: SearchOptions): Search {
             Number,
           ).orThrow();
         }),
-      ),
+      );
+    },
   };
 
   return withBlockHooks(client, options.hooks, {

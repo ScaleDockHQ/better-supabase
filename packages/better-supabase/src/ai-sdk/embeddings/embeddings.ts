@@ -11,7 +11,6 @@ import { embed, embedMany, jsonSchema, rerank, tool } from "ai";
 import type { AiCache } from "../../blocks/ai-cache/ai-cache.ts";
 import type {
   Embedder,
-  EmbedderV2,
   Knowledge,
   KnowledgeHit,
   KnowledgeSearchOptions,
@@ -49,7 +48,7 @@ export function modelName(
 export function embedWith(
   model: EmbeddingModel,
   options: EmbedWithOptions = {},
-): EmbedderV2 {
+): Embedder {
   return {
     apiVersion: 2,
     model: options.name ?? modelName(model),

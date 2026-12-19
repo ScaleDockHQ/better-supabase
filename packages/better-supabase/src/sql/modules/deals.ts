@@ -46,7 +46,6 @@ const EVENTS: BlockSqlEvents<DealsEvents> = {
   "deal.archived": { subject: "deals", payload: [...DEAL] },
   "deal.restored": { subject: "deals", payload: [...DEAL] },
   "deal.purged": { subject: "deals", payload: [...DEAL] },
-  "deal.deleted": { subject: "deals", payload: [...DEAL] },
 };
 
 const NAMES: BlockSqlNames = {
@@ -510,7 +509,6 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "set_deal_lines", args: ["uuid", "jsonb"], returns: "jsonb" },
     { name: "archive_deal", args: ["uuid", "boolean"], returns: "boolean" },
     { name: "purge_deal", args: ["uuid"], returns: "boolean" },
-    { name: "delete_deal", args: ["uuid"], returns: "boolean" },
     {
       name: "deal_forecast",
       args: ["{id}", "uuid", "date", "date", "text", "bigint", "uuid"],

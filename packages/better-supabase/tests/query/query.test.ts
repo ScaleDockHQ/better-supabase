@@ -148,8 +148,7 @@ describe("createQueries", () => {
     ]);
     expect(hashKey(options[0]!.queryKey)).not.toBe(
       hashKey(
-        q.notes.list({ where: { id: { in: [9_007_199_254_740_992] } } })
-          .queryKey,
+        q.notes.list({ where: { id: { in: ["9007199254740992"] } } }).queryKey,
       ),
     );
     await new QueryClient().query(options[0] as never);

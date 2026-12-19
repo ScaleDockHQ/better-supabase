@@ -16,6 +16,7 @@ function connect(answer: (url: URL) => Json) {
 
   const db = betterSupabase.connect(
     createClient(PROJECT_URL, "sb_publishable_test", { global: { fetch } }),
+    { tenant: ORG },
   );
 
   const urls = () => fetch.mock.calls.map(([input]) => new URL(String(input)));
@@ -58,7 +59,7 @@ describe("customer detail", () => {
       _count_invoices: [{ count: 2 }],
     }));
 
-    const customer = await customerDetail(db, ORG, 7).orThrow();
+    const customer = await customerDetail(db, ORG, "7").orThrow();
 
     expect(db.$stats()).toMatchObject({ calls: 1, waves: 1 });
     expect(
@@ -93,12 +94,12 @@ describe("customer detail", () => {
     }));
 
     const detail = await db
-      .$many(customerDetailSet, { organizationId: ORG, customerId: 7 })
+      .$many(customerDetailSet, { organizationId: ORG, customerId: "7" })
       .orThrow();
 
     expect(db.$stats()).toMatchObject({ calls: 1, waves: 1 });
     expect(detail).toMatchObject({
-      customer: { id: 7, companyName: "Acme" },
+      customer: { id: "7", companyName: "Acme" },
       contacts: [],
       locations: [],
       quotes: 3,
@@ -108,7 +109,7 @@ describe("customer detail", () => {
     expect(call!.pathname).toBe("/rest/v1/rpc/rs_customer_detail");
     expect(JSON.parse(call!.searchParams.get("p")!)).toEqual({
       organizationId: ORG,
-      customerId: 7,
+      customerId: "7",
     });
   });
 });

@@ -136,9 +136,9 @@ select is(
   'a write share allows an update'
 );
 select is(
-  better_supabase.delete_work_item(current_setting('test.item')::uuid),
+  better_supabase.purge_work_item(current_setting('test.item')::uuid),
   false,
-  'a write share does not allow a delete'
+  'a write share does not allow a purge'
 );
 select is(
   (select title from better_supabase.work_items where id = current_setting('test.item')::uuid),

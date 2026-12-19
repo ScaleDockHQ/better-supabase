@@ -1,6 +1,5 @@
 import type {
-  PaymentProviderV2,
-  PaymentProviderV3,
+  PaymentProvider,
   RetrySchedule,
   SavedCharge,
 } from "../../commerce/payments.ts";
@@ -19,11 +18,7 @@ import type {
   SubscriptionsOptions,
 } from "./types.ts";
 
-import {
-  paymentProviderOf,
-  retryAfter,
-  supportsSavedMethods,
-} from "../../commerce/payments.ts";
+import { paymentProviderOf, retryAfter } from "../../commerce/payments.ts";
 import { blockFields } from "../../core/block-fields.ts";
 import { plainDateOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -106,19 +101,10 @@ export function createSubscriptions<
     rowOf: subscriptionOf,
   });
 
-  const saved = (): Result<PaymentProviderV2 | PaymentProviderV3> => {
+  const saved = (): Result<PaymentProvider> => {
     if (!payments) {
       return err(
         failure("SUBSCRIPTIONS_NO_PAYMENTS", "this needs a payments provider"),
-      );
-    }
-
-    if (!supportsSavedMethods(payments)) {
-      return err(
-        failure(
-          "SUBSCRIPTIONS_NO_SAVED_METHODS",
-          `${payments.name} does not take saved methods or mandates; use a provider with apiVersion 2`,
-        ),
       );
     }
 
@@ -148,7 +134,7 @@ export function createSubscriptions<
   };
 
   const charge = async (
-    provider: PaymentProviderV2 | PaymentProviderV3,
+    provider: PaymentProvider,
     due: SubscriptionChargeDue,
   ): Promise<SubscriptionCollectOutcome> => {
     if (due.customerRef === undefined) {

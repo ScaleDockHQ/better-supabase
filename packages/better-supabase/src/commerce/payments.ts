@@ -55,6 +55,8 @@ export interface CreatePaymentInput {
   /** Where a redirecting payment method returns the customer. */
   readonly returnUrl?: string;
   readonly metadata?: Readonly<Record<string, string>>;
+  /** Platform application fee in the same currency as `amount` (Connect). */
+  readonly applicationFeeAmount?: Money;
 }
 
 export interface PaymentCallOptions {
@@ -76,6 +78,8 @@ export interface RefundInput {
   /** Defaults to what is left of the captured amount. */
   readonly amount?: Money;
   readonly reason?: string;
+  /** Whether to also refund the platform application fee (Connect). */
+  readonly refundApplicationFee?: boolean;
 }
 
 export type PaymentEventType =
@@ -220,6 +224,14 @@ export interface CreateMandateInput {
   };
   /** Days of pre-notification agreed with the debtor. Defaults to 14. */
   readonly preNotificationDays?: number;
+  /** `"sepa_debit"` (default SetupIntent) or `"ideal"` (save during payment). */
+  readonly setupMethod?: MandateSetupMethod;
+  /** Initial EUR payment amount when `setupMethod` is `"ideal"`. */
+  readonly setupAmount?: Money;
+  /** Return URL after bank redirect when `setupMethod` is `"ideal"`. */
+  readonly returnUrl?: string;
+  /** Order/invoice reference for the initial iDEAL payment. */
+  readonly reference?: string;
 }
 
 export type PaymentMethodType = "card" | "sepa_debit";
@@ -266,6 +278,8 @@ export interface ChargeSavedMethodInput {
   readonly retry?: RetrySchedule;
   /** The clock for `nextAttemptAt`, for tests. Defaults to now. */
   readonly now?: Temporal.Instant;
+  /** Platform application fee in the same currency as `amount` (Connect). */
+  readonly applicationFeeAmount?: Money;
 }
 
 /**
@@ -306,15 +320,23 @@ export function retryAfter(
 }
 
 /**
- * Takes payments for orders. Versioned: a breaking change ships a new
- * `apiVersion`. Every method returns a `Result`: `invalid_input` for an amount
- * the provider can't charge or a refund above what was captured, `not_found`
- * for an unknown payment, `unauthorized` for a webhook whose signature fails,
- * and `raised` with the hint `PAYMENT_DECLINED` when the provider declines.
+ * Takes payments, refunds, mandates and saved-method charges. Versioned: a
+ * breaking change ships a new `apiVersion`. Every method returns a `Result`:
+ * `invalid_input` for an amount or unsupported feature the provider can't take
+ * (such as Connect fees or iDEAL mandate setup on a provider that lacks them),
+ * `not_found` for an unknown payment, customer or method, `unauthorized` for a
+ * webhook whose signature fails, and `raised` with the hint `PAYMENT_DECLINED`
+ * when the provider declines.
+ *
+ * `chargeSavedMethod` returns a `SavedCharge` whose `failure` holds a decline
+ * in the shared vocabulary. A debit that comes back later arrives as a
+ * `payment.reversed` event from `parseWebhook`, with a `reversal`.
  */
 export interface PaymentProvider {
-  readonly apiVersion: 1;
+  readonly apiVersion: 3;
   readonly name: string;
+  /** Bound connected account id (such as Stripe `acct_...`), when scoped. */
+  readonly accountId?: string;
   createPayment(
     input: CreatePaymentInput,
     options?: PaymentCallOptions,
@@ -344,24 +366,16 @@ export interface PaymentProvider {
     paymentId: string,
     options?: { readonly signal?: AbortSignal },
   ): AsyncResult<Payment>;
-}
-
-/**
- * `PaymentProvider` at `apiVersion: 2`: everything in version 1 plus mandates,
- * saved methods and off-session charges, for SEPA Direct Debit and recurring
- * billing. A version 1 provider keeps working everywhere a provider is taken; a
- * block that needs saved methods checks `apiVersion === 2`.
- *
- * `createMandate` returns `invalid_input` for a scheme or account the provider
- * can't take. `chargeSavedMethod` returns a `SavedCharge` whose `failure` holds
- * a decline in the shared vocabulary, and `not_found` for an unknown customer
- * or method. A debit that comes back later arrives as a `payment.reversed`
- * event from `parseWebhook`, with a `reversal`.
- */
-export interface PaymentProviderV2 extends Omit<PaymentProvider, "apiVersion"> {
-  readonly apiVersion: 2;
   createMandate(
     input: CreateMandateInput,
+    options?: PaymentCallOptions,
+  ): AsyncResult<Mandate>;
+  /**
+   * Completes an iDEAL mandate setup after the initial payment succeeded,
+   * returning the generated SEPA Direct Debit method and mandate.
+   */
+  completeMandateSetup?(
+    setupPaymentId: string,
     options?: PaymentCallOptions,
   ): AsyncResult<Mandate>;
   /** The customer's saved methods, the default one flagged. */
@@ -384,112 +398,16 @@ export interface PaymentProviderV2 extends Omit<PaymentProvider, "apiVersion"> {
   ): AsyncResult<SavedCharge>;
 }
 
-/** `CreatePaymentInput` for `PaymentProviderV3`, adding Connect fees. */
-export interface CreatePaymentInputV3 extends CreatePaymentInput {
-  /** Platform application fee in the same currency as `amount` (Connect). */
-  readonly applicationFeeAmount?: Money;
-}
-
-/** `ChargeSavedMethodInput` for `PaymentProviderV3`, adding Connect fees. */
-export interface ChargeSavedMethodInputV3 extends ChargeSavedMethodInput {
-  /** Platform application fee in the same currency as `amount` (Connect). */
-  readonly applicationFeeAmount?: Money;
-}
-
-/** `RefundInput` for `PaymentProviderV3`, adding fee refund control. */
-export interface RefundInputV3 extends RefundInput {
-  /** Whether to also refund the platform application fee (Connect). */
-  readonly refundApplicationFee?: boolean;
-}
-
-/** `CreateMandateInput` for `PaymentProviderV3`, adding iDEAL setup. */
-export interface CreateMandateInputV3 extends CreateMandateInput {
-  /** `"sepa_debit"` (default SetupIntent) or `"ideal"` (save during payment). */
-  readonly setupMethod?: MandateSetupMethod;
-  /** Initial EUR payment amount when `setupMethod` is `"ideal"`. */
-  readonly setupAmount?: Money;
-  /** Return URL after bank redirect when `setupMethod` is `"ideal"`. */
-  readonly returnUrl?: string;
-  /** Order/invoice reference for the initial iDEAL payment. */
-  readonly reference?: string;
-}
-
 /**
- * `PaymentProvider` at `apiVersion: 3`: everything in version 2 plus connected
- * account scoping (`accountId`), platform application fees, fee refunding and
- * iDEAL-to-SEPA mandate setup (`setupMethod: "ideal"` +
- * `completeMandateSetup`).
+ * Checks the provider's `apiVersion` (3) before a block uses it; throws a
+ * `TypeError` for anything else.
  */
-export interface PaymentProviderV3 extends Omit<
-  PaymentProviderV2,
-  | "apiVersion"
-  | "createPayment"
-  | "refund"
-  | "createMandate"
-  | "chargeSavedMethod"
-> {
-  readonly apiVersion: 3;
-  /** Bound connected account id (such as Stripe `acct_...`), when scoped. */
-  readonly accountId?: string;
-  createPayment(
-    input: CreatePaymentInputV3,
-    options?: PaymentCallOptions,
-  ): AsyncResult<Payment>;
-  refund(
-    paymentId: string,
-    input?: RefundInputV3,
-    options?: PaymentCallOptions,
-  ): AsyncResult<Refund>;
-  createMandate(
-    input: CreateMandateInputV3,
-    options?: PaymentCallOptions,
-  ): AsyncResult<Mandate>;
-  /**
-   * Completes an iDEAL mandate setup after the initial payment succeeded,
-   * returning the generated SEPA Direct Debit method and mandate.
-   */
-  completeMandateSetup?(
-    setupPaymentId: string,
-    options?: PaymentCallOptions,
-  ): AsyncResult<Mandate>;
-  chargeSavedMethod(
-    input: ChargeSavedMethodInputV3,
-    options?: PaymentCallOptions,
-  ): AsyncResult<SavedCharge>;
-}
-
-/** Any version of the provider interface. */
-export type AnyPaymentProvider =
-  | PaymentProvider
-  | PaymentProviderV2
-  | PaymentProviderV3;
-
-/** Whether `provider` takes mandates and saved methods. */
-export function supportsSavedMethods(
-  provider: AnyPaymentProvider,
-): provider is PaymentProviderV2 | PaymentProviderV3 {
-  return provider.apiVersion === 2 || provider.apiVersion === 3;
-}
-
-/** Whether `provider` supports Connect fees, account scoping and iDEAL mandates. */
-export function supportsConnectPayments(
-  provider: AnyPaymentProvider,
-): provider is PaymentProviderV3 {
-  return provider.apiVersion === 3;
-}
-
-/**
- * Checks the provider's `apiVersion` (1, 2 or 3) before a block uses it; throws
- * a `TypeError` for anything else.
- */
-export function paymentProviderOf<T extends AnyPaymentProvider>(
-  provider: T,
-): T {
+export function paymentProviderOf<T extends PaymentProvider>(provider: T): T {
   const version: unknown = provider.apiVersion;
 
-  if (version !== 1 && version !== 2 && version !== 3) {
+  if (version !== 3) {
     throw new TypeError(
-      `payments "${provider.name}" targets payment provider API ${String(version)}; this better-supabase supports 1, 2 and 3. Upgrade better-supabase or use a release of the provider for API 1, 2 or 3.`,
+      `payments "${provider.name}" targets payment provider API ${String(version)}; this better-supabase supports 3. Upgrade better-supabase or use a release of the provider for API 3.`,
     );
   }
 

@@ -221,7 +221,7 @@ export const membershipsUpdate: v.GenericSchema<UpdateOf<'memberships'>> = v.pip
 }), v.title("Memberships update"));
 
 export const notesRow: v.GenericSchema<RowOf<'notes'>> = v.pipe(v.object({
-  id: v.pipe(v.number(), v.integer()),
+  id: v.string(),
   organizationId: v.pipe(v.string(), v.uuid()),
   customerId: v.pipe(v.string(), v.uuid()),
   kind: v.picklist(["call", "meeting", "email"]),
@@ -299,21 +299,21 @@ export const planFeaturesUpdate: v.GenericSchema<UpdateOf<'planFeatures'>> = v.p
 export const plansRow: v.GenericSchema<RowOf<'plans'>> = v.pipe(v.object({
   key: v.string(),
   name: v.string(),
-  priceCents: v.pipe(v.number(), v.integer()),
+  priceCents: v.string(),
   currency: v.string(),
   position: v.pipe(v.number(), v.integer()),
 }), v.title("Plans"));
 export const plansInsert: v.GenericSchema<InsertOf<'plans'>> = v.pipe(v.object({
   key: v.string(),
   name: v.string(),
-  priceCents: v.exactOptional(v.pipe(v.number(), v.integer())),
+  priceCents: v.exactOptional(v.string()),
   currency: v.exactOptional(v.string()),
   position: v.exactOptional(v.pipe(v.number(), v.integer())),
 }), v.title("Plans insert"));
 export const plansUpdate: v.GenericSchema<UpdateOf<'plans'>> = v.pipe(v.object({
   key: v.exactOptional(v.string()),
   name: v.exactOptional(v.string()),
-  priceCents: v.exactOptional(v.pipe(v.number(), v.integer())),
+  priceCents: v.exactOptional(v.string()),
   currency: v.exactOptional(v.string()),
   position: v.exactOptional(v.pipe(v.number(), v.integer())),
 }), v.title("Plans update"));
@@ -324,7 +324,7 @@ export const projectsRow: v.GenericSchema<RowOf<'projects'>> = v.pipe(v.object({
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
   name: v.string(),
-  budgetMinor: v.pipe(v.number(), v.integer()),
+  budgetMinor: v.string(),
   currency: v.string(),
   leadId: v.nullable(v.pipe(v.string(), v.uuid())),
   labelId: v.nullable(v.pipe(v.string(), v.uuid())),
@@ -337,7 +337,7 @@ export const projectsInsert: v.GenericSchema<InsertOf<'projects'>> = v.pipe(v.ob
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   name: v.string(),
-  budgetMinor: v.exactOptional(v.pipe(v.number(), v.integer())),
+  budgetMinor: v.exactOptional(v.string()),
   currency: v.exactOptional(v.string()),
   leadId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
   labelId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
@@ -350,7 +350,7 @@ export const projectsUpdate: v.GenericSchema<UpdateOf<'projects'>> = v.pipe(v.ob
   createdAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   updatedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp())),
   name: v.exactOptional(v.string()),
-  budgetMinor: v.exactOptional(v.pipe(v.number(), v.integer())),
+  budgetMinor: v.exactOptional(v.string()),
   currency: v.exactOptional(v.string()),
   leadId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
   labelId: v.exactOptional(v.nullable(v.pipe(v.string(), v.uuid()))),
@@ -364,13 +364,13 @@ export const projectsViewRow: v.GenericSchema<RowOf<'projectsView'>> = v.pipe(v.
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
   name: v.string(),
-  budgetMinor: v.pipe(v.number(), v.integer()),
+  budgetMinor: v.string(),
   currency: v.string(),
   leadId: v.nullable(v.pipe(v.string(), v.uuid())),
   labelId: v.nullable(v.pipe(v.string(), v.uuid())),
   deletedAt: v.nullable(v.pipe(v.string(), v.isoTimestamp())),
-  openTasks: v.nullable(v.pipe(v.number(), v.integer())),
-  doneTasks: v.nullable(v.pipe(v.number(), v.integer())),
+  openTasks: v.nullable(v.string()),
+  doneTasks: v.nullable(v.string()),
   nextDueOn: v.nullable(v.pipe(v.string(), v.isoDate())),
 }), v.title("Projects view"), v.description("The rollups and lookups of public.projects, read with the caller's row level security."));
 
@@ -643,7 +643,7 @@ export const workBulkStateArgs: v.GenericSchema<{ args: Json; subject_id: string
 
 export const clientNotesRevealResult: v.GenericSchema<({ birthDate: string | null; diagnosis: string | null; id: string | null })[]> = v.array(v.object({ birthDate: v.nullable(v.pipe(v.string(), v.isoDate())), diagnosis: v.nullable(v.string()), id: v.nullable(v.pipe(v.string(), v.uuid())) }));
 
-export const customerNoteCountsResult: v.GenericSchema<({ customerId: string | null; lastNoteAt: string | null; noteCount: number | null })[]> = v.array(v.object({ customerId: v.nullable(v.pipe(v.string(), v.uuid())), lastNoteAt: v.nullable(v.pipe(v.string(), v.isoTimestamp())), noteCount: v.nullable(v.pipe(v.number(), v.integer())) }));
+export const customerNoteCountsResult: v.GenericSchema<({ customerId: string | null; lastNoteAt: string | null; noteCount: string | null })[]> = v.array(v.object({ customerId: v.nullable(v.pipe(v.string(), v.uuid())), lastNoteAt: v.nullable(v.pipe(v.string(), v.isoTimestamp())), noteCount: v.nullable(v.string()) }));
 
 export const importCustomerResult: v.GenericSchema<Json> = json;
 
@@ -669,6 +669,6 @@ export const rsPipelineOverviewResult: v.GenericSchema<Json> = json;
 
 export const rsWorkspaceSummaryResult: v.GenericSchema<Json> = json;
 
-export const searchNotesScoresResult: v.GenericSchema<({ id: Json | null; rank: number | null; score: number | null })[]> = v.array(v.object({ id: v.nullable(json), rank: v.nullable(v.pipe(v.number(), v.integer())), score: v.nullable(v.number()) }));
+export const searchNotesScoresResult: v.GenericSchema<({ id: Json | null; rank: string | null; score: number | null })[]> = v.array(v.object({ id: v.nullable(json), rank: v.nullable(v.string()), score: v.nullable(v.number()) }));
 
 export const shellBootstrapResult: v.GenericSchema<Json> = json;

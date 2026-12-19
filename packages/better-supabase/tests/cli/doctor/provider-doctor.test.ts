@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -249,5 +249,30 @@ describe("the provider's doctor command", () => {
     ]);
 
     expect(result.code).not.toBe(0);
+  });
+
+  it("runs the provider doctor in authorization.doctor.cwd relative to the project root", async () => {
+    const nested = join(root, "packages", "identity");
+
+    await mkdir(nested, { recursive: true });
+
+    const script =
+      "console.log(JSON.stringify([{ code: 'PD_CWD', message: process.cwd() }]))";
+
+    const found = await PROVIDER_DOCTOR_RULES[0]!.check({
+      config: {
+        root,
+        authorization: {
+          doctor: {
+            command: [process.execPath, "-e", script],
+            cwd: "packages/identity",
+          },
+        },
+      },
+    } as unknown as DoctorContext);
+
+    expect(found).toHaveLength(1);
+    expect(found[0]?.target).toBe("PD_CWD");
+    expect(await realpath(found[0]!.message)).toBe(await realpath(nested));
   });
 });

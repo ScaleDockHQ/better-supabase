@@ -143,7 +143,7 @@ Issues and tasks on pipelines: identifiers, parents without cycles, several assi
 - Entities: `task`, `project`, `iteration`, `project_milestone`, `checklist_item`
 - Tables: `tasks`, `projects`, `iterations`, `milestones`, `task_checklist_items`
 - Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`, `tasks.share`
-- Events (`TasksEvents`): `iteration.completed`, `iteration.created`, `iteration.deleted`, `iteration.started`, `iteration.updated`, `project.archived`, `project.created`, `project.deleted`, `project.restored`, `project.updated`, `project_milestone.created`, `project_milestone.deleted`, `project_milestone.updated`, `task.archived`, `task.assigned`, `task.blocker_added`, `task.blocker_released`, `task.claim_expired`, `task.claimed`, `task.closed`, `task.created`, `task.delegated`, `task.deleted`, `task.failed`, `task.held`, `task.hold_released`, `task.purged`, `task.released`, `task.reopened`, `task.restored`, `task.unblocked`, `task.updated`
+- Events (`TasksEvents`): `iteration.completed`, `iteration.created`, `iteration.deleted`, `iteration.started`, `iteration.updated`, `project.archived`, `project.created`, `project.deleted`, `project.restored`, `project.updated`, `project_milestone.created`, `project_milestone.deleted`, `project_milestone.updated`, `task.archived`, `task.assigned`, `task.blocker_added`, `task.blocker_released`, `task.claim_expired`, `task.claimed`, `task.closed`, `task.created`, `task.delegated`, `task.failed`, `task.held`, `task.hold_released`, `task.purged`, `task.released`, `task.reopened`, `task.restored`, `task.unblocked`, `task.updated`
 - Consumes: `customFields (optional)`
 - Provides: `sink`
 - Actions: `tasks.from_conversation`
@@ -404,4 +404,4 @@ Tasks, time, billing, comments, files, tags, timeline, relations and saved views
 - Entities: `project_update`, `initiative`
 - Tables: `project_updates`, `initiatives`
 - Permission keys: `initiatives.read`, `initiatives.manage`
-- Events: `initiative.archived`, `initiative.created`, `initiative.deleted`, `initiative.purged`, `initiative.restored`, `initiative.updated`, `project_update.created`
+- Events: `initiative.archived`, `initiative.created`, `initiative.purged`, `initiative.restored`, `initiative.updated`, `project_update.created`

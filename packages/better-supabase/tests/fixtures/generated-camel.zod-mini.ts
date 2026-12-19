@@ -217,7 +217,7 @@ export const membershipsUpdate: z.ZodMiniType<UpdateOf<'memberships'>> = z.objec
 }).check(z.meta({ title: "Memberships update" }));
 
 export const notesRow: z.ZodMiniType<RowOf<'notes'>> = z.object({
-  id: z.int(),
+  id: z.string(),
   organizationId: z.guid(),
   customerId: z.guid(),
   kind: z.enum(["call", "meeting", "email"]),
@@ -295,21 +295,21 @@ export const planFeaturesUpdate: z.ZodMiniType<UpdateOf<'planFeatures'>> = z.obj
 export const plansRow: z.ZodMiniType<RowOf<'plans'>> = z.object({
   key: z.string(),
   name: z.string(),
-  priceCents: z.int(),
+  priceCents: z.string(),
   currency: z.string(),
   position: z.int(),
 }).check(z.meta({ title: "Plans" }));
 export const plansInsert: z.ZodMiniType<InsertOf<'plans'>> = z.object({
   key: z.string(),
   name: z.string(),
-  priceCents: z.exactOptional(z.int()),
+  priceCents: z.exactOptional(z.string()),
   currency: z.exactOptional(z.string()),
   position: z.exactOptional(z.int()),
 }).check(z.meta({ title: "Plans insert" }));
 export const plansUpdate: z.ZodMiniType<UpdateOf<'plans'>> = z.object({
   key: z.exactOptional(z.string()),
   name: z.exactOptional(z.string()),
-  priceCents: z.exactOptional(z.int()),
+  priceCents: z.exactOptional(z.string()),
   currency: z.exactOptional(z.string()),
   position: z.exactOptional(z.int()),
 }).check(z.meta({ title: "Plans update" }));
@@ -320,7 +320,7 @@ export const projectsRow: z.ZodMiniType<RowOf<'projects'>> = z.object({
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
   name: z.string(),
-  budgetMinor: z.int(),
+  budgetMinor: z.string(),
   currency: z.string(),
   leadId: z.nullable(z.guid()),
   labelId: z.nullable(z.guid()),
@@ -333,7 +333,7 @@ export const projectsInsert: z.ZodMiniType<InsertOf<'projects'>> = z.object({
   createdAt: z.exactOptional(z.iso.datetime({ offset: true })),
   updatedAt: z.exactOptional(z.iso.datetime({ offset: true })),
   name: z.string(),
-  budgetMinor: z.exactOptional(z.int()),
+  budgetMinor: z.exactOptional(z.string()),
   currency: z.exactOptional(z.string()),
   leadId: z.exactOptional(z.nullable(z.guid())),
   labelId: z.exactOptional(z.nullable(z.guid())),
@@ -346,7 +346,7 @@ export const projectsUpdate: z.ZodMiniType<UpdateOf<'projects'>> = z.object({
   createdAt: z.exactOptional(z.iso.datetime({ offset: true })),
   updatedAt: z.exactOptional(z.iso.datetime({ offset: true })),
   name: z.exactOptional(z.string()),
-  budgetMinor: z.exactOptional(z.int()),
+  budgetMinor: z.exactOptional(z.string()),
   currency: z.exactOptional(z.string()),
   leadId: z.exactOptional(z.nullable(z.guid())),
   labelId: z.exactOptional(z.nullable(z.guid())),
@@ -360,13 +360,13 @@ export const projectsViewRow: z.ZodMiniType<RowOf<'projectsView'>> = z.object({
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
   name: z.string(),
-  budgetMinor: z.int(),
+  budgetMinor: z.string(),
   currency: z.string(),
   leadId: z.nullable(z.guid()),
   labelId: z.nullable(z.guid()),
   deletedAt: z.nullable(z.iso.datetime({ offset: true })),
-  openTasks: z.nullable(z.int()),
-  doneTasks: z.nullable(z.int()),
+  openTasks: z.nullable(z.string()),
+  doneTasks: z.nullable(z.string()),
   nextDueOn: z.nullable(z.iso.date()),
 }).check(z.meta({ title: "Projects view", description: "The rollups and lookups of public.projects, read with the caller's row level security." }));
 
@@ -639,7 +639,7 @@ export const workBulkStateArgs: z.ZodMiniType<{ args: Json; subject_id: string; 
 
 export const clientNotesRevealResult: z.ZodMiniType<({ birthDate: string | null; diagnosis: string | null; id: string | null })[]> = z.array(z.object({ birthDate: z.nullable(z.iso.date()), diagnosis: z.nullable(z.string()), id: z.nullable(z.guid()) }));
 
-export const customerNoteCountsResult: z.ZodMiniType<({ customerId: string | null; lastNoteAt: string | null; noteCount: number | null })[]> = z.array(z.object({ customerId: z.nullable(z.guid()), lastNoteAt: z.nullable(z.iso.datetime({ offset: true })), noteCount: z.nullable(z.int()) }));
+export const customerNoteCountsResult: z.ZodMiniType<({ customerId: string | null; lastNoteAt: string | null; noteCount: string | null })[]> = z.array(z.object({ customerId: z.nullable(z.guid()), lastNoteAt: z.nullable(z.iso.datetime({ offset: true })), noteCount: z.nullable(z.string()) }));
 
 export const importCustomerResult: z.ZodMiniType<Json> = z.json();
 
@@ -665,6 +665,6 @@ export const rsPipelineOverviewResult: z.ZodMiniType<Json> = z.json();
 
 export const rsWorkspaceSummaryResult: z.ZodMiniType<Json> = z.json();
 
-export const searchNotesScoresResult: z.ZodMiniType<({ id: Json | null; rank: number | null; score: number | null })[]> = z.array(z.object({ id: z.nullable(z.json()), rank: z.nullable(z.int()), score: z.nullable(z.number()) }));
+export const searchNotesScoresResult: z.ZodMiniType<({ id: Json | null; rank: string | null; score: number | null })[]> = z.array(z.object({ id: z.nullable(z.json()), rank: z.nullable(z.string()), score: z.nullable(z.number()) }));
 
 export const shellBootstrapResult: z.ZodMiniType<Json> = z.json();

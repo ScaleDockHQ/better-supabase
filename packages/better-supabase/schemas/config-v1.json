@@ -1175,6 +1175,9 @@
                     "type": "string"
                   }
                 },
+                "cwd": {
+                  "type": "string"
+                },
                 "timeoutMs": {
                   "type": "integer",
                   "minimum": 1
@@ -4059,12 +4062,12 @@
             "int8": {
               "enum": ["number", "string", "bigint"],
               "type": "string",
-              "default": "number"
+              "default": "string"
             },
             "numeric": {
               "enum": ["number", "string"],
               "type": "string",
-              "default": "number"
+              "default": "string"
             }
           },
           "additionalProperties": false,

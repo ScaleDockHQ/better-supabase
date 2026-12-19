@@ -275,11 +275,15 @@ one helper that matches next-intl's `getPathname`. When a visitor's
 ### What a prefetch costs
 
 The matcher decides which requests pay for the proxy at all. On a request it
-does match, a prefetch costs one memoized local JWT verification (a JWKS
-lookup cached for the process, no network) and whatever `before` does. It
-never refreshes and never writes cookies. A page load with an expired token
-costs one Auth request, done once per request and shared with the Server
-Components that render it.
+does match with a valid token outside `leeway`, a prefetch costs one memoized
+local JWT verification (a JWKS lookup cached for the process, no network) and
+whatever `before` does, with no refresh and no cookie write. When the token is
+within `leeway` or expired, the proxy refreshes prefetches too so `protect`
+never caches a redirect to sign-in for a signed-in user. Parallel prefetches
+that carry the same refresh token share one Auth call, so the single-use
+refresh token is spent once, and the refreshed session is shared with the
+Server Components that render the request. Only the optional `verifySession`
+Auth check is skipped on prefetches.
 
 Keep static assets out of the matcher:
 

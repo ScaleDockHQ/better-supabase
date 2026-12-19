@@ -206,7 +206,7 @@ describe("reads", () => {
       },
     });
     expect(query(last())).toEqual([
-      "select=id,name,organization:organizations!customers_organization_id_fkey(name),notes:notes!notes_customer_id_fkey(id,body),customerTags:customer_tags!customer_tags_customer_id_fkey(tagId:tag_id,tag:tags!customer_tags_tag_id_fkey(name,color))",
+      "select=id,name,organization:organizations!customers_organization_id_fkey(name),notes:notes!notes_customer_id_fkey(id::text,body),customerTags:customer_tags!customer_tags_customer_id_fkey(tagId:tag_id,tag:tags!customer_tags_tag_id_fkey(name,color))",
       "notes.kind=eq.call",
       "notes.order=created_at.desc",
       "order=id.asc",

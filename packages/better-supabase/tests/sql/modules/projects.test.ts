@@ -13,7 +13,7 @@ describe("projects glue module", () => {
     expect(sql).toContain("set_project_health");
     expect(sql).toContain("on_track");
     expect(sql).toContain("with recursive chain");
-    expect(sql).toContain("initiative.deleted");
+    expect(sql).toContain("initiative.archived");
     expect(sql).toContain("initiatives.manage");
   });
 });

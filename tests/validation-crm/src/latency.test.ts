@@ -39,6 +39,7 @@ describe("CRM latency ports", () => {
 
     const db = betterSupabase.connect(
       createClient(PROJECT_URL, "sb_publishable_test", { global: { fetch } }),
+      { tenant: ORG },
     );
 
     const query = customerOverview.parse(
@@ -83,6 +84,7 @@ describe("CRM latency ports", () => {
 
     const db = betterSupabase.connect(
       createClient(PROJECT_URL, "sb_publishable_test", { global: { fetch } }),
+      { tenant: ORG },
     );
 
     const badges = await db.$many(appChrome, { userId: USER }).orThrow();

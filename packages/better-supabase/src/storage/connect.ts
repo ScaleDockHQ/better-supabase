@@ -528,6 +528,16 @@ export function connectBucket<
       const path = resolve(target);
       const ttl = ttlSeconds(options?.ttl);
 
+      if (!Number.isFinite(ttl) || ttl <= 0) {
+        return err(
+          dbError(
+            "invalid_request",
+            `Signed URL ttl must be a positive finite number of seconds, got ${String(ttl)}`,
+            { table: bucket.id },
+          ),
+        );
+      }
+
       const key = signed
         ? JSON.stringify([
             path,
@@ -603,18 +613,64 @@ export function connectBucket<
     upload,
     download: (target, options) =>
       AsyncResult.from(async () => {
+        const maxBytes = options?.maxBytes;
+
+        if (
+          maxBytes !== undefined &&
+          (!Number.isFinite(maxBytes) || maxBytes < 1)
+        ) {
+          return err(
+            dbError(
+              "invalid_request",
+              `Download maxBytes must be a positive finite number, got ${String(maxBytes)}`,
+              { table: bucket.id },
+            ),
+          );
+        }
+
         const path = resolve(target);
 
-        return run(() =>
+        const result = await run(() =>
           api().download(
             path,
             options?.versionId ? { versionId: options.versionId } : {},
             options?.signal ? { signal: options.signal } : {},
           ),
         );
+
+        if (
+          result.ok &&
+          maxBytes !== undefined &&
+          result.data.size > maxBytes
+        ) {
+          return err(
+            dbError(
+              "invalid_request",
+              `Downloaded object "${path}" is ${String(result.data.size)} bytes, exceeding maxBytes (${String(maxBytes)})`,
+              { table: bucket.id },
+            ),
+          );
+        }
+
+        return result;
       }),
     downloadStream: (target, options) =>
       AsyncResult.from(async () => {
+        const maxBytes = options?.maxBytes;
+
+        if (
+          maxBytes !== undefined &&
+          (!Number.isFinite(maxBytes) || maxBytes < 1)
+        ) {
+          return err(
+            dbError(
+              "invalid_request",
+              `Download maxBytes must be a positive finite number, got ${String(maxBytes)}`,
+              { table: bucket.id },
+            ),
+          );
+        }
+
         const path = resolve(target);
 
         const pending = api().download(
@@ -623,16 +679,40 @@ export function connectBucket<
           options?.signal ? { signal: options.signal } : {},
         );
 
-        if (typeof pending.asStream === "function") {
-          const streamed = pending.asStream();
+        const streamResult =
+          typeof pending.asStream === "function"
+            ? await run(() => pending.asStream!())
+            : await run(() => pending).map((blob): ReadableStream<Uint8Array> =>
+                blob.stream(),
+              );
 
-          return run(() => streamed);
+        if (!streamResult.ok || maxBytes === undefined) {
+          return streamResult;
         }
 
-        // A StorageApi without `asStream` holds the body as a Blob already.
-        return run(() => pending).map((blob): ReadableStream<Uint8Array> =>
-          blob.stream(),
+        let total = 0;
+
+        const bounded = streamResult.data.pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+              total += chunk.byteLength;
+
+              if (total > maxBytes) {
+                controller.error(
+                  new RangeError(
+                    `Downloaded stream "${path}" exceeded maxBytes (${String(maxBytes)})`,
+                  ),
+                );
+
+                return;
+              }
+
+              controller.enqueue(chunk);
+            },
+          }),
         );
+
+        return ok(bounded);
       }),
     exists: (target) =>
       AsyncResult.from(async () => {
@@ -700,6 +780,18 @@ export function connectBucket<
 
         if (paths.length === 0) {
           return ok([]);
+        }
+
+        const ttl = ttlSeconds(options?.ttl);
+
+        if (!Number.isFinite(ttl) || ttl <= 0) {
+          return err(
+            dbError(
+              "invalid_request",
+              `Signed URL ttl must be a positive finite number of seconds, got ${String(ttl)}`,
+              { table: bucket.id },
+            ),
+          );
         }
 
         const extras = {

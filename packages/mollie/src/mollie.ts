@@ -4,7 +4,7 @@ import type {
   Payment,
   PaymentCallOptions,
   PaymentMethod,
-  PaymentProviderV2,
+  PaymentProvider,
   SavedCharge,
 } from "better-supabase/commerce";
 
@@ -55,8 +55,8 @@ export interface MollieCreatePaymentInput extends CreatePaymentInput {
   readonly method?: string | readonly string[];
 }
 
-/** `PaymentProviderV2` plus the first payment that creates a SEPA mandate. */
-export interface MolliePaymentProvider extends PaymentProviderV2 {
+/** `PaymentProvider` plus the first payment that creates a SEPA mandate. */
+export interface MolliePaymentProvider extends PaymentProvider {
   createPayment(
     input: MollieCreatePaymentInput,
     options?: PaymentCallOptions,
@@ -97,7 +97,7 @@ const call = (options: PaymentCallOptions | undefined) => ({
 });
 
 /**
- * A `PaymentProvider` (API 2) on the Mollie Payments API v2: iDEAL, Wero,
+ * A `PaymentProvider` (API 3) on the Mollie Payments API v2: iDEAL, Wero,
  * Bancontact, cards and SEPA Direct Debit, refunds, mandates and recurring
  * charges. Mollie webhooks carry only an id, so `parseWebhook` fetches the
  * payment and maps its status.
@@ -145,6 +145,16 @@ export function molliePayments(
 
     if (problem) {
       return err(problem);
+    }
+
+    if (input.applicationFeeAmount !== undefined) {
+      return err(
+        dbError(
+          "invalid_input",
+          "Mollie does not support platform application fees (applicationFeeAmount)",
+          { hint: "PAYMENT_APPLICATION_FEE_UNSUPPORTED" },
+        ),
+      );
     }
 
     const method = input.method ?? options.method;
@@ -238,7 +248,7 @@ export function molliePayments(
   };
 
   return {
-    apiVersion: 2,
+    apiVersion: 3,
     name,
     createPayment: (input, options_) => create(input, options_, "oneoff"),
     createFirstPayment: (input, options_) => create(input, options_, "first"),
@@ -287,6 +297,16 @@ export function molliePayments(
       }),
     refund: (paymentId, input = {}, options_) =>
       Async.from(async () => {
+        if (input.refundApplicationFee !== undefined) {
+          return err(
+            dbError(
+              "invalid_input",
+              "Mollie does not support refundApplicationFee",
+              { hint: "PAYMENT_APPLICATION_FEE_UNSUPPORTED" },
+            ),
+          );
+        }
+
         const current = await fetchPayment(paymentId, options_?.signal);
 
         if (!current.ok) {
@@ -359,6 +379,16 @@ export function molliePayments(
       ),
     createMandate: (input, options_) =>
       Async.from(async () => {
+        if (input.setupMethod === "ideal") {
+          return err(
+            dbError(
+              "invalid_input",
+              "Mollie does not support setupMethod 'ideal' in createMandate; use createFirstPayment",
+              { hint: "MANDATE_SETUP_METHOD_UNSUPPORTED" },
+            ),
+          );
+        }
+
         if (input.scheme === "sepa_b2b") {
           return err(
             dbError(
@@ -487,6 +517,9 @@ export function molliePayments(
             amount: input.amount,
             reference: input.reference,
             customer: input.customer,
+            ...(input.applicationFeeAmount === undefined
+              ? {}
+              : { applicationFeeAmount: input.applicationFeeAmount }),
             ...(input.description === undefined
               ? {}
               : { description: input.description }),

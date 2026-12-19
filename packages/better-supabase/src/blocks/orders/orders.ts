@@ -2,7 +2,7 @@ import type { Money } from "../../commerce/money.ts";
 import type {
   Payment,
   PaymentEvent,
-  AnyPaymentProvider,
+  PaymentProvider,
 } from "../../commerce/payments.ts";
 import type { StockDetail } from "../../commerce/stock-detail.ts";
 import type {
@@ -81,7 +81,7 @@ export interface OrdersOptions<
    */
   readonly fields?: S;
   /** Takes the payment at checkout and the money back on refunds. */
-  readonly payments?: AnyPaymentProvider;
+  readonly payments?: PaymentProvider;
   /** Quotes tax at checkout and records the sale once the order is paid. */
   readonly tax?: TaxProvider;
   /**

@@ -233,10 +233,16 @@ describe("search block", () => {
 
     const stored = await search
       .embedPending({
-        embed: (values) => {
-          texts.push([...values]);
+        embed: {
+          apiVersion: 2,
+          model: "test/embed",
+          embed: (values) => {
+            texts.push([...values]);
 
-          return Promise.resolve(values.map((_, index) => [index, 1]));
+            return Promise.resolve({
+              embeddings: values.map((_, index) => [index, 1]),
+            });
+          },
         },
         limit: 10,
       })
@@ -262,7 +268,13 @@ describe("search block", () => {
 
     expect(
       await empty
-        .embedPending({ embed: () => Promise.reject(new Error("unused")) })
+        .embedPending({
+          embed: {
+            apiVersion: 2,
+            model: "test/embed",
+            embed: () => Promise.reject(new Error("unused")),
+          },
+        })
         .orThrow(),
     ).toBe(0);
 
@@ -275,7 +287,11 @@ describe("search block", () => {
     });
 
     const result = await short.embedPending({
-      embed: () => Promise.resolve([]),
+      embed: {
+        apiVersion: 2,
+        model: "test/embed",
+        embed: () => Promise.resolve({ embeddings: [] }),
+      },
     });
 
     expect(result.ok ? undefined : result.error.message).toContain(

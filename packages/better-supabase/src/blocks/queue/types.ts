@@ -282,8 +282,23 @@ export interface DrainOptions extends Omit<
   readonly budgetMs?: number;
 }
 
+export interface DrainAllOptions<Q extends QueueSchemas> extends Omit<
+  DrainOptions,
+  "onError"
+> {
+  /** The queues to drain, in order, with their handlers. */
+  readonly handlers: {
+    readonly [N in Extract<keyof Q, string>]?: JobHandler<PayloadOut<Q, N>>;
+  };
+  /** Total time in ms for schedules and queues. Defaults to 50000. */
+  readonly budgetMs?: number;
+  /** Enqueue due schedules first (the drain scheduler). Defaults to true. */
+  readonly schedules?: boolean;
+  readonly onError?: (error: DbError, job?: Job) => void;
+}
+
 export interface DrainRouteOptions<Q extends QueueSchemas>
-  extends Omit<DrainOptions, "onError">, BlockProblemOptions {
+  extends DrainAllOptions<Q>, BlockProblemOptions {
   /**
    * The bearer token callers send (`Authorization: Bearer <secret>`), such as
    * Vercel's `CRON_SECRET`. Required unless `caller` is set.
@@ -295,15 +310,6 @@ export interface DrainRouteOptions<Q extends QueueSchemas>
    * function with a `schedule/v1beta` trigger, which has no public URL.
    */
   readonly caller?: CronCaller;
-  /** The queues to drain, in order, with their handlers. */
-  readonly handlers: {
-    readonly [N in Extract<keyof Q, string>]?: JobHandler<PayloadOut<Q, N>>;
-  };
-  /** Total time in ms for schedules and queues. Defaults to 50000. */
-  readonly budgetMs?: number;
-  /** Enqueue due schedules first (the drain scheduler). Defaults to true. */
-  readonly schedules?: boolean;
-  readonly onError?: (error: DbError, job?: Job) => void;
   /** Hooks around each authorized drain, such as cron monitor check-ins. */
   readonly monitor?: DrainMonitor;
 }
@@ -647,6 +653,11 @@ export interface Queue<Q extends QueueSchemas> {
   drain<N extends Extract<keyof Q, string>>(
     input: { queue: N; handler: JobHandler<PayloadOut<Q, N>> } & DrainOptions,
   ): Promise<DrainResult>;
+  /**
+   * Runs due schedules and drains each queue in `handlers` within the budget,
+   * returning a `DrainRouteResult` directly without HTTP bearer auth.
+   */
+  drainAll(options: DrainAllOptions<Q>): Promise<DrainRouteResult>;
   /**
    * A route handler for a cron caller such as Vercel Cron: checks the bearer
    * secret, runs due schedules, then drains each queue in `handlers` within the

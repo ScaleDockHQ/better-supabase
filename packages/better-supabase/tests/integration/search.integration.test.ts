@@ -343,10 +343,15 @@ describe.skipIf(!live)("search", () => {
       expect(
         await client
           .embedPending({
-            embed: async (texts) =>
-              texts.map((text) =>
-                text.startsWith("Invoice") ? [1, 0, 0] : [0, 1, 0],
-              ),
+            embed: {
+              apiVersion: 2,
+              model: "test/embed",
+              embed: async (texts) => ({
+                embeddings: texts.map((text) =>
+                  text.startsWith("Invoice") ? [1, 0, 0] : [0, 1, 0],
+                ),
+              }),
+            },
           })
           .orThrow(),
       ).toBe(pending.length);

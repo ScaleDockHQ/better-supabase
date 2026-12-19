@@ -27,7 +27,7 @@ function fakePayments(): PaymentProvider & {
   let refunds = 0;
 
   return {
-    apiVersion: 1,
+    apiVersion: 3,
     name: "fake",
     created,
     createPayment(input, options) {
@@ -85,6 +85,10 @@ function fakePayments(): PaymentProvider & {
     parseWebhook() {
       return AsyncResult.ok([]);
     },
+    createMandate: () => Promise.reject(new Error("not used")) as never,
+    listPaymentMethods: () => AsyncResult.ok([]),
+    setDefaultMethod: () => Promise.reject(new Error("not used")) as never,
+    chargeSavedMethod: () => Promise.reject(new Error("not used")) as never,
   };
 }
 

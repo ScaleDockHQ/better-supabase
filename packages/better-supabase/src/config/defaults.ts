@@ -10,8 +10,8 @@ export const CONFIG_DEFAULTS: {
   readonly postgrestVersion: string;
   readonly codecs: {
     readonly timestamptz: "string";
-    readonly int8: "number";
-    readonly numeric: "number";
+    readonly int8: "string";
+    readonly numeric: "string";
   };
   readonly sql: {
     readonly dir: string;
@@ -49,7 +49,7 @@ export const CONFIG_DEFAULTS: {
   schemas: ["public"],
   casing: "snake",
   postgrestVersion: "13",
-  codecs: { timestamptz: "string", int8: "number", numeric: "number" },
+  codecs: { timestamptz: "string", int8: "string", numeric: "string" },
   sql: {
     dir: "supabase/schemas",
     prefix: "900_better_supabase",

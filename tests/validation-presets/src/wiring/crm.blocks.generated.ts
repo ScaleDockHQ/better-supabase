@@ -185,7 +185,6 @@ export const blockEvents: Events<BlockEvents> = {
     "deal.archived",
     "deal.closed",
     "deal.created",
-    "deal.deleted",
     "deal.purged",
     "deal.reopened",
     "deal.restored",

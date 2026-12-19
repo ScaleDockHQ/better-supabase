@@ -64,6 +64,7 @@ const REFUND = {
 /** A provider that records its calls and never touches the network. */
 function fakeProvider(
   name = "fake",
+  accountId?: string,
 ): PaymentProvider & { readonly calls: [string, unknown, unknown][] } {
   const calls: [string, unknown, unknown][] = [];
 
@@ -80,8 +81,9 @@ function fakeProvider(
   });
 
   return {
-    apiVersion: 1,
+    apiVersion: 3,
     name,
+    ...(accountId === undefined ? {} : { accountId }),
     calls,
     createPayment: (input, options) => {
       calls.push(["createPayment", input, options]);
@@ -118,6 +120,12 @@ function fakeProvider(
           occurredAt: Temporal.Instant.from(AT),
         },
       ]),
+    createMandate: () => AsyncResult.err(dbError("invalid_input", "not used")),
+    listPaymentMethods: () => AsyncResult.ok([]),
+    setDefaultMethod: () =>
+      AsyncResult.err(dbError("invalid_input", "not used")),
+    chargeSavedMethod: () =>
+      AsyncResult.err(dbError("invalid_input", "not used")),
   };
 }
 
@@ -195,7 +203,7 @@ describe("createPayments", () => {
 
   it("uses the account's provider for a Connect account", async () => {
     const platform = fakeProvider();
-    const connected = fakeProvider();
+    const connected = fakeProvider("fake", "acct_1");
     const seen: string[] = [];
 
     const transport = fieldsTransport({

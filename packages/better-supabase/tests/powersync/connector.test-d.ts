@@ -46,7 +46,7 @@ describe("upload routes", () => {
       tables: { customers: upsert, notes: create, tags: db.tags },
     });
 
-    const deleteOnly = { delete: (id: number) => db.notes.delete(id) };
+    const deleteOnly = { delete: (id: string) => db.notes.delete(id) };
     // @ts-expect-error a create route needs a repository with create
     void uploadRoute(deleteOnly, { put: "create" });
     // @ts-expect-error put is upsert or create

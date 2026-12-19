@@ -889,7 +889,7 @@ describe("$rpc result decoding", () => {
       .$rpc("customer_note_counts", {}, { returns })
       .orThrow();
 
-    expect(rows).toEqual([{ customerId: "c1", noteCount: 2, extra: true }]);
+    expect(rows).toEqual([{ customerId: "c1", noteCount: "2", extra: true }]);
     expect(seen).toEqual([rows]);
   });
 

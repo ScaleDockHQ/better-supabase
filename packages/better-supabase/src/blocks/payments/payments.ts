@@ -1,8 +1,8 @@
 import type { Money } from "../../commerce/money.ts";
 import type {
-  AnyPaymentProvider,
   Payment as ProviderPayment,
   PaymentEvent,
+  PaymentProvider,
 } from "../../commerce/payments.ts";
 import type {
   BlockFields,
@@ -31,7 +31,6 @@ import type { MandateRetryPolicy, PaymentMandates } from "./mandates.ts";
 import {
   invalidPaymentAmount,
   paymentProviderOf,
-  supportsConnectPayments,
 } from "../../commerce/payments.ts";
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -184,10 +183,7 @@ export interface PayInput<F extends object = Record<never, never>> {
   readonly description?: string;
   readonly returnUrl?: string;
   readonly metadata?: Readonly<Record<string, string>>;
-  /**
-   * Platform application fee (Connect direct charges; needs
-   * `PaymentProviderV3`).
-   */
+  /** Platform application fee for Connect direct charges. */
   readonly applicationFeeAmount?: Money;
   /** The extra columns to set. */
   readonly fields?: Partial<F>;
@@ -361,13 +357,13 @@ export interface PaymentsOptions<
    * The payment provider, such as `stripePayments()` from
    * `better-supabase/commerce`. Its `name` is the `provider` of every payment.
    */
-  readonly provider?: AnyPaymentProvider;
+  readonly provider?: PaymentProvider;
   /**
    * The provider for a payment through a tenant's account, such as a Stripe
    * client made with `stripeAccount` for a Connect account. Its `name` must
    * match `provider`'s. Default: `provider`.
    */
-  readonly accountProvider?: (account: PaymentAccountRef) => AnyPaymentProvider;
+  readonly accountProvider?: (account: PaymentAccountRef) => PaymentProvider;
   /**
    * Reads a stored webhook payload as events for `handleWebhook`. Default:
    * `stripePaymentsEvents`.
@@ -479,7 +475,7 @@ export function createPayments<
     );
 
   /** The provider for a payment: its account's, else the platform's. */
-  const providerFor = (stored: Payment): Result<AnyPaymentProvider> => {
+  const providerFor = (stored: Payment): Result<PaymentProvider> => {
     if (!provider) {
       return err(
         failure("PAYMENTS_NO_PROVIDER", "this needs a payments provider"),
@@ -509,7 +505,6 @@ export function createPayments<
 
     if (
       stored.accountReference !== undefined &&
-      supportsConnectPayments(chosen) &&
       chosen.accountId !== stored.accountReference
     ) {
       return err(
@@ -662,35 +657,22 @@ export function createPayments<
                 return chosen;
               }
 
-              const made = await (supportsConnectPayments(chosen.data)
-                ? chosen.data.createPayment(
-                    {
-                      amount: opened.amount,
-                      reference: opened.id,
-                      capture: opened.captureMethod,
-                      ...optional("customer", input.customer),
-                      ...optional("description", input.description),
-                      ...optional("returnUrl", input.returnUrl),
-                      ...optional("metadata", input.metadata),
-                      ...optional(
-                        "applicationFeeAmount",
-                        input.applicationFeeAmount,
-                      ),
-                    },
-                    { idempotencyKey: `payment:${opened.id}` },
-                  )
-                : chosen.data.createPayment(
-                    {
-                      amount: opened.amount,
-                      reference: opened.id,
-                      capture: opened.captureMethod,
-                      ...optional("customer", input.customer),
-                      ...optional("description", input.description),
-                      ...optional("returnUrl", input.returnUrl),
-                      ...optional("metadata", input.metadata),
-                    },
-                    { idempotencyKey: `payment:${opened.id}` },
-                  ));
+              const made = await chosen.data.createPayment(
+                {
+                  amount: opened.amount,
+                  reference: opened.id,
+                  capture: opened.captureMethod,
+                  ...optional("customer", input.customer),
+                  ...optional("description", input.description),
+                  ...optional("returnUrl", input.returnUrl),
+                  ...optional("metadata", input.metadata),
+                  ...optional(
+                    "applicationFeeAmount",
+                    input.applicationFeeAmount,
+                  ),
+                },
+                { idempotencyKey: `payment:${opened.id}` },
+              );
 
               if (!made.ok) {
                 return made;
@@ -818,27 +800,15 @@ export function createPayments<
             return opened;
           }
 
-          const made = await (supportsConnectPayments(chosen.data)
-            ? chosen.data.refund(
-                stored.reference,
-                {
-                  amount: opened.data.amount,
-                  ...optional("reason", input.reason),
-                  ...optional(
-                    "refundApplicationFee",
-                    input.refundApplicationFee,
-                  ),
-                },
-                { idempotencyKey: `refund:${opened.data.id}` },
-              )
-            : chosen.data.refund(
-                stored.reference,
-                {
-                  amount: opened.data.amount,
-                  ...optional("reason", input.reason),
-                },
-                { idempotencyKey: `refund:${opened.data.id}` },
-              ));
+          const made = await chosen.data.refund(
+            stored.reference,
+            {
+              amount: opened.data.amount,
+              ...optional("reason", input.reason),
+              ...optional("refundApplicationFee", input.refundApplicationFee),
+            },
+            { idempotencyKey: `refund:${opened.data.id}` },
+          );
 
           if (!made.ok) {
             return made;

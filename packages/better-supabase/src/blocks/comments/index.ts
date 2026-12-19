@@ -12,6 +12,7 @@ export {
   type CommentsOptions,
   createComments,
   type ListCommentsOptions,
+  MAX_COMMENT_PAGE_LIMIT,
   mentionsIn,
   type NewComment,
 } from "./comments.ts";

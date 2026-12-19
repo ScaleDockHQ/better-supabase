@@ -62,7 +62,7 @@ describe("resultSchema", () => {
       names: [{ id, name: "Acme", status: "active" }],
       one: { id, name: "Acme", status: "lead" },
       total: 2,
-      notes: [{ id, notes: [{ id: 1 }], _count: { notes: 1 } }],
+      notes: [{ id, notes: [{ id: "1" }], _count: { notes: 1 } }],
     };
 
     expect(

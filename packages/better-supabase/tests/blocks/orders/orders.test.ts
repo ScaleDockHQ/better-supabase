@@ -286,10 +286,20 @@ function paymentSpies(overrides: Partial<PaymentProvider> = {}) {
   };
 
   const provider: PaymentProvider = {
-    apiVersion: 1,
+    apiVersion: 3,
     name: "fake",
     ...spies,
     parseWebhook: vi.fn(() => AsyncResult.ok([])),
+    createMandate: vi.fn(() =>
+      AsyncResult.err(dbError("invalid_input", "not used")),
+    ),
+    listPaymentMethods: vi.fn(() => AsyncResult.ok([])),
+    setDefaultMethod: vi.fn(() =>
+      AsyncResult.err(dbError("invalid_input", "not used")),
+    ),
+    chargeSavedMethod: vi.fn(() =>
+      AsyncResult.err(dbError("invalid_input", "not used")),
+    ),
     ...overrides,
   };
 

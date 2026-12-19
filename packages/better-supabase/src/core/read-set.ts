@@ -48,13 +48,7 @@ export type ReadSetParamType =
 
 export type ReadSetParamTypes = Readonly<Record<string, ReadSetParamType>>;
 
-type ScalarValue<T> = T extends
-  | "int2"
-  | "int4"
-  | "int8"
-  | "float4"
-  | "float8"
-  | "numeric"
+type ScalarValue<T> = T extends "int2" | "int4" | "float4" | "float8"
   ? number
   : T extends "bool"
     ? boolean

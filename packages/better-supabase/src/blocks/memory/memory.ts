@@ -129,7 +129,7 @@ export function createMemory(options: MemoryOptions): Memory {
     options.mappers,
   );
 
-  const embedder = injectableOf("embedder", options.embedder, [1, 2]);
+  const embedder = injectableOf("embedder", options.embedder, [2]);
   const maxRender = options.maxRender ?? 8000;
   const threshold = options.dedupeThreshold ?? 0.92;
 

@@ -1,8 +1,8 @@
 import type { Money } from "../../commerce/money.ts";
 import type {
-  AnyPaymentProvider,
   CreateMandateInput,
   Payment,
+  PaymentProvider,
 } from "../../commerce/payments.ts";
 import type { Result } from "../../core/result.ts";
 import type { WebhookInput } from "../../core/signatures.ts";
@@ -73,24 +73,16 @@ const half = (value: Money): Money => ({
  * test account without cleanup.
  */
 export function testPaymentProvider(
-  provider: AnyPaymentProvider,
+  provider: PaymentProvider,
   options: TestPaymentProviderOptions = {},
 ): Promise<ConformanceReport> {
   const amount = options.amount ?? money(1000n, "EUR");
   const reference = (): string => `conformance-${crypto.randomUUID()}`;
   const { authorize, webhook } = options;
 
-  const saved =
-    provider.apiVersion === 2 || provider.apiVersion === 3
-      ? options.savedMethods
-      : undefined;
-
-  const v2 =
-    provider.apiVersion === 2 || provider.apiVersion === 3
-      ? provider
-      : undefined;
-
-  const v3 = provider.apiVersion === 3 ? provider : undefined;
+  const saved = options.savedMethods;
+  const v2 = provider;
+  const v3 = provider;
 
   const authorized = async (): Promise<Payment> => {
     const created = await provider
@@ -102,48 +94,43 @@ export function testPaymentProvider(
     return created;
   };
 
-  const v3Checks: [string, () => Promise<void>][] = v3
-    ? [
-        [
-          "refuses a negative or mismatched-currency applicationFeeAmount",
-          async () => {
-            const negative = await v3.createPayment({
-              amount,
-              reference: reference(),
-              applicationFeeAmount: { amount: -1n, currency: amount.currency },
-            });
+  const v3Checks: [string, () => Promise<void>][] = [
+    [
+      "refuses a negative or mismatched-currency applicationFeeAmount",
+      async () => {
+        const negative = await v3.createPayment({
+          amount,
+          reference: reference(),
+          applicationFeeAmount: { amount: -1n, currency: amount.currency },
+        });
 
-            expect(
-              kindOf(negative) === "invalid_input",
-              `negative fee gave ${kindOf(negative)}`,
-            );
+        expect(
+          kindOf(negative) === "invalid_input",
+          `negative fee gave ${kindOf(negative)}`,
+        );
 
-            const otherCurrency = amount.currency === "EUR" ? "USD" : "EUR";
+        const otherCurrency = amount.currency === "EUR" ? "USD" : "EUR";
 
-            const mismatch = await v3.createPayment({
-              amount,
-              reference: reference(),
-              applicationFeeAmount: { amount: 100n, currency: otherCurrency },
-            });
+        const mismatch = await v3.createPayment({
+          amount,
+          reference: reference(),
+          applicationFeeAmount: { amount: 100n, currency: otherCurrency },
+        });
 
-            expect(
-              kindOf(mismatch) === "invalid_input",
-              `currency mismatch fee gave ${kindOf(mismatch)}`,
-            );
-          },
-        ],
-      ]
-    : [];
+        expect(
+          kindOf(mismatch) === "invalid_input",
+          `currency mismatch fee gave ${kindOf(mismatch)}`,
+        );
+      },
+    ],
+  ];
 
   return conform(`PaymentProvider "${provider.name}"`, [
     [
-      "has apiVersion 1, 2 or 3 and a name",
+      "has apiVersion 3 and a name",
       () => {
         const version: unknown = provider.apiVersion;
-        expect(
-          version === 1 || version === 2 || version === 3,
-          `apiVersion is ${String(version)}`,
-        );
+        expect(version === 3, `apiVersion is ${String(version)}`);
         expect(provider.name.length > 0, "name is empty");
       },
     ],
@@ -298,103 +285,97 @@ export function testPaymentProvider(
         );
       },
     ],
-    v2 !== undefined &&
-      saved !== undefined && [
-        "creates a mandate and saves its method as the default",
-        async () => {
-          const mandate = await v2.createMandate(saved.mandate).orThrow();
-          expect(mandate.reference.length > 0, "the mandate has no reference");
-          expect(
-            mandate.scheme === saved.mandate.scheme,
-            `scheme is ${mandate.scheme}`,
-          );
-          expect(
-            mandate.sequence === "FRST",
-            `sequence is ${mandate.sequence}`,
-          );
-          expect(
-            mandate.preNotificationDays >= 1,
-            "the mandate has no pre-notification period",
-          );
+    saved !== undefined && [
+      "creates a mandate and saves its method as the default",
+      async () => {
+        const mandate = await v2.createMandate(saved.mandate).orThrow();
+        expect(mandate.reference.length > 0, "the mandate has no reference");
+        expect(
+          mandate.scheme === saved.mandate.scheme,
+          `scheme is ${mandate.scheme}`,
+        );
+        expect(mandate.sequence === "FRST", `sequence is ${mandate.sequence}`);
+        expect(
+          mandate.preNotificationDays >= 1,
+          "the mandate has no pre-notification period",
+        );
 
-          const method = await v2
-            .setDefaultMethod(saved.mandate.customer, mandate.paymentMethodId)
-            .orThrow();
+        const method = await v2
+          .setDefaultMethod(saved.mandate.customer, mandate.paymentMethodId)
+          .orThrow();
 
-          expect(method.isDefault, "the method is not the default");
+        expect(method.isDefault, "the method is not the default");
 
-          const listed = await v2
-            .listPaymentMethods(saved.mandate.customer)
-            .orThrow();
+        const listed = await v2
+          .listPaymentMethods(saved.mandate.customer)
+          .orThrow();
 
-          const found = listed.find(
-            (entry) => entry.id === mandate.paymentMethodId,
-          );
+        const found = listed.find(
+          (entry) => entry.id === mandate.paymentMethodId,
+        );
 
-          expect(found !== undefined, "the saved method is not listed");
-          expect(found.isDefault, "the list lost the default flag");
-        },
-      ],
-    v2 !== undefined &&
-      saved !== undefined && [
-        "charges a saved method once for one idempotency key",
-        async () => {
-          const input = {
+        expect(found !== undefined, "the saved method is not listed");
+        expect(found.isDefault, "the list lost the default flag");
+      },
+    ],
+    saved !== undefined && [
+      "charges a saved method once for one idempotency key",
+      async () => {
+        const input = {
+          amount,
+          reference: reference(),
+          customer: saved.mandate.customer,
+        };
+
+        const key = crypto.randomUUID();
+
+        const first = await v2
+          .chargeSavedMethod(input, { idempotencyKey: key })
+          .orThrow();
+
+        const again = await v2
+          .chargeSavedMethod(input, { idempotencyKey: key })
+          .orThrow();
+
+        expect(
+          first.payment.id === again.payment.id,
+          "the same key charged twice",
+        );
+        expect(
+          first.failure === undefined,
+          `the charge failed: ${String(first.failure)}`,
+        );
+      },
+    ],
+    saved?.declined !== undefined && [
+      "reports a declined charge as a failure with a retry date",
+      async () => {
+        const { customer, paymentMethod } = saved.declined ?? {
+          customer: "",
+          paymentMethod: "",
+        };
+
+        const charge = await v2
+          .chargeSavedMethod({
             amount,
             reference: reference(),
-            customer: saved.mandate.customer,
-          };
+            customer,
+            paymentMethod,
+            retry: { afterDays: [3, 5] },
+          })
+          .orThrow();
 
-          const key = crypto.randomUUID();
-
-          const first = await v2
-            .chargeSavedMethod(input, { idempotencyKey: key })
-            .orThrow();
-
-          const again = await v2
-            .chargeSavedMethod(input, { idempotencyKey: key })
-            .orThrow();
-
-          expect(
-            first.payment.id === again.payment.id,
-            "the same key charged twice",
-          );
-          expect(
-            first.failure === undefined,
-            `the charge failed: ${String(first.failure)}`,
-          );
-        },
-      ],
-    v2 !== undefined &&
-      saved?.declined !== undefined && [
-        "reports a declined charge as a failure with a retry date",
-        async () => {
-          const { customer, paymentMethod } = saved.declined ?? {
-            customer: "",
-            paymentMethod: "",
-          };
-
-          const charge = await v2
-            .chargeSavedMethod({
-              amount,
-              reference: reference(),
-              customer,
-              paymentMethod,
-              retry: { afterDays: [3, 5] },
-            })
-            .orThrow();
-
-          expect(charge.failure !== undefined, "the decline has no failure");
-          expect(
-            charge.payment.status === "failed",
-            `status is ${charge.payment.status}`,
-          );
-          expect(
-            charge.failure.retryable === (charge.nextAttemptAt !== undefined),
-            "nextAttemptAt does not follow retryable",
-          );
-        },
-      ],
+        expect(charge.failure !== undefined, "the decline has no failure");
+        expect(
+          charge.payment.status === "failed",
+          `status is ${charge.payment.status}`,
+        );
+        expect(
+          charge.failure.retryable === (charge.nextAttemptAt !== undefined),
+          "nextAttemptAt does not follow retryable",
+        );
+      },
+    ],
     webhook !== undefined && [
       "parses a signed webhook and refuses a tampered one",
       async () => {

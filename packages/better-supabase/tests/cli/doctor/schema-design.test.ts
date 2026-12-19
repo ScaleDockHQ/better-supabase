@@ -958,7 +958,17 @@ create trigger notes_customer before insert or update on public.notes for each r
       ];
     });
 
-    expect(await run(context(snap), "BS222")).toMatchObject([
+    const asNumber = context(snap, {
+      config: resolveConfig(
+        {
+          auth: { tenant: { column: "organization_id" } },
+          gen: { codecs: { int8: "number", numeric: "number" } },
+        },
+        "/project",
+      ),
+    });
+
+    expect(await run(asNumber, "BS222")).toMatchObject([
       {
         target: "public.notes",
         message:
@@ -967,17 +977,7 @@ create trigger notes_customer before insert or update on public.notes for each r
       { target: "public.notifications" },
     ]);
 
-    const exact = context(snap, {
-      config: resolveConfig(
-        {
-          auth: { tenant: { column: "organization_id" } },
-          gen: { codecs: { int8: "bigint", numeric: "string" } },
-        },
-        "/project",
-      ),
-    });
-
-    expect(await run(exact, "BS222")).toEqual([]);
+    expect(await run(context(snap), "BS222")).toEqual([]);
   });
 
   it("flags exposed functions returning an int8 or numeric scalar (BS223)", async () => {

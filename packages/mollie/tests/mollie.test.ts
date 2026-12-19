@@ -576,4 +576,54 @@ describe("parseWebhook", () => {
     expect(bad.ok).toBe(false);
     expect(calls).toHaveLength(0);
   });
+
+  it("refuses unsupported Connect fees and iDEAL mandate setup before dispatch", async () => {
+    const { provider, calls } = setup([]);
+
+    const payFee = await provider.createPayment({
+      amount: money(1000n, "EUR"),
+      reference: "order-1",
+      returnUrl: "https://example.com/return",
+      applicationFeeAmount: money(100n, "EUR"),
+    });
+
+    const chargeFee = await provider.chargeSavedMethod({
+      amount: money(1000n, "EUR"),
+      reference: "inv-1",
+      customer: "cst_1",
+      applicationFeeAmount: money(100n, "EUR"),
+    });
+
+    const refundFee = await provider.refund("tr_1", {
+      refundApplicationFee: true,
+    });
+
+    const idealMandate = await provider.createMandate({
+      customer: "cst_1",
+      scheme: "sepa_core",
+      accountHolder: "A",
+      acceptance: { ipAddress: "1.1.1.1", userAgent: "ua" },
+      setupMethod: "ideal",
+      setupAmount: money(100n, "EUR"),
+      returnUrl: "https://example.com/return",
+    });
+
+    expect(payFee.ok).toBe(false);
+    expect(!payFee.ok && payFee.error.hint).toBe(
+      "PAYMENT_APPLICATION_FEE_UNSUPPORTED",
+    );
+    expect(chargeFee.ok).toBe(false);
+    expect(!chargeFee.ok && chargeFee.error.hint).toBe(
+      "PAYMENT_APPLICATION_FEE_UNSUPPORTED",
+    );
+    expect(refundFee.ok).toBe(false);
+    expect(!refundFee.ok && refundFee.error.hint).toBe(
+      "PAYMENT_APPLICATION_FEE_UNSUPPORTED",
+    );
+    expect(idealMandate.ok).toBe(false);
+    expect(!idealMandate.ok && idealMandate.error.hint).toBe(
+      "MANDATE_SETUP_METHOD_UNSUPPORTED",
+    );
+    expect(calls).toHaveLength(0);
+  });
 });

@@ -205,6 +205,7 @@ export type {
   DrainMonitor,
   DrainOptions,
   DrainResult,
+  DrainAllOptions,
   DrainRouteOptions,
   DrainRouteResult,
   EnqueueOnceOptions,

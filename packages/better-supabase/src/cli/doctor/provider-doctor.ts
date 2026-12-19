@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { resolve } from "node:path";
 
 import type { FindingInput, Rule } from "./rules.ts";
 
@@ -115,9 +116,14 @@ export async function providerDoctor(
     return [];
   }
 
+  const cwd =
+    doctor?.cwd === undefined
+      ? context.config.root
+      : resolve(context.config.root, doctor.cwd);
+
   const result = await run(
     command,
-    context.config.root,
+    cwd,
     doctor?.timeoutMs ?? DEFAULT_PROVIDER_DOCTOR_TIMEOUT_MS,
     signal,
   );
@@ -147,7 +153,7 @@ export const PROVIDER_DOCTOR_RULES: readonly Rule[] = [
     severity: "warning",
     title: "The authorization provider's doctor reports a finding",
     description:
-      "When `authorization.doctor.command` is set, doctor runs it in the project root (for at most `authorization.doctor.timeoutMs`, 60000 by default; a timeout is a finding that names the setting) and reads `{ findings: [{ code, severity?, title?, message, target?, help? }] }` from its output. Each finding is reported under BS705 with the provider's code first in its target, and the baseline can accept it like any other finding.",
+      "When `authorization.doctor.command` is set, doctor runs it in the project root (or in `authorization.doctor.cwd`, resolved relative to the project root, for at most `authorization.doctor.timeoutMs`, 60000 by default; a timeout is a finding that names the setting) and reads `{ findings: [{ code, severity?, title?, message, target?, help? }] }` from its output. Each finding is reported under BS705 with the provider's code first in its target, and the baseline can accept it like any other finding.",
     check: (context) => context.providerDoctor ?? providerDoctor(context),
   },
 ];

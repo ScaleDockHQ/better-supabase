@@ -668,7 +668,7 @@ describe("function reads in a read set", () => {
       organizationId: USER,
     });
     expect(result.ok && result.data.counts).toEqual([
-      { customerId: "c1", lastNoteAt: null, noteCount: 3 },
+      { customerId: "c1", lastNoteAt: null, noteCount: "3" },
     ]);
   });
 

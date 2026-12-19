@@ -51,25 +51,19 @@ export interface EmbedResult {
   readonly usage?: { readonly tokens: number };
 }
 
-interface EmbedderBase {
+/**
+ * Turns texts into vectors. `model` is stored with each document, so a document
+ * embedded by another model can be found and embedded again.
+ */
+export interface Embedder {
+  readonly apiVersion: 2;
   /** The name stored with each document and embedding. */
   readonly model: string;
-}
-
-/** The embedder contract: `embed` returns the vectors and optional usage. */
-export interface EmbedderV2 extends EmbedderBase {
-  readonly apiVersion: 2;
   embed(
     values: readonly string[],
     options?: { readonly signal?: AbortSignal },
   ): Promise<EmbedResult>;
 }
-
-/**
- * Turns texts into vectors. `model` is stored with each document, so a document
- * embedded by another model can be found and embedded again.
- */
-export type Embedder = EmbedderV2;
 
 /** Embeds `values` with `embedder` and returns `{ embeddings, usage }`. */
 export async function embedVectors(
@@ -807,7 +801,7 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
 
   const batchSize = options.batchSize ?? 64;
   const extract = options.extract ?? textExtract;
-  const embedder = injectableOf("embedder", options.embedder, [1, 2]);
+  const embedder = injectableOf("embedder", options.embedder, [2]);
 
   const found = (value: unknown): AsyncResult<KnowledgeDocument> =>
     isRecord(value)

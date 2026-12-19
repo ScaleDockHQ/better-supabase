@@ -35,11 +35,6 @@ export type ProjectsEvents = {
   readonly "initiative.archived": InitiativeEventData;
   readonly "initiative.restored": InitiativeEventData;
   readonly "initiative.purged": InitiativeEventData;
-  /**
-   * @deprecated Listen for `initiative.purged`; `remove_initiative` records
-   *   both.
-   */
-  readonly "initiative.deleted": InitiativeEventData;
 };
 
 /** The projects module's event types. */
@@ -50,5 +45,4 @@ export const projectsEvents: Events<ProjectsEvents> = defineEvents({
   "initiative.archived": event<InitiativeEventData>(),
   "initiative.restored": event<InitiativeEventData>(),
   "initiative.purged": event<InitiativeEventData>(),
-  "initiative.deleted": event<InitiativeEventData>(),
 });

@@ -99,13 +99,13 @@ describe("relation aggregates", () => {
       .orThrow();
 
     expect(query(last())[0]).toBe(
-      "select=id,_max_notes:notes!notes_customer_id_fkey(id:id.max(),createdAt:created_at.max()),_sum_notes:notes!notes_customer_id_fkey(id:id.sum())",
+      "select=id,_max_notes:notes!notes_customer_id_fkey(id:id.max()::text,createdAt:created_at.max()),_sum_notes:notes!notes_customer_id_fkey(id:id.sum()::text)",
     );
     expect(rows).toEqual([
       {
         id: "c1",
-        _max: { notes: { id: 7, createdAt: "2026-01-02T00:00:00+00:00" } },
-        _sum: { notes: { id: 12 } },
+        _max: { notes: { id: "7", createdAt: "2026-01-02T00:00:00+00:00" } },
+        _sum: { notes: { id: "12" } },
       },
       { id: "c2", _max: { notes: { id: null, createdAt: null } } },
     ]);

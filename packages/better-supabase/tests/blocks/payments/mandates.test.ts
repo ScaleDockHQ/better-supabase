@@ -69,7 +69,7 @@ const PAYMENT = {
 };
 
 const provider = {
-  apiVersion: 1 as const,
+  apiVersion: 3 as const,
   name: "fake",
   createPayment: () =>
     AsyncResult.ok({
@@ -86,6 +86,10 @@ const provider = {
   capture: () => AsyncResult.err(new Error("unused") as never),
   refund: () => AsyncResult.err(new Error("unused") as never),
   parseWebhook: () => AsyncResult.ok([]),
+  createMandate: () => AsyncResult.err(new Error("unused") as never),
+  listPaymentMethods: () => AsyncResult.ok([]),
+  setDefaultMethod: () => AsyncResult.err(new Error("unused") as never),
+  chargeSavedMethod: () => AsyncResult.err(new Error("unused") as never),
 };
 
 describe("payment mandates", () => {

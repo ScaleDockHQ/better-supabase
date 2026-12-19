@@ -49,7 +49,7 @@ export interface MembershipsExtensionOptions<C = unknown> {
   readonly resolve?: (context: RequestContext) => string | undefined;
   /**
    * What happens on a tenant table without an organization in the context:
-   * `skip` (default) leaves it to RLS; `error` fails with `forbidden`.
+   * `error` (default) fails with `forbidden`; `skip` leaves it to RLS.
    */
   readonly onMissing?: "error" | "skip";
   /**
@@ -124,7 +124,7 @@ function tenantColumn(table: TableMeta): string | undefined {
 export function membershipsExtension<C = unknown>(
   options: MembershipsExtensionOptions<C> = {},
 ): Plugin<"tenant", MembershipsExtension> {
-  const onMissing = options.onMissing ?? "skip";
+  const onMissing = options.onMissing ?? "error";
   /** A context is fixed for a connection, so its tenant is resolved once. */
   const resolved = new WeakMap<RequestContext, string | undefined>();
 

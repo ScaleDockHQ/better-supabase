@@ -627,6 +627,24 @@ describe("vercelSandboxes.getSandboxSession", () => {
     }
   });
 
+  it("rejects when @vercel/sandbox returns an incompatible sandbox instance", async () => {
+    const vercel = vercelSandboxes({
+      sandboxes: fakeRegistry().sandboxes,
+      load: async () => ({
+        Sandbox: {
+          getOrCreate: async () => ({}) as never,
+          get: async () => ({}) as never,
+          stop: async () => undefined,
+        },
+      }),
+      loadSession: async () => sessions,
+    });
+
+    await expect(
+      vercel.getSandboxSession({ sandboxId: "chat-chat_1" }),
+    ).rejects.toThrow("incompatible sandbox instance");
+  });
+
   it("rejects when the sandbox can't be reached", async () => {
     const vercel = vercelSandboxes({
       sandboxes: fakeRegistry().sandboxes,
