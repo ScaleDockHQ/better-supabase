@@ -296,7 +296,7 @@ describe("portable gen manifest", () => {
     );
 
     const found = await leftoverFiles(root, [], {
-      scanRoots: [join(root, "src/db")],
+      scanRoots: [join(root, "src/db"), join(root, "does-not-exist")],
       excludeDirs: [join(root, "src/db/excluded")],
     });
 

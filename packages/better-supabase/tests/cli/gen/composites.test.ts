@@ -202,6 +202,20 @@ describe("compositeFields", () => {
     expect(resolved.fields).toBeDefined();
     expect(unmapped).toEqual(["public.places.loc.inner.state (status)"]);
 
+    columnResolution(
+      {
+        name: "raw_custom",
+        udt: "custom_opaque",
+        format: "custom_opaque",
+        typeSchema: "public",
+        isArray: false,
+      },
+      { schema: "public", name: "places" },
+      { domains: new Map(), introspection: { types: [text] }, unmapped },
+      false,
+    );
+    expect(unmapped).toContain("public.places.raw_custom (custom_opaque)");
+
     const notices: string[] = [];
     recordUnmapped([], notices);
     expect(notices).toEqual([]);

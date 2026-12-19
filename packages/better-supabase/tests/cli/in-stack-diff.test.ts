@@ -648,7 +648,7 @@ describe("inStackDiff", () => {
 
         return {
           query: (sql: string) => {
-            if (sql.includes("tx_test")) {
+            if (sql.includes("tx_test") || sql === "rollback") {
               return Promise.reject(new Error("syntax error in segment"));
             }
 

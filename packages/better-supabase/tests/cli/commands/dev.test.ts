@@ -214,6 +214,16 @@ describe("dev watch plan", () => {
     const badInterval = await run(["dev", "--interval", "0", "--cwd", root]);
     expect(badInterval.code).toBe(2);
     expect(badInterval.stderr).toMatch(/interval/i);
+
+    const onlyCompletions = await run([
+      "__complete",
+      "--",
+      "dev",
+      "--only",
+      "",
+    ]);
+
+    expect(onlyCompletions.stdout).toContain("types");
   });
 
   it("runs dev loop for sql task until aborted", async () => {
