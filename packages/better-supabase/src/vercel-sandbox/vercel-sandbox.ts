@@ -108,6 +108,28 @@ export interface VercelSandboxModule {
   };
 }
 
+/**
+ * Isolated bridge between `@vercel/sandbox` and `@ai-sdk/sandbox-vercel`.
+ * Validates the runtime sandbox shape before passing it across the peer
+ * boundary so incompatible SDK majors fail clearly instead of silently.
+ */
+function createNativeSandboxSession(
+  sessions: VercelSandboxSessionModule,
+  sandbox: VercelSandboxInstance,
+): Experimental_SandboxSession {
+  if (typeof sandbox.stop !== "function") {
+    throw new TypeError(
+      "better-supabase: @vercel/sandbox returned an incompatible sandbox instance (missing stop()); check @vercel/sandbox and @ai-sdk/sandbox-vercel peer versions.",
+    );
+  }
+
+  // SAFETY: `@ai-sdk/sandbox-vercel` types its parameter from its own pinned
+  // `@vercel/sandbox` copy; runtime shape is verified above.
+  return sessions.createVercelNetworkSandboxSessionFromNativeSandbox(
+    sandbox as never,
+  );
+}
+
 /** The part of `@ai-sdk/sandbox-vercel` the adapter calls. */
 export interface VercelSandboxSessionModule {
   createVercelNetworkSandboxSessionFromNativeSandbox(
@@ -431,19 +453,13 @@ export function vercelSandboxes(
       return missing("@ai-sdk/sandbox-vercel");
     }
 
-    // SAFETY: the sandbox came from @vercel/sandbox, the type the function takes.
-    const native = sandbox as never;
-
-    return trackedSandbox(
-      module.createVercelNetworkSandboxSessionFromNativeSandbox(native),
-      {
-        sandboxes: options.sandboxes,
-        id,
-        ...(options.touchEvery === undefined
-          ? {}
-          : { every: options.touchEvery }),
-      },
-    );
+    return trackedSandbox(createNativeSandboxSession(module, sandbox), {
+      sandboxes: options.sandboxes,
+      id,
+      ...(options.touchEvery === undefined
+        ? {}
+        : { every: options.touchEvery }),
+    });
   };
 
   return {
@@ -554,10 +570,7 @@ export function vercelSandboxes(
         throw new TypeError(missing("@ai-sdk/sandbox-vercel").message);
       }
 
-      // SAFETY: the sandbox came from @vercel/sandbox, the type the function takes.
-      return sessions.createVercelNetworkSandboxSessionFromNativeSandbox(
-        sandbox as never,
-      );
+      return createNativeSandboxSession(sessions, sandbox);
     },
     async stop(sandbox) {
       const module = await loadSdk();

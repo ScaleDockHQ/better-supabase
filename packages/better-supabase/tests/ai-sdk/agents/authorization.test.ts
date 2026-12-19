@@ -293,6 +293,7 @@ describe("createAgentRuntime gateway options", () => {
       model,
       execute,
     } = runtime({
+      permissions: { a: false },
       gateway: {
         feature: "support",
         tags: ["team:x"],
@@ -334,7 +335,12 @@ describe("createAgentRuntime gateway options", () => {
 describe("createAgentRuntime run context", () => {
   it("gives tools the caller as the principal and the agent as the actor", async () => {
     const approve = vi.fn(() => "approved" as const);
-    const { agent: run } = runtime({ toolApproval: approve });
+
+    const { agent: run } = runtime({
+      permissions: { a: false },
+      toolApproval: approve,
+    });
+
     await run.generate({
       prompt: "Hi",
       runtimeContext: { userId: "a1", actor: { kind: "user", id: "x" } },
@@ -520,7 +526,10 @@ describe("delegated tools", () => {
   });
 
   it("runs a delegated tool", async () => {
-    const { agent: run, execute } = runtime({ actor: delegated(["a"]) });
+    const { agent: run, execute } = runtime({
+      actor: delegated(["a"]),
+      permissions: { a: false },
+    });
 
     await run.generate({ prompt: "Hi" });
     expect(execute).toHaveBeenCalledOnce();

@@ -296,7 +296,10 @@ describe("authorization library contract", () => {
         canIn: "a.can_in({permission}, {tenant})",
       },
       permissions: [{ key: "file.read", levels: ["own", "team"] }],
-      doctor: { command: ["provider", "doctor", "--json"] },
+      doctor: {
+        command: ["provider", "doctor", "--json"],
+        cwd: "packages/auth",
+      },
       actionKeys: {
         blocks: { tasks: { read: "task.read" } },
         recordTypes: { invoice: { read: "invoice.read" } },

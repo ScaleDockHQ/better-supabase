@@ -4,8 +4,6 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import type {
   Payment,
   PaymentProvider,
-  PaymentProviderV2,
-  PaymentProviderV3,
   StripePaymentIntent,
   StripePaymentsClient,
   StripeRefund,
@@ -435,17 +433,20 @@ describe("stripePayments", () => {
     expect(made).toBe(1);
   });
 
-  it("accepts both provider versions and refuses others", () => {
-    const { provider } = setup();
-    const v1 = { ...provider, apiVersion: 1 } as unknown as PaymentProvider;
-    expect(paymentProviderOf(v1)).toBe(v1);
-  });
-
-  it("checks its apiVersion", () => {
+  it("checks its apiVersion and refuses older versions", () => {
     const { provider } = setup();
     expect(paymentProviderOf(provider)).toBe(provider);
-    const old = { ...provider, apiVersion: 0 } as unknown as PaymentProviderV2;
-    expect(() => paymentProviderOf(old)).toThrow(/payment provider API 0/);
+
+    for (const badVersion of [0, 1, 2]) {
+      const old = {
+        ...provider,
+        apiVersion: badVersion,
+      } as unknown as PaymentProvider;
+
+      expect(() => paymentProviderOf(old)).toThrow(
+        new RegExp(`payment provider API ${String(badVersion)}`),
+      );
+    }
   });
 });
 
@@ -680,7 +681,7 @@ describe("testPaymentProvider", () => {
   it("fails a provider that loses the reference", async () => {
     const { provider } = setup();
 
-    const lossy: PaymentProviderV3 = {
+    const lossy: PaymentProvider = {
       ...provider,
       createPayment: (input, options) =>
         provider

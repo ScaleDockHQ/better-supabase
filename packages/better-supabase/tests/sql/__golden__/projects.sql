@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:d736077e939a165dec725563cf81666736e2b6d6f9ca725766f0b72e15b3aea3
+-- @bsb-hash sha256:ff1d4cfe27092eb60952bbb2d8e5454bf7024b26dc55ee74a6e6afcc02b6a7c6
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -257,34 +257,6 @@ $$;
 revoke execute on function "better_supabase"."purge_initiative"(uuid) from public, anon;
 grant execute on function "better_supabase"."purge_initiative"(uuid) to authenticated, service_role;
 
--- Deprecated alias of purge_initiative, kept for one minor release. It
--- records initiative.purged and the old initiative.deleted.
-create or replace function "better_supabase"."remove_initiative"(initiative uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."initiatives";
-begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
-  returning * into v_row;
-  if v_row."id" is null then
-    return false;
-  end if;
-  null;
-  null;
-  return true;
-end;
-$$;
-revoke execute on function "better_supabase"."remove_initiative"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_initiative"(uuid) to authenticated, service_role;
-
 create or replace function "better_supabase"."link_initiative_project"(initiative uuid, project uuid)
 returns boolean
 language plpgsql
@@ -331,7 +303,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:a699ad38eb3be6657e2bc2c655d1642c843cfd92d4c288656f73ec9287051c79
+-- @bsb-hash sha256:80526f8115d9b73eec1f5c376d7b7f1894a847509c1d098af4fcebf924716ce6
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -592,34 +564,6 @@ $$;
 revoke execute on function "better_supabase"."purge_initiative"(uuid) from public, anon;
 grant execute on function "better_supabase"."purge_initiative"(uuid) to authenticated, service_role;
 
--- Deprecated alias of purge_initiative, kept for one minor release. It
--- records initiative.purged and the old initiative.deleted.
-create or replace function "better_supabase"."remove_initiative"(initiative uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."initiatives";
-begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
-  returning * into v_row;
-  if v_row."id" is null then
-    return false;
-  end if;
-  perform "better_supabase".emit_event('initiative.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
-  perform "better_supabase".emit_event('initiative.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
-  return true;
-end;
-$$;
-revoke execute on function "better_supabase"."remove_initiative"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_initiative"(uuid) to authenticated, service_role;
-
 create or replace function "better_supabase"."link_initiative_project"(initiative uuid, project uuid)
 returns boolean
 language plpgsql
@@ -678,7 +622,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:7ec4bb005f046aa4de03f25e2a6f2bae7885cb26f0dca9446cf2bce520946ef1
+-- @bsb-hash sha256:70d8ffa667d78f71ec455cd9e48c73481217ef311f9c195ad7df324758399da4
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -939,34 +883,6 @@ $$;
 revoke execute on function "app_private"."purge_initiative"(uuid) from public, anon;
 grant execute on function "app_private"."purge_initiative"(uuid) to authenticated, service_role;
 
--- Deprecated alias of purge_initiative, kept for one minor release. It
--- records initiative.purged and the old initiative.deleted.
-create or replace function "app_private"."remove_initiative"(initiative uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "app_private"."initiatives";
-begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  delete from "app_private"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
-  returning * into v_row;
-  if v_row."id" is null then
-    return false;
-  end if;
-  null;
-  null;
-  return true;
-end;
-$$;
-revoke execute on function "app_private"."remove_initiative"(uuid) from public, anon;
-grant execute on function "app_private"."remove_initiative"(uuid) to authenticated, service_role;
-
 create or replace function "app_private"."link_initiative_project"(initiative uuid, project uuid)
 returns boolean
 language plpgsql
@@ -1013,7 +929,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:76f2715c2f68ccb5aad0e593b7f5e4505f63fa8b117d398d35dab789352d038a
+-- @bsb-hash sha256:6873af78cd09b721e69505ca4cab0c86fdccbe6b56546c4592f4ab1d16ef7d5c
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1269,34 +1185,6 @@ $$;
 revoke execute on function "better_supabase"."purge_initiative"(uuid) from public, anon;
 grant execute on function "better_supabase"."purge_initiative"(uuid) to authenticated, service_role;
 
--- Deprecated alias of purge_initiative, kept for one minor release. It
--- records initiative.purged and the old initiative.deleted.
-create or replace function "better_supabase"."remove_initiative"(initiative uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."initiatives";
-begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
-  returning * into v_row;
-  if v_row."id" is null then
-    return false;
-  end if;
-  null;
-  null;
-  return true;
-end;
-$$;
-revoke execute on function "better_supabase"."remove_initiative"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_initiative"(uuid) to authenticated, service_role;
-
 create or replace function "better_supabase"."link_initiative_project"(initiative uuid, project uuid)
 returns boolean
 language plpgsql
@@ -1396,15 +1284,6 @@ as $$ select "better_supabase"."purge_initiative"($1) $$;
 revoke execute on function "api"."purge_initiative"(uuid) from public, anon;
 grant execute on function "api"."purge_initiative"(uuid) to authenticated, service_role;
 
-create or replace function "api"."remove_initiative"(initiative uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_initiative"($1) $$;
-revoke execute on function "api"."remove_initiative"(uuid) from public, anon;
-grant execute on function "api"."remove_initiative"(uuid) to authenticated, service_role;
-
 create or replace function "api"."link_initiative_project"(initiative uuid, project uuid)
 returns boolean
 language sql
@@ -1431,7 +1310,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:2e955d14f24abc3bcfbc025d1e7a76b265226634df473f362ce7fa1b384a3525
+-- @bsb-hash sha256:3808c7bddd1250ff0f4fee7e1608871f214673f028665ff8feb994e77d93e188
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1683,34 +1562,6 @@ $$;
 revoke execute on function "better_supabase"."purge_initiative"(uuid) from public, anon;
 grant execute on function "better_supabase"."purge_initiative"(uuid) to authenticated, service_role;
 
--- Deprecated alias of purge_initiative, kept for one minor release. It
--- records initiative.purged and the old initiative.deleted.
-create or replace function "better_supabase"."remove_initiative"(initiative uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."initiatives";
-begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'initiatives.manage'), false)
-  returning * into v_row;
-  if v_row."id" is null then
-    return false;
-  end if;
-  null;
-  null;
-  return true;
-end;
-$$;
-revoke execute on function "better_supabase"."remove_initiative"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_initiative"(uuid) to authenticated, service_role;
-
 create or replace function "better_supabase"."link_initiative_project"(initiative uuid, project uuid)
 returns boolean
 language plpgsql
@@ -1757,7 +1608,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:b813e9128e3ebe1e2ef689acf240c28e65948bc2f114cc2f24758c81f8f57eb2
+-- @bsb-hash sha256:31c0d77a992dc2c78144c259c0e666974c0132f9b91b5027a689e58178cb48d0
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2012,34 +1863,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."purge_initiative"(uuid) from public, anon;
 grant execute on function "better_supabase"."purge_initiative"(uuid) to authenticated, service_role;
-
--- Deprecated alias of purge_initiative, kept for one minor release. It
--- records initiative.purged and the old initiative.deleted.
-create or replace function "better_supabase"."remove_initiative"(initiative uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."initiatives";
-begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  delete from "better_supabase"."initiatives" x
-  where x."id" = remove_initiative.initiative and x."archived_at" is not null and coalesce(better_supabase.can('tenant', x."org_id", 'initiatives.manage'), false)
-  returning * into v_row;
-  if v_row."id" is null then
-    return false;
-  end if;
-  null;
-  null;
-  return true;
-end;
-$$;
-revoke execute on function "better_supabase"."remove_initiative"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_initiative"(uuid) to authenticated, service_role;
 
 create or replace function "better_supabase"."link_initiative_project"(initiative uuid, project uuid)
 returns boolean

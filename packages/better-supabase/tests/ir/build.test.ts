@@ -758,7 +758,9 @@ describe("IrBuilder.selection", () => {
         relation: relation(customers, "notes"),
         target: notes,
         selection: {
-          columns: [{ alias: "id", column: "id" }],
+          columns: [
+            { alias: "id", cast: "text", codec: "string", column: "id" },
+          ],
           includes: [
             {
               alias: "customer",
@@ -847,7 +849,16 @@ describe("IrBuilder.selection", () => {
           includes: [],
           aggregate: {
             count: false,
-            measures: [{ fn: "max", key: "id", alias: "id", column: "id" }],
+            measures: [
+              {
+                fn: "max",
+                key: "id",
+                alias: "id",
+                cast: "text",
+                codec: "string",
+                column: "id",
+              },
+            ],
           },
         },
         where: undefined,

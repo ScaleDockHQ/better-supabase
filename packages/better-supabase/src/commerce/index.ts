@@ -26,13 +26,9 @@ export {
 } from "./money.ts";
 
 export {
-  type AnyPaymentProvider,
   type ChargeSavedMethodInput,
-  type ChargeSavedMethodInputV3,
   type CreateMandateInput,
-  type CreateMandateInputV3,
   type CreatePaymentInput,
-  type CreatePaymentInputV3,
   invalidPaymentAmount,
   type Mandate,
   type MandateScheme,
@@ -48,21 +44,16 @@ export {
   type PaymentMethodType,
   type PaymentProvider,
   paymentProviderOf,
-  type PaymentProviderV2,
-  type PaymentProviderV3,
   type PaymentReversal,
   type PaymentReversalReason,
   type PaymentStatus,
   type Refund,
   type RefundInput,
-  type RefundInputV3,
   type RefundStatus,
   retryAfter,
   type RetrySchedule,
   type SavedCharge,
   type SequenceType,
-  supportsConnectPayments,
-  supportsSavedMethods,
 } from "./payments.ts";
 
 export {

@@ -2469,4 +2469,45 @@ describe("path layouts", () => {
         .ok,
     ).toBe(true);
   });
+
+  it("enforces maxBytes on download and downloadStream and rejects non-positive signedUrl ttl", async () => {
+    const { client } = fakeStorage({
+      files: { "files/o1/legacy/2020/report.pdf": "0123456789" },
+    });
+
+    const storage = files.connect(client, { tenant: "o1" });
+
+    // Within maxBytes succeeds
+    expect(
+      (await storage.download("o1/legacy/2020/report.pdf", { maxBytes: 10 }))
+        .ok,
+    ).toBe(true);
+
+    // Exceeding maxBytes fails as invalid_request
+    expect(
+      await storage.download("o1/legacy/2020/report.pdf", { maxBytes: 5 }),
+    ).toMatchObject({ ok: false, error: { kind: "invalid_request" } });
+
+    // Non-positive maxBytes fails before dispatch
+    expect(
+      await storage.download("o1/legacy/2020/report.pdf", { maxBytes: 0 }),
+    ).toMatchObject({ ok: false, error: { kind: "invalid_request" } });
+
+    // Stream exceeding maxBytes errors the stream
+    const streamed = await storage
+      .downloadStream("o1/legacy/2020/report.pdf", { maxBytes: 4 })
+      .orThrow();
+
+    const reader = streamed.getReader();
+
+    await expect(reader.read()).rejects.toThrow(/exceeded maxBytes/);
+
+    // Non-positive signedUrl / signedUrls ttl fails before dispatch
+    expect(
+      await storage.signedUrl("o1/legacy/2020/report.pdf", { ttl: 0 }),
+    ).toMatchObject({ ok: false, error: { kind: "invalid_request" } });
+    expect(
+      await storage.signedUrls(["o1/legacy/2020/report.pdf"], { ttl: -10 }),
+    ).toMatchObject({ ok: false, error: { kind: "invalid_request" } });
+  });
 });

@@ -192,6 +192,11 @@ export interface UrlOptions<V extends string = never> {
 export interface DownloadOptions {
   /** Read this version of the object instead of the current one. */
   readonly versionId?: string;
+  /**
+   * Maximum bytes accepted from the read; larger bodies fail as
+   * `invalid_request`.
+   */
+  readonly maxBytes?: number;
   readonly signal?: AbortSignal;
 }
 

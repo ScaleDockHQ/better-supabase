@@ -29,7 +29,7 @@ describe("aggregate types", () => {
       {
         id: string;
         _count: { notes: number };
-        _sum: { notes: { id: number | null } };
+        _sum: { notes: { id: string | null } };
         _max: { notes: { createdAt: string | null } };
       }[]
     >();
@@ -58,7 +58,7 @@ describe("aggregate types", () => {
 
     expectTypeOf(total).toEqualTypeOf<{
       _avg: { id: number | null };
-      _sum: { id: number | null };
+      _sum: { id: string | null };
     }>();
   });
 

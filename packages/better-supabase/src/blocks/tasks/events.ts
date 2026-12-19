@@ -43,8 +43,6 @@ export type TasksEvents = {
   readonly "task.archived": TaskEventData;
   readonly "task.restored": TaskEventData;
   readonly "task.purged": TaskEventData;
-  /** @deprecated Listen for `task.purged`; the alias records both. */
-  readonly "task.deleted": TaskEventData;
   readonly "task.unblocked": TaskEventData;
   readonly "task.blocker_added": TaskEventData;
   readonly "task.blocker_released": TaskEventData;

@@ -55,8 +55,8 @@ export const CONFIG_ANNOTATIONS: Readonly<Record<string, Annotation>> = {
     description: "Runtime types for timestamps, int8 and numeric columns.",
   },
   "gen.codecs.timestamptz": { default: "string" },
-  "gen.codecs.int8": { default: "number" },
-  "gen.codecs.numeric": { default: "number" },
+  "gen.codecs.int8": { default: "string" },
+  "gen.codecs.numeric": { default: "string" },
   "gen.relations": { description: "How generated relations are typed." },
   "gen.relations.nullableUnderRls": {
     description:

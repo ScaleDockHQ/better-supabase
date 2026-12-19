@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:bc123f71e72afa3bf222c762aa5988ff281c18c08c1c282feaac5240c04ccd14
+-- @bsb-hash sha256:3a1077a0bd52c330fea8053a52a826ac0b13b91ff9316968f758ea9b40a4e24a
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1132,36 +1132,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."purge_deal"(uuid) from public, anon;
 grant execute on function "better_supabase"."purge_deal"(uuid) to authenticated, service_role;
-
--- Deprecated alias of purge_deal, kept for one minor release. It purges the
--- deal and records deal.purged and the old deal.deleted, so a subscriber that
--- has not moved yet still hears the delete.
-create or replace function "better_supabase"."delete_deal"(deal uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row "better_supabase"."deals";
-begin
-  if not (better_supabase.actor_may_write()) then
-    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
-  end if;
-  delete from "better_supabase"."deals" x
-  where x."id" = delete_deal.deal
-    and ((auth.role() = 'service_role') or x."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'deals.manage'), false))
-  returning * into v_row;
-  if v_row."id" is null then
-    return false;
-  end if;
-  perform "better_supabase".emit_event('deal.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
-  perform "better_supabase".emit_event('deal.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
-  return true;
-end;
-$$;
-revoke execute on function "better_supabase"."delete_deal"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_deal"(uuid) to authenticated, service_role;
 
 -- The forecast call for one currency between since and until: won deals
 -- closed in the window, open deals closing in it by forecast category
@@ -2416,15 +2386,6 @@ set search_path = ''
 as $$ select "better_supabase"."purge_deal"($1) $$;
 revoke execute on function "api"."purge_deal"(uuid) from public, anon;
 grant execute on function "api"."purge_deal"(uuid) to authenticated, service_role;
-
-create or replace function "api"."delete_deal"(deal uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_deal"($1) $$;
-revoke execute on function "api"."delete_deal"(uuid) from public, anon;
-grant execute on function "api"."delete_deal"(uuid) to authenticated, service_role;
 
 create or replace function "api"."deal_forecast"(tenant uuid, pipeline uuid, since date, until date, currency text, target bigint, owner uuid)
 returns jsonb

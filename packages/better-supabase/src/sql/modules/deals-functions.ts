@@ -836,32 +836,6 @@ end;
 $$;
 ${userGrant(`${fn("purge_deal")}(uuid)`)}
 
--- Deprecated alias of purge_deal, kept for one minor release. It purges the
--- deal and records deal.purged and the old deal.deleted, so a subscriber that
--- has not moved yet still hears the delete.
-create or replace function ${fn("delete_deal")}(deal uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${t("deals")};
-begin
-  delete from ${t("deals")} x
-  where x.${d("id")} = delete_deal.deal
-    and (${n.service} or x.${d("owner")} = auth.uid() or ${ctx.scope.can(`x.${d("tenant")}`, n.purge)})
-  returning * into v_row;
-  if v_row.${d("id")} is null then
-    return false;
-  end if;
-  ${recordDeal("deal.purged", `v_row.${d("id")}`, `v_row.${d("tenant")}`, `v_row.${d("name")}`)}
-  ${recordDeal("deal.deleted", `v_row.${d("id")}`, `v_row.${d("tenant")}`, `v_row.${d("name")}`)}
-  return true;
-end;
-$$;
-${userGrant(`${fn("delete_deal")}(uuid)`)}
-
 -- The forecast call for one currency between since and until: won deals
 -- closed in the window, open deals closing in it by forecast category
 -- (notCalled for none), later for open deals closing after it, and each

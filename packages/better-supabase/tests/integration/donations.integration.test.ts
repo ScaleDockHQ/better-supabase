@@ -43,7 +43,7 @@ function processingProvider(): PaymentProvider & { readonly keys: string[] } {
   const keys: string[] = [];
 
   return {
-    apiVersion: 1,
+    apiVersion: 3,
     name: "fake",
     keys,
     createPayment: (input, options) => {
@@ -63,6 +63,13 @@ function processingProvider(): PaymentProvider & { readonly keys: string[] } {
     capture: () => AsyncResult.err(dbError("invalid_request", "not used")),
     refund: () => AsyncResult.err(dbError("invalid_request", "not used")),
     parseWebhook: () => AsyncResult.ok([]),
+    createMandate: () =>
+      AsyncResult.err(dbError("invalid_request", "not used")),
+    listPaymentMethods: () => AsyncResult.ok([]),
+    setDefaultMethod: () =>
+      AsyncResult.err(dbError("invalid_request", "not used")),
+    chargeSavedMethod: () =>
+      AsyncResult.err(dbError("invalid_request", "not used")),
   };
 }
 

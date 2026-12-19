@@ -40,7 +40,6 @@ const EVENTS: BlockSqlEvents<ProjectsEvents> = {
   "initiative.archived": { subject: "initiatives", payload: [...INITIATIVE] },
   "initiative.restored": { subject: "initiatives", payload: [...INITIATIVE] },
   "initiative.purged": { subject: "initiatives", payload: [...INITIATIVE] },
-  "initiative.deleted": { subject: "initiatives", payload: [...INITIATIVE] },
 };
 
 const NAMES: BlockSqlNames = {
@@ -434,44 +433,6 @@ end;
 $$;
 ${userGrant(`${ctx.fn("purge_initiative")}(uuid)`)}
 
--- Deprecated alias of purge_initiative, kept for one minor release. It
--- records initiative.purged and the old initiative.deleted.
-create or replace function ${ctx.fn("remove_initiative")}(initiative uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${ctx.table("initiatives")};
-begin
-  delete from ${ctx.table("initiatives")} x
-  where x.${i("id")} = remove_initiative.initiative and x.${i("archivedAt")} is not null and ${can(`x.${i("tenant")}`)}
-  returning * into v_row;
-  if v_row.${i("id")} is null then
-    return false;
-  end if;
-  ${ctx.record({
-    type: "initiative.purged",
-    payload: `jsonb_build_object('organizationId', v_row.${i("tenant")}, 'initiativeId', v_row.${i("id")}, 'subjectType', ${initiativeType}, 'subjectId', v_row.${i("id")}::text, 'name', v_row.${i("name")}${actor})`,
-    subject: `'initiatives/' || v_row.${i("id")}::text`,
-    tenant: `v_row.${i("tenant")}::text`,
-    row: "v_row",
-    audit: false,
-  })}
-  ${ctx.record({
-    type: "initiative.deleted",
-    payload: `jsonb_build_object('organizationId', v_row.${i("tenant")}, 'initiativeId', v_row.${i("id")}, 'subjectType', ${initiativeType}, 'subjectId', v_row.${i("id")}::text, 'name', v_row.${i("name")}${actor})`,
-    subject: `'initiatives/' || v_row.${i("id")}::text`,
-    tenant: `v_row.${i("tenant")}::text`,
-    row: "v_row",
-    audit: false,
-  })}
-  return true;
-end;
-$$;
-${userGrant(`${ctx.fn("remove_initiative")}(uuid)`)}
-
 create or replace function ${ctx.fn("link_initiative_project")}(initiative uuid, project uuid)
 returns boolean
 language plpgsql
@@ -527,7 +488,6 @@ export const PROJECTS: BlockSqlDefinition = {
       returns: "boolean",
     },
     { name: "purge_initiative", args: ["uuid"], returns: "boolean" },
-    { name: "remove_initiative", args: ["uuid"], returns: "boolean" },
     {
       name: "link_initiative_project",
       args: ["uuid", "uuid"],

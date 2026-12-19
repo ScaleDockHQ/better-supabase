@@ -209,7 +209,7 @@ describe("$rpc results", () => {
       {
         customerId: string | null;
         lastNoteAt: string | null;
-        noteCount: number | null;
+        noteCount: string | null;
       }[]
     >();
 
@@ -301,11 +301,11 @@ describe("argument checking", () => {
     // @ts-expect-error value outside the CHECK union
     db.customers.list({ where: { status: "deleted" } });
     // @ts-expect-error contains is only for text
-    db.notes.list({ where: { id: { contains: "1" } } });
+    db.plans.list({ where: { position: { contains: "1" } } });
     db.customers.list({ where: { name: { ieq: "acme" } } });
     db.customers.list({ where: { metadata: { path: ["tier"], ieq: "Pro" } } });
     // @ts-expect-error ieq is only for text
-    db.notes.list({ where: { id: { ieq: "1" } } });
+    db.plans.list({ where: { position: { ieq: "1" } } });
     db.notes.list({ where: { kind: { notIn: ["email"] } } });
   });
 

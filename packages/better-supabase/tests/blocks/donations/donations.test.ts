@@ -185,7 +185,7 @@ function fakePayments(overrides: Partial<PaymentProvider> = {}) {
   );
 
   const provider: PaymentProvider = {
-    apiVersion: 1,
+    apiVersion: 3,
     name: "fake",
     createPayment,
     capture: () => AsyncResult.ok(payment()),
@@ -197,6 +197,12 @@ function fakePayments(overrides: Partial<PaymentProvider> = {}) {
         status: "succeeded",
       }),
     parseWebhook: () => AsyncResult.ok([]),
+    createMandate: () => AsyncResult.err(dbError("invalid_input", "not used")),
+    listPaymentMethods: () => AsyncResult.ok([]),
+    setDefaultMethod: () =>
+      AsyncResult.err(dbError("invalid_input", "not used")),
+    chargeSavedMethod: () =>
+      AsyncResult.err(dbError("invalid_input", "not used")),
     ...overrides,
   };
 
@@ -1263,7 +1269,7 @@ describe("createDonations", () => {
         payments: {
           ...fakePayments().provider,
           // SAFETY: a provider for a future API, to reach the version check.
-          apiVersion: 4 as 1,
+          apiVersion: 4 as 3,
         },
       }),
     ).toThrow("payment provider API 4");

@@ -20,6 +20,7 @@ import type {
 import type { JobOutcome } from "./outcome.ts";
 import type {
   ClaimOptions,
+  DrainAllOptions,
   DrainResult,
   DrainRouteResult,
   EnqueueOptions,
@@ -1235,6 +1236,91 @@ export function createQueue<const Q extends QueueSchemas>(
           throw new DbException(executed.error);
         }
       }),
+    async drainAll(
+      sweepOptions: DrainAllOptions<Q>,
+    ): Promise<DrainRouteResult> {
+      for (const queue of Object.keys(sweepOptions.handlers)) {
+        schemaOf(queue);
+      }
+
+      const spent = budget(sweepOptions.budgetMs ?? 50_000);
+      let errors = 0;
+
+      const report = (cause: unknown): void => {
+        errors += 1;
+        sweepOptions.onError?.(toDbError(cause));
+      };
+
+      let scheduled = 0;
+
+      if (sweepOptions.schedules ?? true) {
+        const ran = await run(() => runSchedules({}));
+
+        if (ran.ok) {
+          scheduled = ran.data;
+        } else {
+          errors += 1;
+          sweepOptions.onError?.(ran.error);
+        }
+      }
+
+      const results: Record<string, DrainResult> = {};
+
+      const handled = Object.entries(sweepOptions.handlers).filter(
+        ([, handler]) => handler !== undefined,
+      );
+
+      let ready: ReadonlySet<string> | undefined;
+
+      if (transport.readyQueues && handled.length > 0 && !spent.expired()) {
+        try {
+          ready = new Set(
+            await transport.readyQueues(handled.map(([queue]) => queue)),
+          );
+        } catch (cause) {
+          report(cause);
+        }
+      }
+
+      for (const [queue, handler] of handled) {
+        if (ready !== undefined && !ready.has(queue)) {
+          results[queue] = { succeeded: 0, failed: 0 };
+          continue;
+        }
+
+        if (spent.expired()) {
+          break;
+        }
+
+        try {
+          results[queue] = await loop(
+            queue,
+            // SAFETY: handlers maps each queue name to the handler for its
+            // payload; loop validates the payload with that queue's schema.
+            handler as JobHandler<unknown>,
+            sweepOptions,
+            false,
+            spent,
+          );
+        } catch (cause) {
+          report(cause);
+          results[queue] = { succeeded: 0, failed: 0 };
+        }
+      }
+
+      const skipped = Object.values(results).reduce(
+        (sum, drained) => sum + (drained.skipped ?? 0),
+        0,
+      );
+
+      return {
+        schedules: scheduled,
+        queues: results,
+        budgetExhausted: spent.expired(),
+        errors,
+        ...(skipped > 0 ? { skipped } : {}),
+      };
+    },
     drainRoute(routeOptions) {
       for (const queue of Object.keys(routeOptions.handlers)) {
         schemaOf(queue);
@@ -1248,14 +1334,7 @@ export function createQueue<const Q extends QueueSchemas>(
           caller: routeOptions.caller,
         },
         async (request) => {
-          const spent = budget(routeOptions.budgetMs ?? 50_000);
           const monitor = routeOptions.monitor;
-          let errors = 0;
-
-          const report = (cause: unknown): void => {
-            errors += 1;
-            routeOptions.onError?.(toDbError(cause));
-          };
 
           const watch = async (fn: () => unknown): Promise<unknown> => {
             try {
@@ -1271,75 +1350,7 @@ export function createQueue<const Q extends QueueSchemas>(
             ? await watch(() => monitor.onStart?.(request))
             : undefined;
 
-          let scheduled = 0;
-
-          if (routeOptions.schedules ?? true) {
-            const ran = await run(() => runSchedules({}));
-
-            if (ran.ok) {
-              scheduled = ran.data;
-            } else {
-              errors += 1;
-              routeOptions.onError?.(ran.error);
-            }
-          }
-
-          const results: Record<string, DrainResult> = {};
-
-          const handled = Object.entries(routeOptions.handlers).filter(
-            ([, handler]) => handler !== undefined,
-          );
-
-          let ready: ReadonlySet<string> | undefined;
-
-          if (transport.readyQueues && handled.length > 0 && !spent.expired()) {
-            try {
-              ready = new Set(
-                await transport.readyQueues(handled.map(([queue]) => queue)),
-              );
-            } catch (cause) {
-              report(cause);
-            }
-          }
-
-          for (const [queue, handler] of handled) {
-            if (ready !== undefined && !ready.has(queue)) {
-              results[queue] = { succeeded: 0, failed: 0 };
-              continue;
-            }
-
-            if (spent.expired()) {
-              break;
-            }
-
-            try {
-              results[queue] = await loop(
-                queue,
-                // SAFETY: handlers maps each queue name to the handler for its
-                // payload; loop validates the payload with that queue's schema.
-                handler as JobHandler<unknown>,
-                routeOptions,
-                false,
-                spent,
-              );
-            } catch (cause) {
-              report(cause);
-              results[queue] = { succeeded: 0, failed: 0 };
-            }
-          }
-
-          const skipped = Object.values(results).reduce(
-            (sum, drained) => sum + (drained.skipped ?? 0),
-            0,
-          );
-
-          const result: DrainRouteResult = {
-            schedules: scheduled,
-            queues: results,
-            budgetExhausted: spent.expired(),
-            errors,
-            ...(skipped > 0 ? { skipped } : {}),
-          };
+          const result = await client.drainAll(routeOptions);
 
           if (monitor?.onFinish) {
             await watch(() => monitor.onFinish?.(result, started));

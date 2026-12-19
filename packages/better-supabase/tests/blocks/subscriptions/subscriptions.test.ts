@@ -5,7 +5,6 @@ import type {
   Payment,
   PaymentEvent,
   PaymentProvider,
-  PaymentProviderV2,
   SavedCharge,
 } from "../../../src/commerce/payments.ts";
 
@@ -225,8 +224,7 @@ const payment = (overrides: Partial<Payment> = {}): Payment => ({
 });
 
 function fakeProvider(charge: () => AsyncResult<SavedCharge>) {
-  const chargeSavedMethod =
-    vi.fn<PaymentProviderV2["chargeSavedMethod"]>(charge);
+  const chargeSavedMethod = vi.fn<PaymentProvider["chargeSavedMethod"]>(charge);
 
   const mandate = {
     id: "md_1",
@@ -250,8 +248,8 @@ function fakeProvider(charge: () => AsyncResult<SavedCharge>) {
     isDefault: true,
   } as const;
 
-  const provider: PaymentProviderV2 = {
-    apiVersion: 2,
+  const provider: PaymentProvider = {
+    apiVersion: 3,
     name: "fake",
     createPayment: () => AsyncResult.ok(payment()),
     capture: () => AsyncResult.ok(payment()),
@@ -899,34 +897,17 @@ describe("createSubscriptions payments", () => {
         .then((r) => !r.ok && r.error.hint),
     ).toBe("SUBSCRIPTIONS_NO_PAYMENTS");
 
-    const v1: PaymentProvider = {
-      apiVersion: 1,
-      name: "plain",
-      createPayment: () => AsyncResult.ok(payment()),
-      capture: () => AsyncResult.ok(payment()),
-      refund: () => AsyncResult.err(dbError("not_found", "no")),
-      parseWebhook: () => AsyncResult.ok([]),
-    };
-
-    const plain = createSubscriptions({
-      transport: router({}).transport,
-      tenant: "org-1",
-      payments: v1,
-    });
-
-    expect(
-      await plain
-        .createMandate({
-          subscriptionId: SUB_ID,
-          mandate: {
-            customer: "cus_1",
-            scheme: "sepa_core",
-            accountHolder: "A",
-            acceptance: { ipAddress: "1.1.1.1", userAgent: "x" },
-          },
-        })
-        .then((r) => !r.ok && r.error.hint),
-    ).toBe("SUBSCRIPTIONS_NO_SAVED_METHODS");
+    expect(() =>
+      createSubscriptions({
+        transport: router({}).transport,
+        tenant: "org-1",
+        payments: {
+          ...fakeProvider(succeeded).provider,
+          // SAFETY: old apiVersion to verify paymentProviderOf rejects it.
+          apiVersion: 1 as 3,
+        },
+      }),
+    ).toThrow("payment provider API 1");
   });
 
   it("creates a mandate and saves it on the subscription", async () => {

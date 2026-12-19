@@ -130,7 +130,6 @@ const EVENTS: BlockSqlEvents<TasksEvents> = {
   "task.archived": { subject: "tasks", payload: [...ITEM] },
   "task.restored": { subject: "tasks", payload: [...ITEM] },
   "task.purged": { subject: "tasks", payload: [...ITEM] },
-  "task.deleted": { subject: "tasks", payload: [...ITEM] },
   "task.unblocked": { subject: "tasks", payload: [...ITEM, "waitingOn"] },
   "task.blocker_added": { subject: "tasks", payload: [...ITEM] },
   "task.blocker_released": { subject: "tasks", payload: [...ITEM] },
@@ -1019,10 +1018,8 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     { name: "archive_task", args: ["uuid", "boolean"], returns: "boolean" },
     { name: "purge_task", args: ["uuid"], returns: "boolean" },
-    { name: "delete_task", args: ["uuid"], returns: "boolean" },
     { name: "archive_tasks", args: ["uuid[]", "boolean"], returns: "jsonb" },
     { name: "purge_tasks", args: ["uuid[]"], returns: "jsonb" },
-    { name: "delete_tasks", args: ["uuid[]"], returns: "jsonb" },
     { name: "task_tree", args: ["uuid"], returns: "jsonb" },
     {
       name: "list_tasks",

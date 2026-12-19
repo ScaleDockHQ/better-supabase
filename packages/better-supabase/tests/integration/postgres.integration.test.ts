@@ -395,7 +395,7 @@ describe.skipIf(!live)("Postgres executor", async () => {
     } as const;
 
     const groups = await sql.notes.aggregate(args).orThrow();
-    const maxima = groups.map((group) => group._max.id ?? 0);
+    const maxima = groups.map((group) => Number(group._max.id ?? 0));
     expect(maxima).toEqual(maxima.toSorted((a, b) => b - a));
     const refused = await rest.notes.aggregate(args);
     expect(refused.error).toMatchObject({ kind: "invalid_request" });

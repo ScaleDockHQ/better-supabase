@@ -54,7 +54,6 @@ import { toolDelegated } from "../../auth/actor.ts";
 import { effectsNeedApproval } from "../../config/authorization.ts";
 import { DbException } from "../../core/db-exception.ts";
 import { emitDecision } from "../../core/decision.ts";
-import { warnOnce } from "../../core/warn-once.ts";
 import { searchTool } from "../embeddings/embeddings.ts";
 import { gatewayOptions } from "../gateway-options.ts";
 import {
@@ -220,6 +219,17 @@ function composedApproval(checks: ApprovalChecks): AgentToolApprovalFunction {
     }
 
     let authorizerAsk = false;
+
+    if (checks.authorizer === undefined && checks.authorizeTool === undefined) {
+      const operation = checks.operation(toolName);
+
+      if (operation.permission !== false) {
+        return deny(
+          toolName,
+          "Tool execution requires an authorizer, authorizeTool, or an explicit public permission",
+        );
+      }
+    }
 
     if (checks.authorizer !== undefined) {
       const operation = checks.operation(toolName);
@@ -670,17 +680,6 @@ export function agentRuntimeParts(
     }
   }
 
-  if (
-    options.authorizer === undefined &&
-    options.authorizeTool === undefined &&
-    Object.keys(tools).length > 0
-  ) {
-    warnOnce(
-      "agent-runtime-no-authorizer",
-      "createAgentRuntime: no authorizer or authorizeTool is set, so tool calls run without a permission check. Pass the server's authorizer.",
-    );
-  }
-
   if (options.traceTool !== undefined) {
     traced(tools, options.traceTool);
   }
@@ -719,6 +718,7 @@ export function agentRuntimeParts(
     run,
     operation,
     toolApproval:
+      Object.keys(tools).length === 0 &&
       options.toolApproval === undefined &&
       options.authorizeTool === undefined &&
       options.authorizer === undefined &&

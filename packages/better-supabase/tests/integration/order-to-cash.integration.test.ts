@@ -72,7 +72,7 @@ const CONFIG: ResolveInput = {
 
 /** A provider that waits for the payer and never uses the network. */
 const provider: PaymentProvider = {
-  apiVersion: 1,
+  apiVersion: 3,
   name: "fake",
   createPayment: (input) => {
     const payment: ProviderPayment = {
@@ -91,6 +91,10 @@ const provider: PaymentProvider = {
   capture: () => Promise.reject(new Error("not used")) as never,
   refund: () => Promise.reject(new Error("not used")) as never,
   parseWebhook: () => AsyncResult.ok([]),
+  createMandate: () => Promise.reject(new Error("not used")) as never,
+  listPaymentMethods: () => AsyncResult.ok([]),
+  setDefaultMethod: () => Promise.reject(new Error("not used")) as never,
+  chargeSavedMethod: () => Promise.reject(new Error("not used")) as never,
 };
 
 const blocks = ({ transport, tenant }: FlowConnection) => {

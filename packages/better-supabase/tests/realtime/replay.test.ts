@@ -130,6 +130,46 @@ describe("createReplayCursor", () => {
     cursor.lost();
     expect(cursor.rejoined()).toBe(false);
   });
+
+  it("allows up to 100 replayed messages on private channels while keeping 25 as the default", () => {
+    vi.useFakeTimers({ now: 100_000 });
+    const { channel, payload } = fakeChannel();
+    const overflow = vi.fn();
+
+    const custom = createReplayCursor(channel, {
+      enabled: true,
+      limit: 100,
+      heartbeatMs: 1000,
+      overflow,
+    });
+
+    custom.lost();
+    expect(
+      (
+        payload()["config"] as {
+          broadcast: { replay: { since: number; limit: number } };
+        }
+      ).broadcast.replay.limit,
+    ).toBe(100);
+    expect(custom.rejoined()).toBe(true);
+
+    // Clamps values above the 100-message private channel cap.
+    const capped = createReplayCursor(channel, {
+      enabled: true,
+      limit: 250,
+      heartbeatMs: 1000,
+      overflow,
+    });
+
+    capped.lost();
+    expect(
+      (
+        payload()["config"] as {
+          broadcast: { replay: { since: number; limit: number } };
+        }
+      ).broadcast.replay.limit,
+    ).toBe(100);
+  });
 });
 
 describe("heartbeatOf", () => {

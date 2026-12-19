@@ -170,26 +170,17 @@ function transformOptionsOf(sendSources?: boolean): {
   return { ...chunkOptionsOf(sendSources), uiStartIndex: 0, onError: String };
 }
 
-/**
- * The UI chunks `createModelCallToUIChunkTransform` emits for `parts` before
- * the stream closes: `start`, `start-step` and the chunks of each part, without
- * end-of-stream flush chunks (`finish-step`, `finish` and withheld error
- * parts). Callers that already hold the raw parts in memory can use this
- * directly without rereading the World stream.
- */
-export async function preFlushUIChunks(
-  parts: readonly ModelCallStreamPart[],
-  options: PreFlushUIChunksOptions = {},
+async function collectPreFlushUIChunks(
+  parts: AsyncIterable<ModelCallStreamPart> | readonly ModelCallStreamPart[],
+  transformOptions: ReturnType<typeof chunkOptionsOf>,
+  errorMapper?: (error: unknown) => string,
 ): Promise<UIMessageChunk[]> {
-  if (parts.length === 0) {
+  if (Array.isArray(parts) && parts.length === 0) {
     return [];
   }
 
-  const transform = createModelCallToUIChunkTransform(
-    transformOptionsOf(options.sendSources),
-  );
+  const transform = createModelCallToUIChunkTransform(transformOptions);
 
-  const errorMapper = options.onError ?? (() => DEFAULT_ERROR_TEXT);
   const reader = transform.readable.getReader();
   const writer = transform.writable.getWriter();
   const emitted: UIMessageChunk[] = [];
@@ -207,11 +198,12 @@ export async function preFlushUIChunks(
   })();
 
   try {
-    for (const part of parts) {
+    for await (const part of parts) {
       const carries =
-        part.type === "error" ||
-        part.type === "tool-error" ||
-        (part.type === "tool-call" && part.invalid === true);
+        errorMapper !== undefined &&
+        (part.type === "error" ||
+          part.type === "tool-error" ||
+          (part.type === "tool-call" && part.invalid === true));
 
       await writer.write(
         carries ? { ...part, error: errorMapper(part.error) } : part,
@@ -227,6 +219,24 @@ export async function preFlushUIChunks(
     await writer.abort().catch(() => undefined);
     await collecting.catch(() => undefined);
   }
+}
+
+/**
+ * The UI chunks `createModelCallToUIChunkTransform` emits for `parts` before
+ * the stream closes: `start`, `start-step` and the chunks of each part, without
+ * end-of-stream flush chunks (`finish-step`, `finish` and withheld error
+ * parts). Callers that already hold the raw parts in memory can use this
+ * directly without rereading the World stream.
+ */
+export async function preFlushUIChunks(
+  parts: readonly ModelCallStreamPart[],
+  options: PreFlushUIChunksOptions = {},
+): Promise<UIMessageChunk[]> {
+  return collectPreFlushUIChunks(
+    parts,
+    transformOptionsOf(options.sendSources),
+    options.onError ?? (() => DEFAULT_ERROR_TEXT),
+  );
 }
 
 /**
@@ -349,43 +359,12 @@ async function chunksBeforeEnd(
   parts: ReadableStream<ModelCallStreamPart>,
   sendSources?: boolean,
 ): Promise<number> {
-  const transform = createModelCallToUIChunkTransform(
-    chunkOptionsOf(sendSources),
-  );
-
-  const reader = transform.readable.getReader();
-  const writer = transform.writable.getWriter();
-  let count = 0;
-
-  const counting = (async () => {
-    for (;;) {
-      const next = await reader.read();
-
-      if (next.done) {
-        return;
-      }
-
-      count += 1;
-    }
-  })();
-
-  for await (const part of streamAsync(parts)) {
-    // A write settles once the transform has enqueued the part's chunks.
-    await writer.write(part);
-  }
-
-  // The reader takes the enqueued chunks in microtasks; one macrotask later it
-  // has them all. Aborting then skips the transform's end-of-stream chunks.
-  await new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
-
-  const before = count;
-
-  await writer.abort().catch(() => undefined);
-  await counting.catch(() => undefined);
-
-  return before;
+  return (
+    await collectPreFlushUIChunks(
+      streamAsync(parts),
+      chunkOptionsOf(sendSources),
+    )
+  ).length;
 }
 
 /**

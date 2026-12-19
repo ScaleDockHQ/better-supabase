@@ -355,13 +355,6 @@ export interface Deals<F extends object = Record<never, never>> {
    * (`manage` unless the app names one), or the deal's owner (ADR 1293).
    */
   purge(dealId: string): AsyncResult<boolean>;
-  /**
-   * Deprecated: the old name of `purge`. It records `deal.purged` and the old
-   * `deal.deleted`, and goes in the next minor release.
-   *
-   * @deprecated Use `purge`.
-   */
-  remove(dealId: string): AsyncResult<boolean>;
   forecast(input: {
     organizationId: string;
     period: {
@@ -820,9 +813,6 @@ export function createDeals<S extends StandardSchemaV1 | undefined = undefined>(
       ),
     purge: (dealId) =>
       call("purge_deal", { deal: dealId }, (value) => value === true),
-    // oxlint-disable-next-line typescript/no-deprecated -- implements the deprecated alias of `purge`.
-    remove: (dealId) =>
-      call("delete_deal", { deal: dealId }, (value) => value === true),
     forecast: ({ organizationId, period }) => {
       const invalid = amountsError(period.currency, [period.target]);
 

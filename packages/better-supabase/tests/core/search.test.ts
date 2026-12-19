@@ -32,7 +32,9 @@ describe("db.$search", () => {
     expect(request.method).toBe("POST");
     expect(request.path).toBe("/rest/v1/rpc/search_notes");
     expect(request.body).toEqual({ query: "[0.1,0.2]", k: 3 });
-    expect(request.params.get("select")).toBe("id,customerId:customer_id");
+    expect(request.params.get("select")).toBe(
+      "id::text,customerId:customer_id",
+    );
     expect(request.params.get("customer_id")).toBe("eq.c1");
     expect(request.params.get("limit")).toBe("3");
   });

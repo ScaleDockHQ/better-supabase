@@ -303,15 +303,23 @@ describe("tenant", () => {
     expect(requests).toHaveLength(0);
   });
 
-  it("leaves the scope to RLS without a tenant by default", async () => {
+  it("fails with forbidden without a tenant by default, and skips when opted in", async () => {
     const { client, requests } = capturingClient();
 
-    const result = await base
+    const denied = await base
       .use(membershipsExtension())
       .connect(client)
       .customers.list({ select: ["id"] });
 
-    expect(result.error).toBeNull();
+    expect(denied.error?.kind).toBe("forbidden");
+    expect(requests).toHaveLength(0);
+
+    const skipped = await base
+      .use(membershipsExtension({ onMissing: "skip" }))
+      .connect(client)
+      .customers.list({ select: ["id"] });
+
+    expect(skipped.error).toBeNull();
     expect(query(requests[0] ?? (undefined as never))).toEqual([
       "select=id",
       "order=id.asc",

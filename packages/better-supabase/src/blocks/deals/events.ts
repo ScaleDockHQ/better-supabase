@@ -12,8 +12,6 @@ export type DealsEvents = {
   readonly "deal.archived": DealEventData;
   readonly "deal.restored": DealEventData;
   readonly "deal.purged": DealEventData;
-  /** @deprecated Listen for `deal.purged`; the alias records both. */
-  readonly "deal.deleted": DealEventData;
 };
 
 /** The `deals` block's event types, for its manifest and `onBlockEvent`. */

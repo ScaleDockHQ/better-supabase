@@ -1,11 +1,11 @@
 import type { Money } from "../../commerce/money.ts";
 import type {
-  AnyPaymentProvider,
   CreateMandateInput,
   Mandate,
   PaymentDecline,
   PaymentEvent,
   PaymentMethod,
+  PaymentProvider,
   RetrySchedule,
 } from "../../commerce/payments.ts";
 import type { ExtraFields, FieldsOf } from "../../core/block-fields.ts";
@@ -59,11 +59,8 @@ export type SubscriptionChangeStatus = "scheduled" | "applied" | "cancelled";
 export interface SubscriptionsOptions<
   S extends StandardSchemaV1 | undefined = undefined,
 > extends BlockOptions {
-  /**
-   * Charges saved methods and mandates for `collect`. It needs a provider with
-   * `apiVersion` 2.
-   */
-  readonly payments?: AnyPaymentProvider;
+  /** Charges saved methods and mandates for `collect`. */
+  readonly payments?: PaymentProvider;
   /**
    * When to try a failed charge again. Default `{ afterDays: [3, 5, 7] }`: a
    * retryable decline is tried again after 3, then 5, then 7 days, and the

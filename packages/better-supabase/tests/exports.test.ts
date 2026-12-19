@@ -83,4 +83,51 @@ describe("public API", () => {
       "../api/exports.json",
     );
   });
+
+  it("has no unapproved parallel versioned or legacy exports", async () => {
+    const allowedProtocolExports = new Set([
+      ".:StandardJSONSchemaV1",
+      ".:StandardSchemaV1",
+      "./h3/v1:H3V1Event",
+      "./h3/v1:H3V1Handler",
+      "./h3/v1:ToH3V1Options",
+      "./h3/v1:toH3V1",
+      "./storage:StorageListV2Folder",
+      "./storage:StorageListV2Object",
+      "./storage:StorageListV2Result",
+      "./storage:StorageSearchV2Options",
+      "./verifiable-credentials:VC_CONTEXT_V2",
+      "./blocks/payments:STRIPE_ACCOUNTS_V2_THIN_EVENTS",
+      "./blocks/payments:StripeAccountsV2Client",
+      "./blocks/payments:stripeAccountsV2Event",
+    ]);
+
+    const unexpected: string[] = [];
+
+    for (const subpath of subpaths) {
+      const file = new URL(`../src/${entryOf(subpath)}.ts`, import.meta.url);
+      const module = (await import(file.href)) as Record<string, unknown>;
+
+      const names = [
+        ...Object.keys(module),
+        ...typeExports(await readFile(file, "utf-8")),
+      ];
+
+      for (const name of names) {
+        if (
+          /(V[1-9]\b|V[1-9][A-Z]|_V[1-9]|AnyPayment|EmbedderV|Legacy|Deprecated)/.test(
+            name,
+          )
+        ) {
+          const qualified = `${subpath}:${name}`;
+
+          if (!allowedProtocolExports.has(qualified)) {
+            unexpected.push(qualified);
+          }
+        }
+      }
+    }
+
+    expect(unexpected).toEqual([]);
+  });
 });

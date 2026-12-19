@@ -1163,31 +1163,6 @@ end;
 $$;
 ${userGrant(`${fn("purge_task")}(uuid)`)}
 
--- Deprecated alias of purge_task, kept for one minor release. It records
--- task.purged and the old task.deleted.
-create or replace function ${fn("delete_task")}(task uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${t("items")};
-begin
-  delete from ${t("items")} x
-  where x.${w("id")} = delete_task.task
-    and (${n.service} or ${has("createdBy") && n.authorCanDelete ? `x.${w("createdBy")} = auth.uid() or` : ""} ${ctx.scope.can(`x.${w("tenant")}`, n.purge)})
-  returning * into v_row;
-  if v_row.${w("id")} is null then
-    return false;
-  end if;
-  ${record("task.purged", "v_row")}
-  ${record("task.deleted", "v_row")}
-  return true;
-end;
-$$;
-${userGrant(`${fn("delete_task")}(uuid)`)}
-
 -- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
 create or replace function ${fn("purge_tasks")}(ids uuid[])
@@ -1218,36 +1193,6 @@ begin
 end;
 $$;
 ${userGrant(`${fn("purge_tasks")}(uuid[])`)}
--- Deprecated alias of purge_tasks, kept for one minor release.
-create or replace function ${fn("delete_tasks")}(ids uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_row ${t("items")};
-  v_ids uuid[] := '{}';
-begin
-  for v_row in
-    with removed as (
-      delete from ${t("items")} x
-      where x.${w("id")} = any (coalesce(delete_tasks.ids, '{}'))
-        and (${n.service} or ${has("createdBy") && n.authorCanDelete ? `x.${w("createdBy")} = auth.uid() or` : ""} ${ctx.scope.can(`x.${w("tenant")}`, n.purge)})
-      returning x.*
-    )
-    select * from removed
-  loop
-    v_ids := array_append(v_ids, v_row.${w("id")});
-    ${record("task.purged", "v_row")}
-    ${record("task.deleted", "v_row")}
-  end loop;
-  return jsonb_build_object(
-    'ids', to_jsonb(v_ids),
-    'skipped', to_jsonb(array(select distinct i from unnest(coalesce(delete_tasks.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
-end;
-$$;
-${userGrant(`${fn("delete_tasks")}(uuid[])`)}
 
 -- An item and everything under it with its depth. An item without its own
 -- progress takes the share of its open and completed children that are

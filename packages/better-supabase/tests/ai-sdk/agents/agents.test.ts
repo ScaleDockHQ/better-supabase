@@ -311,6 +311,7 @@ describe("createAgentRuntime", () => {
           }),
         },
         policies,
+        permissions: { a: false },
         toolApproval,
       });
 
@@ -335,6 +336,29 @@ describe("createAgentRuntime", () => {
         }),
       );
       expect(execute).toHaveBeenCalledOnce();
+    });
+
+    it("denies unmapped tools when no authorizer is configured, even if toolApproval approves", async () => {
+      const execute = vi.fn(() => Promise.resolve("ran"));
+      const approve = vi.fn(() => "approved" as const);
+
+      const runtime = createAgentRuntime({
+        authorizeModel: false,
+        agent: agent(),
+        model: calling,
+        tools: {
+          a: tool({
+            description: "a",
+            inputSchema: jsonSchema({ type: "object" }),
+            execute,
+          }),
+        },
+        toolApproval: approve,
+      });
+
+      await runtime.generate({ prompt: "Hi" });
+      expect(approve).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
     });
 
     it("keeps the tenant's ask over the app's approval", async () => {

@@ -735,7 +735,7 @@ describe("tasks.create with custom values", () => {
   it("runs bulk(ids, action) over the set calls", async () => {
     const t = transport({
       archive_tasks: () => ({ ids: ["w1"], skipped: ["w2"] }),
-      delete_tasks: () => ({ ids: ["w1", "w1x"], skipped: [] }),
+      purge_tasks: () => ({ ids: ["w1", "w1x"], skipped: [] }),
     });
 
     const tasks = createTasks({ transport: t });
@@ -747,18 +747,18 @@ describe("tasks.create with custom values", () => {
     ]);
 
     await tasks.bulk(["w1"], "restore").orThrow();
-    await tasks.bulk(["w1", "w1x"], "remove").orThrow();
-    expect(await tasks.bulk([], "remove").orThrow()).toEqual({
+    await tasks.bulk(["w1", "w1x"], "purge").orThrow();
+    expect(await tasks.bulk([], "purge").orThrow()).toEqual({
       succeeded: [],
       failed: [],
     });
     expect(t.calls).toEqual([
       ["archive_tasks", { ids: ["w1", "w2"], archived: true }],
       ["archive_tasks", { ids: ["w1"], archived: false }],
-      ["delete_tasks", { ids: ["w1", "w1x"] }],
+      ["purge_tasks", { ids: ["w1", "w1x"] }],
     ]);
 
-    const tooMany = await tasks.bulk(["a", "b"], "remove", { limit: 1 });
+    const tooMany = await tasks.bulk(["a", "b"], "purge", { limit: 1 });
 
     expect(!tooMany.ok && tooMany.error.hint).toBe("BULK_TOO_MANY");
   });

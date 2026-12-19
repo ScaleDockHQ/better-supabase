@@ -1570,6 +1570,33 @@ describe("drainRoute", () => {
     expect((await route(request({ method: "PUT" }))).status).toBe(405);
   });
 
+  it("drains multiple queues directly via drainAll without HTTP bearer auth", async () => {
+    const fake = fakeSql([
+      ["claim_due_schedules", []],
+      ["ready_job_queues", [{ queue: "reports" }]],
+      ["claim_jobs", sequence([messageRow(1, { day: "tue" })])],
+      ["complete_job", [{ done: true }]],
+    ]);
+
+    const handled: unknown[] = [];
+
+    const result = await createQueue({ sql: fake.sql, queues }).drainAll({
+      handlers: {
+        reports: (payload) => {
+          handled.push(payload);
+        },
+      },
+    });
+
+    expect(result).toEqual({
+      schedules: 0,
+      queues: { reports: { succeeded: 1, failed: 0 } },
+      budgetExhausted: false,
+      errors: 0,
+    });
+    expect(handled).toEqual([{ day: "TUE" }]);
+  });
+
   it("runs schedules, then drains each queue", async () => {
     const fake = fakeSql([
       ["claim_due_schedules", []],

@@ -541,4 +541,91 @@ describe("comments.page", () => {
     expect(pageEmpty.items).toHaveLength(0);
     expect(pageEmpty.total).toBe(0);
   });
+
+  it("emits sentAt (not createdAt) as nextCursor for delayed sends and ties", async () => {
+    const delayed = {
+      ...row,
+      id: "c1",
+      created_at: "2026-10-06T11:00:00Z",
+      sent_at: "2026-10-06T12:30:00Z",
+    };
+
+    const tied = {
+      ...row,
+      id: "c2",
+      created_at: "2026-10-06T12:00:00Z",
+      sent_at: "2026-10-06T12:30:00Z",
+    };
+
+    const fake = fakeTransport({ list_comments: [delayed, tied] });
+
+    const comments = createComments({
+      transport: fake.transport,
+      tenant: () => "org-1",
+    });
+
+    const page = await comments.page({ subject: PROJECT, limit: 1 }).orThrow();
+
+    expect(page.hasMore).toBe(true);
+    expect(page.nextCursor).toBe("2026-10-06T12:30:00Z");
+    expect(page.nextCursorId).toBe("c1");
+  });
+
+  it("reports accurate hasMore at the 500-row cap for 500 and 501 rows", async () => {
+    const makeRow = (index: number) => ({
+      ...row,
+      id: `c-${String(index).padStart(4, "0")}`,
+      created_at: "2026-10-06T12:00:00Z",
+      sent_at: "2026-10-06T12:00:00Z",
+    });
+
+    const fiveHundred = Array.from({ length: 500 }, (_, i) => makeRow(i));
+
+    let calls = 0;
+
+    const exact500Transport = {
+      call: (_schema: string, _fn: string, args: Record<string, unknown>) => {
+        calls += 1;
+        expect(Number(args["max_rows"])).toBeLessThanOrEqual(500);
+
+        return Promise.resolve(calls === 1 ? fiveHundred : []);
+      },
+    };
+
+    const exact500 = await createComments({
+      transport: exact500Transport,
+      tenant: () => "org-1",
+    })
+      .page({ subject: PROJECT, limit: 500 })
+      .orThrow();
+
+    expect(exact500.items).toHaveLength(500);
+    expect(exact500.hasMore).toBe(false);
+    expect(exact500.nextCursor).toBeNull();
+    expect(calls).toBe(2);
+
+    calls = 0;
+
+    const over500Transport = {
+      call: (_schema: string, _fn: string, args: Record<string, unknown>) => {
+        calls += 1;
+        expect(Number(args["max_rows"])).toBeLessThanOrEqual(500);
+
+        return Promise.resolve(calls === 1 ? fiveHundred : [makeRow(500)]);
+      },
+    };
+
+    const over500 = await createComments({
+      transport: over500Transport,
+      tenant: () => "org-1",
+    })
+      .page({ subject: PROJECT, limit: 600, includeDeleted: false })
+      .orThrow();
+
+    expect(over500.items).toHaveLength(500);
+    expect(over500.hasMore).toBe(true);
+    expect(over500.nextCursor).toBe("2026-10-06T12:00:00Z");
+    expect(over500.nextCursorId).toBe("c-0499");
+    expect(calls).toBe(2);
+  });
 });

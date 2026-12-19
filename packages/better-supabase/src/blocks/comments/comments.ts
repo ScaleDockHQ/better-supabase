@@ -131,6 +131,9 @@ export interface CommentAssignment {
   readonly attrs?: Readonly<Record<string, unknown>>;
 }
 
+/** Maximum number of comments returned by a single `list` or `page` call. */
+export const MAX_COMMENT_PAGE_LIMIT = 500;
+
 export interface CommentPage<F extends object = Record<never, never>> {
   readonly items: readonly Comment<F>[];
   readonly nextCursor: string | null;
@@ -524,32 +527,70 @@ export function createComments<
         ).andThen(fields.rows),
       ),
     page: ({ subject, includeTotal, ...list }) => {
-      const limit = list.limit ?? 50;
+      const requested = list.limit ?? 50;
+
+      const limit = Math.min(
+        Math.max(Math.trunc(requested), 1),
+        MAX_COMMENT_PAGE_LIMIT,
+      );
+
+      const finish = (
+        items: readonly Comment<F>[],
+        hasMore: boolean,
+      ): AsyncResult<CommentPage<F>> => {
+        const last = hasMore ? items.at(-1) : undefined;
+        const cursorTime = last ? (last.sentAt ?? last.createdAt) : undefined;
+
+        const basePage: CommentPage<F> = {
+          items,
+          nextCursor: cursorTime ? cursorTime.toString() : null,
+          nextCursorId: last ? last.id : null,
+          hasMore,
+        };
+
+        if (!includeTotal) {
+          return AsyncResult.ok(basePage);
+        }
+
+        return client
+          .counts([subject])
+          .map((counts) => ({
+            ...basePage,
+            total: counts[`${subject.type}:${subject.id}`] ?? 0,
+          }));
+      };
+
+      if (limit < MAX_COMMENT_PAGE_LIMIT) {
+        return client
+          .list({ subject, ...list, limit: limit + 1 })
+          .andThen((rows) => {
+            const hasMore = rows.length > limit;
+            const items = hasMore ? rows.slice(0, limit) : rows;
+
+            return finish(items, hasMore);
+          });
+      }
 
       return client
-        .list({ subject, ...list, limit: limit + 1 })
+        .list({ subject, ...list, limit: MAX_COMMENT_PAGE_LIMIT })
         .andThen((rows) => {
-          const hasMore = rows.length > limit;
-          const items = hasMore ? rows.slice(0, limit) : rows;
-          const last = hasMore ? items.at(-1) : undefined;
+          const last = rows.at(-1);
 
-          const basePage: CommentPage<F> = {
-            items,
-            nextCursor: last ? last.createdAt.toString() : null,
-            nextCursorId: last ? last.id : null,
-            hasMore,
-          };
-
-          if (!includeTotal) {
-            return AsyncResult.ok(basePage);
+          if (rows.length < MAX_COMMENT_PAGE_LIMIT || last === undefined) {
+            return finish(rows, false);
           }
 
           return client
-            .counts([subject])
-            .map((counts) => ({
-              ...basePage,
-              total: counts[`${subject.type}:${subject.id}`] ?? 0,
-            }));
+            .list({
+              subject,
+              cursor: last.sentAt ?? last.createdAt,
+              cursorId: last.id,
+              limit: 1,
+              ...(list.includeDeleted === undefined
+                ? {}
+                : { includeDeleted: list.includeDeleted }),
+            })
+            .andThen((probe) => finish(rows, probe.length > 0));
         });
     },
     anchoredTo: ({ attachmentId, ...list }) =>

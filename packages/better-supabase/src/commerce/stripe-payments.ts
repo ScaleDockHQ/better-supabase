@@ -5,7 +5,7 @@ import type {
   Mandate,
   Payment,
   PaymentMethod,
-  PaymentProviderV3,
+  PaymentProvider,
   PaymentStatus,
   Refund,
   RefundStatus,
@@ -352,7 +352,7 @@ const text = (value: unknown): string | undefined =>
  */
 export function stripePayments(
   options: StripePaymentsOptions,
-): PaymentProviderV3 {
+): PaymentProvider {
   const name = options.name ?? "stripe";
   const accountId = options.stripeAccount;
   const client = lazyStripe<StripePaymentsClient>(options.stripe);
