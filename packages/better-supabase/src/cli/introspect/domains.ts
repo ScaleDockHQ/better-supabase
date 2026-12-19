@@ -14,6 +14,27 @@ export function domainIndex(
   );
 }
 
+const typeIndexCache = new WeakMap<
+  readonly TypeEntry[],
+  ReadonlyMap<number, TypeEntry>
+>();
+
+/** Cached `id -> TypeEntry` lookup for a `types` array. */
+export function typesById(
+  types: readonly TypeEntry[],
+): ReadonlyMap<number, TypeEntry> {
+  const cached = typeIndexCache.get(types);
+
+  if (cached) {
+    return cached;
+  }
+
+  const byId = new Map(types.map((entry) => [entry.id, entry]));
+  typeIndexCache.set(types, byId);
+
+  return byId;
+}
+
 /**
  * The base type a domain (including nested domains), or an array of one, stands
  * for: follows `base_type_id` transitively until a non-domain type is reached.
@@ -23,7 +44,11 @@ export function baseTypeOf(
   types: readonly TypeEntry[],
   type: TypeEntry,
 ): TypeEntry {
-  const byId = new Map(types.map((entry) => [entry.id, entry]));
+  if (type.base_type_id === null || type.base_type_id === undefined) {
+    return type;
+  }
+
+  const byId = typesById(types);
   const seen = new Set<number>([type.id]);
   let current = type;
 
@@ -54,7 +79,7 @@ export function domainChainOf(
     return [];
   }
 
-  const byId = new Map(types.map((entry) => [entry.id, entry]));
+  const byId = typesById(types);
   const seen = new Set<number>([type.id]);
   const chain: TypeEntry[] = [type];
   let current = type;

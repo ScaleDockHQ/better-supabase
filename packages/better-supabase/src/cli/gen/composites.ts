@@ -4,7 +4,7 @@ import type { TypeEntry } from "../introspect/domains.ts";
 
 import { columnField, unmappedType } from "../../core/column-kind.ts";
 import { parseCheckBounds } from "../../generators/index.ts";
-import { baseTypeOf, domainChainOf } from "../introspect/domains.ts";
+import { baseTypeOf, domainChainOf, typesById } from "../introspect/domains.ts";
 import { parseCheckNotNull } from "./shared.ts";
 
 export interface ResolvedColumnType {
@@ -220,8 +220,6 @@ export function compositeFields(
   name: string,
   domains: ReadonlyMap<string, ExtrasDomain> = new Map(),
 ): Readonly<Record<string, ColumnMeta>> | undefined {
-  const byId = new Map(types.map((type) => [type.id, type]));
-
   const found =
     types.find((type) => type.schema === schema && type.name === name) ??
     types.find((type) => type.name === name);
@@ -230,7 +228,7 @@ export function compositeFields(
     return undefined;
   }
 
-  return attributesOf(found, byId, new Set([found.id]), domains);
+  return attributesOf(found, typesById(types), new Set([found.id]), domains);
 }
 
 function attributesOf(
