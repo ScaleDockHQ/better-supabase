@@ -75,11 +75,11 @@ describe("approval_eligible_ids", () => {
 });
 
 describe("task set forms", () => {
-  it("archive and delete a set of tasks in one statement", () => {
+  it("archive and purge a set of tasks in one statement", () => {
     const sql = sqlOf("tasks");
 
     expect(functionBody(sql, "archive_tasks")).toContain("ids uuid[]");
-    expect(functionBody(sql, "delete_tasks")).toContain("ids uuid[]");
+    expect(functionBody(sql, "purge_tasks")).toContain("ids uuid[]");
   });
 });
 

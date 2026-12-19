@@ -264,13 +264,13 @@ describe("function results", () => {
     });
     expect(fn(camel, "customer_note_counts")).toMatchObject({
       returns:
-        '{ "customerId": string | null; "lastNoteAt": string | null; "noteCount": number | null }[]',
+        '{ "customerId": string | null; "lastNoteAt": string | null; "noteCount": string | null }[]',
       meta: {
         result: {
           columns: [
             { db: "customer_id", name: "customerId" },
             { db: "last_note_at", name: "lastNoteAt" },
-            { db: "note_count", name: "noteCount" },
+            { db: "note_count", name: "noteCount", codec: "string" },
           ],
         },
       },
@@ -278,7 +278,10 @@ describe("function results", () => {
   });
 
   it("records codecs and leaves results decoding wouldn't change out of the metadata", async () => {
-    const snake = await model({ gen: { casing: "snake" } });
+    const snake = await model({
+      gen: { casing: "snake", codecs: { int8: "number" } },
+    });
+
     expect(fn(snake, "customers_by_status")?.meta.result).toBeUndefined();
     expect(fn(snake, "customer_note_counts")?.meta.result).toBeUndefined();
 
@@ -388,7 +391,7 @@ describe("function result nullability", () => {
 
     expect(returns("open_count")).toBe("number");
     expect(returns("customer_note_counts")).toBe(
-      '{ "customer_id": string; "last_note_at": string | null; "note_count": number }[]',
+      '{ "customer_id": string; "last_note_at": string | null; "note_count": string }[]',
     );
     await expect(
       withScalars({ gen: { functions: { nope: { notNull: true } } } }),
@@ -456,7 +459,7 @@ describe("function result nullability", () => {
 
     expect(returns("open_count")).toBe("number");
     expect(returns("customer_note_counts")).toBe(
-      '{ "customer_id": string; "last_note_at": string | null; "note_count": number }[]',
+      '{ "customer_id": string; "last_note_at": string | null; "note_count": string }[]',
     );
 
     const configured = await withScalars(
@@ -469,7 +472,7 @@ describe("function result nullability", () => {
     );
 
     expect(configured("customer_note_counts")).toBe(
-      '{ "customer_id": string; "last_note_at": string | null; "note_count": number | null }[]',
+      '{ "customer_id": string; "last_note_at": string | null; "note_count": string | null }[]',
     );
     await expect(
       withScalars(
@@ -533,7 +536,7 @@ describe("function result nullability", () => {
     )?.returns;
 
     expect(returns).toBe(
-      '{ "customer_id": string; "last_note_at": string | null; "note_count": number | null }[]',
+      '{ "customer_id": string; "last_note_at": string | null; "note_count": string | null }[]',
     );
   });
 

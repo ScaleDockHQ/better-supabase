@@ -73,7 +73,7 @@ function fakePayments(): PaymentProvider {
   let refunds = 0;
 
   return {
-    apiVersion: 1,
+    apiVersion: 3,
     name: "fake",
     createPayment(input, options) {
       const key = options?.idempotencyKey ?? "";
@@ -103,6 +103,25 @@ function fakePayments(): PaymentProvider {
         status: "succeeded",
       }),
     parseWebhook: () => AsyncResult.ok([]),
+    createMandate: () =>
+      AsyncResult.err({
+        kind: "invalid_request",
+        status: 400,
+        message: "Mandates are not supported by the fake provider",
+      }),
+    listPaymentMethods: () => AsyncResult.ok([]),
+    setDefaultMethod: () =>
+      AsyncResult.err({
+        kind: "invalid_request",
+        status: 400,
+        message: "Saved payment methods are not supported by the fake provider",
+      }),
+    chargeSavedMethod: () =>
+      AsyncResult.err({
+        kind: "invalid_request",
+        status: 400,
+        message: "Saved payment methods are not supported by the fake provider",
+      }),
   };
 }
 

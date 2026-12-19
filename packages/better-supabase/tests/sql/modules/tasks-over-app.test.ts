@@ -203,7 +203,7 @@ begin
   if (select count(*) from public.tickets where archived_at is not null) <> 0 then
     raise exception 'unarchive %', v_result;
   end if;
-  v_result := better_supabase.delete_tasks(v_ids || v_ghost);
+  v_result := better_supabase.purge_tasks(v_ids || v_ghost);
   if jsonb_array_length(v_result -> 'ids') <> 3 or v_result -> 'skipped' <> to_jsonb(array[v_ghost]) then
     raise exception 'delete %', v_result;
   end if;

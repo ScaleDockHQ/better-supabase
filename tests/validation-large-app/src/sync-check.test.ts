@@ -205,14 +205,6 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
           "large_app.tasks.organization_id",
           "large_app.workflow_runs.organization_id",
         ],
-        // The app's int8 ids, with no `int8` codec in the config.
-        "warning BS222": [
-          "large_app.customer_contacts",
-          "large_app.customers",
-          "large_app.field_values",
-          "large_app.inbound_webhook_events",
-          "large_app.workflow_events",
-        ],
         // The app's own policies that test membership with `in (select ...)` on a
         // column an index leads with.
         "warning BS246": [

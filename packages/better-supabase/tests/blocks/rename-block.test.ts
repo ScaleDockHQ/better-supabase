@@ -141,7 +141,6 @@ describe("renameBlock", () => {
         "task.archived",
         "task.restored",
         "task.purged",
-        "task.deleted",
         "task.unblocked",
         "task.blocker_added",
         "task.blocker_released",

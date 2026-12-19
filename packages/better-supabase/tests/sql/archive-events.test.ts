@@ -38,26 +38,19 @@ describe("archive and restore events", () => {
     expect(body(module, fn)).toContain(`'${type}'`);
   });
 
-  it("records an initiative purge next to the old delete event", () => {
+  it("records an initiative purge without the retired delete event", () => {
     expect(body("projects", "purge_initiative")).toContain(
       "'initiative.purged'",
     );
     expect(body("projects", "purge_initiative")).not.toContain(
       "'initiative.deleted'",
     );
-
-    const alias = body("projects", "remove_initiative");
-
-    expect(alias).toContain("'initiative.purged'");
-    expect(alias).toContain("'initiative.deleted'");
   });
 
-  it("records a deal and task purge, and both events from the aliases", () => {
+  it("records a deal and task purge without the retired delete events", () => {
+    expect(body("deals", "purge_deal")).toContain("'deal.purged'");
     expect(body("deals", "purge_deal")).not.toContain("'deal.deleted'");
-    expect(body("deals", "delete_deal")).toContain("'deal.deleted'");
-    expect(body("deals", "delete_deal")).toContain("'deal.purged'");
+    expect(body("tasks", "purge_tasks")).toContain("'task.purged'");
     expect(body("tasks", "purge_tasks")).not.toContain("'task.deleted'");
-    expect(body("tasks", "delete_task")).toContain("'task.deleted'");
-    expect(body("tasks", "delete_task")).toContain("'task.purged'");
   });
 });

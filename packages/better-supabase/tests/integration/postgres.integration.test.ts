@@ -383,7 +383,7 @@ describe.skipIf(!live)("Postgres executor", async () => {
         .orThrow();
 
       expect(roadRunner?._count.notes).toBeGreaterThan(0);
-      expect(roadRunner?._max.notes.id).toEqual(expect.any(Number));
+      expect(roadRunner?._max.notes.id).toEqual(expect.any(String));
     }
   });
 

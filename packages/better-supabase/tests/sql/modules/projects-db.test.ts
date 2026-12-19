@@ -52,7 +52,7 @@ begin
   if not better_supabase.archive_initiative(v_id, true) then
     raise exception 'not archived';
   end if;
-  if not better_supabase.remove_initiative(v_id) then
+  if not better_supabase.purge_initiative(v_id) then
     raise exception 'not removed';
   end if;
 end;

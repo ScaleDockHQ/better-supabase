@@ -49,12 +49,13 @@ const approvalOf = (runtime: object): unknown =>
   (runtime as { toolApproval?: unknown }).toolApproval;
 
 describe("createWorkflowAgentRuntime", () => {
-  it("asks for the tenant's ask tools through toolApproval and drops denied ones", () => {
+  it("asks for the tenant's ask tools through toolApproval and drops denied ones", async () => {
     const runtime = createWorkflowAgentRuntime({
       agent,
       authorizeModel: false,
       model: () => new MockLanguageModelV4(),
       tools: { a: echo("a"), b: echo("b"), c: echo("c") },
+      permissions: { a: false, b: false },
       policies: { a: "auto", b: "ask", c: "deny" },
       toolApprovalSecret: { environmentVariable: "AI_APPROVAL_SECRET" },
     });
@@ -62,7 +63,14 @@ describe("createWorkflowAgentRuntime", () => {
     expect(runtime.id).toBe("a1");
     expect(Object.keys(runtime.tools)).toEqual(["a", "b"]);
     expect(runtime.tools["b"]).not.toHaveProperty("needsApproval");
-    expect(approvalOf(runtime)).toEqual({ b: "user-approval" });
+    const check = approvalOf(runtime) as (options: unknown) => Promise<unknown>;
+    expect(typeof check).toBe("function");
+    expect(await check({ toolCall: { toolName: "a", input: {} } })).toBe(
+      "not-applicable",
+    );
+    expect(await check({ toolCall: { toolName: "b", input: {} } })).toBe(
+      "user-approval",
+    );
   });
 
   it("passes the app's check, composed with the permission check, as toolApproval", async () => {
@@ -71,6 +79,7 @@ describe("createWorkflowAgentRuntime", () => {
       authorizeModel: false,
       model: () => new MockLanguageModelV4(),
       tools: { a: echo("a"), b: echo("b") },
+      permissions: { a: false, b: false },
       toolApproval: ({ toolCall }) =>
         toolCall.toolName === "a"
           ? { type: "denied", reason: "nope" }

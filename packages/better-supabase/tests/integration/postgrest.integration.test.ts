@@ -454,7 +454,11 @@ describe.skipIf(!live)("PostgREST integration", () => {
       .orThrow();
 
     expect(counts).toEqual([
-      { customerId: ROAD_RUNNER, noteCount: 3, lastNoteAt: expect.any(String) },
+      {
+        customerId: ROAD_RUNNER,
+        noteCount: "3",
+        lastNoteAt: expect.any(String),
+      },
     ]);
 
     const raw = await admin
