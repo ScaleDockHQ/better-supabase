@@ -10,6 +10,7 @@ import {
   parseInterval,
   sleep,
   stampFiles,
+  watchLoop,
 } from "../../src/cli/watch.ts";
 import { CONFIG_DEFAULTS } from "../../src/config/defaults.ts";
 
@@ -83,5 +84,80 @@ describe("fileWaker", () => {
     await expect(pending).resolves.toBeUndefined();
     await expect(aborting.wait(10_000)).resolves.toBeUndefined();
     aborting.close();
+  });
+});
+
+describe("watchLoop", () => {
+  it("deduplicates repeated errors, handles reload failures, and reports non-zero exits", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "watch-loop-"));
+    const configFile = join(dir, "better-supabase.config.ts");
+    await writeFile(configFile, "export default {};\n");
+
+    const controller = new AbortController();
+    const emitted: { code: number; error?: string }[] = [];
+    let round = 0;
+
+    let reloadCalls = 0;
+
+    const result = await watchLoop({
+      interval: 5,
+      wait: async () => undefined,
+      context: {
+        configFile,
+        emit: (res) => {
+          emitted.push({
+            code: res.code,
+            ...(res.error === undefined ? {} : { error: res.error }),
+          });
+        },
+        reloadConfig: async () => {
+          reloadCalls += 1;
+
+          if (reloadCalls === 1) {
+            throw new Error("bad config");
+          }
+
+          controller.abort();
+
+          return {} as never;
+        },
+        signal: controller.signal,
+      },
+      reload: () => undefined,
+      tick: async () => {
+        round += 1;
+
+        if (round === 1) {
+          return { code: 0, output: "ok" };
+        }
+
+        if (round === 2 || round === 3) {
+          return { code: 1, error: "same error" };
+        }
+
+        if (round === 4) {
+          return { code: 1 };
+        }
+
+        if (round === 5) {
+          await writeFile(configFile, "export default { changed: true };\n");
+          await utimes(configFile, new Date(0), new Date(Date.now() + 5000));
+          throw new Error("tick boom");
+        }
+
+        controller.abort();
+
+        return;
+      },
+    });
+
+    expect(result).toEqual({ code: 0, streamed: true });
+    expect(emitted).toEqual([
+      { code: 0 },
+      { code: 1, error: "same error" },
+      { code: 1 },
+      { code: 1, error: "tick boom" },
+      { code: 1, error: "bad config" },
+    ]);
   });
 });

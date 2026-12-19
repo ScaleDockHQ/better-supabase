@@ -645,5 +645,28 @@ describe("split validator modules and concrete object APIs", () => {
     expect(valibotBlock.contents).toContain(
       "export const taskInput = v.pipe(v.object({",
     );
+
+    const zodSplitJson = await zod({
+      split: true,
+      json: { "events.payload": "./src/schemas.ts#payloadSchema" },
+    }).generate(withBlock);
+
+    const zodEvents = zodSplitJson.find((f) => f.path === "src/zod/events.ts")!;
+    expect(zodEvents.contents).toContain(
+      'import { payloadSchema } from "../schemas.ts";',
+    );
+
+    const valibotSplitJson = await valibot({
+      split: true,
+      json: { "events.payload": "./src/schemas.ts#payloadSchema" },
+    }).generate(withBlock);
+
+    const valibotEvents = valibotSplitJson.find(
+      (f) => f.path === "src/valibot/events.ts",
+    )!;
+
+    expect(valibotEvents.contents).toContain(
+      'import { payloadSchema } from "../schemas.ts";',
+    );
   });
 });
