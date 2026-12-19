@@ -53,6 +53,6 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "better-supabase": ">=0.117.0"
+    "better-supabase": ">=0.118.0"
   }
 }
