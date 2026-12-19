@@ -5,6 +5,8 @@ import { defineConfig } from "tsdown";
 
 const entries = [
   "index",
+  "core/optional-peer-runtime",
+  "core/optional-peer-native",
   "config/index",
   "preset/index",
   "create/index",
@@ -469,6 +471,7 @@ const library = defineConfig({
   },
   deps: {
     neverBundle: [
+      "#optional-peer",
       /^@supabase\//,
       /^@supabase-labs\//,
       /^@opentelemetry\//,

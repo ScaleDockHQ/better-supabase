@@ -1,21 +1,7 @@
-/**
- * Imports an optional peer package on first use, or resolves `undefined` when
- * it is not installed so the caller can say how to add it. The specifier is a
- * variable on purpose, and the bundler-ignore comments keep it a native import
- * in bundled apps: bundlers leave the peer out of apps that never reach this
- * call, and an app that externalizes the package resolves it at runtime.
- */
-export async function importOptionalPeer(specifier: string): Promise<unknown> {
-  try {
-    return await import(
-      /* webpackIgnore: true */
-      /* @vite-ignore */
-      specifier
-    );
-  } catch {
-    return undefined;
-  }
-}
+// Resolved via package.json "imports" so React Native / Hermes takes the
+// static fallback without dynamic import() syntax while all other runtimes
+// keep the native dynamic import.
+export { importOptionalPeer } from "#optional-peer";
 
 /**
  * Runs `load` once and shares the promise. A rejection is not kept, so the next
