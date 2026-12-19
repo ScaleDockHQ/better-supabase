@@ -1600,7 +1600,7 @@ begin
   select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."maintenance_requests" x where x."tenant_id" = create_maintenance_request.tenant;
   v_identifier := 'MR' || v_seq::text;
   end if;
-
+  
   begin
     insert into "better_supabase"."maintenance_requests" ("tenant_id", "number", "identifier", "title", "body", "parent_id", "team_id", "maintenance_project_id", "iteration_id",
       "priority", "estimate", "progress", "start_at", "end_at", "due_at", "due_on", "pipeline_id", "stage_id", "created_by", "unit_id", "lease_id")
@@ -1914,7 +1914,7 @@ begin
   select coalesce(max(x."number"), 0) + 1 into v_seq from "better_supabase"."work_items" x where x."tenant_id" = create_work_item.tenant;
   v_identifier := 'TASK-' || v_seq::text;
   end if;
-
+  
   begin
     insert into "better_supabase"."work_items" ("tenant_id", "number", "identifier", "title", "body", "parent_id", "team_id", "work_project_id", "iteration_id",
       "priority", "estimate", "progress", "start_at", "end_at", "due_at", "due_on", "pipeline_id", "stage_id", "created_by")

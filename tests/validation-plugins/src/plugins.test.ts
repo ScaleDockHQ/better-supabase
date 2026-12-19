@@ -10,7 +10,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { qwik } from "./acme-framework.ts";
 import { acmeTables } from "./acme-generator.ts";
@@ -20,12 +20,15 @@ const SNAPSHOT = new URL("../../../supabase/snapshot.json", import.meta.url);
 let root = "";
 let snapshot: Snapshot;
 
-beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "bsb-plugins-"));
+beforeAll(async () => {
   snapshot = await parseSnapshot(
     JSON.parse(await readFile(SNAPSHOT, "utf-8")),
     "supabase/snapshot.json",
   );
+});
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "bsb-plugins-"));
 });
 
 afterEach(async () => {
@@ -43,16 +46,13 @@ const render = (generators: Parameters<typeof resolveConfig>[0]["gen"]) =>
 
 describe("an external generator", () => {
   it("passes testGeneratorPlugin", async () => {
-    const files = await render({ generators: [acmeTables()] });
-    const schema = files.find((file) => file.path === "src/db/generated.ts");
-    expect(schema?.contents).toContain("validators");
-
     // The conformance run needs the schema's meta, which the library's own
     // fixtures build; the capture below hands the generator a real input.
     let seen: GeneratorInput | undefined;
 
-    await render({
+    const files = await render({
       generators: [
+        acmeTables(),
         defineGenerator({
           name: "spy",
           version: "1.0.0",
@@ -65,6 +65,9 @@ describe("an external generator", () => {
       ],
     });
 
+    const schema = files.find((file) => file.path === "src/db/generated.ts");
+
+    expect(schema?.contents).toContain("validators");
     expect(seen).toBeDefined();
 
     await expect(
